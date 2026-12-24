@@ -1,0 +1,1 @@
+{"name":"one-more-dead-preview","private":true,"type":"module","scripts":{"build":"node build.mjs"},"devDependencies":{"@fontsource/noto-serif-tc":"^5.3.2","@fontsource/yuji-boku":"^5.3.2","esbuild":"^0.28.2","subset-font":"^2.10.0","three":"^0.187.0"}}

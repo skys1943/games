@@ -1,0 +1,12 @@
+import {build} from 'esbuild';import fs from 'fs';import subset from 'subset-font';
+const root=new URL('.',import.meta.url).pathname;let html=fs.readFileSync(root+'src/index.html','utf8').replace('c1.6 1.6 1.6 4.400 6','c1.600 1.600 1.600 4.400 0 6');
+const D=[['spear','槍',36,3,418],['horse','騎',26,21,858],['bow','弓',52,7,667]];
+html=html.replace('<!--CARDS-->',D.map(([t,n,c,m,a],i)=>`<button class="card" data-tex="parch" aria-label="${n}兵 ${c}，戰後 ${a}，收編 ×${m}，放走則國王 +${c}"><canvas class="pic" id="t${i}"></canvas><span class="t brush">${n}</span><span class="c">${c}</span><span class="seal" data-tex="seal">×${m}</span><span class="af">戰後<b>${a}</b></span><span class="go">放走 國王 +${c}</span></button>`).join(''));
+const chars=[...new Set(html.replace(/<script>[\s\S]*/,'').replace(/<!--.*?-->/g,'').replace(/<style>[\s\S]*?<\/style>/,'').replace(/<[^>]+>/g,'')+'0123456789×+，。殺一個多')].filter(c=>c.trim());
+async function font(pkg,w,name,fw){const dir=root+'node_modules/@fontsource/'+pkg+'/';const css=fs.readFileSync(dir+w+'.css','utf8');const by={};
+ for(const b of css.split('@font-face').slice(1)){const f=/files\/([^)]+?\.woff2)/.exec(b),u=/unicode-range:\s*([^;]+)/.exec(b);if(!f||!u)continue;const rs=u[1].split(',').map(x=>x.trim().slice(2).split('-').map(h=>parseInt(h,16)));
+  for(const c of chars){const p=c.codePointAt(0);if(rs.some(([a,z])=>p>=a&&p<=(z??a)))(by[f[1]]??=new Set()).add(c)}}
+ let out='';for(const f in by){const cs=[...by[f]].join('');const o=await subset(fs.readFileSync(dir+'files/'+f),cs,{targetFormat:'woff2'});if(o.length>620)out+=`@font-face{font-family:"${name}";font-weight:${fw};src:url(data:font/woff2;base64,${o.toString('base64')}) format("woff2");unicode-range:${[...by[f]].map(c=>'U+'+c.codePointAt(0).toString(16)).join(',')}}\n`}return out}
+const css=await font('noto-serif-tc',700,'Serif TC',700)+await font('noto-serif-tc',900,'Serif TC',900)+await font('yuji-boku',400,'Brush',400);
+const js=(await build({entryPoints:[root+'src/main.js'],bundle:true,minify:true,write:false,format:'iife',legalComments:'inline',target:'es2020'})).outputFiles[0].text.replace(/<\/script/g,'<\\/script');
+html=html.replace('<!doctype html>','<!doctype html>\n<!-- 字型子集：Yuji Boku（Copyright 2021 The Yuji Project Authors）、Noto Serif TC（Google Inc.），SIL Open Font License 1.1；程式庫 three.js（Copyright 2010-2026 three.js authors），MIT License。全文見 licenses/ -->').replace('/*FONT*/',()=>css).replace('/*JS*/',()=>js);fs.writeFileSync(root+'index.html',html);console.log('index.html',(html.length/1024|0)+' KB');
