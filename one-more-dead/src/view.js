@@ -33,7 +33,9 @@ export function createView(cv, reduced) {
   }
   const armyUnits = army => armySlots(army).map(p => mk(p.type, 0, p.x, p.d, { row: p.row }));
   const groupX = i => anchors[i] ?? f.x + f.w * (i + .5) / 3;
-  function groupUnits(gr, i, far) { const n = drawGroup(gr.n), gap = Math.abs(groupX(1) - groupX(0)), s = slots(n, groupX(i), .27, Math.min(gap * .82, f.w * .3), .14, 20 + i, gr.type === 'horse' ? .5 : .36); return s.map(p => mk(gr.type, 1, p.x, p.d, { grp: i, trait: gr.trait, face: p.x > f.x + f.w / 2 ? -1 : 1, ...(far && { a: 0, hx: p.x, hd: p.d }) })); }
+  function groupUnits(gr, i) { const n = drawGroup(gr.n), gap = Math.abs(groupX(1) - groupX(0)), s = slots(n, groupX(i), .27, Math.min(gap * .82, f.w * .3), .14, 20 + i, gr.type === 'horse' ? .5 : .36); return s.map(p => mk(gr.type, 1, p.x, p.d, { grp: i, type: gr.type, trait: gr.trait, face: p.x > f.x + f.w / 2 ? -1 : 1, ...(gr.kept && { kept: 1, glow: 1, big: 1 + Math.min(.32, gr.kept * .1) }) })); }
+  // 先鋒夜：留著的群退到兩側看著，不參戰
+  const waitUnits = held => held.flatMap((gr, i) => { const x = f.x + f.w * [.09, .91, .5][i]; return slots(Math.min(9, drawGroup(gr.n)), x, .1, f.w * .17, .07, 30 + i, .5).map(p => mk(gr.type, 1, p.x, p.d, { grp: 8, a: .8, glow: 1, face: x > f.x + f.w / 2 ? -1 : 1 })); });
   function hostUnits(foe, king) { const l = split(foe, drawHost(sum(foe))), s = slots(l.length, f.x + f.w / 2, king ? .2 : .3, f.w * (king ? .84 : .7), king ? .3 : .22, 50, .4); const u = l.map((t, i) => mk(t, 1, s[i].x, s[i].d, { grp: 9, face: s[i].x > f.x + f.w / 2 ? -1 : 1 })); if (king) u.push(mk('king', 1, f.x + f.w / 2, .46, { grp: 9, big: 1.9, king: 1, glow: 1 })); return u; }
   function move(u, x, d, dur, delay = 0, end) { u.mv = { x0: u.x, d0: u.d, x, d, t0: T + delay, dur, end }; if (Math.abs(x - u.x) > dpr * 3) u.face = Math.sign(x - u.x); }
   const at = (t, fn, mark) => queue.push({ t: T + t, fn, mark }), alive = () => units.filter(u => u.side === 0 && u.st !== 'dead' && u.st !== 'gone');
@@ -43,9 +45,9 @@ export function createView(cv, reduced) {
   }
   function place(s, enter) {
     groups = s.groups || []; hostN = 0;
-    const list = s.phase === 'choose' ? groups.flatMap((x, i) => groupUnits(x, i)) : (s.phase === 'vanguard' || s.phase === 'final') && s.foe ? hostUnits(s.foe, s.phase === 'final') : [];
+    const list = s.phase === 'choose' ? groups.flatMap((x, i) => groupUnits(x, i)) : (s.phase === 'vanguard' || s.phase === 'final') && s.foe ? [...waitUnits(s.held || []), ...hostUnits(s.foe, s.phase === 'final')] : []; // 留下的群本來就在場上，不重新進場
     if (s.phase === 'final') hostN = sum(s.foe); hostA = enter ? 0 : 1;
-    if (enter) { const big = s.phase !== 'choose', c = f.x + f.w / 2; for (const u of list) { const x = u.x, d = u.d, fc = u.face; u.x = big ? lerp(c, x, .25) : lerp(x, c, .35); u.d = big ? .05 : .2; u.a = 0; u.fade = 1; move(u, x, d, big ? 1.5 : .75, R() * .25 + (u.king ? .5 : 0), () => { u.face = fc; }); } if (big) { snd('drum', 3); flare = 1; } }
+    if (enter) { const big = s.phase !== 'choose', c = f.x + f.w / 2; for (const u of list) { const x = u.x, d = u.d, fc = u.face; if (u.kept || u.grp === 8) continue; u.x = big ? lerp(c, x, .25) : lerp(x, c, .35); u.d = big ? .05 : .2; u.a = 0; u.fade = 1; move(u, x, d, big ? 1.5 : .75, R() * .25 + (u.king ? .5 : 0), () => { u.face = fc; }); } if (big) { snd('drum', 3); flare = 1; } }
     units.push(...list);
   }
   function regroup(army, dur) { // 倖存者與新亡靈排回自己的隊伍
@@ -58,12 +60,12 @@ export function createView(cv, reduced) {
 
   // 對撞 → 倒地 → 魂火復活 → 沒選的走向王城 → 重整
   function play(ev, info, hk) {
-    const fast = reduced ? .65 : 1, foeSide = units.filter(u => u.side === 1 && (info.index == null || u.grp === info.index)), others = units.filter(u => u.side === 1 && u.grp != null && !foeSide.includes(u)), mine = alive(), dig = ev.kind === 'dig', cx = info.index == null ? f.x + f.w / 2 : groupX(info.index), before = sum(ev.armyBefore);
+    const fast = reduced ? .65 : 1, foeSide = units.filter(u => u.side === 1 && (info.index == null ? u.grp === 9 : u.grp === info.index)), others = units.filter(u => u.side === 1 && u.grp != null && !foeSide.includes(u)), mine = alive(), dig = ev.kind === 'dig', cx = info.index == null ? f.x + f.w / 2 : groupX(info.index), before = sum(ev.armyBefore);
     playing = hk; hover = -1; rush = false; const slow = info.pace === 'slow', boss = ev.kind !== 'fight' && !dig, pace = slow ? [1, 1, 1] : boss ? [1.2, 1.35, .9] : [2.4, 2.2, 2.1]; rate = pace[0]; let t = 0; 
     if (!dig) {
       const span = Math.min(f.w * .92, Math.max(f.w * (info.index == null ? .8 : .42), mine.length * unitH(.6) * .11)), lx = clamp(cx, f.x + span / 2, f.x + f.w - span / 2);
       mine.sort((a, b) => a.d - b.d); mine.forEach((u, i) => { const rr = i / mine.length, x = lerp(lx + (R() - .5) * span, u.x, .15); u.st = 'fight'; move(u, x, .5 + rr * .26 + R() * .03, .62 * fast, R() * .18); });
-      const lie = slots(foeSide.length, lerp(lx, f.x + f.w / 2, .7), .4, f.w * .8, .2, 61, .85).sort((a, b) => a.x - b.x); foeSide.sort((a, b) => a.x - b.x).forEach((u, i) => { u.st = 'fight'; u.lie = lie[i]; move(u, lerp(lx + (u.x - cx) * 1.3, lie[i].x, .35), .42 + R() * .1, .5 * fast, .1 + R() * .15); }); others.forEach(u => { u.back = [u.x, u.d]; move(u, lerp(u.x, f.x + f.w / 2 + Math.sign(u.x - cx) * f.w * .36, .5), u.d - .1, .5, R() * .2); });
+      const lie = slots(foeSide.length, lerp(lx, f.x + f.w / 2, .7), .4, f.w * .8, .2, 61, .85).sort((a, b) => a.x - b.x); foeSide.sort((a, b) => a.x - b.x).forEach((u, i) => { u.st = 'fight'; u.lie = lie[i]; move(u, lerp(lx + (u.x - cx) * 1.3, lie[i].x, .35), .42 + R() * .1, .5 * fast, .1 + R() * .15); }); others.forEach(u => { u.home = [u.x, u.d]; if (u.grp === 8) return; move(u, lerp(u.x, f.x + f.w / 2 + Math.sign(u.x - cx) * f.w * .36, .5), u.d - .1, .5, R() * .2); });
       at(0, () => { snd('horn'); hk.caption(info.title || info.foeNote || '', ''); }); at(.62 * fast, () => { shake = 1; snd('clash'); }); for (let i = 0; i < 6; i++) at((.9 + i * .22) * fast, () => { shake = Math.max(shake, .45); snd(i % 2 ? 'clash' : 'bone'); });
       const end = 2.15 * fast, F = foeSide.slice().sort((a, b) => b.d - a.d), kill = ev.win ? F.length : Math.round(F.length * .35); F.slice(0, kill).forEach((u, i) => at(lerp(.72, 2, i / Math.max(1, kill)) * fast, () => fall(u)));
       const surv = ev.win ? (before - sum(ev.lost)) / before : 0, die = mine.length - Math.max(ev.win ? 1 : 0, Math.round(mine.length * surv)); mine.slice().sort((a, b) => a.d + a.ph * .02 - b.d - b.ph * .02).slice(0, die).forEach((u, i) => at(lerp(.8, 2.05, i / Math.max(1, die)) * fast, () => { fall(u); u.mineLost = 1; }));
@@ -82,10 +84,10 @@ export function createView(cv, reduced) {
     if (ev.kind === 'final') { at(t, () => regroup(ev.armyAfter, .8)); t += .9; at(t, finish, 'end'); return; }
     // 沒選的走向王城
     if (ev.passed?.length && others.length + (dig ? 1 : 0)) {
-      at(t, () => { rate = rush || pace[2]; regroup(ev.armyAfter, .8); const has = k => ev.passed.some(p => p.trait === k), join = ev.passed.some(p => p.n > 0); const later = ev.back && sum(ev.back) > 0 && !join; hk.caption([join && `你放過的，投靠國王${info.passNote || ''}`, later && `你放過的，明晚回來 ${hk.fmt(sum(ev.back))}`, has('loyal') && !later && `死忠：${info.loyalText}`, has('rebel') && !later && '叛軍轉身離開'].filter(Boolean).join('\n'), join || later ? 'red' : ''); snd('drum', 2);
-        for (const u of others.filter(u => u.trait === 'loyal')) for (let c = 1, m = ev.passed.find(p => p.trait === 'loyal'), k = m ? Math.min(3, Math.round(m.n / m.met)) : 1; c < k; c++) { const v = mk(u.type, 1, u.x + unitH(u.d) * .3 * (c % 2 ? 1 : -1), u.d - .02 * c, { grp: u.grp, a: .1, fade: 1 }); units.push(v); others.push(v); }
-        others.forEach(u => { u.st = 'defect'; if (later) { u.glow = 1; const dir = Math.sign(u.x - S.castleX) || 1; move(u, S.castleX + dir * f.w * (.2 + R() * .24), .13, 1.35 * fast, R() * .3); u.fade = -.3; return; } if (u.trait === 'rebel') { const dir = Math.sign(u.x - S.castleX) || 1; move(u, dir > 0 ? f.x + f.w * 1.12 : f.x - f.w * .12, u.d + .1, 1.6 * fast, R() * .25, () => { u.st = 'gone'; }); u.fade = -.28; return; } u.glow = 1; const c = S.castleX, x = c + (u.x - c) * .05; move(u, x, .035, 1.35 * fast, R() * .35, () => { u.st = 'gone'; }); }); }, 'pass');
-      for (let i = 0; i <= 10; i++) at(t + (.55 + i * .08) * fast, () => hk.king(i / 10)); at(t + .9 * fast, () => { kingTo = sum(ev.kingAfter); flare = 1; snd('drum', 1); }); t += 1.8 * fast;
+      at(t, () => { rate = rush || pace[2]; regroup(ev.armyAfter, .8); const grew = ev.passed.filter(p => p.stay), stays = u => grew.some(p => p.type === u.type), has = k => ev.passed.some(p => p.trait === k && !p.stay), ran = info.keeps, join = ev.passed.some(p => p.n > 0); const later = ev.back && sum(ev.back) > 0 && !join; hk.caption([join && `${ran ? '長得比你多的，跑去國王' : '你放過的，投靠國王'}${info.passNote || ''}`, grew.length && `留在原地，長到 ${grew.map(p => hk.fmt(p.stay)).join('、')}${join ? '' : info.passNote || ''}`, later && `你放過的，明晚回來 ${hk.fmt(sum(ev.back))}`, has('loyal') && !later && `死忠：${info.loyalText}`, has('rebel') && !later && '叛軍轉身離開'].filter(Boolean).join('\n'), join || later || grew.length ? 'red' : ''); snd('drum', join || later ? 2 : 1);
+        for (const u of others.filter(u => u.trait === 'loyal' && !stays(u))) for (let c = 1, m = ev.passed.find(p => p.trait === 'loyal'), k = m ? Math.min(3, Math.round(m.n / m.met)) : 1; c < k; c++) { const v = mk(u.type, 1, u.x + unitH(u.d) * .3 * (c % 2 ? 1 : -1), u.d - .02 * c, { grp: u.grp, a: .1, fade: 1 }); units.push(v); others.push(v); }
+        others.forEach(u => { if (stays(u)) { const fc = u.face; u.glow = 2; if (u.home) move(u, u.home[0], u.home[1], .5, R() * .2, () => { u.st = 'stomp'; u.face = fc; }); else u.st = 'stomp'; return; } u.st = 'defect'; if (later) { u.glow = 1; const dir = Math.sign(u.x - S.castleX) || 1; move(u, S.castleX + dir * f.w * (.2 + R() * .24), .13, 1.35 * fast, R() * .3); u.fade = -.3; return; } if (u.trait === 'rebel') { const dir = Math.sign(u.x - S.castleX) || 1; move(u, dir > 0 ? f.x + f.w * 1.12 : f.x - f.w * .12, u.d + .1, 1.6 * fast, R() * .25, () => { u.st = 'gone'; }); u.fade = -.28; return; } u.glow = 1; const c = S.castleX, x = c + (u.x - c) * .05; move(u, x, .035, 1.35 * fast, R() * .35, () => { u.st = 'gone'; }); }); }, 'pass');
+      for (let i = 0; i <= 10; i++) at(t + (.55 + i * .08) * fast, () => hk.king(i / 10)); const calm = sum(ev.kingAfter) === sum(ev.kingBefore); at(t + .9 * fast, () => { kingTo = sum(ev.kingAfter); if (calm) return; flare = 1; snd('drum', 1); }); t += 1.8 * fast;
     } else { at(t, () => { regroup(ev.armyAfter, .7); kingTo = sum(ev.kingAfter); hk.king(1); }, 'pass'); t += .6; }
     at(t, finish, 'end');
   }
@@ -108,14 +110,14 @@ export function createView(cv, reduced) {
   }
   function drawUnit(u) {
     if (u.a <= 0) return; const h = unitH(u.d) * (u.big || 1), y = Y(u.d), moving = u.mv && T >= u.mv.t0; if (u.d > 1.3) return; let fr = 0, bob = 0;
-    if (u.st === 'dead' || u.st === 'soul') fr = 0; else if (moving) { const v = (T * (u.type === 'horse' ? 9 : 7.5) + u.ph) % 4; fr = 1 + (v | 0); bob = Math.abs(Math.sin(v * Math.PI / 2)) * h * .03; } else if (u.st === 'fight') { const v = (T * 2.6 + u.ph) % 1; fr = v < .45 ? 5 : 0; } else bob = Math.sin(T * 1.6 + u.ph) * h * .006;
+    if (u.st === 'dead' || u.st === 'soul') fr = 0; else if (moving || u.st === 'stomp') { const v = (T * (u.type === 'horse' ? 9 : 7.5) + u.ph) % 4; fr = 1 + (v | 0); bob = Math.abs(Math.sin(v * Math.PI / 2)) * h * .03; } else if (u.st === 'fight') { const v = (T * 2.6 + u.ph) % 1; fr = v < .45 ? 5 : 0; } else bob = Math.sin(T * 1.6 + u.ph) * h * .006;
     const k = h / 100, X = CELL.x * k, Yy = CELL.y * k, w = CELL.w * k, hh = CELL.h * k, t = u.type; g.save(); g.translate(u.x + (u.st === 'fight' && fr === 5 ? u.face * h * .1 : 0), y - bob); g.globalAlpha = u.a;
     if (u.ang) { g.translate(0, -h * .05 * Math.min(1, u.ang)); g.rotate(u.ang * u.dir); } g.scale(u.face, 1);
     if (u.st === 'dead') g.drawImage(spr.get(t, 2, 0, h), X, Yy, w, hh);
     else if (u.st === 'soul') { const c = clamp(((u.k || 0) - .15) / .4); g.globalAlpha = u.a * (1 - c * .9); g.drawImage(spr.get(t, 2, 0, h), X, Yy, w, hh); if (c) { g.globalAlpha = u.a * c; g.drawImage(spr.get(t, 3, 0, h), X, Yy, w, hh); } }
     else { g.drawImage(spr.get(t, u.side ? 1 : u.row > 1 ? 6 : u.row ? 5 : 0, fr, h), X, Yy, w, hh); if (u.risen) { g.globalAlpha = u.a * Math.min(1, u.risen); g.drawImage(spr.get(t, 3, fr, h), X, Yy, w, hh); } }
     g.restore();
-    if (u.glow && u.st !== 'dead' && u.st !== 'soul' && u.side) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .55 * u.a; const s = h * .55; g.drawImage(ember, u.x - s / 2, y - h * (u.king ? 1.39 : .9) - s / 2, s, s); g.globalCompositeOperation = 'source-over'; }
+    if (u.glow && u.st !== 'dead' && u.st !== 'soul' && u.side) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = (u.glow > 1 ? .75 + .25 * Math.sin(T * 9 + u.ph) : .55) * u.a; const s = h * (u.glow > 1 ? .8 : .55); g.drawImage(ember, u.x - s / 2, y - h * (u.king ? 1.39 : .9) - s / 2, s, s); g.globalCompositeOperation = 'source-over'; }
   }
   function shadow(u) { const h = unitH(u.d) * (u.type === 'horse' || u.king ? 1.5 : 1); g.globalAlpha = .4 * u.a; g.fillStyle = '#040307'; g.beginPath(); g.ellipse(u.x, Y(u.d) + h * .01, h * .24, h * .045, 0, 0, 7); g.fill(); }
   function flag(x, y, h, type, col, dim) { // 立在每群中間的軍旗，寫明兵種

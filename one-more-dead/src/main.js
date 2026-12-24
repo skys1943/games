@@ -30,7 +30,7 @@ function doAct(action) {
   keep();
   const before = total(event.armyBefore), after = total(event.armyAfter), left = event.win ? before - total(event.lost) : 0, kb = total(event.kingBefore), ka = total(event.kingAfter), foes = event.boosts.filter(b => b.kind === 'foe'), kings = event.boosts.filter(b => b.kind === 'king'); let flown = false, rushed = false;
   ui.resetFlag(); ui.busy(true);
-  view.play(event, { index: event.kind === 'fight' ? action.index : null, main: mainType(old.army), trait: event.kind === 'fight' ? old.groups[action.index].trait : null, loyalText: traitDesc('loyal', old), foeNote: foes.map(b => b.text).join('\n'), passNote: kings.length ? `\n${kings.map(b => b.text).join('、')}` : '', pace: data.runs === 1 && old.night <= 2 ? 'slow' : '', title: action.banner ? '換旗！' : event.kind === 'final' ? '決戰' : event.kind === 'vanguard' ? '先鋒來襲' : '' }, {
+  view.play(event, { index: event.kind === 'fight' ? action.index : null, main: mainType(old.army), trait: event.kind === 'fight' ? old.groups[action.index].trait : null, loyalText: traitDesc('loyal', old), foeNote: foes.map(b => b.text).join('\n'), keeps: moonOf(old).keep > 0, passNote: kings.length ? `\n${kings.map(b => b.text).join('、')}` : '', pace: data.runs === 1 && old.night <= 2 ? 'slow' : '', title: action.banner ? '換旗！' : event.kind === 'final' ? '決戰' : event.kind === 'vanguard' ? '先鋒來襲' : '' }, {
     fmt: n => fmt(n * scale), caption: (t, c) => { if (!rushed || c === 'soul') ui.caption(t, c); }, rush() { rushed = true; }, boom: n => ui.boom(n, event.boosts), clash: p => ui.setMine(event.armyBefore, Math.round(before + (left - before) * p)),
     rise: p => { ui.setMine(event.armyAfter, Math.round(left + (after - left) * p)); if (p === 1) { ui.setMine(event.armyAfter); ui.bumpMine(); } },
     king: p => { if (!flown && ka > kb) { flown = true; if (!rushed) ui.flyKing(ka - kb); } if (p === 1) ui.setKing(event.kingAfter); },
@@ -40,7 +40,7 @@ function doAct(action) {
 const ui = createUI({
   act: doAct, hover: i => view.hover(i), tap: () => audio.play('tap'),
   menu() { if (locked()) return; pick = data.run.moon; ui.menu(data, pick, !ended()); }, pick(m) { pick = m; ended() ? ui.end(data, pick) : ui.menu(data, pick, true); },
-  close: () => ui.close(), new: () => start(pick), same: () => start(data.run.moon, data.run.seed, data.run.rules === 2 ? data.run.pool : pool()), codex: () => ui.codex(data), back: () => ended() ? ui.end(data, pick) : ui.menu(data, pick, true), isNew: id => !data.seen[id],
+  close: () => ui.close(), new: () => start(pick), same: () => start(data.run.moon, data.run.seed, data.run.rules >= 2 ? data.run.pool : pool()), codex: () => ui.codex(data), back: () => ended() ? ui.end(data, pick) : ui.menu(data, pick, true), isNew: id => !data.seen[id],
   mute() { data.muted = !data.muted; audio.mute(data.muted); ui.muted(data.muted); keep(); }
 });
 

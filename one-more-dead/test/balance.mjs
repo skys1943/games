@@ -2,11 +2,12 @@
 // 用法：node test/balance.mjs [每種玩家局數] [每件遺物局數]；最多用 3 條執行緒。
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { MOONS, RELICS, RELIC_ORDER, RELIC_START, TYPES, act, canFlag, createRun, finalOdds, mainType, moonOf, preview, total } from '../src/sim.js';
+import { MOONS, RELICS, RELIC_ORDER, RELIC_START, TYPES, act, canFlag, createRun, finalOdds, killGain, mainType, moonOf, preview, total } from '../src/sim.js';
 
 const RUNS = Math.max(1000, Number(process.argv[2]) || 1000);
 const RELIC_RUNS = Math.max(300, Number(process.argv[3]) || 300);
 const THREADS = Math.min(3, Number(process.env.THREADS) || 3);
+const SEED = process.env.SEED || 'balance'; // 換一組種子重驗用
 const DIG = { type: 'dig' };
 const over = (s) => s.phase === 'won' || s.phase === 'lost';
 const fights = (s) => (s.phase === 'choose' ? [0, 1, 2] : [undefined]).map((index) => ({ type: 'fight', index }));
@@ -51,7 +52,9 @@ function leaf(real) {
   if (s.phase === 'final') return 3 * Math.log(mine / Math.max(1, Math.min(plain, ...flagged.map((t) => finalOdds(s, t).effective))));
   const w = s.night / 10;
   const crowd = total(s.king) + total(s.back) * 0.5;
-  return Math.log(mine) - w * Math.log(Math.max(1, plain * (1 - w) + crowd * w)) + (s.bannerUsed && !free ? 0 : 0.35) + 0.12 * s.digsLeft;
+  // 初月：養在場上的群是之後的口糧
+  const kept = moonOf(s).keep ? [...s.groups, ...s.held].filter((g) => g.kept).reduce((n, g) => n + killGain(g), 0) : 0;
+  return 0.3 * Math.log(1 + kept / mine) + Math.log(mine) - w * Math.log(Math.max(1, plain * (1 - w) + crowd * w)) + (s.bannerUsed && !free ? 0 : 0.35) + 0.12 * s.digsLeft;
 }
 /** 走得通的行動與結果；打不贏的先鋒與決戰也算（避不開）。 */
 const outcomes = (s, list) => {
@@ -73,7 +76,7 @@ const look = (view) => (real) => {
 const aware = look((s) => s);
 // 不懂該月規則的人：先鋒哪夜來、決戰幾倍都寫在畫面上，但以為放走的都投靠國王、先鋒是各兵種四成、沒有連斬
 const COUNT = MOONS.length;
-const HABIT = MOONS.map((m) => ({ ...MOONS[0], vanguardNights: m.vanguardNights, finalMult: m.finalMult }));
+const HABIT = MOONS.map((m) => ({ ...moonOf({ rules: 2, moon: 1 }), vanguardNights: m.vanguardNights, finalMult: m.finalMult }));
 const habit = look((s) => ({ ...s, moon: s.moon + COUNT }));
 
 // 會挑的人：單件好壞＋和手上的湊不湊得起來
@@ -97,7 +100,7 @@ function measure({ player, moon, runs, first = null, pool = RELIC_ORDER }) {
   const r = { player, moon, runs, first, wins: 0, nights: 0, changed: 0, dug: 0, notTop: 0, pairs: {} };
   const armies = [];
   for (let i = 0; i < runs; i++) {
-    let s = createRun({ seed: `balance-${i}`, moon, pool });
+    let s = createRun({ seed: `${SEED}-${i}`, moon, pool });
     let x = i * 7919 + 17;
     const rnd = () => (x = (x * 48271) % 2147483647) / 2147483647;
     while (!over(s)) {
@@ -139,7 +142,7 @@ function report(results, moons) {
     const here = results.filter((r) => r.moon === id);
     const { 亂選: rand, 戰後最大: top, 舊習慣: old, 懂: smart } = Object.fromEntries(here.filter((r) => !r.first && !r.small).map((r) => [r.player, r]));
     const name = `血月 ${id}`;
-    console.log(`\n${name} ${moonOf({ rules: 2, moon: id }).name}（決戰 ×${MOONS[id - 1].finalMult}）：`
+    console.log(`\n${name} ${MOONS[id - 1].name}（決戰 ×${MOONS[id - 1].finalMult}）：`
       + [rand, top, old, smart].map((r) => `${r.player} ${pct(r.rate)}`).join('，')
       + `\n  懂：與舊習慣不同的夜 ${pct(smart.changed / smart.nights)}，沒選戰後最大 ${pct(smart.notTop / smart.nights)}，挖墳 ${pct(smart.dug / smart.nights)}，`
       + `獲勝兵力中位 ${smart.median}、前 10% ${smart.top}（${(smart.top / smart.median).toFixed(1)} 倍）`);

@@ -35,7 +35,7 @@ export const RELICS = {
   coffin: { name: '小棺', desc: '小群收編 ×3，大群收編減半', gain: 3, big: 0.5 },
   crown: { name: '飢餓王冠', desc: '收編 ×5（先鋒不算），放走的投靠國王 ×4', gain: 5, king: 4 },
   nail: { name: '弒君釘', desc: '先鋒與決戰時，敵方最多的兵種戰力 ×0.35', foe: 0.35 },
-  oath: { name: '同袍誓', desc: '打和主力同兵種的群，放走的少一半', king: 0.5 },
+  oath: { name: '同袍誓', desc: '打跟主力同兵種的群，放走的少一半', king: 0.5, keep: 2 },
   banners: { name: '百面旗', desc: '換旗不限次數，換旗那一戰敵戰力 ×0.75；旗手照樣全滅', foe: 0.75 },
   shovel: { name: '掘墓鏟', desc: '每局兩次，打得過也能挖墳，兵力 ×3.5', digs: 2, dig: 2.5 },
   tricolor: { name: '三色冠', desc: '三種兵各占 15% 以上時，敵戰力 ×0.5（先鋒不算）', foe: 0.5 },
@@ -57,16 +57,19 @@ export const passGain = (g) => (g.trait === 'rebel' ? 0 : g.trait === 'loyal' ? 
 
 const moon = (id, name, desc, extra) => ({
   id, name, desc, scale: 10 ** (id - 1), reversed: false, fog: false, levy: 0, finalMult: 1,
-  returns: 0, streak: 1, vanguardNights: RULES.vanguardNights, vanguardShare: RULES.vanguardShare, hunt: false, ...extra,
+  returns: 0, streak: 1, vanguardNights: RULES.vanguardNights, vanguardShare: RULES.vanguardShare, hunt: false, keep: 0, startKing: RULES.startKing, ...extra,
 });
-/** returns：放走的人明晚以幾倍回來；streak：連兩夜打同兵種的收編倍率；hunt：先鋒只派國王最多的那種兵。 */
+/** returns：放走的人明晚以幾倍回來；streak：連兩夜打同兵種的收編倍率；hunt：先鋒只派國王最多的那種兵；
+ * keep：沒打的留在原地，每夜長成幾倍，長得比我方多就投靠國王（0＝當晚就投靠）。 */
 export const MOONS = [
-  moon(1, '初月', '沒有額外規則', { finalMult: 3.2 }),
-  moon(2, '歸月', '沒選的不投靠國王，明晚加倍回來攔你', { returns: 2, finalMult: 5 }),
+  moon(1, '初月', '沒打的留在原地長大，長得比你多就投靠國王', { keep: 1.4, startKing: { spear: 25, horse: 25, bow: 25 }, finalMult: 8 }),
+  moon(2, '歸月', '沒選的明晚加倍回來攔你；明晚是先鋒或決戰時，照樣投靠國王', { returns: 2, finalMult: 5 }),
   moon(3, '獵月', '第 3、6、9 夜都有先鋒，只派國王最多的那種兵', { hunt: true, vanguardNights: [3, 6, 9], vanguardShare: 0.6, finalMult: 5 }),
   moon(4, '連斬月', '連兩夜打同一種兵，收編 ×1.5', { streak: 1.5, finalMult: 4 }),
   moon(5, '終月', '歸月與連斬同時出現', { returns: 2, streak: 1.5, finalMult: 5.6 }),
 ];
+/** rules:2 的初月：沒打的當晚就投靠國王。只給存檔裡的舊局打完。 */
+const FIRST_MOON_V2 = moon(1, '初月', '沒有額外規則', { finalMult: 3.2 });
 /** 沒有 rules 欄的舊局用這張表打完。 */
 const OLD_MOONS = [
   moon(1, '初月', '沒有額外規則', {}),
@@ -77,7 +80,8 @@ const OLD_MOONS = [
 ];
 /** 該局適用的血月：看 state.rules 與 state.moon。 */
 export function moonOf(state) {
-  const table = state?.rules === 2 ? MOONS : OLD_MOONS;
+  if (state?.rules === 2 && state.moon === 1) return FIRST_MOON_V2;
+  const table = state?.rules >= 2 ? MOONS : OLD_MOONS;
   return table[state?.moon - 1] ?? table[0];
 }
 const has = (s, id) => s.relics?.includes(id) ?? false;
@@ -189,7 +193,17 @@ function flagProblem(s, type) {
   return null;
 }
 
-/** 明晚預告。先鋒人數以國王「現在」的兵力估算，今晚放走的人還會再加進去；歸月回來的人看 preview().passes。 */
+/** 大中小依實際人數重排；同數時照原本的大小。 */
+function resize(groups) {
+  const bySize = (a, b) => SIZES.indexOf(a.size) - SIZES.indexOf(b.size);
+  const order = [...groups].sort((a, b) => a.n - b.n || bySize(a, b));
+  return groups.map((g) => ({ ...g, size: SIZES[order.indexOf(g)] }));
+}
+/** 留下的群站回自己兵種的位置，其餘位置用新群。大中小沿用剛來時的：小群養大了還是小群（小棺照樣 ×3）。 */
+const settleHeld = (fresh, held) => (held?.length ? fresh.map((g) => held.find((h) => h.type === g.type) ?? g) : fresh);
+
+/** 明晚預告。初月平常只寫「空位會補上的新群」，因為誰留下要看今晚打誰；先鋒夜沒得選，就把留著的一起算進來。
+ *  先鋒人數以國王「現在」的兵力估算，今晚放走的人還會再加進去；歸月回來的人看 preview().passes。 */
 function forecast(s) {
   if (s.phase === 'final') return null;
   const m = moonOf(s);
@@ -197,7 +211,7 @@ function forecast(s) {
   const phase = phaseOf(night, m);
   if (phase === 'final') return { kind: 'final' };
   if (phase === 'vanguard') return { kind: 'vanguard', foe: vanguardOf(s.king, m) };
-  const { groups } = rollGroups(s.rng, night);
+  const groups = settleHeld(rollGroups(s.rng, night).groups, s.held);
   return { kind: 'groups', groups: m.fog ? groups.map((g) => ({ ...g, size: null, n: null, trait: null })) : groups };
 }
 
@@ -208,17 +222,13 @@ function enterNight(s, night, back = null) {
   s.phase = phaseOf(night, m);
   s.groups = [];
   s.foe = null;
-  if (s.rules === 2) s.back = back ?? empty();
+  if (s.rules >= 2) s.back = back ?? empty();
   if (s.phase === 'choose') {
     const rolled = rollGroups(s.rng, night);
-    s.groups = rolled.groups;
+    s.groups = settleHeld(rolled.groups, s.held);
     s.rng = rolled.rng;
-    if (back) {
-      const bySize = (a, b) => SIZES.indexOf(a.size) - SIZES.indexOf(b.size);
-      const merged = s.groups.map((g) => ({ ...g, n: g.n + back[g.type], back: back[g.type] }));
-      const order = [...merged].sort((a, b) => a.n - b.n || bySize(a, b));
-      s.groups = merged.map((g) => ({ ...g, size: SIZES[order.indexOf(g)] }));
-    }
+    if (s.held) s.held = [];
+    if (back) s.groups = resize(s.groups.map((g) => ({ ...g, n: g.n + back[g.type], back: back[g.type] })));
   } else {
     s.foe = s.phase === 'final' ? { ...s.king } : vanguardOf(s.king, m);
   }
@@ -235,15 +245,21 @@ function rollOffer(s) {
   return out.length ? out : null;
 }
 
-/** rules:1 只給舊局重播用。 */
-export function createRun({ seed = 1, moon: moonId = 1, pool = RELIC_ORDER.slice(0, RELIC_START), rules = 2 } = {}) {
+/** 新局用哪一版規則：初月是 3（養肥再吃），其他血月是 2。 */
+export const rulesFor = (moonId) => (moonId === 1 ? 3 : 2);
+
+/** rules:1 與初月的 rules:2 只給舊局重播用。 */
+export function createRun({ seed = 1, moon: wanted = 1, pool = RELIC_ORDER.slice(0, RELIC_START), rules } = {}) {
+  const moonId = MOONS[wanted - 1] ? wanted : 1;
+  const version = rules ?? rulesFor(moonId);
   const s = {
-    v: 1, ...(rules === 2 ? { rules } : {}), seed, rng: hashSeed(seed), moon: MOONS[moonId - 1] ? moonId : 1, night: 1, phase: 'choose',
-    army: only('spear', RULES.startArmy), king: { ...RULES.startKing },
+    v: 1, ...(version >= 2 ? { rules: version } : {}), seed, rng: hashSeed(seed), moon: moonId, night: 1, phase: 'choose',
+    army: only('spear', RULES.startArmy), king: { ...moonOf({ rules: version, moon: moonId }).startKing },
     groups: [], foe: null, next: null, bannerUsed: false, history: [],
-    ...(rules === 2 ? {
+    ...(version >= 2 ? {
       relics: [], offer: null, picks: [], pool: RELIC_ORDER.filter((id) => pool.includes(id)), digsLeft: 0, streak: null, back: empty(),
     } : {}),
+    ...(version >= 3 ? { held: [] } : {}), // 先鋒夜時，留在場邊的群
   };
   // 第 1 夜至少兩群打得贏：不合格就沿著同一條亂數往下重抽
   do enterNight(s, 1);
@@ -256,28 +272,58 @@ const returnsTomorrow = (s) => moonOf(s).returns > 0 && phaseOf(s.night + 1, moo
 
 /** 特性說明；歸月時死忠與叛軍講的是「回來」。 */
 export function traitDesc(id, state) {
-  return (state && returnsTomorrow(state) && RETURN_DESC[id]) || TRAITS[id].desc;
+  return (state && ((returnsTomorrow(state) && RETURN_DESC[id]) || (moonOf(state).keep > 0 && RUN_DESC[id]))) || TRAITS[id].desc;
 }
+const RUN_DESC = { loyal: '跑一個，國王多三個', rebel: '跑了也不投靠國王' };
 const RETURN_DESC = { loyal: '放走一個，明晚回來三個', rebel: '放走也不會回來' };
 
-/** 每一群放走時的去向；chosen 是被打的那群（挖墳為 null）。王冠只管投靠國王的人。 */
-function passesOf(s, chosen, main) {
+/** 沒打的這群會不會留下：長大後不超過我方戰後兵力 mine 才留；決戰前夜全部投靠。 */
+const grown = (s, g, rate = moonOf(s).keep) => Math.round(g.n * rate);
+const canStay = (s) => moonOf(s).keep > 0 && phaseOf(s.night + 1, moonOf(s)) !== 'final';
+
+/** 遺物說明；初月的同袍誓與小刀管的是「留不留得住」，而第 9 夜一個都留不住。 */
+export function relicDesc(id, state) {
+  if (!state || !moonOf(state).keep) return RELICS[id].desc;
+  const last = RULES.lastNight - 1;
+  return (state.night === last && LAST_KEEP_DESC[id]) || (state.night >= last - 1 && LATE_DESC[id]) || KEEP_DESC[id] || RELICS[id].desc;
+}
+const KEEP_DESC = { oath: '打跟主力同兵種的群，沒打的都不會跑，還長成 2 倍（第 9 夜除外）', coffin: '小群收編 ×3，大群收編減半；小群養大了還是小群', knife: '打最小的，最大那群不會跑去國王' };
+const LAST_KEEP_DESC = { oath: '打跟主力同兵種的群，今晚跑去國王的少一半' };
+const LATE_DESC = { crown: '收編 ×5，但第 9 夜沒打的一定投靠國王，而且 ×4' };
+
+/** 每一群沒被打時的去向；chosen 是被打的那群（挖墳為 null），mine 是我方戰後兵力。王冠只管投靠國王的人。 */
+function passesOf(s, chosen, main, mine) {
+  const m = moonOf(s);
   const back = returnsTomorrow(s);
   const boosts = [];
-  const passed = s.groups.filter((g) => g !== chosen);
   const leaves = (g) => passGain(g) > 0;
-  const oath = has(s, 'oath') && chosen?.type === main && passed.some(leaves);
-  const spared = has(s, 'knife') && chosen?.size === 'small' ? passed.find((g) => g.size === 'big' && leaves(g)) : null;
+  const stayable = canStay(s);
+  const others = s.groups.filter((g) => g !== chosen);
+  const sworn = has(s, 'oath') && chosen?.type === main;
+  // 小刀比的是今晚實際人數；沒有養群的血月，小群與大群就是最少與最多的那群
+  const [least, most] = m.keep ? [Math.min, Math.max].map((f) => s.groups.find((g) => g.n === f(...s.groups.map((x) => x.n))))
+    : ['small', 'big'].map((size) => s.groups.find((g) => g.size === size));
+  const small = has(s, 'knife') && chosen !== null && chosen === least;
+  // 初月的同袍誓：沒打的都留下，而且長得更快；小刀：最大那群留下。決戰前夜留不住，照舊
+  const bound = stayable && sworn;
+  const rate = bound ? RELICS.oath.keep : m.keep;
+  const pinned = stayable && !bound && small ? others.find((g) => g === most && grown(s, g) > mine) : null;
+  const passed = stayable ? others.filter((g) => !bound && g !== pinned && grown(s, g) > mine) : others;
+  const oath = sworn && passed.some(leaves);
+  const spared = small && !stayable ? passed.find((g) => g === most && leaves(g)) : null;
+  if (bound) boosts.push(boost('oath', 'king', `都留著 ${times(rate)}`));
+  if (pinned) boosts.push(boost('knife', 'king', '大群留著'));
   const crowned = !back && has(s, 'crown') && passed.some(leaves);
   const who = back ? '回來' : '國王';
   if (oath) boosts.push(boost('oath', 'king', `${who} ${times(RELICS.oath.king)}`));
   if (spared) boosts.push(boost('knife', 'king', back ? `大群回來 ${times(RELICS.knife.back)}` : '大群不投靠'));
   if (crowned) boosts.push(boost('crown', 'king', `${who} ${times(RELICS.crown.king)}`));
-  const base = (g) => (back && g.trait !== 'loyal' && g.trait !== 'rebel' ? g.n * moonOf(s).returns : passGain(g));
+  const base = (g) => (back && g.trait !== 'loyal' && g.trait !== 'rebel' ? g.n * m.returns : passGain(g));
   const passes = s.groups.map((g) => {
     if (g === chosen) return null;
+    if (!passed.includes(g)) return { n: 0, back: 0, stay: grown(s, g, rate) };
     const n = Math.round(base(g) * (g !== spared ? 1 : back ? RELICS.knife.back : 0) * (oath ? RELICS.oath.king : 1) * (crowned ? RELICS.crown.king : 1));
-    return back ? { n: 0, back: n } : { n, back: 0 };
+    return { ...(back ? { n: 0, back: n } : { n, back: 0 }), ...(m.keep ? { stay: 0 } : {}) };
   });
   return { boosts, passes };
 }
@@ -342,7 +388,7 @@ function resolve(s, action) {
     const shovel = s.digsLeft > 0;
     if (!shovel && s.groups.some((g) => before > strength(s, only(g.type, g.n), mainBefore, 'fight').effective)) return fail('還有打得贏的敵人');
     const gainedArmy = only(mainBefore, Math.max(1, Math.round(before * (shovel ? RELICS.shovel.dig : RULES.dig))));
-    const { passes, boosts } = passesOf(s, null, mainBefore);
+    const { passes, boosts } = passesOf(s, null, mainBefore, before + total(gainedArmy));
     return finish({
       win: true, effective: 0, survivors: before, gainedArmy, lost: empty(), foe: null, mainUsed: mainBefore,
       armyAfter: add(s.army, gainedArmy), kingAfter: levied(joined(passes), m.levy), passes, back: returning(passes), shovel,
@@ -363,10 +409,10 @@ function resolve(s, action) {
   const foe = group ? only(group.type, group.n) : { ...s.foe };
   const { effective, boosts: foeBoosts } = strength(s, foe, mainUsed, group ? 'fight' : s.phase);
   const win = before > effective;
-  const { passes, boosts: kingBoosts } = group ? passesOf(s, group, mainUsed) : { passes: [], boosts: [] };
+  const leaving = (mine) => (group ? passesOf(s, group, mainUsed, mine) : { passes: [], boosts: [] });
   const gainBase = total(foe);
   if (!win) {
-    if (group) return { ...fail('打不過'), effective, foe, gainBase, passes, boosts: foeBoosts };
+    if (group) return { ...fail('打不過'), effective, foe, gainBase, passes: leaving(before).passes, boosts: foeBoosts };
     return finish({
       win, effective, survivors: 0, gainedArmy: empty(), lost: { ...s.army }, foe, mainUsed,
       armyAfter: empty(), kingAfter: { ...s.king }, boosts: foeBoosts, back: empty(),
@@ -376,6 +422,7 @@ function resolve(s, action) {
   if (banner != null) left[banner] = 0;
   const survivors = total(left);
   const { gainedArmy, gainMult, boosts } = gainOf(s, foe, group, mainUsed, before, survivors);
+  const { passes, boosts: kingBoosts } = leaving(survivors + total(gainedArmy));
   let king = group ? joined(passes) : sub(s.king, foe);
   if (s.phase !== 'final') king = levied(king, m.levy);
   return finish({
@@ -407,8 +454,9 @@ export function act(state, action) {
   const flagged = action.banner != null && kind !== 'dig';
   const passed = state.groups.flatMap((g, i) => (r.passes[i] ? [{
     type: g.type, n: r.passes[i].n, met: g.n, trait: g.trait ?? null, ...(r.passes[i].back ? { back: r.passes[i].back } : {}),
+    ...(r.passes[i].stay ? { stay: r.passes[i].stay } : {}),
   }] : []));
-  const isNew = state.rules === 2;
+  const isNew = state.rules >= 2;
   // 只換掉會變的部分，其餘與舊狀態共用（從不就地修改）
   const s = {
     ...state, army: { ...r.armyAfter }, king: { ...r.kingAfter }, bannerUsed: state.bannerUsed || flagged,
@@ -425,12 +473,17 @@ export function act(state, action) {
     s.streak = kind === 'fight' ? state.groups[action.index].type : null;
     if (r.shovel) s.digsLeft = state.digsLeft - 1;
   }
+  // 先鋒夜原封不動；其他夜把留下的群換成長大後的樣子，kept 是養了幾夜
+  if (s.held && kind !== 'vanguard') {
+    s.held = state.groups.flatMap((g, i) => (r.passes[i]?.stay ? [{ ...g, n: r.passes[i].stay, kept: (g.kept ?? 0) + 1 }] : []));
+  }
   if (!r.win || kind === 'final') {
     s.phase = r.win ? 'won' : 'lost';
     s.groups = [];
     s.foe = null;
     s.next = null;
     if (isNew) s.back = empty();
+    if (s.held) s.held = [];
   } else {
     enterNight(s, s.night + 1, total(r.back) ? r.back : null);
     if (isNew && (state.night === 1 || kind === 'vanguard') && s.phase !== 'final') s.offer = rollOffer(s);
