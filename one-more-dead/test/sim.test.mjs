@@ -1,16 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MOONS, RULES, TRAITS, TYPES, act, apportion, createRun, finalOdds, killGain, mainType, multiplier, passGain, preview, summary, total,
+  MOONS, RELICS, RELIC_ORDER, RELIC_START, RULES, TRAITS, TYPES, act, apportion, canFlag, createRun, finalOdds, killGain, mainType, moonOf, multiplier,
+  passGain, preview, summary, total, traitDesc,
 } from '../src/sim.js';
-import { KEY, defaults, load, save } from '../src/save.js';
+import { KEY, defaults, load, save, settleRun } from '../src/save.js';
 
 const army = (spear, horse, bow) => ({ spear, horse, bow });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} 應等於 ${b}`);
 const over = (s) => s.phase === 'won' || s.phase === 'lost';
 function lcg(x) { return () => (x = (x * 48271) % 2147483647) / 2147483647; }
 
+/** 有遺物要挑就挑第一件，讓只關心戰鬥的測試走下去。 */
+const ready = (s) => (s.offer ? act(s, { type: 'relic', id: s.offer[0] }).state : s);
+/** 舊局：沒有 rules 欄。 */
+const oldRun = (options) => createRun({ ...options, rules: 1 });
+
 function actions(s) {
+  if (s.offer) return s.offer.map((id) => ({ type: 'relic', id }));
   const base = s.phase === 'choose' ? [0, 1, 2].map((index) => ({ type: 'fight', index })) : [{ type: 'fight' }];
   return [...base, ...base.flatMap((a) => TYPES.map((banner) => ({ ...a, banner }))), { type: 'dig' }]
     .filter((a) => preview(s, a).ok);
@@ -23,11 +30,11 @@ function pick(s, rnd) {
   return from[Math.floor(rnd() * from.length)];
 }
 /** 走到指定階段的真實狀態。 */
-function reach(phase, moon = 1) {
+function reach(phase, moon = 1, make = createRun) {
   for (let i = 1; i < 500; i++) {
-    let s = createRun({ seed: `reach-${i}`, moon });
+    let s = make({ seed: `reach-${i}`, moon });
     const rnd = lcg(i);
-    while (!over(s) && s.phase !== phase) s = act(s, pick(s, rnd)).state;
+    while (!over(s) && (s.phase !== phase || s.offer)) s = act(s, pick(s, rnd)).state;
     if (s.phase === phase) return s;
   }
   throw new Error(`走不到 ${phase}`);
@@ -37,12 +44,13 @@ const fightState = (mine, groups, extra = {}) => ({
   groups: groups.map(([type, n], i) => ({ type, size: ['small', 'mid', 'big'][i], n })), ...extra,
 });
 
-test('相剋：槍剋騎、騎剋弓、弓剋槍；血月 2 顛倒', () => {
+test('相剋：槍剋騎、騎剋弓、弓剋槍；只有舊局的血月 2 顛倒', () => {
   for (const [a, b] of [['spear', 'horse'], ['horse', 'bow'], ['bow', 'spear']]) {
-    assert.equal(multiplier(a, b, 1), RULES.strong);
-    assert.equal(multiplier(b, a, 1), RULES.weak);
-    assert.equal(multiplier(a, b, 2), RULES.weak);
-    assert.equal(multiplier(b, a, 2), RULES.strong);
+    assert.equal(multiplier(a, b), RULES.strong);
+    assert.equal(multiplier(a, b, { rules: 2, moon: 2 }), RULES.strong);
+    assert.equal(multiplier(b, a, { moon: 1 }), RULES.weak);
+    assert.equal(multiplier(a, b, { moon: 2 }), RULES.weak);
+    assert.equal(multiplier(b, a, { moon: 2 }), RULES.strong);
     assert.equal(multiplier(a, a, 2), 1);
   }
   assert.ok(RULES.strong < 1 && RULES.weak > 1);
@@ -161,7 +169,7 @@ test('第 4、7 夜是先鋒，第 10 夜是決戰，前一夜有預告', () => 
   while (!over(s)) {
     phases.push(s.phase);
     nexts.push(s.next?.kind ?? null);
-    s = act(s, { type: 'fight', index: 0 }).state;
+    s = ready(act(s, { type: 'fight', index: 0 }).state);
   }
   const c = 'choose', v = 'vanguard', g = 'groups';
   assert.deepEqual(phases, [c, c, c, v, c, c, v, c, c, 'final']);
@@ -170,10 +178,13 @@ test('第 4、7 夜是先鋒，第 10 夜是決戰，前一夜有預告', () => 
   assert.equal(s.night, 10);
 });
 
-test('明晚預告就是明晚真的來的三群；有霧時大小與人數都是 null，先鋒預告照常', () => {
-  for (const { id, fog } of MOONS) {
-    const s = createRun({ seed: 'fog', moon: id });
-    const later = act(s, pick(s, () => 0)).state;
+test('明晚預告就是明晚真的來的三群；舊局有霧時大小與人數都是 null，先鋒預告照常', () => {
+  for (const make of [createRun, oldRun]) for (const { id } of MOONS) {
+    const s = make({ seed: 'fog', moon: id });
+    const { fog, returns, vanguardNights } = moonOf(s);
+    assert.equal(fog, make === oldRun && (id === 3 || id === 5));
+    if (returns || vanguardNights[0] !== 4) continue; // 歸月與獵月另外測
+    const later = ready(act(s, pick(s, () => 0)).state);
     assert.equal(later.night, 2);
     assert.deepEqual(s.next.groups, later.groups.map((g) => (fog ? { ...g, size: null, n: null, trait: null } : g)));
     const third = act(later, pick(later, () => 0)).state;
@@ -199,14 +210,14 @@ test('換旗：以指定兵種為主力，戰後舊的全滅、新加入的保�
   assert.equal(act(s, { type: 'fight', index: 0, banner: 'horse' }).state.army.horse, 20);
   assert.equal(preview(s, { ...flag, banner: 'spear' }).ok, false, '已是主力');
   assert.equal(preview(s, { ...flag, banner: 'bow' }).ok, false, '手上沒有');
-  const mixed = { ...state, army: army(500, 400, 0), groups: s.groups, phase: 'choose' };
+  const mixed = { ...state, army: army(500, 400, 0), groups: s.groups, phase: 'choose', offer: null };
   assert.equal(preview(mixed, flag).ok, false, '用過了');
   assert.equal(preview(mixed, { type: 'fight', index: 1 }).ok, true);
 });
 
 test('先鋒與決戰也能換旗', () => {
   for (const phase of ['vanguard', 'final']) {
-    const s = { ...reach(phase), army: army(60000, 40000, 0), bannerUsed: false };
+    const s = { ...reach(phase), army: army(60000, 40000, 0), bannerUsed: false, relics: [] };
     const { state, event } = act(s, { type: 'fight', banner: 'horse' });
     assert.equal(event.mainUsed, 'horse');
     assert.equal(state.army.horse, s.foe.horse);
@@ -214,28 +225,31 @@ test('先鋒與決戰也能換旗', () => {
 });
 
 test('決戰：對上國王全軍並套用決戰倍率，finalOdds 與實際一致', () => {
-  for (const { id, finalMult } of MOONS) {
-    const s = reach('final', id);
+  for (const make of [createRun, oldRun]) for (const { id } of MOONS) {
+    const s = { ...reach('final', id, make), relics: [] };
+    const { finalMult } = moonOf(s);
     assert.deepEqual(s.foe, s.king);
     assert.equal(s.next, null);
     const main = mainType(s.army);
-    const effective = TYPES.reduce((n, t) => n + s.king[t] * multiplier(main, t, id), 0) * finalMult;
+    const effective = TYPES.reduce((n, t) => n + s.king[t] * multiplier(main, t, s), 0) * finalMult;
     const odds = finalOdds(s);
     near(odds.effective, effective);
     const { state, event } = act(s, { type: 'fight' });
     assert.equal(event.kind, 'final');
     assert.equal(state.phase, odds.win ? 'won' : 'lost');
 
-    const enough = { ...s, army: army(Math.floor(s.king.horse * 2 + total(s.king) * 2), 0, 0) };
+    const enough = { ...s, army: army(Math.floor(total(s.king) * 2 * finalMult + 1), 0, 0) };
     const won = act(enough, { type: 'fight' }).state;
     assert.equal(won.phase, 'won');
     assert.equal(total(won.king), 0);
   }
 });
 
-test('徵兵：國王每夜多出固定比例', () => {
-  for (const { id, levy } of MOONS) {
-    const s = createRun({ seed: 5, moon: id });
+test('舊局徵兵：國王每夜多出固定比例', () => {
+  for (const { id } of MOONS) {
+    const s = oldRun({ seed: 5, moon: id });
+    const { levy } = moonOf(s);
+    assert.equal(levy, id >= 4 ? 0.03 : 0);
     const { state, event } = act(s, pick(s, () => 0));
     const base = total(s.king) + event.passed.reduce((n, g) => n + g.n, 0);
     assert.equal(total(state.king), base + Math.round(base * levy));
@@ -260,8 +274,8 @@ test('長跑：不改動輸入、JSON 來回可繼續、無負數或 NaN、previ
     else if (o && typeof o === 'object') for (const k in o) numbers(o[k], `${where}.${k}`);
   };
   const ends = { won: 0, lost: 0 };
-  for (const { id } of MOONS) for (let i = 1; i <= 400; i++) {
-    let s = createRun({ seed: i, moon: id });
+  for (const make of [createRun, oldRun]) for (const { id } of MOONS) for (let i = 1; i <= 300; i++) {
+    let s = make({ seed: i, moon: id, pool: RELIC_ORDER });
     const rnd = lcg(i);
     let steps = 0;
     while (!over(s)) {
@@ -282,6 +296,7 @@ test('長跑：不改動輸入、JSON 來回可繼續、無負數或 NaN、previ
         assert.equal(flagWin, real);
       }
       assert.equal(p.after, p.survivors + p.gained);
+      if (a.type === 'relic') { s = state; steps++; continue; }
       for (const t of TYPES) {
         assert.equal(event.armyAfter[t], event.armyBefore[t] - event.lost[t] + event.gained[t]);
         assert.ok(Number.isInteger(state.army[t]) && Number.isInteger(state.king[t]));
@@ -290,12 +305,12 @@ test('長跑：不改動輸入、JSON 來回可繼續、無負數或 NaN、previ
       numbers(event, 'event');
       numbers(summary(state), 'summary');
       s = state;
-      assert.ok(++steps <= 10);
+      assert.ok(++steps <= 14);
     }
     ends[s.phase]++;
     assert.equal(s.history.length, s.night);
     if (s.phase === 'won') assert.equal(s.night, 10);
-    else assert.ok([4, 7, 10].includes(s.night));
+    else assert.ok([...moonOf(s).vanguardNights, 10].includes(s.night));
     assert.equal(preview(s, { type: 'dig' }).ok, false);
   }
   assert.ok(ends.won > 0 && ends.lost > 0, JSON.stringify(ends));
@@ -332,7 +347,7 @@ test('特性：第 2 夜起每個一般夜恰一群，大小符合限制，三�
         assert.ok(g.trait === 'rebel' ? g.size === 'big' : g.size !== 'big');
         seen[g.trait] = (seen[g.trait] || 0) + 1;
       }
-      s = act(s, { type: 'fight', index: 0 }).state;
+      s = ready(act(s, { type: 'fight', index: 0 }).state);
     }
   }
   assert.deepEqual(Object.keys(seen).sort(), Object.keys(TRAITS).sort());
@@ -366,7 +381,7 @@ test('特性名稱與說明夠短', () => {
 });
 
 const finalState = (mine, king, extra = {}) => ({
-  ...createRun({ seed: 1 }), night: 10, phase: 'final', groups: [], next: null, army: mine, king, foe: king, ...extra,
+  ...oldRun({ seed: 1 }), night: 10, phase: 'final', groups: [], next: null, army: mine, king, foe: king, ...extra,
 });
 const lose = (s, action = { type: 'fight' }) => {
   const end = act(s, action).state;
@@ -405,12 +420,12 @@ test('結算提示：威脅最大的兵種算進相剋，差幾人算得對', ()
 test('結算提示：隨機打到輸，提到換旗的都驗算過', () => {
   let hinted = 0;
   for (let i = 1; i <= 600; i++) {
-    let s = createRun({ seed: `tip-${i}`, moon: (i % 5) + 1 });
+    let s = createRun({ seed: `tip-${i}`, moon: (i % 5) + 1, pool: RELIC_ORDER });
     const rnd = lcg(i);
     let prev;
     while (!over(s)) { prev = s; s = act(s, pick(s, rnd)).state; }
     if (s.phase !== 'lost') continue;
-    const flags = prev.bannerUsed || s.bannerUsed ? [] : TYPES.filter((banner) => {
+    const flags = s.bannerUsed && !s.relics.includes('banners') ? [] : TYPES.filter((banner) => {
       const p = preview(prev, { type: 'fight', banner });
       return p.ok && p.win;
     });
@@ -432,9 +447,9 @@ function winnable(s) {
 test('關鍵一夜：重播得回當夜，說能贏就真的能贏，而且夠快', () => {
   let found = 0, sure = 0, lost = 0, slowest = 0;
   for (let i = 1; i <= 500; i++) {
-    let s = createRun({ seed: `turn-${i}`, moon: (i % 5) + 1 });
+    let s = createRun({ seed: `turn-${i}`, moon: (i % 5) + 1, pool: RELIC_ORDER });
     const rnd = lcg(i), states = [];
-    while (!over(s)) { states.push(s); s = act(s, pick(s, rnd)).state; }
+    while (!over(s)) { if (!s.offer) states.push(s); s = act(s, pick(s, rnd)).state; }
     const before = JSON.stringify(s);
     const t0 = performance.now();
     const { turning } = summary(s);
@@ -459,6 +474,7 @@ test('關鍵一夜：重播得回當夜，說能贏就真的能贏，而且夠�
     const flagNight = turning.text.includes('決戰換旗') ? 10 : Number(turning.text.match(/第 (\d+) 夜換旗/)?.[1]);
     let x = after;
     while (!over(x)) {
+      if (x.offer) x = act(x, { type: 'relic', id: s.picks.find((p) => p.night === x.night).id }).state;
       const h = s.history[x.night - 1];
       const a = h.kind === 'dig' ? { type: 'dig' } : { type: 'fight' };
       if (h.kind === 'fight') a.index = x.groups.findIndex((g) => g.type === h.type);
@@ -483,9 +499,9 @@ test('關鍵一夜：紀錄對不上就回 null，不亂說', () => {
 const box = (value) => ({ value, getItem() { return this.value; }, setItem(k, v) { assert.equal(k, KEY); this.value = v; } });
 
 test('存檔來回：每個階段都讀得回來而且能繼續', () => {
-  const states = ['choose', 'vanguard', 'final', 'won', 'lost'].flatMap((p) => [1, 3, 5].map((m) => reach(p, m)));
+  const states = ['choose', 'vanguard', 'final', 'won', 'lost'].flatMap((p) => [1, 2, 3, 5].flatMap((m) => [reach(p, m), reach(p, m, oldRun)]));
   for (const run of states) {
-    const data = { ...defaults(), unlocked: 5, best: { 1: 900, 3: 40 }, wins: 2, runs: 7, raised: 1234, muted: true, run };
+    const data = { ...defaults(), unlocked: 5, best: { 1: 900, 3: 40 }, bestOld: { 2: 7 }, relicsOpen: 11, seen: { solo: 2 }, relicWins: { solo: 1 }, wins: 2, runs: 7, raised: 1234, muted: true, run };
     const st = box(null);
     assert.equal(save(st, data), true);
     const back = load(st);
@@ -495,7 +511,7 @@ test('存檔來回：每個階段都讀得回來而且能繼續', () => {
 });
 
 test('舊存檔沒有特性：當成 null 讀進來，可以繼續', () => {
-  let run = act(createRun({ seed: 4 }), pick(createRun({ seed: 4 }), () => 0)).state;
+  const run = act(oldRun({ seed: 4 }), pick(oldRun({ seed: 4 }), () => 0)).state;
   const old = JSON.parse(JSON.stringify(run, (k, v) => (k === 'trait' || k === 'met' ? undefined : v)));
   const back = load(box(JSON.stringify({ ...defaults(), run: old }))).run;
   assert.ok([...back.groups, ...(back.next.groups ?? [])].every((g) => g.trait === null));
@@ -527,5 +543,429 @@ test('壞存檔不丟例外；只有那一局壞掉時保留其他進度', () =>
     assert.equal(d.wins, 4);
   }
   const odd = load(box(JSON.stringify({ v: 1, unlocked: 99, best: { 1: 'x', 9: 3, 2: 8 }, wins: -2, runs: null, muted: 'yes' })));
-  assert.deepEqual(odd, { ...defaults(), best: { 2: 8 } });
+  assert.deepEqual(odd, { ...defaults(), bestOld: { 2: 8 } }, '第一版的最佳移到舊制');
+});
+
+// ---- 第二版：遺物與新血月 ----
+
+/** 帶著指定遺物、站在一般夜的狀態。 */
+const withRelics = (relics, mine, groups, extra = {}) => ({
+  ...fightState(mine, groups.map(([type, n]) => [type, n]), { night: 5, relics, digsLeft: relics.includes('shovel') ? RELICS.shovel.digs : 0, ...extra }),
+});
+const three = [['spear', 20], ['horse', 30], ['bow', 40]];
+const texts = (p, kind) => p.boosts.filter((b) => b.kind === kind).map((b) => b.id);
+const fight = (index, banner) => ({ type: 'fight', index, ...(banner ? { banner } : {}) });
+
+test('遺物表：12 件，初始 8 件包含三套組合，說明裡的數字和規則一致', () => {
+  assert.equal(RELIC_ORDER.length, 12);
+  assert.deepEqual(RELIC_ORDER.slice(0, RELIC_START), ['furnace', 'solo', 'spite', 'pact', 'coffin', 'crown', 'nail', 'oath']);
+  for (const [id, { name, desc, ...n }] of Object.entries(RELICS)) {
+    assert.ok(name.length >= 2 && name.length <= 4 && desc.length <= 32, id);
+    if (n.foe) assert.ok(desc.includes(`×${n.foe}`), id);
+    if (n.gain) assert.ok(desc.includes(`×${n.gain}`), id);
+  }
+  assert.ok(RELICS.crown.desc.includes(`×${RELICS.crown.king}`));
+  assert.ok(RELICS.shovel.desc.includes(`×${1 + RELICS.shovel.dig}`));
+  assert.equal(RELICS.oath.king, 0.5);
+  assert.equal(RELICS.pact.left, 0.7);
+  assert.equal(RELICS.coffin.big, 0.5);
+  assert.equal(RULES.soloShare, 0.8);
+  assert.equal(RULES.tricolorShare, 0.15);
+  assert.ok(RELICS.tricolor.desc.includes('15%'));
+});
+
+test('熔爐：收編全變成這一戰的主力，先鋒也算；換旗時變成旗手', () => {
+  const s = withRelics(['furnace'], army(100, 60, 0), three);
+  const n = Math.round(40 * RELICS.furnace.gain);
+  assert.deepEqual(act(s, fight(2)).event.gained, army(n, 0, 0));
+  const flag = act(s, fight(2, 'horse'));
+  assert.deepEqual(flag.event.gained, army(0, n, 0));
+  assert.equal(flag.state.army.horse, n, '舊旗手全滅，新加入的留下');
+  assert.ok(texts(preview(s, fight(2)), 'gain').includes('furnace'));
+  const v = { ...s, night: 4, phase: 'vanguard', groups: [], foe: army(5, 5, 5), army: army(500, 0, 0) };
+  assert.deepEqual(act(v, { type: 'fight' }).event.gained, army(Math.round(15 * RELICS.furnace.gain), 0, 0));
+});
+
+test('獨旗：一種兵占八成以上才減敵戰力', () => {
+  for (const [mine, on] of [[army(100, 0, 0), true], [army(80, 20, 0), true], [army(79, 21, 0), false]]) {
+    const p = preview(withRelics(['solo'], mine, three), fight(0));
+    near(p.effective, 20 * (on ? RELICS.solo.foe : 1));
+    assert.deepEqual(texts(p, 'foe'), on ? ['solo'] : []);
+  }
+});
+
+test('逆骨：只在敵群剋這一戰的主力時觸發', () => {
+  const s = withRelics(['spite'], army(100, 0, 0), three);
+  assert.equal(preview(s, fight(2)).gained, 40 * RELICS.spite.gain);
+  assert.equal(preview(s, fight(0)).gained, 20);
+  assert.equal(preview(s, fight(1)).gained, 30);
+  assert.equal(preview({ ...s, army: army(60, 40, 0) }, fight(2, 'horse')).gained, 40, '換騎兵就不被弓剋');
+});
+
+test('血契：戰損超過三成才觸發', () => {
+  const at = (n) => preview(withRelics(['pact'], army(100, 0, 0), [['spear', n], ['horse', 1], ['bow', 1]]), fight(0));
+  assert.equal(at(71).survivors, 70);
+  assert.equal(at(71).gained, 71, '剛好三成不算');
+  assert.equal(at(73).gained, 73 * RELICS.pact.gain);
+});
+
+test('小棺：小群加倍、大群減半、中群不變', () => {
+  const s = withRelics(['coffin'], army(100, 0, 0), [['spear', 21], ['horse', 30], ['bow', 41]]);
+  assert.deepEqual([0, 1, 2].map((i) => preview(s, fight(i)).gained), [21 * RELICS.coffin.gain, 30, Math.round(41 * RELICS.coffin.big)]);
+});
+
+test('飢餓王冠：收編與投靠都放大，叛軍仍不投靠，國王扣的先鋒不放大', () => {
+  const s = withRelics(['crown'], army(100, 0, 0), three);
+  s.groups[2].trait = 'rebel';
+  const { state, event } = act(s, fight(0));
+  assert.equal(total(event.gained), 20 * RELICS.crown.gain);
+  assert.deepEqual(state.king, army(10, 10 + 30 * RELICS.crown.king, 10));
+  assert.deepEqual(texts(preview(s, fight(0)), 'king'), ['crown']);
+  const v = { ...s, night: 4, phase: 'vanguard', groups: [], foe: army(4, 4, 4), army: army(500, 0, 0) };
+  const won = act(v, { type: 'fight' });
+  assert.equal(total(won.event.gained), 12, '先鋒不吃王冠');
+  assert.deepEqual(won.state.king, army(6, 6, 6));
+});
+
+test('弒君釘：先鋒與決戰砍敵方最多的兵種，一般夜無效', () => {
+  assert.equal(preview(withRelics(['nail'], army(100, 0, 0), three), fight(0)).effective, 20);
+  for (const phase of ['vanguard', 'final']) {
+    const foe = army(10, 20, 60);
+    const s = withRelics(['nail'], army(500, 0, 0), three, { phase, night: phase === 'final' ? 10 : 4, groups: [], foe, king: foe });
+    near(preview(s, { type: 'fight' }).effective, (10 + 20 * 0.5 + 60 * 1.5 * RELICS.nail.foe) * (phase === 'final' ? moonOf(s).finalMult : 1));
+  }
+});
+
+test('同袍誓：打同兵種時放走的只有一半投靠；小刀：打最小的，最大的不投靠；兩件相乘', () => {
+  const gain = (relics, i, banner) => {
+    const s = withRelics(relics, army(100, 60, 0), three);
+    const { state, event } = act(s, fight(i, banner));
+    assert.deepEqual(event.passed.map((p) => p.n), preview(s, fight(i, banner)).passes.filter(Boolean).map((p) => p.n));
+    return TYPES.map((t) => state.king[t] - s.king[t]);
+  };
+  assert.deepEqual(gain(['oath'], 0), [0, 15, 20]);
+  assert.deepEqual(gain(['oath'], 1), [20, 0, 40]);
+  assert.deepEqual(gain(['oath'], 1, 'horse'), [10, 0, 20], '看這一戰的主力');
+  assert.deepEqual(gain(['knife'], 0), [0, 30, 0]);
+  assert.deepEqual(gain(['knife'], 1), [20, 0, 40]);
+  assert.deepEqual(gain(['oath', 'knife'], 0), [0, 15, 0]);
+});
+
+test('百面旗：不限次數，換旗那一戰敵戰力再降，旗手照樣全滅', () => {
+  const s = withRelics(['banners'], army(60, 40, 0), three, { bannerUsed: true });
+  assert.equal(canFlag(s, 'horse'), true);
+  assert.equal(canFlag(s, 'spear'), false);
+  assert.equal(canFlag(s, 'bow'), false);
+  assert.equal(canFlag({ ...s, relics: [] }, 'horse'), false);
+  assert.equal(canFlag({ ...s, relics: [], bannerUsed: false }, 'horse'), true);
+  const p = preview(s, fight(2, 'horse'));
+  near(p.effective, 40 * RULES.strong * RELICS.banners.foe);
+  assert.equal(p.armyAfter.horse, 0);
+  assert.equal(preview(s, fight(0)).effective, 20);
+});
+
+test('掘墓鏟：打得過也能挖，兩次用完回到舊規則', () => {
+  let s = withRelics(['shovel'], army(100, 0, 0), three);
+  for (let left = RELICS.shovel.digs; left > 0; left--) {
+    assert.equal(s.digsLeft, left);
+    const { state } = act(s, { type: 'dig' });
+    assert.equal(state.army.spear, Math.round(100 * (1 + RELICS.shovel.dig)));
+    s = { ...s, digsLeft: state.digsLeft };
+  }
+  assert.equal(preview(s, { type: 'dig' }).reason, '還有打得贏的敵人');
+  const taken = act({ ...createRun({ seed: 1 }), offer: ['shovel'] }, { type: 'relic', id: 'shovel' }).state;
+  assert.equal(taken.digsLeft, RELICS.shovel.digs);
+});
+
+test('三色冠：三種兵都占 15% 以上才減敵戰力；決戰算，先鋒不算', () => {
+  near(preview(withRelics(['tricolor'], army(70, 15, 15), three), fight(0)).effective, 20 * RELICS.tricolor.foe);
+  assert.equal(preview(withRelics(['tricolor'], army(71, 15, 14), three), fight(0)).effective, 20);
+  for (const phase of ['vanguard', 'final']) {
+    const foe = army(40, 0, 0);
+    const s = withRelics(['tricolor'], army(700, 150, 150), three, { phase, night: phase === 'final' ? 10 : 4, groups: [], foe, king: foe });
+    const p = preview(s, { type: 'fight' });
+    near(p.effective, phase === 'final' ? 40 * RELICS.tricolor.foe * moonOf(s).finalMult : 40);
+    assert.deepEqual(texts(p, 'foe'), phase === 'final' ? ['tricolor'] : []);
+    if (phase === 'final') near(finalOdds(s).effective, p.effective);
+  }
+});
+
+test('加成彼此相乘：逆骨＋血契＋王冠＋雙魂；預覽寫明每一項', () => {
+  const s = withRelics(['spite', 'pact', 'crown'], army(100, 0, 0), [['spear', 1], ['horse', 1], ['bow', 60]]);
+  s.groups[2].trait = 'twin';
+  const p = preview(s, fight(2));
+  const mult = RELICS.spite.gain * RELICS.pact.gain * RELICS.crown.gain * RULES.twinGain;
+  assert.equal(p.gainBase, 60);
+  assert.equal(p.gainMult, mult);
+  assert.equal(p.gained, 60 * mult);
+  assert.deepEqual(texts(p, 'gain'), ['twin', 'spite', 'pact', 'crown']);
+  assert.ok(p.boosts.some((b) => b.text === `逆骨 ×${RELICS.spite.gain}`));
+  const { event } = act(s, fight(2));
+  for (const k of ['boosts', 'gainBase', 'gainMult']) assert.deepEqual(event[k], p[k]);
+  // 敵戰力的減免也相乘
+  near(preview(withRelics(['solo', 'nail'], army(500, 0, 0), three, { phase: 'vanguard', night: 4, groups: [], foe: army(40, 0, 0) }), { type: 'fight' }).effective,
+    40 * RELICS.nail.foe * RELICS.solo.foe);
+});
+
+test('三選一：不重複、可重播、不影響敵群，沒挑之前什麼都不能做', () => {
+  for (let seed = 1; seed <= 200; seed++) for (const moon of [1, 3]) {
+    let s = { ...createRun({ seed, moon }), army: army(1e6, 0, 0) };
+    const plain = [], nights = [];
+    while (!over(s)) {
+      if (s.offer) {
+        nights.push(s.night);
+        assert.equal(new Set(s.offer).size, 3);
+        assert.ok(s.offer.every((id) => s.pool.includes(id) && !s.relics.includes(id)));
+        for (const a of [fight(0), { type: 'fight' }, { type: 'dig' }]) {
+          assert.equal(preview(s, a).reason, '先挑一件遺物');
+          assert.equal(act(s, a).event, null);
+        }
+        assert.equal(act(s, { type: 'relic', id: 'nope' }).event, null);
+        const id = s.offer[seed % 3];
+        const next = act(s, { type: 'relic', id });
+        assert.deepEqual(next.event, { kind: 'relic', id });
+        assert.deepEqual(next.state.groups, s.groups);
+        s = next.state;
+        assert.equal(act(s, { type: 'relic', id }).event, null);
+      }
+      plain.push(s.groups);
+      s = act(s, { type: 'fight', index: 0 }).state;
+    }
+    assert.deepEqual(nights, moon === 3 ? [2, 4, 7] : [2, 5, 8]);
+    assert.equal(s.relics.length, nights.length);
+    assert.deepEqual(s.picks.map((p) => p.id), s.relics);
+    let again = { ...createRun({ seed, moon }), army: army(1e6, 0, 0) };
+    for (const groups of plain) {
+      if (again.offer) again = act(again, { type: 'relic', id: s.picks.find((p) => p.night === again.night).id }).state;
+      assert.deepEqual(again.groups, groups);
+      again = act(again, { type: 'fight', index: 0 }).state;
+    }
+    assert.deepEqual(again, s);
+  }
+});
+
+test('只會抽到開放的遺物', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const s = createRun({ seed });
+    const next = act(s, pick(s, () => 0)).state;
+    assert.ok(next.offer.every((id) => RELIC_ORDER.indexOf(id) < RELIC_START));
+  }
+});
+
+test('第 9 夜看到的決戰勝負，和實際決戰一致（含遺物與決戰倍率）', () => {
+  const met = {};
+  for (const { id } of MOONS) for (let i = 1; i <= 300; i++) {
+    let s = createRun({ seed: `odds-${i}`, moon: id, pool: RELIC_ORDER });
+    const rnd = lcg(i);
+    let last = null;
+    while (!over(s)) {
+      const a = pick(s, rnd);
+      if (s.phase === 'final' && !s.offer) {
+        const odds = finalOdds(s);
+        const real = preview(s, { type: 'fight' });
+        near(odds.effective, real.effective);
+        assert.equal(act(s, { type: 'fight' }).state.phase, odds.win ? 'won' : 'lost');
+        if (last) { assert.equal(last.win, odds.win); assert.equal(last.effective, odds.effective); }
+        for (const t of TYPES) if (canFlag(s, t)) near(finalOdds(s, t).effective, preview(s, { type: 'fight', banner: t }).effective);
+        for (const b of real.boosts) met[b.id] = true;
+      }
+      last = s.offer ? last : preview(s, a).finalAfter;
+      s = act(s, a).state;
+    }
+  }
+  for (const id of ['nail', 'solo', 'tricolor']) assert.ok(met[id], `${id} 沒在決戰出現過`);
+});
+
+test('歸月：放走的人不投靠國王，明晚加倍併入同兵種；先鋒與決戰前夜照舊投靠', () => {
+  for (const moon of [2, 5]) for (let i = 1; i <= 150; i++) {
+    let s = createRun({ seed: i, moon, pool: RELIC_ORDER });
+    const rnd = lcg(i);
+    while (!over(s)) {
+      const a = pick(s, rnd);
+      if (s.phase !== 'choose' || a.type === 'relic') { s = act(s, a).state; continue; }
+      const { event, state } = act(s, a);
+      const { passes } = preview(s, a);
+      if ([3, 6, 9].includes(s.night)) {
+        assert.equal(total(event.back), 0);
+        assert.ok(passes.every((p) => !p || p.back === 0));
+        assert.equal(total(state.king) - total(s.king), event.passed.reduce((n, p) => n + p.n, 0));
+      } else {
+        assert.deepEqual(state.king, s.king);
+        s.groups.forEach((g, k) => {
+          const stays = a.type === 'fight' && k === a.index;
+          const main = event.mainUsed;
+          const oath = s.relics.includes('oath') && a.type === 'fight' && s.groups[a.index].type === main;
+          const spared = s.relics.includes('knife') && a.type === 'fight' && s.groups[a.index].size === 'small' && g.size === 'big';
+          const back = Math.round(g.n * ({ loyal: 3, rebel: 0 }[g.trait] ?? 2) * (spared ? 0.75 : 1) * (oath ? 0.5 : 1));
+          if (stays) assert.equal(passes[k], null); else assert.deepEqual(passes[k], { n: 0, back });
+          assert.equal(event.back[g.type], stays ? 0 : back);
+        });
+        assert.deepEqual(state.back, event.back);
+        for (const g of state.groups) {
+          const rolled = s.next.groups.find((x) => x.type === g.type);
+          assert.equal(g.back, event.back[g.type]);
+          assert.equal(g.n, rolled.n + g.back, '一個不多、一個不少');
+          assert.equal(g.trait, rolled.trait);
+        }
+        const sorted = [...state.groups].sort((x, y) => x.n - y.n);
+        assert.deepEqual(['small', 'mid', 'big'].map((z) => state.groups.find((g) => g.size === z).n), sorted.map((g) => g.n));
+      }
+      s = state;
+    }
+  }
+});
+
+test('歸月：特性與遺物也管回來的人，王冠不管；明晚是先鋒或決戰時照舊', () => {
+  const at = (relics, night, moon = 2) => {
+    const s = withRelics(relics, army(100, 0, 0), three, { moon, night });
+    s.groups[1].trait = 'loyal';
+    return s;
+  };
+  const go = (s, i) => { const p = preview(s, fight(i)); return [p.passes.map((x) => x && [x.n, x.back]), p.boosts.filter((b) => b.kind === 'king').map((b) => b.text)]; };
+  assert.deepEqual(go(at([], 5), 0), [[null, [0, 90], [0, 80]], []]);
+  assert.deepEqual(go(at(['oath'], 5), 0), [[null, [0, 45], [0, 40]], ['同袍誓 回來 ×0.5']]);
+  assert.deepEqual(go(at(['knife'], 5), 0), [[null, [0, 90], [0, 60]], ['小刀 大群回來 ×0.75']]);
+  assert.deepEqual(go(at(['oath', 'knife', 'crown'], 5), 0), [[null, [0, 45], [0, 30]], ['同袍誓 回來 ×0.5', '小刀 大群回來 ×0.75']]);
+  const rebel = at([], 5);
+  rebel.groups[2].trait = 'rebel';
+  assert.deepEqual(go(rebel, 0)[0], [null, [0, 90], [0, 0]]);
+  assert.equal(act(rebel, fight(0)).event.back.bow, 0);
+  // 第 6 夜之後是先鋒、第 9 夜之後是決戰：照舊投靠國王
+  for (const night of [6, 9]) {
+    assert.deepEqual(go(at(['oath', 'knife', 'crown'], night), 0),
+      [[null, [90 * 0.5 * RELICS.crown.king, 0], [0, 0]], ['同袍誓 國王 ×0.5', '小刀 大群不投靠', `飢餓王冠 國王 ×${RELICS.crown.king}`]]);
+  }
+  for (const id of Object.keys(TRAITS)) {
+    for (const s of [at([], 6), at([], 9), at([], 5, 1), undefined]) assert.equal(traitDesc(id, s), TRAITS[id].desc);
+  }
+  assert.deepEqual(['twin', 'loyal', 'rebel'].map((id) => traitDesc(id, at([], 5))), [TRAITS.twin.desc, '放走一個，明晚回來三個', '放走也不會回來']);
+});
+
+test('每輪血月一局三件：第 10 夜沒有 offer，獵月第 9 夜先鋒打贏後直接決戰', () => {
+  for (const { id } of MOONS) for (let seed = 1; seed <= 50; seed++) {
+    let s = { ...createRun({ seed, moon: id }), army: army(1e6, 0, 0) };
+    while (s.phase !== 'final') s = ready(act(s, { type: 'fight', index: 0 }).state);
+    assert.equal(s.night, 10);
+    assert.equal(s.offer, null);
+    assert.equal(s.relics.length, 3);
+    assert.ok(act(s, { type: 'fight' }).event);
+  }
+  const hunt = { ...createRun({ seed: 1, moon: 3 }), night: 9, phase: 'vanguard', groups: [], army: army(500, 0, 0), king: army(30, 20, 10), foe: army(18, 0, 0) };
+  const next = act(hunt, { type: 'fight' }).state;
+  assert.deepEqual([next.phase, next.offer], ['final', null]);
+});
+
+test('獵月：第 3、6、9 夜先鋒，只派國王最多的兵種的六成', () => {
+  let s = { ...createRun({ seed: 8, moon: 3 }), army: army(1e6, 0, 0) };
+  const nights = [];
+  while (!over(s)) {
+    s = ready(s);
+    if (s.phase === 'vanguard') {
+      nights.push(s.night);
+      const top = mainType(s.king);
+      assert.equal(s.foe[top], Math.round(s.king[top] * 0.6));
+      assert.equal(total(s.foe), s.foe[top]);
+      const { state } = act(s, { type: 'fight' });
+      assert.equal(state.king[top], s.king[top] - s.foe[top]);
+    }
+    s = act(s, { type: 'fight', index: 0 }).state;
+  }
+  assert.deepEqual(nights, [3, 6, 9]);
+});
+
+test('連斬：連兩夜打同兵種才有，隔了先鋒或挖墳就斷；其他血月沒有', () => {
+  for (const moon of [1, 4, 5]) {
+    const s = withRelics([], army(200, 0, 0), three, { moon, night: 5 });
+    const first = act(s, fight(1)).state;
+    assert.equal(first.streak, 'horse');
+    const i = first.groups.findIndex((g) => g.type === 'horse');
+    const g = { ...first.groups[i], trait: null };
+    const second = { ...first, groups: first.groups.map((x, k) => (k === i ? g : { ...x, trait: null })) };
+    const p = preview(second, fight(i));
+    assert.equal(p.gained, moon === 1 ? g.n : Math.round(g.n * 1.5));
+    assert.equal(p.boosts.some((b) => b.id === 'streak'), moon !== 1);
+    assert.equal(preview(second, fight((i + 1) % 3)).boosts.length, 0);
+  }
+  const v = withRelics([], army(500, 0, 0), three, { moon: 4, night: 4, phase: 'vanguard', groups: [], foe: army(1, 1, 1), streak: 'horse' });
+  assert.equal(act(v, { type: 'fight' }).state.streak, null);
+  assert.equal(act(withRelics([], army(1, 0, 0), three, { streak: 'bow' }), { type: 'dig' }).state.streak, null);
+});
+
+test('結算：新規則的提示含決戰倍率與遺物，列出遺物', () => {
+  const s = { ...createRun({ seed: 1 }), night: 10, phase: 'final', groups: [], next: null, army: army(100, 0, 0), king: army(0, 0, 200), foe: army(0, 0, 200), relics: ['nail'] };
+  const r = summary(act(s, { type: 'fight' }).state);
+  const need = Math.floor(200 * 1.5 * RELICS.nail.foe * MOONS[0].finalMult) + 1;
+  assert.match(r.tip, new RegExp(`還差 ${need - 100} 人`));
+  assert.deepEqual(r.relics, ['nail']);
+});
+
+// 用改版前的 sim.js（commit 內的第一版）產生：第 5 夜的存檔、之後的打法、當時的結局
+const OLD_SAVES = [
+  '{"moon":1,"run":{"v":1,"seed":"old-1-1","rng":2421517060,"moon":1,"night":5,"phase":"choose","army":{"spear":21,"horse":35,"bow":12},"king":{"spear":23,"horse":3,"bow":17},"groups":[{"type":"spear","size":"small","n":20,"trait":null},{"type":"horse","size":"mid","n":26,"trait":"loyal"},{"type":"bow","size":"big","n":35,"trait":null}],"foe":null,"next":{"kind":"groups","groups":[{"type":"spear","size":"mid","n":34,"trait":"loyal"},{"type":"horse","size":"small","n":25,"trait":null},{"type":"bow","size":"big","n":51,"trait":null}]},"bannerUsed":false,"history":[{"night":1,"kind":"fight","type":"horse","win":true,"before":10,"after":17,"gained":8,"passed":[{"type":"spear","n":12,"met":12,"trait":null},{"type":"bow","n":5,"met":5,"trait":null}]},{"night":2,"kind":"fight","type":"horse","win":true,"before":17,"after":36,"gained":20,"passed":[{"type":"spear","n":14,"met":14,"trait":null},{"type":"bow","n":6,"met":6,"trait":null}]},{"night":3,"kind":"fight","type":"horse","win":true,"before":36,"after":50,"gained":21,"passed":[{"type":"spear","n":9,"met":9,"trait":"twin"},{"type":"bow","n":15,"met":15,"trait":null}]},{"night":4,"kind":"vanguard","win":true,"before":50,"after":68,"gained":29,"passed":[],"army":{"spear":6,"horse":44,"bow":0}}]},"acts":[[1,null],[0,null],[0,null],[2,null],[2,null],[0,"spear"]],"end":{"phase":"won","army":{"spear":84,"horse":118,"bow":127},"king":{"spear":0,"horse":0,"bow":0},"after":[88,105,130,183,245,329],"tip":"王城換了主人。下一輪血月，規則會變怪。","turning":null,"kingShare":[{"night":8,"type":"spear","n":58,"pct":23},{"night":9,"type":"horse","n":57,"pct":22},{"night":8,"type":"horse","n":36,"pct":14}]}}',
+  '{"moon":2,"run":{"v":1,"seed":"old-2-1","rng":3806155113,"moon":2,"night":5,"phase":"choose","army":{"spear":18,"horse":5,"bow":8},"king":{"spear":27,"horse":5,"bow":8},"groups":[{"type":"spear","size":"big","n":34,"trait":"rebel"},{"type":"horse","size":"mid","n":23,"trait":null},{"type":"bow","size":"small","n":18,"trait":null}],"foe":null,"next":{"kind":"groups","groups":[{"type":"spear","size":"small","n":20,"trait":"twin"},{"type":"horse","size":"mid","n":36,"trait":null},{"type":"bow","size":"big","n":49,"trait":null}]},"bannerUsed":false,"history":[{"night":1,"kind":"fight","type":"bow","win":true,"before":10,"after":18,"gained":10,"passed":[{"type":"spear","n":8,"met":8,"trait":null},{"type":"horse","n":5,"met":5,"trait":null}]},{"night":2,"kind":"fight","type":"horse","win":true,"before":18,"after":25,"gained":8,"passed":[{"type":"spear","n":17,"met":17,"trait":null},{"type":"bow","n":10,"met":10,"trait":null}]},{"night":3,"kind":"fight","type":"bow","win":true,"before":25,"after":33,"gained":12,"passed":[{"type":"spear","n":15,"met":15,"trait":null},{"type":"horse","n":0,"met":20,"trait":"rebel"}]},{"night":4,"kind":"vanguard","win":true,"before":33,"after":31,"gained":26,"passed":[],"army":{"spear":7,"horse":7,"bow":19}}]},"acts":[[2,null],[1,null],[0,null],[1,null],[0,null],[0,null]],"end":{"phase":"lost","army":{"spear":0,"horse":0,"bow":0},"king":{"spear":106,"horse":77,"bow":162},"after":[47,79,109,151,264,0],"tip":"決戰還差 390 人。對你威脅最大的是騎兵，他們剋你的槍兵。","turning":{"night":8,"chose":{"type":"horse","n":63,"trait":"loyal"},"better":{"type":"spear","n":78,"trait":null},"index":0,"text":"第 8 夜改打 780 個槍兵，後面就還有贏的路。"},"kingShare":[{"night":9,"type":"bow","n":88,"pct":26},{"night":8,"type":"spear","n":78,"pct":23},{"night":9,"type":"horse","n":60,"pct":17}]}}',
+  '{"moon":3,"run":{"v":1,"seed":"old-3-1","rng":1588435090,"moon":3,"night":5,"phase":"choose","army":{"spear":33,"horse":20,"bow":26},"king":{"spear":15,"horse":23,"bow":17},"groups":[{"type":"spear","size":"big","n":40,"trait":"rebel"},{"type":"horse","size":"mid","n":26,"trait":null},{"type":"bow","size":"small","n":18,"trait":null}],"foe":null,"next":{"kind":"groups","groups":[{"type":"spear","size":null,"n":null,"trait":null},{"type":"horse","size":null,"n":null,"trait":null},{"type":"bow","size":null,"n":null,"trait":null}]},"bannerUsed":false,"history":[{"night":1,"kind":"fight","type":"horse","win":true,"before":10,"after":17,"gained":9,"passed":[{"type":"spear","n":6,"met":6,"trait":null},{"type":"bow","n":11,"met":11,"trait":null}]},{"night":2,"kind":"fight","type":"bow","win":true,"before":17,"after":36,"gained":20,"passed":[{"type":"spear","n":15,"met":15,"trait":null},{"type":"horse","n":7,"met":7,"trait":null}]},{"night":3,"kind":"fight","type":"spear","win":true,"before":36,"after":55,"gained":21,"passed":[{"type":"horse","n":27,"met":9,"trait":"loyal"},{"type":"bow","n":14,"met":14,"trait":null}]},{"night":4,"kind":"vanguard","win":true,"before":55,"after":79,"gained":36,"passed":[],"army":{"spear":29,"horse":7,"bow":19}}]},"acts":[[1,null],[2,null],[0,null],[2,null],[0,null],[0,null]],"end":{"phase":"won","army":{"spear":192,"horse":219,"bow":145},"king":{"spear":0,"horse":0,"bow":0},"after":[103,152,200,250,372,556],"tip":"你連旗都沒換就贏了。下一輪血月，規則會變怪。","turning":null,"kingShare":[{"night":8,"type":"spear","n":79,"pct":21},{"night":9,"type":"horse","n":75,"pct":20},{"night":9,"type":"bow","n":62,"pct":16}]}}',
+  '{"moon":4,"run":{"v":1,"seed":"old-4-2","rng":3490634759,"moon":4,"night":5,"phase":"choose","army":{"spear":23,"horse":20,"bow":37},"king":{"spear":22,"horse":12,"bow":18},"groups":[{"type":"spear","size":"small","n":16,"trait":null},{"type":"horse","size":"big","n":33,"trait":null},{"type":"bow","size":"mid","n":26,"trait":"loyal"}],"foe":null,"next":{"kind":"groups","groups":[{"type":"spear","size":"big","n":49,"trait":"rebel"},{"type":"horse","size":"mid","n":39,"trait":null},{"type":"bow","size":"small","n":25,"trait":null}]},"bannerUsed":false,"history":[{"night":1,"kind":"fight","type":"spear","win":true,"before":10,"after":14,"gained":8,"passed":[{"type":"horse","n":5,"met":5,"trait":null},{"type":"bow","n":11,"met":11,"trait":null}]},{"night":2,"kind":"fight","type":"horse","win":true,"before":14,"after":26,"gained":15,"passed":[{"type":"spear","n":9,"met":9,"trait":null},{"type":"bow","n":11,"met":11,"trait":"twin"}]},{"night":3,"kind":"fight","type":"bow","win":true,"before":26,"after":56,"gained":32,"passed":[{"type":"spear","n":22,"met":22,"trait":null},{"type":"horse","n":11,"met":11,"trait":null}]},{"night":4,"kind":"vanguard","win":true,"before":56,"after":80,"gained":34,"passed":[],"army":{"spear":10,"horse":14,"bow":32}}]},"acts":[[2,null],[1,null],[0,null],[1,null],[0,null],[0,null]],"end":{"phase":"lost","army":{"spear":0,"horse":0,"bow":0},"king":{"spear":72,"horse":168,"bow":169},"after":[101,121,162,275,328,0],"tip":"決戰還差 3.3萬 人。對你威脅最大的是騎兵。","turning":{"night":8,"chose":{"type":"horse","n":63,"trait":"twin"},"better":{"type":"bow","n":80,"trait":null},"index":2,"text":"第 8 夜改打 8萬 個弓兵，決戰換旗成槍兵，就能贏。"},"kingShare":[{"night":9,"type":"horse","n":132,"pct":32},{"night":8,"type":"bow","n":80,"pct":20},{"night":9,"type":"bow","n":53,"pct":13}]}}',
+  '{"moon":5,"run":{"v":1,"seed":"old-5-1","rng":1001726744,"moon":5,"night":5,"phase":"choose","army":{"spear":24,"horse":33,"bow":12},"king":{"spear":19,"horse":7,"bow":17},"groups":[{"type":"spear","size":"mid","n":27,"trait":null},{"type":"horse","size":"big","n":38,"trait":null},{"type":"bow","size":"small","n":19,"trait":"twin"}],"foe":null,"next":{"kind":"groups","groups":[{"type":"spear","size":null,"n":null,"trait":null},{"type":"horse","size":null,"n":null,"trait":null},{"type":"bow","size":null,"n":null,"trait":null}]},"bannerUsed":false,"history":[{"night":1,"kind":"fight","type":"horse","win":true,"before":10,"after":16,"gained":7,"passed":[{"type":"spear","n":12,"met":12,"trait":null},{"type":"bow","n":5,"met":5,"trait":null}]},{"night":2,"kind":"fight","type":"spear","win":true,"before":16,"after":22,"gained":11,"passed":[{"type":"horse","n":7,"met":7,"trait":null},{"type":"bow","n":0,"met":15,"trait":"rebel"}]},{"night":3,"kind":"fight","type":"horse","win":true,"before":22,"after":50,"gained":30,"passed":[{"type":"spear","n":11,"met":11,"trait":null},{"type":"bow","n":20,"met":20,"trait":null}]},{"night":4,"kind":"vanguard","win":true,"before":50,"after":69,"gained":28,"passed":[],"army":{"spear":15,"horse":35,"bow":0}}]},"acts":[[1,null],[2,null],[0,null],[2,null],[1,null],[0,"bow"]],"end":{"phase":"won","army":{"spear":262,"horse":185,"bow":81},"king":{"spear":0,"horse":0,"bow":0},"after":[95,131,175,230,360,528],"tip":"王城換了主人。下一輪血月，規則會變怪。","turning":null,"kingShare":[{"night":9,"type":"spear","n":109,"pct":27},{"night":8,"type":"spear","n":80,"pct":20},{"night":9,"type":"bow","n":53,"pct":13}]}}',
+].map((x) => JSON.parse(x));
+
+test('舊版存檔：血月 1～5 中途讀入後照舊規則打完，每個數字都和第一版一樣', () => {
+  assert.deepEqual(OLD_SAVES.map((x) => x.moon), [1, 2, 3, 4, 5]);
+  for (const { moon, run, acts, end } of OLD_SAVES) {
+    const data = load(box(JSON.stringify({ v: 1, unlocked: 5, best: { [moon]: 9 }, wins: 3, runs: 8, raised: 55, muted: true, run })));
+    assert.deepEqual(data.run, run);
+    assert.deepEqual([data.unlocked, data.wins, data.runs, data.raised, data.muted], [5, 3, 8, 55, true]);
+    assert.deepEqual([data.best, data.bestOld], [{}, { [moon]: 9 }]);
+    let s = data.run;
+    for (const a of acts) {
+      assert.ok(!('offer' in s));
+      const action = a === 'dig' ? { type: 'dig' } : { type: 'fight', index: a[0], ...(a[1] ? { banner: a[1] } : {}) };
+      assert.ok(preview(s, action).ok);
+      s = act(s, action).state;
+      assert.deepEqual(load(box(JSON.stringify({ ...data, run: s }))).run, s);
+    }
+    const { tip, turning, kingShare } = summary(s);
+    assert.deepEqual({ phase: s.phase, army: s.army, king: s.king, after: s.history.slice(4).map((h) => h.after), tip, turning, kingShare }, end);
+  }
+});
+
+test('新欄位壞掉：不丟例外，只丟掉那一局', () => {
+  const s = createRun({ seed: 1 });
+  const good = act(s, pick(s, () => 0)).state;
+  assert.ok(load(box(JSON.stringify({ ...defaults(), run: good }))).run);
+  const bad = [
+    { rules: 3 }, { rules: null }, { relics: null }, { relics: ['x'] }, { relics: ['toString'] }, { relics: ['solo', 'solo'] }, { offer: [] }, { offer: 'solo' },
+    { offer: ['solo', null] }, { offer: undefined }, { picks: {} }, { picks: [{ night: 2, id: 'solo' }] }, { pool: 3 }, { digsLeft: -1 }, { digsLeft: 9 },
+    { streak: 'x' }, { back: null }, { back: { spear: 1 } }, { groups: good.groups.map((g) => ({ ...g, back: -1 })) },
+    { history: good.history.map((h) => ({ ...h, foe: 1 })) },
+  ];
+  for (const x of bad) {
+    const d = load(box(JSON.stringify({ ...defaults(), wins: 4, run: { ...good, ...x } })));
+    assert.equal(d.run, null, JSON.stringify(x));
+    assert.equal(d.wins, 4);
+  }
+  const d = load(box(JSON.stringify({ ...defaults(), bestOld: 5, best: { 1: 3 }, relicsOpen: 'x', seen: [1], relicWins: { solo: -1, x: 2, crown: 3 } })));
+  assert.deepEqual([d.best, d.bestOld, d.relicsOpen, d.seen, d.relicWins], [{ 1: 3 }, {}, RELIC_START, {}, { crown: 3 }]);
+  assert.equal(load(box(JSON.stringify({ ...defaults(), relicsOpen: 99 }))).relicsOpen, 12);
+  assert.equal(load(box(JSON.stringify({ ...defaults(), relicsOpen: 2 }))).relicsOpen, 8);
+});
+
+test('結算一局：遺物每局多一件到 12、第一局後開到血月 4、贏過 2～4 開 5、舊局記在舊制', () => {
+  const end = (phase, moon, extra = {}) => ({ ...createRun({ seed: 1, moon }), phase, army: phase === 'won' ? army(50, 0, 0) : army(0, 0, 0), relics: ['solo', 'nail'], ...extra });
+  const frozen = Object.freeze(defaults());
+  const one = settleRun(frozen, end('lost', 1));
+  assert.deepEqual([one.data.unlocked, one.data.relicsOpen, one.relic, one.moons], [4, 9, 'banners', [2, 3, 4]]);
+  assert.deepEqual([one.data.wins, one.data.best, one.data.seen, one.data.relicWins], [0, {}, { solo: 1, nail: 1 }, {}]);
+  assert.equal(settleRun(one.data, end('won', 1)).data.unlocked, 4);
+  assert.deepEqual(settleRun(one.data, end('lost', 3)).moons, []);
+  const two = settleRun(one.data, end('won', 3));
+  assert.deepEqual([two.data.unlocked, two.moons, two.data.wins, two.data.best, two.data.relicWins], [5, [5], 1, { 3: 50 }, { solo: 1, nail: 1 }]);
+  let d = two.data;
+  for (let i = 0; i < 5; i++) d = settleRun(d, end('lost', 1)).data;
+  assert.deepEqual([d.relicsOpen, d.unlocked, settleRun(d, end('lost', 1)).relic], [12, 5, null]);
+  const { relics, rules, ...old } = end('won', 2);
+  assert.deepEqual([settleRun(d, old).data.best, settleRun(d, old).data.bestOld], [{ 3: 50 }, { 2: 50 }]);
+  assert.equal(settleRun(d, createRun({ seed: 1 })).data, d, '還沒打完不結算');
+  // 第一版玩過的人直接開到血月 4；只開過第一局的還不算
+  assert.equal(load(box('{"v":1,"unlocked":2,"runs":3}')).unlocked, 4);
+  assert.equal(load(box('{"v":1,"unlocked":1,"runs":1}')).unlocked, 1);
 });
