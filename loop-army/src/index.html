@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>一個人的軍隊</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;overflow:hidden;background:#0b0d1c;color:#eef0ff;font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif;user-select:none}
+#stage canvas{display:block}#hud,#labels,#toasts{position:fixed;inset:0;pointer-events:none}
+.top{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:min(620px,52vw);text-align:center;font-size:14px}
+.bar{height:14px;background:#0008;border-radius:3px;overflow:hidden}#bars{display:flex;gap:10px}#bars .bar{flex:1}.bar div{height:100%;background:#ff5a3c}#bars .bar:nth-child(2) div{background:#4aa8e8}.hot{color:#ffc23d;font-size:22px;font-weight:700}
+.stat{position:absolute;top:14px;left:22px;font-size:15px}.stat strong{font-size:34px;line-height:1;margin-right:4px}.stat .g{color:#ffc23d}
+.line{position:absolute;bottom:44px;left:50%;transform:translateX(-50%);width:min(900px,62vw);height:6px;background:#fff3;border-radius:3px}
+#marks i{position:absolute;top:10px;transform:translateX(-50%);font-style:normal;font-size:12px;color:#ffb0a0;white-space:nowrap}#marks i.py{color:#d3a0ff}
+#marks b{position:absolute;top:-9px;width:3px;height:8px;background:#ff4a5e}#marks b.ok{background:#ffc23d}
+#now{position:absolute;top:-7px;width:3px;height:20px;background:#fff}
+.cds{position:absolute;right:22px;bottom:24px;display:flex;gap:10px}
+.cds div{width:74px;text-align:center;padding:6px 0;border-radius:6px;font-size:13px;background:linear-gradient(0deg,#237a72 calc(var(--k)*100%),#000a 0)}
+#toasts{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:84px}
+.toast{background:#0b0d1ce0;padding:7px 18px;border-radius:6px;animation:in .2s}.toast.big{font-size:19px;max-width:80vw}.toast.gold{color:#ffc23d;font-size:21px;font-weight:700}
+@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+.doom{position:absolute;left:0;top:0;display:none;background:#c81e34;padding:1px 8px;border-radius:4px;font-size:14px;font-weight:700;white-space:nowrap}
+#dead{top:auto!important;bottom:84px;font-size:17px!important;padding:10px 24px!important;transform:translateX(-50%)!important}
+.pop{position:absolute;left:0;top:0;display:none;font-size:24px;font-weight:900;color:#fff;text-shadow:0 2px 0 #000a,0 0 6px #000;white-space:nowrap}.pop.crit{color:#ffc23d;font-size:30px}
+#shop{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;background:#0b0d1cc9;padding:20px}
+#shop h2{margin:0;font-size:34px;line-height:1.2}#shop h2 span{color:#b58cff}#earned{margin:0;color:#c8cdf0}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:min(1060px,94vw)}@media(max-width:900px){#cards{grid-template-columns:repeat(2,1fr)}}
+.card{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;min-height:138px;margin:0;padding:14px 16px;background:#2c3567;color:#eef0ff;font-weight:400;font-size:14.5px}
+.card:hover{background:#3d4a91}.card b{font-size:19px}.card em{margin-top:auto;font-style:normal;font-weight:700;font-size:18px;color:#c9a8ff}.card .k{position:absolute;right:14px;top:12px;color:#aab2e6}
+.card:disabled{background:#1a1e38;color:#9aa1c9;cursor:default}.card:disabled em{color:#8b82ad}
+#dead,#pause{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);text-align:center;background:#0b0d1cd9;padding:16px 30px;border-radius:8px;font-size:20px;pointer-events:none}
+#panel{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 8vw;background:linear-gradient(90deg,#0b0d1cf2 0,#0b0d1c99 45%,#0b0d1c00 75%)}
+#panel.low{justify-content:flex-end;padding-bottom:7vh;background:linear-gradient(0deg,#0b0d1cf2 0,#0b0d1c00 48%)}
+h1{font-size:clamp(38px,6vw,76px);line-height:1.1;margin:0 0 12px;font-weight:900}#panel.low h1{font-size:40px}#pbody{font-size:19px;margin:0 0 20px;max-width:30em}
+button{font:inherit;font-weight:700;padding:11px 26px;border:0;border-radius:6px;background:#7dffea;color:#0b0d1c;cursor:pointer;margin-right:10px}button:hover{background:#fff}button:focus-visible{outline:3px solid #fff}
+#pbtn2{background:#ffffff26;color:#fff}#pbtn2:hover{background:#ffffff45}
+#help{margin:26px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 18px;font-size:15px;color:#c8cdf0}#help b{color:#fff}
+body.rewinding #stage{filter:hue-rotate(150deg) saturate(.5) contrast(1.15)}
+</style></head><body>
+<div id="stage"></div><div id="labels"></div>
+<div id="hud" hidden>
+ <div class="stat">第 <strong id="round">1</strong>輪<br>場上 <span id="army">1</span> 個你，<span class="g">覺醒 <span id="gold">0</span></span><br>每秒傷害 <span id="dps">0</span><br>碎片 <span id="shards">0</span></div>
+ <div class="top"><div id="bars"></div><span id="hptext"></span></div>
+ <div class="line"><div id="marks"></div><div id="now"></div></div>
+ <div class="cds"><div id="cdD">閃避<br>空白鍵</div><div id="cdS">護盾<br>右鍵</div></div>
+</div>
+<div id="toasts"></div>
+<div id="dead" hidden>你死了。下一輪，這個你會陪你一起打。<br>按空白鍵倒轉時間</div>
+<div id="pause" hidden>暫停中，點一下畫面繼續</div>
+<div id="shop" hidden><h2>時間碎片 <span id="wallet">0</span></h2><p id="earned"></p><div id="cards"></div><button id="go"></button><p id="earned2" style="margin:0;font-size:14px;color:#aab2e6">按數字鍵 1～8 購買。升級對過去每一個你都生效。</p></div>
+<div id="panel"><h1 id="ptitle">一個人的軍隊</h1><p id="pbody">每次死掉，時間就倒轉。上一輪的你會照原樣再打一次，直到你們人多到能打倒他。</p>
+<div><button id="pbtn">開始第一輪</button><button id="pbtn2" hidden></button></div>
+<div id="help"><b>WASD</b><span>移動</span><b>滑鼠左鍵</b><span>朝游標攻擊，可按住</span><b>空白鍵</b><span>閃避，瞬間無敵</span><b>右鍵 或 E</b><span>護盾，能擋下招式，也能救身旁的自己</span><b>R</b><span>放棄這輪，直接倒轉</span><b>P／M</b><span>暫停／靜音</span></div></div>
+<script>/*GAME*/</script></body></html>

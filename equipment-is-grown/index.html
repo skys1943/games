@@ -1,0 +1,118 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: 「這兩株種一起會長出什麼？」能不能讓人一直想再種一輪？ -->
+<!-- Date: 2026-12-22 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>裝備是種出來的</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0714; overflow: hidden; }
+  body { font-variant-numeric: tabular-nums; }
+  canvas { display: block; margin: 0 auto; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="art.js"></script>
+<script>
+'use strict';
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value });
+const STEP = 1 / 60;
+const W = 1280, H = 720;
+const FONT = '"Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
+const TITLE = '裝備是種出來的';
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 };
+let seed = 1;
+function rng() { // 所有影響玩法的亂數都走這裡
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+let vseed = 7; // 只給粒子等畫面效果用，不影響玩法亂數
+const vr = () => { vseed = (vseed * 16807) % 2147483647; return vseed / 2147483647; };
+const events = [];
+
+// ---- Screen ---------------------------------------------------------------------------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H), r = s * (devicePixelRatio || 1);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
+  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+}
+addEventListener('resize', fit); fit();
+function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
+function text(s, x, y, size, c = '#f3ecff', align = 'left', bold = 0, ink = 0) {
+  ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (ink) { ctx.lineJoin = 'round'; ctx.lineWidth = ink; ctx.strokeStyle = INK; ctx.strokeText(s, x, y); }
+  ctx.fillStyle = c; ctx.fillText(s, x, y);
+}
+const tw = (s, size, bold) => { ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`; return ctx.measureText(s).width; };
+function box(x, y, w, h, fill, stroke = INK, lw = 3, r = 10) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke(); } }
+function tri(x, y, s, up, col) { ctx.beginPath(); ctx.moveTo(x - s, y + (up ? s : -s) * .8); ctx.lineTo(x + s, y + (up ? s : -s) * .8); ctx.lineTo(x, y - (up ? s : -s) * .8); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); }
+
+// ---- Input ------------------------------------------------------------------------------
+// 一律讀 event.code（實體鍵位），注音等輸入法開著時 event.key 會變成 Process，但 code 不變。
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code);
+addEventListener('keydown', e => {
+  startAudio();
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code === 'Enter' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('blur', () => down.clear());
+const mouse = { x: -1, y: -1, q: [] };
+function toGame(e) { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; }
+addEventListener('pointermove', e => { [mouse.x, mouse.y] = toGame(e); kbd = false; });
+addEventListener('pointerdown', e => { startAudio(); [mouse.x, mouse.y] = toGame(e); kbd = false; mouse.q.push({ k: e.button === 2 ? 'alt' : 'down', x: mouse.x, y: mouse.y }); });
+addEventListener('pointerup', e => { [mouse.x, mouse.y] = toGame(e); if (e.button !== 2) mouse.q.push({ k: 'up', x: mouse.x, y: mouse.y }); });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('wheel', e => { mouse.q.push({ k: 'wheel', x: mouse.x, y: mouse.y, d: Math.sign(e.deltaY) }); }, { passive: true });
+let ui = []; // 每次畫圖重建的可點區域，後畫的優先
+const inR = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+function hot(x, y, w, h, fn, o = {}) { const r = { x, y, w, h, fn, ...o }; ui.push(r); return !kbd && inR(r, mouse.x, mouse.y); }
+
+// ---- Audio --------------------------------------------------------------------------------
+let audio = null, muted = false;
+function startAudio() {
+  if (!audio) {
+    const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)();
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume;
+    out.connect(ac.destination); audio = { ac, out };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
+addEventListener('tune', () => setMuted(muted));
+function tone(freq, dur, type = 'triangle', vol = 0.2, delay = 0, to = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime + delay, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+const seq = (a, gap, dur, type, vol) => a.forEach((f, i) => tone(f, dur, type, vol, i * gap));
+const SFX = {
+  plant: () => tone(180, .14, 'sine', .3, 0, 90), ripe: () => seq([660, 880], .07, .16, 'triangle', .1),
+  harvest: () => seq([392, 523, 784], .06, .2, 'triangle', .16), cross: () => seq([523, 622, 784, 1047], .08, .3, 'sine', .14),
+  equip: () => seq([330, 494, 659], .05, .18, 'square', .06), no: () => tone(150, .14, 'square', .06), click: () => tone(520, .05, 'sine', .1),
+  hit: () => tone(210, .06, 'triangle', .035, 0, 120), weak: () => tone(420, .09, 'triangle', .05, 0, 200), ouch: () => tone(130, .09, 'sine', .06, 0, 80),
+  faint: () => seq([392, 330, 262], .14, .28, 'triangle', .12), boss: () => seq([523, 523, 659, 784], .1, .3, 'square', .06),
+  build: () => seq([262, 294, 330, 370, 415, 466, 523], .11, .16, 'sine', .1), discover: () => { seq([523, 659, 784, 1047, 1319, 1568], .09, .5, 'triangle', .16); seq([262, 330, 392], .0, 1.2, 'sine', .09); },
+};
+</script>
+<script src="sim.js"></script>
+<script src="view.js"></script>
+</body>
+</html>
