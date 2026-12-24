@@ -1,0 +1,15 @@
+{
+  "name": "one-more-dead",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "balance": "node test/balance.mjs",
+    "build": "node build.mjs",
+    "browser": "node test/browser.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
