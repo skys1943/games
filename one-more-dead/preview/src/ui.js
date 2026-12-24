@@ -19,6 +19,7 @@ export const tex={
   const rv=(a,e)=>{const r=5.5,q=x.createRadialGradient(a-1.8,e-2,.5,a,e,r);q.addColorStop(0,'#c9b3a2');q.addColorStop(.45,'#6a5c58');q.addColorStop(1,'#1a1517');x.fillStyle='rgba(0,0,0,.6)';x.beginPath();x.arc(a+1,e+2,r+.6,0,7);x.fill();x.fillStyle=q;x.beginPath();x.arc(a,e,r,0,7);x.fill()};
   const m=17;rv(m,m);rv(w-m,m);rv(m,h-m);rv(w-m,h-m)},
  start(x,w,h,s){tex.iron(x,w,h,s,{k:['#7d2a1c','#4a120d','#220706']})},
+ bone(x,w,h,s){tex.iron(x,w,h,s,{k:['#6b5230','#3a2a18','#1d130c']})},
  teal(x,w,h,s){tex.iron(x,w,h,s,{k:['#24504c','#16302f','#0c1a1b']})},
  seal(x,w,h,s,o=['#d8432e','#9c1a14','#4e0807']){const R=rnd(s);x.translate(w/2,h/2);const r=w*.42;x.beginPath();const N=26;for(let i=0;i<=N;i++){const a=i/N*6.283,q=r*(1+.09*Math.sin(a*3+s)+.06*Math.sin(a*7+s*2));i?x.lineTo(Math.cos(a)*q,Math.sin(a)*q):x.moveTo(q,0)}x.closePath();x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=6;x.shadowOffsetY=4;const g=x.createRadialGradient(-r*.4,-r*.5,r*.1,0,0,r*1.1);g.addColorStop(0,o[0]);g.addColorStop(.5,o[1]);g.addColorStop(1,o[2]);x.fillStyle=g;x.fill();x.shadowColor='transparent';x.lineWidth=2;x.strokeStyle='rgba(255,170,140,.35)';x.beginPath();x.arc(0,0,r*.76,3.4,5.6);x.stroke();x.strokeStyle='rgba(40,0,0,.6)';x.lineWidth=3;x.beginPath();x.arc(0,0,r*.78,0,7);x.stroke()},
  seal0(x,w,h,s){tex.seal(x,w,h,s,['#a3705a','#6b4234','#38201a'])},

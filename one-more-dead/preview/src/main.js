@@ -8,7 +8,7 @@ const r=new T.WebGLRenderer({canvas:$('#c'),antialias:false,powerPreference:'hig
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.5,300),post=new G.Post(r),M=G.mats(),U=M.U;
 const add=(g,m,p=[0,0,0],s=1,ry=0,par=scene)=>{const o=new T.Mesh(g,m);o.position.set(...p);typeof s==='number'?o.scale.setScalar(s):o.scale.set(...s);o.rotation.y=ry;o.frustumCulled=false;par.add(o);return o};
 // ── 兵種 ──
-const COL={spear:{e:[.62,.035,.03],g:[.025,.27,.24]},horse:{e:[.62,.24,.02],g:[.05,.15,.27]},bow:{e:[.22,.07,.29],g:[.17,.17,.13]}};
+const COL={spear:{e:[.62,.035,.03],g:[.015,.19,.22]},horse:{e:[.62,.24,.02],g:[.30,.40,.50]},bow:{e:[.24,.07,.32],g:[.20,.25,.07]}};
 const GEO={spear:G.spearGeo(),horse:G.horseGeo(),bow:G.bowGeo()},LOW={spear:G.spearGeo(.5),horse:G.horseGeo(.42),bow:G.bowGeo(.5)},SHD={spear:G.spearGeo(.3),horse:G.horseGeo(.3),bow:G.bowGeo(.3)};
 const TRI=g=>g.attributes.position.count/3;
 // 三段細緻度：近的用完整模型，中距離用低模，遠的用一張面片；影子一律用低模
@@ -16,7 +16,7 @@ class Army{constructor(t,hi,lo,ns=hi+lo){this.t=t;this.c=[GEO,LOW,SHD].map(g=>TR
   set(s,n,m,ro=0){const g=new T.InstancedBufferGeometry(),q={g,k:0,n};for(const k in s.attributes)g.setAttribute(k,s.attributes[k]);for(const k of['iP','iA','iB']){q[k]=new T.InstancedBufferAttribute(new Float32Array(n*4),4);q[k].setUsage(T.DynamicDrawUsage);g.setAttribute(k,q[k])}q.m=new T.Mesh(g,m);q.m.frustumCulled=false;q.m.renderOrder=ro;scene.add(q.m);return q}
   w(q,x,y,z,ry,team,fall,walk,glow,aim,seed,ph,sc){if(q.k>=q.n)return;const k=q.k++;q.iP.setXYZW(k,x,y,z,ry);q.iA.setXYZW(k,team,fall,walk,glow);q.iB.setXYZW(k,aim,seed,ph,sc)}
   put(x,y,z,ry,team,fall,walk,glow,aim,seed,ph,sc,far=false){const dx=x-cam.position.x,dy=1.5-cam.position.y,dz=z-cam.position.z,px=pxK*sc/Math.sqrt(dx*dx+dy*dy+dz*dz);if(dz>-1)return;
-    const hi=px>Q.hi*(far?1.45:1)&&used<budget*capHi&&this.hi.k<this.hi.n;if(far===2||far&&!hi&&(px<Q.imp||this.lo.k>=Q.lo||used>budget*.96)){const w=this.t==='horse'?3.6:2.4;IMP.add(x,y-.12*sc,z,3.1*sc,4.65*sc,'spear horse bow'.split(' ').indexOf(this.t)+(team>.5?3:0),glow,seed);if(y>-1)BLOB.add(x,.03,z+.5,w*.7,2.2,0,.55*Math.min(1,1+y),0);return}
+    const hi=px>Q.hi*(far?1.05:1)&&used<budget*capHi&&this.hi.k<this.hi.n;if(far===2||far&&!hi&&(px<Q.imp||this.lo.k>=Q.lo||used>budget*.96)){const w=this.t==='horse'?3.6:2.4;IMP.add(x,y-.12*sc,z,3.8*sc,5.45*sc,'spear horse bow'.split(' ').indexOf(this.t)+(team>.5?3:0),glow,seed);if(y>-1)BLOB.add(x,.03,z+.5,w*.7,2.2,0,.55*Math.min(1,1+y),0);return}
     const a=[x,y,z,ry,team,fall,walk,glow,aim,seed,ph,sc];this.w(hi?this.hi:this.lo,...a);used+=hi?this.c[0]:this.c[1];if(y>-1.2&&this.sh.k<this.sh.n){this.w(this.sh,...a);used+=this.c[2]}}
   reset(){this.hi.k=this.lo.k=this.sh.k=0}
   flush(){for(const q of[this.hi,this.lo,this.sh]){q.g.instanceCount=q.k;q.m.visible=q.k>0;for(const k of['iP','iA','iB'])q[k].needsUpdate=true}}}
@@ -26,14 +26,14 @@ let pxK=800,used=0,budget=1,capHi=1;
 const LV=[{s:1,keep:1,hi:92,imp:46,lo:150,aa:4,dof:1},{s:.8,keep:.7,hi:125,imp:60,lo:100,aa:4,dof:1},{s:.66,keep:.45,hi:170,imp:72,lo:60,aa:2,dof:0},{s:.5,keep:.3,hi:240,imp:84,lo:40,aa:0,dof:0}];let lv=0,Q=LV[0];
 const A={spear:new Army('spear',46,170),horse:new Army('horse',8,170,84),bow:new Army('bow',40,170)};
 const atlas=bakeAtlas(),IMP=new G.Quads(900,M.imp(atlas),1),BLOB=new G.Quads(900,M.blob,2),BEAM=new G.Quads(500,M.beam,19);scene.add(IMP.m,BLOB.m,BEAM.m);
-function bakeAtlas(){const w=192,h=288,rt=new T.WebGLRenderTarget(w*6,h,{samples:4});const c=new T.OrthographicCamera(-1.55,1.55,4.55,-.1,.1,60),s=new T.Scene();c.position.set(0,6,20);c.lookAt(0,0,0);const sv=[U.uMoon.value.clone(),U.uFill.value];U.uMoon.value.set(8,30,-40);U.uFill.value=1.9;r.setRenderTarget(rt);r.setClearColor(0,0);r.clear();r.autoClear=false;
+function bakeAtlas(){const w=192,h=288,rt=new T.WebGLRenderTarget(w*6,h,{samples:4});const c=new T.OrthographicCamera(-1.9,1.9,5.35,-.1,.1,60),s=new T.Scene();c.position.set(0,6,20);c.lookAt(0,0,0);const sv=[U.uMoon.value.clone(),U.uFill.value];U.uMoon.value.set(8,30,-40);U.uFill.value=1.9;r.setRenderTarget(rt);r.setClearColor(0,0);r.clear();r.autoClear=false;
   ['spear','horse','bow'].forEach((t,i)=>{for(const k of[0,1]){const m=M.mk({...COL[t],horse:t==='horse',team:k});m.uniforms.uThumb.value=1;const o=new T.Mesh(LOW[t],m);o.frustumCulled=false;o.rotation.y=k?Math.PI:0;s.add(o);rt.viewport.set((i+k*3)*w,0,w,h);rt.scissor.set((i+k*3)*w,0,w,h);rt.scissorTest=true;r.setRenderTarget(rt);r.render(s,c);s.remove(o)}});
   r.autoClear=true;r.setRenderTarget(null);r.setClearColor(0,1);U.uMoon.value.copy(sv[0]);U.uFill.value=sv[1];return rt.texture}
 // ── 共用遠景 ──
 const sky=add(new T.PlaneGeometry(900,300),M.sky,[0,60,-190]);sky.renderOrder=-5;
 const gr=add(new T.PlaneGeometry(400,260),M.ground,[0,0,-80]);gr.rotation.x=-Math.PI/2;
 const wall=M.mk({team:0,e:[.7,.04,.03]});const castle=add(G.castleGeo(),M.mk({fogK:.8,e:[.7,.04,.03]}),[0,2,-78],1.25);
-const kingM=M.mk({team:0,fogK:.62});const king=add(G.kingGeo(),kingM,[0,0,-104],20);
+const kingM=M.mk({team:0,fogK:.46});const king=add(G.kingGeo(),kingM,[0,0,-104],20);
 const ridge=(z,h,s)=>{const R=rnd(s),t=[];let y=h;for(let x=-90;x<90;x+=3){const n=h*(.4+R()*.9);t.push(x,-2,z,x+3,-2,z,x,y,z,x,y,z,x+3,-2,z,x+3,n,z);y=n}const b=new G.Build();b.tris(t,8);return add(b.geo(),wall)};ridge(-66,2.6,3);ridge(-52,1.5,9);
 const bg=new T.Group(),tg=new T.Group();scene.add(bg,tg);
 const wood=M.mk({team:0}),dead=M.mk({team:1});
@@ -50,23 +50,25 @@ add(trees[0],wood,[-4.6,0,-3],1,.4,tg);add(trees[2],wood,[5.2,0,-6],1.1,2,tg);ad
 const bn=add(necroG,dead,[2.3,0,6.0],1.3,Math.PI,bg);
 // 霧
 const fogs=[];const fg=(z,h,w,c,a,s,sp,par)=>{const f=add(new T.PlaneGeometry(w,h),M.fog(c,a,s,sp),[0,h*.42,z],1,0,par);f.renderOrder=10+z*.01;fogs.push(f)};
-fg(-58,15,200,[.20,.04,.03],.75,.07,.02,scene);fg(-34,8,120,[.13,.03,.034],.5,.12,.03,scene);fg(-17,3.6,60,[.075,.026,.035],.45,.25,-.04,bg);fg(-4,2.2,50,[.04,.028,.045],.35,.35,.05,bg);fg(3.5,2,40,[.035,.10,.11],.4,.4,-.05,bg);
+fg(-58,15,200,[.20,.04,.03],.75,.07,.02,scene);fg(-27,6,130,[.30,.135,.125],.62,.09,.03,scene);fg(-20.5,3.8,90,[.26,.115,.11],.5,.13,-.03,bg);fg(-4,2.2,50,[.04,.028,.045],.35,.35,.05,bg);fg(3.5,2,40,[.035,.10,.11],.4,.4,-.05,bg);
 fg(-9,4,40,[.07,.022,.028],.55,.3,.04,tg);fg(-2.4,2.2,20,[.03,.12,.12],.5,.5,-.06,tg);fg(1.9,1.5,14,[.02,.05,.06],.6,.6,.05,tg);
 const P=new G.Pts(3000),DU=new G.Pts(500,false);scene.add(P.m,DU.m);
 // ── 陣形（固定種子）──
 const R0=rnd(42),J=k=>(R0()-.5)*k;
 const block=(t,cx,cz,cols,rows,dx,dz)=>{const o=[];for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)o.push({t,x:cx+(i-(cols-1)/2)*dx+J(dx*.28)+(j%2)*dx*.3,z:cz+j*dz+J(dz*.25),s:R0(),sc:.96+R0()*.12});return o};
-const GX=[-5.7,0,5.7],GT=['spear','horse','bow'];
-// 場上人數就是介面上的數字：34、22、28 對 46，國王身後 88
-const take=(l,n)=>l.slice(0,n);
-const foes=[take(block('spear',GX[0]-.2,-13.2,6,6,.80,1.0),34),take(block('horse',GX[1],-13.6,6,4,.92,1.9),22),take(block('bow',GX[2]+.2,-12.8,6,5,.80,1.05),28)];
-const allies=[...take(block('spear',-3.2,1.6,8,5,.95,1.35),37),...block('horse',4.9,1.9,2,2,1.7,2.7),...take(block('bow',2.9,.4,5,1,.95,1.4),5)];
-allies.forEach(a=>{a.c=false});allies.slice().sort((a,b)=>a.z-b.z).forEach((a,i)=>{a.k=i;if(i<18){a.c=true;a.i=i}});
-allies.sort((a,b)=>b.z-a.z);
-const royal=[];{const T0=[...Array(18).fill('spear'),...Array(44).fill('horse'),...Array(26).fill('bow')];T0.forEach((t,i)=>royal.push({t,x:((i/4|0)-10.5)*1.9+J(.7),z:-34-(i%4)*3+J(1),s:R0(),sc:1.25}))}
+const GX=[-6.2,0,6.2],GT=['spear','horse','bow'];
+// 場上人數就是介面上的數字：34、22、28 對 46。陣形各有輪廓：槍密集成林、騎高大疏開、弓散開錯落
+const take=(l,n)=>l.slice(0,n),big=l=>{for(const u of l)u.sc*=1.24;return l};
+const foes=[block('spear',GX[0]-.1,-11.7,7,5,.60,.80).slice(-34),big(block('horse',GX[1]-.3,-17.2,5,5,1.28,2.05).slice(-22)),block('bow',GX[2]+.1,-14.6,5,6,1.02,1.25).slice(-28)];
+const allies=[...take(block('spear',-3.7,2.3,8,5,.66,.95),37),...big(block('horse',4.5,1.2,2,2,2.0,3.3)),...[[.0,-.6],[1.35,.5],[2.75,-.7],[.55,2.5],[2.35,2.3]].map(([x,z])=>({t:'bow',x,z,s:R0(),sc:1.08}))];
+allies.forEach(a=>{a.c=false});allies.slice().sort((a,b)=>a.z-b.z).forEach((a,i)=>{a.k=i;if(i<18){a.c=true;a.i=i}});allies.sort((a,b)=>b.z-a.z);
+// 國王本隊只當背景：稀疏的暗剪影
+const royal=[];for(let i=0;i<42;i++)royal.push({t:GT[Math.floor((i%14)/14*2.99)],x:((i%14)-6.5)*2.9+J(1.2)+((i/14|0)%2)*1.4,z:-33-(i/14|0)*5+J(1),s:R0(),sc:1.3});
+// 軍旗
+const flags=[];GT.forEach((t,i)=>{const g=G.bannerGeo(t);const mk=(team,x,z,s,ry)=>{const o=add(g,M.mk({...COL[t],team}),[x,0,z],s,ry,bg);flags.push({o,i,team,ry});return o};mk(0,GX[i]+[-2.5,-3.2,2.6][i],[-8.4,-8.6,-9.4][i],.78,0);mk(1,[-6.0,5.9,-.7][i],[.2,.2,-1.4][i],.66,0)});
 // 可以爬起來的墓：依離震央的距離排好，要幾個就起幾個
-let extra=[];function graves(gx,n,k){const cx=k===2?0:gx*[.5,.45][k],[z0,z1,w0,sl]=[[-9,1,5.5,0],[-10,8.5,7.5,0],[-19,13.5,15,.62]][k];
-  for(let sp=1.5;;sp*=.97){const R=rnd(77),o=[];let j=0;for(let z=z0;z<z1;z+=sp*1.12,j++){const hw=sl?Math.min(w0,(23-z)*sl):w0;for(let x=-hw+(j%2)*sp*.5;x<=hw;x+=sp){const X=cx+x+(R()-.5)*.6*sp,Z=z+(R()-.5)*.6*sp;if(GX.some(g=>g!==gx&&Math.abs(X-g)<2.75&&Z<-6.6&&Z>-15))continue;if(Math.hypot(X-2.3,Z-6)<1.1)continue;const d=Math.hypot(X-gx,(Z+7)*1.1);o.push({x:X,z:Z,d,s:R(),sc:.94+R()*.14})}}if(o.length>=n){o.sort((a,b)=>a.d-b.d);const far=o[o.length-1].d;extra=o.filter((_,i)=>Math.floor((i+1)*n/o.length)>Math.floor(i*n/o.length));extra.far=far;extra.sort((a,b)=>b.z-a.z);return}}}
+let extra=[];function graves(gx,n,k){const cx=k===2?0:gx*[.5,.45][k],[z0,z1,w0,sl]=[[-10,.5,6.6,0],[-10,8.5,7.5,0],[-19,13.5,15,.62]][k];
+  for(let sp=1.5;;sp*=.97){const R=rnd(77),o=[];let j=0;for(let z=z0;z<z1;z+=sp*1.12,j++){const hw=sl?Math.min(w0,(23-z)*sl):w0;for(let x=-hw+(j%2)*sp*.5;x<=hw;x+=sp){const X=cx+x+(R()-.5)*.6*sp,Z=z+(R()-.5)*.6*sp;if(GX.some(g=>g!==gx&&Math.abs(X-g)<3.3&&Z<-6.6&&Z>-15))continue;if(Math.hypot(X-2.3,Z-6)<1.1)continue;const d=Math.hypot(X-gx,(Z+7)*1.1);o.push({x:X,z:Z,d,s:R(),sc:(.94+R()*.14)*(DATA[sel].t==='horse'?1.2:1)})}}if(o.length>=n){o.sort((a,b)=>a.d-b.d);const far=o[o.length-1].d;extra=o.filter((_,i)=>Math.floor((i+1)*n/o.length)>Math.floor(i*n/o.length));extra.far=far;extra.sort((a,b)=>b.z-a.z);return}}}
 const host=[];for(let j=0;j<11;j++)for(let i=0;i<13+j;i++){const x=(i-(12+j)/2)*1.25+J(.6),z=-3.6-j*1.7+J(.6);const k=R0();if(Math.abs(x)>1.1||j>2)host.push({t:k<.55?'spear':k<.72?'horse':'bow',x,z,s:R0(),sc:1})}
 // ── 狀態 ──
 let mode='title',time=0,ft=-1,sel=1,W,H,dpr,st,shake=0,fade=0,cues=0,manual=false,camK=0;
@@ -99,54 +101,55 @@ function title(){capHi=.5;crack.visible=false;post.co.uniforms.gs.value=post.co.
   post.co.uniforms.fo.value.set(2.5,4.6,24,120)}
 function look(x,y,z){cam.lookAt(x,y,z)}
 function battle(f){const S=st,d=DATA[sel],on0=f>=0,tr=ft,Ts=C.ts,a0=on0?tr-Ts:-9;U.uFogD.value=.0095;const prog=a0<0?0:sm(0,.4,a0);
-  U.uMoon.value.set(4,S.land?30:27,-150);M.skyU.uMr.value=S.land?17:21;castle.position.set(0,1,-78);castle.scale.setScalar(S.land?.5:.5);
-  const ks=(S.land?10.4:12.8)*(1+.05*prog)*(1+.006*Math.sin(time*.8));king.scale.setScalar(ks);king.position.set(0,S.land?1.5:-3.6,-101);
-  {const e=1+.25*Math.sin(time*1.7)+prog*.8,Y=(S.land?1.5:-3.6)+ks*1.935;for(const s of[-1,1])P.add(s*ks*.07,Y,-97,2.0*e,.9,.16,.03,1),P.add(s*ks*.07,Y,-97,.8,3,1.0,.25,1)}
-  for(const u of royal){A[u.t].put(u.x,0,u.z,0,0,0,0,0,0,u.s,u.s*9,u.sc,2);if(u.s<.3)flame(u.x+.4,3.2,u.z,1.0,[1.6,.5,.1],2,u.s)}
+  U.uMoon.value.set(4,S.land?26:21,-150);M.skyU.uMr.value=S.land?17:21;castle.position.set(0,1,-78);castle.scale.setScalar(S.land?.5:.5);
+  const ks=(S.land?10.4:11.4)*(1+.05*prog)*(1+.006*Math.sin(time*.8));king.scale.setScalar(ks);king.position.set(0,S.land?-.5:-6.8,-101);
+  {const e=1+.25*Math.sin(time*1.7)+prog*.8,Y=(S.land?-.5:-6.8)+ks*1.935;for(const s of[-1,1])P.add(s*ks*.07,Y,-97,2.0*e,.9,.16,.03,1),P.add(s*ks*.07,Y,-97,.8,3,1.0,.25,1)}
+  for(const u of royal){A[u.t].put(u.x,0,u.z,0,0,0,0,0,0,u.s,u.s*9,u.sc,2);if(u.s<.16)flame(u.x+.4,3.2,u.z,.8,[1.1,.4,.1],2,u.s)}
+  const gk=on0?[.24,.6,1][d.tier]:1;U.uEg.value=[.35,.7,1][d.tier];for(const q of flags){const k=on0?(q.team?0:q.i===sel?sm(HIT,HIT+.4,f):0):0;q.o.rotation.x=-1.45*k;q.o.rotation.y=q.ry+.16*Math.sin(time*1.6+q.i*2+q.team);q.o.visible=k<1&&!(on0&&q.team&&f>1&&C.big)}
   const gx=GX[sel];capHi=.34;
-  foes.forEach((g,gi)=>{const on=on0&&gi===sel;g.forEach(u=>{let x=u.x,y=0,z=u.z,ry=0,team=0,fall=0,walk=0,glow=0,aim=u.t==='bow'?-.1+.08*Math.sin(time+u.s*9):u.t==='horse'?.55:0,ph=u.s*9;
+  foes.forEach((g,gi)=>{const on=on0&&gi===sel;g.forEach(u=>{let x=u.x,y=0,z=u.z,ry=u.t==='horse'?(on?1-sm(1.4,2,f):1)*(.42+.14*u.s):0,team=0,fall=0,walk=0,glow=0,aim=u.t==='bow'?-.1+.08*Math.sin(time+u.s*9):u.t==='horse'?.55:0,ph=u.s*9;
      if(on){const front=(-7.2-u.z)*.03,k=f-HIT-front-u.s*.16;const br=sm(.2,.7,f);if(u.t==='spear')aim=br;
        if(k>0){const kn=1-Math.exp(-k*5);x+=(u.s-.5)*2.4*kn;z-=(.7+u.s*1.5)*kn;y+=Math.max(0,Math.sin(Math.min(1,k/.42)*Math.PI))*(.35+u.s*.75);fall=sm(0,.36,k);aim=u.t==='spear'?1-fall*.6:aim*(1-fall)}
        const d2=u.s*.34,rs=sm(1.72+d2,2.2+d2,f);team=sm(1.45+d2,1.95+d2,f);fall*=1-rs;y+=rs<1&&rs>0?Math.sin(rs*Math.PI)*.12:0;glow=sm(1.3+d2,1.6+d2,f)*(1-.9*sm(2.6,3.3,f));
-       const tn=sm(2.15+d2,2.6+d2,f);ry=Math.PI*tn*(u.s>.5?1:-1);const mv=sm(2.4+d2,3.5+d2,f);z+=mv*2.2;walk=tn*(1-sm(3.2,3.6+d2,f));ph+=f*13;if(rs>.6)aim=u.t==='bow'?-.25:-.12*sm(3,3.4,f);
+       const tn=sm(2.15+d2,2.6+d2,f);ry+=Math.PI*tn*(u.s>.5?1:-1);const mv=sm(2.4+d2,3.5+d2,f);z+=mv*2.2;walk=tn*(1-sm(3.2,3.6+d2,f));ph+=f*13;if(rs>.6)aim=u.t==='bow'?.32:-.12*sm(3,3.4,f);
        // 魂火：從死靈法師的杖頭鑽進屍體
        const s0=.98+u.s*.42,wt=(f-s0)/.62;for(let q=0;q<11;q++){const a=wt-q*.03;if(a>0&&a<1){const b=a*a*(3-2*a),sx=1.43,sy=3.4,sz=5.5;const mx=(sx+x)/2+(u.s-.5)*9,my=4.4+u.s*2.6,mz=(sz+z)/2;const c=1-b;const X=c*c*sx+2*c*b*mx+b*b*x,Y=c*c*sy+2*c*b*my+b*b*.35,Z=c*c*sz+2*c*b*mz+b*b*z;const g=(1-q/11);P.add(X,Y,Z,.62*g+.1,.10*g,1.15*g,.85*g,1)}}
-       const bu=f-s0-.6;if(bu>0&&bu<.6)BEAM.add(x,0,z+.1,1.1,2+bu*9,0,(1-bu/.6)*.8,u.s);
-       if(glow>.1)P.add(x,.8,z+.2,1.8,.02*glow,.20*glow,.15*glow,1)
+       const bu=f-s0-.6;if(bu>0&&bu<.6)BEAM.add(x,0,z+.1,1.1,2+bu*9,0,(1-bu/.6)*.8*gk,u.s);
+       if(glow>.1&&d.tier)P.add(x,.8,z+.2,1.8,.02*glow,.20*glow*gk,.15*glow*gk,1)
      }
-     A[u.t].put(x,y,z,ry,team,fall,walk,glow,aim,u.s,ph,u.sc)});
+     A[u.t].put(x,y,z,ry,team,fall,walk,glow*gk,aim,u.s,ph,u.sc)});
     if(DATA[gi].trait&&!(on&&f>.7))for(const o of[-1,1])flame(GX[gi]+o*2.5,3.0+.12*Math.sin(time*2+o),-8.6,.62,[.2,2.0,1.45],5,o*.3)});
   capHi=.72;
   // 我軍：前排衝鋒；戰損的人真的倒下、沉進土裡，等著被一起叫起來
-  const lost=on0?d.lost:0;for(const u of allies){let x=u.x,y=0,z=u.z,walk=0,ry=Math.PI,fall=0,team=1,aim=u.t==='bow'?-.2:0,ph=u.s*9;const die=u.k<lost;if(on0&&u.c){const k=Math.min(1,f/HIT),q=Math.pow(k,1.9);const tx=gx+((u.i%8)-3.5)*.72,tz=-6.8+(u.i>>3)*1.25;const bk=die?0:sm(2.35,3.4,f);let m=q*(1-bk);x+=(tx-x)*m;z+=(tz-z)*m;if(f>HIT){const th=(1-Math.exp(-(f-HIT)*4.2))*(1-bk),sd=(u.i%8)<4?-1:1;x+=sd*th*(1.7-.2*Math.abs((u.i%8)-3.5));z-=th*(die?1.5:4.4+u.s*1.2)};walk=f<HIT?1:bk>0&&bk<1?.6:.12*(1-bk);aim=u.t==='bow'?-.2:sm(.1,.6,f)*(1-sm(1.3,1.8,f))*(u.t==='horse'?.75:1.1);ry+=Math.sin(bk*Math.PI)*.9;ph+=f*17;if(f<HIT+.1&&f>.15&&u.i%2==0)DU.add(x,.35,z+.9,1.5,.12,.07,.065,.3)}
+  const lost=on0?d.lost:0;for(const u of allies){let x=u.x,y=0,z=u.z,walk=0,ry=Math.PI-(u.t==='horse'?.62*(1-(u.c&&on0?sm(0,.3,f):0)):0),fall=0,team=1,aim=u.t==='bow'?-.2:0,ph=u.s*9;const die=u.k<lost;if(on0&&u.c){const k=Math.min(1,f/HIT),q=Math.pow(k,1.9);const tx=gx+((u.i%8)-3.5)*.72,tz=-6.8+(u.i>>3)*1.25;const bk=die?0:sm(2.35,3.4,f);let m=q*(1-bk);x+=(tx-x)*m;z+=(tz-z)*m;if(f>HIT){const th=(1-Math.exp(-(f-HIT)*4.2))*(1-bk),sd=(u.i%8)<4?-1:1;x+=sd*th*(1.7-.2*Math.abs((u.i%8)-3.5));z-=th*(die?1.5:4.4+u.s*1.2)};walk=f<HIT?1:bk>0&&bk<1?.6:.12*(1-bk);aim=u.t==='bow'?-.2:sm(.1,.6,f)*(1-sm(1.3,1.8,f))*(u.t==='horse'?.75:1.1);ry+=Math.sin(bk*Math.PI)*.9;ph+=f*17;if(f<HIT+.1&&f>.15&&u.i%2==0)DU.add(x,.35,z+.9,1.5,.12,.07,.065,.3)}
     if(die&&on0){const t0=HIT+.04+u.s*.3;fall=sm(t0,t0+.35,f);walk*=1-fall;y=-1.6*sm(1.9,2.5,f);if(y<-1.55)continue}
     if(a0>.5&&C.crane===1&&!die)y+=Math.abs(Math.sin(a0*7+u.s*3))*.16*sm(1.3,1.5,a0);
-    A[u.t].put(x,y,z,ry,team,fall,walk,.06+.5*sm(0,.2,a0)*(1-sm(.3,1,a0)),aim,u.s,ph,u.sc)}
-  capHi=.66;
+    A[u.t].put(x,y,z,ry,team,fall,walk,.05+.5*gk*gk*sm(0,.2,a0)*(1-sm(.3,1,a0)),aim,u.s,ph,u.sc)}
+  capHi=.86;
   // 復活：一圈一圈往外，每個座標真的站起一個人（人數＝收編數）
   const wv=(C.cnt+.12)/(extra.far||10),late=C.end-Ts-.55;if(a0>0)for(const u of extra){const t0=Math.min(late,u.d*wv+u.s*.1),w=a0-t0;if(w<=0)continue;const k=Math.min(1,w/.38),e=1-Math.pow(1-k,3),hop=C.crane===1&&a0>1.35?Math.abs(Math.sin((a0-1.35)*7+u.d*.35))*.22*sm(1.35,1.5,a0):0;
-      A[d.t].put(u.x,-2.5*(1-e)+Math.sin(k*Math.PI)*.35+hop,u.z,Math.PI+(u.s-.5)*.4,1,.42*(1-sm(.12,.45,w)),0,1-.88*sm(.2,.8,w),d.t==='bow'?-.25:-.14*sm(.4,.7,w),u.s,u.s*9,u.sc,true);
+      A[d.t].put(u.x,-2.5*(1-e)+Math.sin(k*Math.PI)*.35+hop,u.z,Math.PI+(u.s-.5)*.4-(d.t==='horse'?.5:0),1,.42*(1-sm(.12,.45,w)),0,(1-.88*sm(.2,.8,w))*gk,d.t==='bow'?.32:-.14*sm(.4,.7,w),u.s,u.s*9,u.sc,true);
       if(w<.5){if(C.big)BEAM.add(u.x,0,u.z,.85,(C.crane===1?6.5:4)*(.4+w*2),0,(1-w*2)*(C.crane===1?.85:.6),u.s);DU.add(u.x,.3+w*1.4,u.z+.3,1.1+w*1.8,.09,.13,.13,.42*(1-w*2));for(let q=0;q<3;q++)P.add(u.x+Math.sin(u.s*40+q*2)*w*1.6,.3+w*(4+q)-7*w*w,u.z,.17,.10,1.1*(1-w*2),.8*(1-w*2),1)}}
-  const tx=1.43,ty=3.4,tz=5.5;const cast=f<0?0:sm(.85,1.1,f)*(1-sm(.5,1.3,a0));flame(tx,ty-.1,tz,.75+cast*(.9+.7*C.crane),[.2,2.1,1.5],8);
+  const tx=1.43,ty=3.4,tz=5.5;const cast=f<0?0:sm(.85,1.1,f)*(1-sm(.5,1.3,a0))*(.45+.55*gk);flame(tx,ty-.1,tz,.75+cast*(.9+.7*C.crane),[.2,2.1,1.5],8);
   bn.rotation.y=Math.PI+Math.sin(time*.5)*.05;
   // 打擊
   let fl=0;if(f>=HIT){const h=f-HIT;fl=Math.exp(-h*13);if(h<.9)for(let i=0;i<120;i++){const a=(i*.618%1)*6.28,s=(i*.7548%1),v=3+s*9,g=(i*.5698%1);const x=gx+((i%9)-4)*.5+Math.cos(a)*v*h*.8,y=1.1+(2+g*5)*h-8*h*h,z=-7.6+Math.sin(a)*v*h*.5;if(y>0)P.add(x,y,z,.15*(1-h)+.03,4*(1-h),1.7*(1-h),.5*(1-h),1)}
     if(h<1.5)for(let i=0;i<46;i++){const a=(i*.618%1)*6.28,s=(i*.7548%1),q=1-Math.exp(-h*4);DU.add(gx+((i%7)-3)*.7+Math.cos(a)*q*(1.5+s*2.6),.3+q*(.4+s*1.5),-7.8+Math.sin(a)*q*1.8,1.1+q*2.3,.24,.12,.10,.30*(1-h/1.5))}}
   // 復活那一拍：先壓暗，再從震央炸開地裂與光柱
   const hold=C.crane*(on0?sm(C.fac[C.fac.length-1]-.1,Ts-.12,tr)*(1-sm(Ts-.02,Ts+.05,tr)):0),ring=a0>0?Math.exp(-a0*4):0;
-  M.crackU.uC0.value.set(gx,0,-7);crack.visible=on0&&f>1.3;M.crackU.uR.value=a0<0?sm(1.3,2.5,f)*2.6:2.6+a0/wv*(C.big?1:.55);M.crackU.uI.value=(a0<0?sm(1.3,2.2,f)*.55:.4+.5*C.crane+ring*.9)*(1-.72*sm(.9,1.8,a0));
+  M.crackU.uC0.value.set(gx,0,-7);crack.visible=on0&&f>1.3;M.crackU.uR.value=a0<0?sm(1.3,2.5,f)*2.6:2.6+a0/wv*(C.big?1:.55);M.crackU.uI.value=(a0<0?sm(1.3,2.2,f)*.55:.4+.5*C.crane+ring*.9)*(1-.72*sm(.9,1.8,a0))*(.35+.65*gk);
   if(a0>0&&a0<1.1&&C.big){const q=1-a0/1.1,z=C.crane===1?1:.55;BEAM.add(gx,0,-7,5.5*z*(1+a0),46*z,1,q*q*1.3*z,.3);BEAM.add(gx,0,-6.9,2.2*z,60*z,0,q*1.1,.7);if(C.crane===1)for(let i=0;i<8;i++){const a=i*.785+.3,R=3+a0*13;BEAM.add(gx+Math.cos(a)*R,0,-7+Math.sin(a)*R*.7,1.6,15*q,i%2,q,i)}}
   if(a0>0&&a0<.8){const n=C.crane===1?260:C.big?140:50;for(let i=0;i<n;i++){const a=(i*.618%1)*6.283,s=i*.7548%1,g=i*.5698%1,v=(4+s*12)*(.5+C.amp*.4);P.add(gx+Math.cos(a)*v*a0,.5+(3+g*9)*a0*(.6+C.amp*.4)-9*a0*a0,-7+Math.sin(a)*v*a0*.7,.24*(1-a0),i%3?.15:2.4,(i%3?1.8:1.4)*(1-a0),(i%3?1.3:.4)*(1-a0),1)}}
   // 光：杖、三處敵方火盆、我軍魂火、撞擊閃光
   const fk=.9+.1*Math.sin(time*11)+.06*Math.sin(time*17);
   lit(0,tx,ty+.3,tz-1,8.5+cast*3,TEAL,.95+cast*1.2);lit(1,-5,3.2,1,7+6*prog*C.crane,TEAL,.28+.12*prog*C.crane);lit(2,5.5,3.2,1,7+6*prog*C.crane,TEAL,.28+.12*prog*C.crane);
   for(let i=0;i<3;i++){const off=on0&&i===sel?1-sm(HIT,HIT+.3,f):1;lit(3+i,GX[i],2.5,-6.6,6.8,FIRE,1.0*fk*off)}
-  lit(6,gx,2+ring*2,-7,14+ring*10,ring>.02?TEAL:[2.6,1.3,.6],fl*1.9+ring*C.amp*2.2);const sg=f<0?0:sm(1.3,1.9,f);lit(7,gx*.8,2.6,-7+sg*1.5,11+C.crane*5*prog,TEAL,sg*(1.0+ring*1.2)*(1-.75*sm(.6,1.6,a0)));
+  lit(6,gx,2+ring*2,-7,14+ring*10,ring>.02?TEAL:[2.6,1.3,.6],fl*1.9+ring*C.amp*2.2);const sg=f<0?0:sm(1.3,1.9,f);lit(7,gx*.8,2.6,-7+sg*1.5,11+C.crane*5*prog,TEAL,sg*gk*(1.0+ring*1.2)*(1-.75*sm(.6,1.6,a0)));
   for(const[x,z]of[[-3.05,-6.9],[3.05,-6.9],[-9.0,-7],[9.0,-7]]){flame(x,1.0,z,1.15,[2.2,.72,.14],8,x*.1);P.add(x,1.3,z,3.2,.34,.10,.025,1)}
   embers(110,30,-22,10,9);
   for(let i=0;i<26;i++){const a=(time*.12+i*.618)%1;P.add((i*.7548%1-.5)*17+Math.sin(time+i)*.4,a*3.2,2+(i*.57%1)*7,.13,.04*(1-a),.8*(1-a),.6*(1-a),1)}
   const cr=a0<0?0:C.crane*(1-Math.pow(1-Math.min(1,a0/1.1),3)),pu=f<0?0:sm(0,.75,f)*(1-sm(-.04,.5,a0)*(C.big?1:.55));const o=Math.sin(time*.25)*.25;const sh=RM?0:shake;const L=S.land;
-  cam.position.set(o+gx*.55*pu+Math.sin(time*71)*sh*.3,(L?6.6:7.7)-.9*pu+(L?4.4:5.0)*cr+Math.sin(time*83)*sh*.25,(L?18.8:17.6)-5*pu+(L?1:2.2)*cr);cam.lookAt(gx*.8*pu,(L?4.0:3.3)-(L?2.9:2.2)*pu-(L?3.4:4.6)*cr,-9);cam.rotateZ((RM?0:1)*(.03*pu*Math.sign(gx||1)+Math.sin(time*61)*sh*.006));const zm=1+(L?.3:.42)*pu+.28*hold;if(Math.abs(cam.zoom-zm)>1e-4){cam.zoom=zm;cam.updateProjectionMatrix()}
+  cam.position.set(o+gx*.55*pu+Math.sin(time*71)*sh*.3,(L?7.9:9.3)-(L?1.8:2.2)*pu+(L?3.2:3.0)*cr+Math.sin(time*83)*sh*.25,(L?18.8:17.6)-5*pu+(L?1:2.2)*cr);cam.lookAt(gx*.8*pu,(L?4.0:3.0)-(L?2.9:1.9)*pu-(L?3.4:4.6)*cr,-9);cam.rotateZ((RM?0:1)*(.03*pu*Math.sign(gx||1)+Math.sin(time*61)*sh*.006));const zm=1+(L?.3:.42)*pu+.28*hold;if(Math.abs(cam.zoom-zm)>1e-4){cam.zoom=zm;cam.updateProjectionMatrix()}
   const X=post.co.uniforms;X.fo.value.set(5.5,9.5,42,130);X.fl.value=RM?0:fl*.035+(a0>0?Math.exp(-a0*16)*.12*C.amp:0);X.ab.value=RM?0:shake*.006;X.gs.value=hold*.9;X.rb.value=RM||a0<0?0:Math.exp(-a0*5)*Math.min(1,C.amp*.75);X.lo.value=1-Q.dof;X.ct.value.set((S.x+S.w/2)/W,1-(S.y+S.h*.62)/H)}
 // ── 版面 ──
 function size(){W=innerWidth;H=innerHeight;dpr=Math.min(2,devicePixelRatio||1);if(W>1000)dpr=Math.min(dpr,1.5);dpr=Math.max(Math.min(dpr,.75),dpr*Q.s);r.setPixelRatio(dpr);r.setSize(W,H);post.size(Math.round(W*dpr),Math.round(H*dpr));
@@ -187,12 +190,11 @@ addEventListener('pointerdown',e=>{if(!e.target.closest('#mute'))skip()});
 function start(){snd.on();snd.tap();$('#wipe').classList.add('on');setTimeout(()=>{enter()},manual?0:380)}
 function enter(){mode='battle';document.body.classList.add('battle');size();time=20;$('#wipe').classList.remove('on')}
 document.querySelectorAll('.card').forEach((c,i)=>{c.onclick=()=>pick(i)});$('#go').onclick=start;$('#mute').onclick=()=>{const v=$('#mute').classList.toggle('off');$('#mute').setAttribute('aria-pressed',v);snd.on();snd.mute(v)};
-let tt;document.querySelectorAll('.btn').forEach(b=>b.onclick=()=>{snd.on();snd.tap();const t=$('#toast');t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1400)});
+let tt;document.querySelectorAll('.btn,.rl').forEach(b=>b.onclick=()=>{if(ft>=0)return;snd.on();snd.tap();const t=$('#toast');t.innerHTML=b.dataset.tip||'樣板只演收編，請點上面的羊皮卡';t.style.bottom=innerHeight-$('#row').getBoundingClientRect().top+8+'px';t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),b.dataset.tip?3200:1400)});
 addEventListener('keydown',e=>{if(mode==='title'&&(e.key==='Enter'||e.key===' ')&&document.activeElement!==$('#go'))start();else if(ft>=0)skip();else if('123'.includes(e.key))pick(+e.key-1)});
 document.querySelectorAll('[data-ic]').forEach(e=>{e.innerHTML=svg(e.dataset.ic)});
 thumb($('#t0'),GEO.spear,M.mk(COL.spear),{ry:.45,z:6.2,y:1.8,cy:1.72,w:260,h:300,fov:34});thumb($('#t1'),GEO.horse,M.mk({...COL.horse,horse:1}),{ry:.95,z:7,y:1.7,cy:1.68,w:260,h:300,fov:33});thumb($('#t2'),GEO.bow,M.mk(COL.bow),{ry:.75,z:5,y:1.5,cy:1.36,w:260,h:300,fov:33});
 thumb($('#tk'),G.kingGeo(),M.mk(),{ry:-.3,z:4.2,y:1.75,cy:1.9,w:260,h:260,fov:23});thumb($('#tn'),necroG,M.mk({team:1}),{ry:.3,z:4,y:1.9,cy:2.08,w:260,h:260,fov:21});
-['spite','pact'].forEach((k,i)=>thumb($('#r'+i),G.relics[k](),M.mk({team:0}),{ry:.35,z:4,y:1.5,cy:[.65,.75,.8][i],w:160,h:160,fov:28}));
 addEventListener('resize',size);
 r.info.autoReset=false;const frame=dt=>{step(dt);hud();cam.updateMatrixWorld();tags();post.co.uniforms.tm.value=time;if(quiet)return;r.info.reset();post.render(scene,cam)};
 let last=0,slow=0;function loop(t){requestAnimationFrame(loop);if(manual||document.hidden){last=t;return}watch(t-last);const dt=Math.min(ft>=0?.1:.05,(t-last)/1000||.016);last=t;frame(dt)}

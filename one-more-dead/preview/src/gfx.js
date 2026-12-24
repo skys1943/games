@@ -2,7 +2,7 @@ import * as T from 'three';
 export const rnd=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 export const sm=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
 const V=(x,y,z)=>new T.Vector3(x,y,z);
-// 材質編號：0 鐵 1 旗布 2 骨／膚 3 皮木 4 發光 5 馬 6 法袍 7 金 8 石 9 窗火 10 盾面 11 全黑（眼窩）
+// 材質編號：0 鐵 1 旗布 2 骨／膚 3 皮木 4 發光 5 馬 6 法袍 7 金 8 石 9 窗火 10 盾面 11 全黑（眼窩） 12 魂弓 13 旗上圖案
 // q 是細緻度：1 近看用，.5 左右給中距離（段數減半、小零件省略）
 export class Build{
   constructor(q=1){this.q=q;this.p=[];this.n=[];this.m=[];this.a=[];this.v=[]}
@@ -50,21 +50,20 @@ export function spearGeo(q=1){const b=new Build(q);man(b);
   for(let i=0;i<4;i++){const[a,ay]=row[i],[c,cy]=row[i+1];S.push(...sh(0,ay),...sh(a,ay),...sh(c,cy),...sh(0,ay),...sh(c,cy),...sh(0,cy),...sh(0,ay),...sh(-c,cy),...sh(-a,ay),...sh(0,ay),...sh(0,cy),...sh(-c,cy))}
   b.tris(S,10);b.ball([-.2,1.06,.48],[.09,.09,.06],0);b.box([-.2,1.0,.47],[.045,1.2,.03],0);b.box([-.2,1.2,.44],[.6,.045,.04],0);
   const pv=[.3,1.4,.05];b.limb([.27,1.48,0],[.4,1.2,.05],.06,.05,3,3,pv);b.limb([.4,1.2,.05],[.42,1.3,.3],.05,.045,0,3,pv);
-  b.limb([.42,.1,.3],[.42,3.5,.3],.024,.02,3,3,pv,5);b.cone([.42,3.72,.3],.075,.5,0,3,pv,4);b.box([.42,3.45,.3],[.2,.04,.04],0,3,pv);
-  b.tris([.42,3.35,.3,.42,2.9,.3,1.02,3.05,.22],1,4,[.42,3.1,.3]);
+  b.limb([.42,.1,.3],[.42,4.35,.3],.028,.024,3,3,pv,5);b.cone([.42,4.68,.3],.10,.72,0,3,pv,4);b.box([.42,4.32,.3],[.24,.05,.05],0,3,pv);
+  b.tris([.42,4.25,.3,.42,3.95,.3,.70,4.02,.24],1,4,[.42,4.1,.3]);
   if(q===1){b.limb([0,1.86,0],[0,1.9,0],.155,.15,7,0,[0,0,0],9);b.limb([0,1.0,0],[0,1.09,0],.2,.19,3,0,[0,0,0],9);b.box([0,1.05,.17],[.09,.09,.04],7);for(const s of[-1,1]){b.limb([s*.27,1.46,0],[s*.29,1.5,0],.155,.14,7,0,[0,0,0],8);b.limb([s*.13,.52,.03],[s*.13,.6,.05],.1,.09,0,s<0?1:2,[s*.11,.95,0],6)}b.tris([0,2.1,.05,0,2.32,-.1,0,1.9,-.2, 0,2.1,.05,0,1.9,-.2,0,1.86,-.12],1)}
   return b.bake().geo()}
 export function bowGeo(q=1){const b=new Build(q);man(b,{robe:1});
   b.cloak([[.2,1.45],[.25,1.0],[.36,.42],[.42,.18]],1,4,[0,1.4,0],{a0:1.1,a1:5.18,rag:.3,seed:5,seg:12});
   b.cloak([[.03,2.02],[.14,1.93],[.165,1.75],[.24,1.5],[.33,1.38]],1,7,[0,1.52,0],{a0:.55,a1:5.73,rag:.05,seed:4,seg:12,sq:1});
   b.limb([.1,1.0,-.26],[-.2,1.62,-.24],.08,.095,3);for(let i=0;i<4;i++)b.limb([-.2+i*.03,1.6,-.24],[-.27+i*.05,1.86,-.24],.012,.02,2,0,[0,0,0],4);
-  // 朝天拉弓
-  const pv=[0,1.48,0],d=[-.12,.62,.78];const L=(t)=>[-.2+d[0]*t,1.48+d[1]*t,d[2]*t+.03];
-  b.limb([-.22,1.48,0],L(.72),.06,.045,3,3,pv);b.limb([.24,1.48,0],[.32,1.5,-.24],.06,.05,3,3,pv);b.limb([.32,1.5,-.24],[-.06,1.62,.02],.05,.045,0,3,pv);
-  const c=L(.74);const N=12;let prev=null;for(let i=0;i<=N;i++){const a=(i/N-.5)*2,off=-.42*a*a;const q=[c[0]+a*.2,c[1]+a*.92+off*.62,c[2]-a*.62+off*.78];if(prev)b.limb(prev,q,.034-.016*Math.abs(a),.034-.016*Math.abs(a),2,3,pv,5);prev=q}
-  const e=(a)=>[c[0]+a*.2,c[1]+a*.92-.42*.62,c[2]-a*.62-.42*.78];b.limb(e(-1),[-.06,1.62,.02],.007,.007,2,3,pv,3);b.limb(e(1),[-.06,1.62,.02],.007,.007,2,3,pv,3);
-  b.limb([-.06,1.62,.02],L(1.02),.013,.013,3,3,pv,4);b.ball(L(1.05),[.055,.075,.055],4,3,pv,6);b.ball(L(1.13),[.035,.075,.035],4,3,pv,5);
-  if(q===1){b.limb([0,1.0,0],[0,1.08,0],.2,.195,3,0,[0,0,0],9);b.box([.05,1.04,.17],[.08,.08,.04],7);b.limb([.17,1.5,.12],[-.14,1.05,.17],.03,.03,3);b.limb(L(.42),L(.66),.066,.056,0,3,pv,7)}
+  // 大弓側面朝外：不管從前從後看都是一個發亮的 D
+  const pv=[0,1.48,0],B=(a)=>[-.40-.46*(1-a*a),1.42+a*1.16,.24];
+  b.limb([-.22,1.48,0],[-.55,1.44,.16],.065,.05,3,3,pv);b.limb([-.55,1.44,.16],B(0),.05,.045,2,3,pv);b.limb([.24,1.48,0],[.16,1.36,.24],.06,.05,3,3,pv);b.limb([.16,1.36,.24],[-.30,1.42,.24],.05,.045,0,3,pv);
+  const N=q<.4?4:q<1?6:12;let prev=null;for(let i=0;i<=N;i++){const a=(i/N-.5)*2,p=B(a),r=.056-.026*Math.abs(a);if(prev)b.limb(prev,p,r,r,12,3,pv,5);prev=p}
+  b.limb(B(-1),[-.32,1.42,.24],.019,.019,12,3,pv,3);b.limb(B(1),[-.32,1.42,.24],.019,.019,12,3,pv,3);
+  if(q===1){b.limb([0,1.0,0],[0,1.08,0],.2,.195,3,0,[0,0,0],9);b.box([.05,1.04,.17],[.08,.08,.04],7);b.limb([.17,1.5,.12],[-.14,1.05,.17],.03,.03,3);b.limb([-.38,1.46,.08],[-.55,1.44,.16],.068,.058,0,3,pv,7)}
   return b.bake().geo()}
 export function horseGeo(q=1){const b=new Build(q);
   b.ball([0,1.22,-.1],[.33,.37,.82],5,0,[0,0,0],12);b.ball([0,1.3,.52],[.3,.38,.36],5,0,[0,0,0],10);b.ball([0,1.32,-.66],[.33,.36,.36],5,0,[0,0,0],10);
@@ -88,6 +87,10 @@ export function horseGeo(q=1){const b=new Build(q);
   b.ball([-.36,1.95,.12],[.07,.3,.24],10,0,[0,0,0],8);
   if(q===1){b.limb([0,1.62,.74],[0,1.72,.82],.225,.21,7,0,[0,0,0],9);b.limb([0,2.44,-.08],[0,2.48,-.08],.158,.155,7,0,[0,0,0],9);for(const s of[-1,1]){b.limb([s*.08,1.8,1.42],[s*.25,1.98,.35],.014,.014,3,0,[0,0,0],4);b.limb([s*.4,1.34,.17],[s*.4,1.44,.1],.12,.11,7,0,[0,0,0],6)}}
   return b.bake().geo()}
+// 軍旗：槍＝直長方旗、騎＝燕尾橫旗、弓＝三角旗，正反面都有兵種圖案
+export function bannerGeo(t){const b=new Build();b.limb([0,0,0],[0,6.3,0],.055,.045,3,0,[0,0,0],6);b.cone([0,6.5,0],.10,.42,7,0,[0,0,0],4);const P={spear:[[0,6.1],[0,3.3],[.62,2.95],[1.24,3.3],[1.24,6.1]],horse:[[0,6.1],[0,4.4],[2.5,4.2],[1.8,5.22],[2.5,6.25]],bow:[[0,6.2],[0,4.0],[2.4,5.1]]}[t];
+  const flat=(p,z,m)=>{const s=new T.Shape();p.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));const g=new T.ShapeGeometry(s);g.translate(0,0,z);b.add(g,m)};flat(P,0,1);
+  const E={spear:[[.62,5.75],[.92,5.05],[.71,5.05],[.71,3.65],[.53,3.65],[.53,5.05],[.32,5.05]],horse:[[.35,4.6],[.42,5.1],[.2,5.0],[.08,5.2],[.55,5.75],[.7,5.98],[.85,5.72],[1.25,5.4],[1.35,4.6]],bow:[[.2,4.5],[.75,4.72],[.98,5.0],[1.45,5.0],[1.45,4.88],[1.75,5.1],[1.45,5.32],[1.45,5.2],[.98,5.2],[.75,5.48],[.2,5.7],[.6,5.35],[.75,5.1],[.6,4.85]]}[t];for(const z of[-.05,.05])flat(E,z,13);return b.geo()}
 export function necroGeo(){const b=new Build();
   b.cloak([[.13,1.72],[.27,1.55],[.3,1.15],[.4,.6],[.62,.02]],6,4,[0,1.6,0],{rag:.12,seed:21,seg:26,sq:.85});
   b.cloak([[.2,1.66],[.4,1.5],[.5,1.0],[.66,.45],[.82,.12]],6,4,[0,1.6,0],{a0:.75,a1:5.53,rag:.4,seed:22,seg:22,cz:-.05});
@@ -135,7 +138,7 @@ export const relics={crown(){const b=new Build();b.limb([0,.3,0],[0,.75,0],.55,.
  spite(){const b=new Build();let p=[-.1,.1,0];for(let i=0;i<7;i++){const a=i/6,q=[Math.sin(a*2.6)*.28-.1,.1+a*1.35,0];b.limb(p,q,.1,.09,2,0,[0,0,0],7);b.ball(q,[.17-.05*a,.09,.15],2,0,[0,0,0],8);if(i>0&&i<6)for(const s of[-1,1])b.cone([q[0]+s*.27,q[1]+.05,0],.05,.42,2,0,[0,0,0],5,[0,0,-s*(1.2+a*.2)]);p=q}b.cone([p[0]+.02,p[1]+.2,0],.1,.4,2);b.ball([.05,.75,.16],[.1,.1,.08],4);return b.bake(.08).geo()},
  pact(){const b=new Build();b.cloak([[.5,1.45],[.42,1.1],[.5,.7],[.44,.15]],2,0,[0,0,0],{a0:-1,a1:1,seg:8,sq:.4,rag:.12,seed:6});b.limb([-.52,1.47,.12],[.52,1.47,.12],.09,.09,3);b.ball([.12,.42,.24],[.17,.17,.07],4);for(let i=0;i<4;i++)b.box([0,1.2-i*.17,.22],[.5-i*.06,.035,.03],3);return b.geo()}};
 const LIB=`
-uniform float uTime;uniform vec3 uMoon;uniform vec3 uFogC;uniform float uFogD;uniform vec4 uLp[8];uniform vec3 uLc[8];uniform float uFill;
+uniform float uTime;uniform vec3 uMoon;uniform vec3 uFogC;uniform float uFogD;uniform vec4 uLp[8];uniform vec3 uLc[8];uniform float uFill,uEg;
 uniform sampler2D uNz;
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return textureLod(uNz,(i+f+.5)/256.,0.).r;}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*ns(p);p=p*2.03+17.;a*=.5;}return s;}
@@ -143,7 +146,7 @@ vec3 pts(vec3 p,vec3 n){vec3 s=vec3(0);for(int i=0;i<8;i++){vec3 d=uLp[i].xyz-p;
 `;
 export function mats(){
  const nz=new Uint8Array(65536),NR=rnd(5);for(let i=0;i<65536;i++)nz[i]=NR()*255;const nt=new T.DataTexture(nz,256,256,T.RedFormat);nt.wrapS=nt.wrapT=T.RepeatWrapping;nt.minFilter=nt.magFilter=T.LinearFilter;nt.needsUpdate=true;
- const U={uNz:{value:nt},uTime:{value:0},uMoon:{value:V(0,30,-140)},uFogC:{value:new T.Color(.105,.026,.032)},uFogD:{value:.011},uLp:{value:Array.from({length:8},()=>new T.Vector4(0,0,0,1))},uLc:{value:Array.from({length:8},()=>V(0,0,0))},uFill:{value:1}};
+ const U={uNz:{value:nt},uTime:{value:0},uMoon:{value:V(0,30,-140)},uFogC:{value:new T.Color(.112,.046,.054)},uFogD:{value:.011},uLp:{value:Array.from({length:8},()=>new T.Vector4(0,0,0,1))},uLc:{value:Array.from({length:8},()=>V(0,0,0))},uFill:{value:1},uEg:{value:1}};
  const vs=LIB+`attribute float aMat,aPart,aAO;attribute vec3 aPiv;
  #ifdef INST
  attribute vec4 iP,iA,iB;
@@ -173,7 +176,7 @@ export function mats(){
  vec3 env(vec3 r){float h=r.y;vec3 c=mix(vec3(.30,.075,.05),vec3(.075,.09,.16),smoothstep(.0,.65,h));c=mix(c,vec3(.02,.014,.018),smoothstep(.02,-.18,h));return c+vec3(.85,.30,.15)*exp(-h*h*26.)*.55;}
  void main(){float dist=length(cameraPosition-vW);float fg=(1.-exp(-dist*uFogD-max(0.,dist-30.)*uFogD*.5))*uFogK;
   if(uShadow>.5){gl_FragColor=vec4(.004,.003,.008,.5*(1.-fg));return;}
-  if(vM>10.5){gl_FragColor=vec4(.006,.004,.008,1.);return;}
+  if(vM>10.5&&vM<11.5){gl_FragColor=vec4(.006,.004,.008,1.);return;}
   vec3 n=normalize(vN),v=normalize(cameraPosition-vW);if(dot(n,v)<0.)n=-n;
   bool stone=vM>7.5&&vM<8.5;float near=uThumb>.5?1.:1.-smoothstep(9.,30.,dist);
   vec3 P=vP+vSeed*7.;float g1=ns(P.xy*9.+P.z*7.),g2=mix(.5,ns(P.yz*23.+P.x*19.),.25+.75*near);
@@ -186,9 +189,11 @@ export function mats(){
     float wear=smoothstep(.72,1.,vAO)*smoothstep(.35,.7,g2)*(.3+.7*near);c=mix(c,au?vec3(.95,.68,.32):vec3(.50,.47,.46),wear*.6);
     c=mix(c,au?vec3(.16,.08,.03):mix(vec3(.17,.065,.03),vec3(.06,.13,.11),t),rs*.8);c*=.72+.5*sc;
     metal=(1.-rs*.85)*(.5+.5*sc);spw=mix(16.,46.,sc);spk=metal*(au?1.1:.75);n=normalize(n+(vec3(g1,g2,sc)-.5)*.22*near);}
+  else if(vM>11.5&&vM<12.5){c=mix(vec3(1.9,.80,.22),vec3(.85,1.9,.55),t)*.8;em=1.;}
+  else if(vM>12.5){c=mix(vec3(.95,.72,.45),vec3(.72,.92,.80),t);}
   else if(vM<1.5||vM>9.5){ // 布：直向皺褶、織紋、下襬磨損；盾面另加鐵邊與紋章
     c=mix(uE,uG,t);float fold=ns(vec2(P.x*17.+P.z*13.,P.y*1.6+3.));float wv=sin(vP.x*260.+vP.z*260.)*sin(vP.y*260.);wv*=near*(1.-clamp(fwidth(vP.y)*120.,0.,1.));
-    if(t>.5&&vM<1.5&&uThumb<.5&&ns(P.xy*8.+P.z*8.)>mix(.60,.93,smoothstep(.35,1.5,vP.y)))discard;c=mix(c,vec3(.13,.11,.085),t*step(.55,fract(vSeed*13.7))*.75);c*=.50+.75*fold;c*=1.+wv*.16;float wr=smoothstep(.62,.82,g1);c=mix(c,vec3(dot(c,vec3(.4)))*1.25+.02,wr*.45);
+    if(t>.5&&vM<1.5&&uThumb<.5&&ns(P.xy*8.+P.z*8.)>mix(.60,.93,smoothstep(.35,1.5,vP.y)))discard;c=mix(c,vec3(.13,.11,.085),t*step(.6,fract(vSeed*13.7))*.4);c*=.50+.75*fold;c*=1.+wv*.16;float wr=smoothstep(.62,.82,g1);c=mix(c,vec3(dot(c,vec3(.4)))*1.25+.02,wr*.45);
     n=normalize(n+vec3(fold-.5,0.,g2-.5)*.7);sheen=1.;wrap=.35;
     if(vM>9.5){vec2 q=vec2(vP.x+.2,vP.y-1.04);float b=max(abs(q.x)/(.36-max(0.,-q.y)*.34),abs(q.y+.05)/.63);float rim=smoothstep(.80,.84,b);float em1=max(smoothstep(.055,.04,abs(q.x)),smoothstep(.055,.04,abs(q.y-.14)));
       vec3 bone=mix(vec3(.62,.44,.26),vec3(.52,.62,.54),t);c=mix(c*(.8+.4*g2),bone*(.55+.5*g1),em1*.75*smoothstep(.3,.5,g2+.15));c=mix(c,vec3(.25,.235,.23)*(.6+.8*g2),rim);sheen=1.-rim;spk=rim*.5;metal=rim*.5;
@@ -212,7 +217,7 @@ export function mats(){
   if(uThumb<.5)lit*=mix(.30,1.,smoothstep(-.1,1.5,vW.y));
   if(uThumb<.5&&em<.5)lit*=mix(1.,(.62+.5*fract(vSeed*7.3))*mix(.22,1.12,smoothstep(.5,1.75,vH))*mix(.62,1.05,smoothstep(21.,12.,dist)),t*step(.001,vSeed));
   float edge=smoothstep(.0,.5,vA.x)*(1.-smoothstep(.55,1.,vA.x));
-  lit+=vec3(.1,1.5,1.05)*(vA.w*(.10+1.1*pow(1.-ndv,2.))+edge*g1*1.6);
+  lit+=vec3(.1,1.5,1.05)*(vA.w*(.10+1.1*pow(1.-ndv,2.))+edge*g1*1.6*uEg);
   if(em>.5)lit=c*(.8+.25*sin(uTime*9.+vSeed*50.))*(1.-vA.y*.95*(1.-t));
   vec3 fc=uFogC*(1.+.9*max(0.,dot(-v,normalize(uMoon-cameraPosition))));
   gl_FragColor=vec4(mix(lit,fc,uThumb>.5?0.:fg*(em>.5?.55:1.)),1.);if(uThumb>.5)gl_FragColor.rgb/=max(1.,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b)));}`;
@@ -236,6 +241,7 @@ export function mats(){
     vec3 mc=mix(vec3(2.1,.62,.27),vec3(.78,.13,.06),mar)*(.72+.5*cr2)*(.42+.62*z);mc*=mix(.35,1.,smoothstep(-1.15,.35,q.y+q.x*.25));c=mix(c,mc,m);}
   float cm=smoothstep(.40,.70,cl)*.93;vec3 cc=mix(vec3(.022,.014,.026),vec3(.85,.2,.09),exp(-r*1.25)*smoothstep(.85,.45,cl)*.9);c=mix(c,cc,cm*(r<1.?.62*smoothstep(.95,-.5,q.y):1.));
   c+=vec3(.5,.12,.05)*smoothstep(.5,.8,cl2)*exp(-r*1.4)*.35;
+  c=mix(c,uFogC*(1.25+.5*exp(-r*1.2)),smoothstep(.17,.0,y)*.75*(1.-m*.75));
   gl_FragColor=vec4(c,1.);}`});
  const fog=(col,a,sc,sp)=>new T.ShaderMaterial({uniforms:{...U,uC:{value:V(...col)},uA:{value:a},uS:{value:sc},uSp:{value:sp}},transparent:true,depthWrite:false,vertexShader:`varying vec2 vU;varying vec3 vW;void main(){vU=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
  fragmentShader:LIB+`varying vec2 vU;varying vec3 vW;uniform vec3 uC;uniform float uA,uS,uSp;void main(){vec2 p=vW.xy*uS+vec2(uTime*uSp,vW.z);float f=fbm(p*vec2(.5,1.)+fbm(p*.7)*.9);float a=smoothstep(.28,.85,f)*smoothstep(0.,.18,vU.y)*smoothstep(1.,.25,vU.y)*uA*smoothstep(0.,.1,vU.x)*smoothstep(1.,.9,vU.x);vec3 c=uC+pts(vW,vec3(0,1,0))*.13;gl_FragColor=vec4(c,a);}`});
@@ -248,7 +254,7 @@ export function mats(){
  vW=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
  const imp=tex=>new T.ShaderMaterial({uniforms:{...U,tx:{value:tex}},vertexShader:qv,fragmentShader:LIB+`varying vec2 vU;varying vec4 vQ;varying vec3 vW;uniform sampler2D tx;void main(){vec4 s=texture2D(tx,vec2((vU.x+vQ.y)/6.,vU.y));if(s.a<.45)discard;float ally=step(2.5,vQ.y);vec3 c=s.rgb/s.a;c=pow(c,vec3(1.25));
   vec3 lit=c*mix(vec3(1.05,.62,.55),vec3(.62,.80,.86),ally)*mix(.10,1.05,smoothstep(.1,.52,vU.y))*(.7+.5*fract(vQ.w*7.3));lit+=c*pts(vec3(vW.x,1.4,vW.z),vec3(0,.6,.8))*1.5+vec3(.1,1.5,1.05)*vQ.z*(.12+.5*c.g);
-  float d=length(cameraPosition-vW);float fg=1.-exp(-d*uFogD-max(0.,d-30.)*uFogD*.5);gl_FragColor=vec4(mix(lit,uFogC*1.5,fg),1.);}`});
+  float d=length(cameraPosition-vW);float fg=1.-exp(-d*uFogD-max(0.,d-30.)*uFogD*.5);float back=smoothstep(-22.,-28.,vW.z)*(1.-ally);lit=mix(lit,vec3(dot(lit,vec3(.33)))*vec3(.62,.40,.42),back*.85)*(1.-.55*back);gl_FragColor=vec4(mix(lit,uFogC*1.25,mix(fg,.52,back)),1.);}`});
  const beam=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,vertexShader:qv,fragmentShader:LIB+`varying vec2 vU;varying vec4 vQ;varying vec3 vW;void main(){float x=abs(vU.x-.5)*2.;float a=(pow(1.-x,2.5)*.55+pow(1.-x,14.)*1.5)*pow(1.-vU.y,1.6)*smoothstep(0.,.03,vU.y);a*=.55+.9*ns(vec2(vU.x*5.+vQ.w*9.,vU.y*7.-uTime*6.));vec3 c=mix(vec3(.08,1.25,.9),vec3(1.7,1.15,.4),vQ.y);gl_FragColor=vec4(c*a*vQ.z,1.);}`});
  const blob=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,defines:{FLAT:1},vertexShader:qv,fragmentShader:`varying vec2 vU;varying vec4 vQ;void main(){float d=length(vU-.5)*2.;gl_FragColor=vec4(.004,.003,.008,smoothstep(1.,.2,d)*vQ.z);}`,side:T.DoubleSide});
  const crackU={...U,uC0:{value:V(0,0,0)},uR:{value:0},uI:{value:0}};
