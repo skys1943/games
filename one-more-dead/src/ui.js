@@ -25,8 +25,8 @@ export function createUI(on) {
   const setKing = a => { const n = total(a), top = mainType(a); $('#kn').textContent = N(n); $('#kmix').innerHTML = mix(a, top); [...$('#kbar').children].forEach((e, i) => { e.style.flex = a[TYPES[i]] || .001; }); };
   const fit = (a, k) => { document.body.classList.toggle('huge', Math.max(total(a), total(k)) * scale >= 1000); document.body.classList.toggle('tri', total(a) * scale >= 100); }; // 數字大就換緊的版面，演出中變大也算
   const setMine = (a, n, main) => { if (n == null) fit(a, s.king); $('#mn').textContent = N(n ?? total(a)); if (n == null) { const m = main || mainType(a); $('#mmix').innerHTML = TYPES.filter(t => a[t]).map(t => `<span class="${t === m ? 'top' : ''}">${t === m ? '<em>主力</em>' : ''}${GL[t]}<i>${NAME[t]}</i> <b>${N(a[t])}</b></span>`).join(''); } };
-  // real：含遺物的實際倍率；和相剋不同時加上那件遺物的圖示
-  const tagOf = (m, foe, real) => { const k = multiplier(m, foe, s), x = real || k, own = Math.abs(x - k) > .001, by = own && s.relics.find(id => id === 'solo' || id === 'tricolor'), e = Number.isInteger(1 / x) ? `敵÷${1 / x}` : `敵×${+x.toFixed(2)}`; return k < 1 ? ['good', `${NAME[m]}剋${NAME[foe]} ${e}`, by] : k > 1 ? ['bad', `${NAME[foe]}剋${NAME[m]} ${e}`, by] : ['', own ? `不相剋 ${e}` : '互不相剋', by]; };
+  // real：含遺物的實際倍率；和相剋不同時寫上遺物名，放不下就只寫純相剋，遺物改用小圖示
+  const tagOf = (m, foe, real, boosts = []) => { const k = multiplier(m, foe, s), x = real || k, own = Math.abs(x - k) > .001, ids = own ? boosts.filter(b => b.kind === 'foe' && RELICS[b.id]).map(b => b.id) : [], num = v => Number.isInteger(1 / v) ? `敵÷${1 / v}` : `敵×${+v.toFixed(2)}`, e = num(x), who = ids.map(id => `・${RELICS[id].name}`).join(''), by = ids.length && `${ids.map(id => `<span class="mk">${relicSVG(id)}</span>`).join('')}${k < 1 ? `${NAME[m]}剋${NAME[foe]} ${num(k)}` : k > 1 ? `${NAME[foe]}剋${NAME[m]} ${num(k)}` : '互不相剋'}`; return k < 1 ? ['good', `${NAME[m]}剋${NAME[foe]}${who} ${e}`, by] : k > 1 ? ['bad', `${NAME[foe]}剋${NAME[m]}${who} ${e}`, by] : ['', own ? `${who.slice(1)} ${e}`.trim() : '互不相剋', by]; };
   const badge = g => `<em class="tb ${g.trait}" data-t="${g.trait}" title="${traitDesc(g.trait, s)}">${TRAITS[g.trait].name}</em>`, tell = () => s.moon === 1; // 只有初月直接提示換旗打得贏
   const mainNow = () => flag?.type || mainType(s.army);
   const action = i => ({ type: 'fight', ...(i != null && { index: i }), ...(flag?.type && { banner: flag.type }) });
@@ -35,7 +35,7 @@ export function createUI(on) {
 
   function hint() {
     if (s.offer) return '挑一件遺物';
-    if (flag) return flag.type ? `${NAME[flag.type]}當主力：${s.phase === 'choose' ? '點要打的那群' : s.phase === 'final' ? '點「決戰」開打' : '點「迎戰」開打'}。打完這 ${N(s.army[flag.type])} 個${NAME[flag.type]}兵全滅` : '換旗：這一戰改由別的兵種當主力，打完那個兵種全滅';
+    if (flag) return flag.type && s.phase === 'final' ? `決戰用${NAME[flag.type]}當主力，點「決戰」` : flag.type ? `${NAME[flag.type]}當主力：${s.phase === 'choose' ? '點要打的那群' : '點「迎戰」開打'}。打完這 ${N(s.army[flag.type])} 個${NAME[flag.type]}兵全滅` : '換旗：這一戰改由別的兵種當主力，打完那個兵種全滅';
     if (s.phase === 'vanguard') return s.night === moonOf(s).vanguardNights[0] ? '國王派先鋒來了，避不開。打贏，他們全歸你' : '';
     if (s.phase !== 'choose') return ''; const all = s.groups.map((g, i) => preview(s, { type: 'fight', index: i })); if (!all.some(p => p.win)) return tell() && flags().some(t => s.groups.some((g, i) => preview(s, { type: 'fight', index: i, banner: t }).win)) ? '三群都打不過：換旗，或挖墳撐過今晚' : '三群都打不過，只能挖墳撐過今晚';
     const echo = all.some(p => p.passes.some(x => x?.back)), run = moonOf(s).streak > 1 && s.streak; if (s.night + 1 === moonOf(s).vanguardNights[0]) return '看明晚：先鋒避不開，今晚先把主力換對'; if (run) return `昨晚打${NAME[run]}：今晚再打${NAME[run]}，收編 ×${moonOf(s).streak}`;
@@ -45,10 +45,12 @@ export function createUI(on) {
   function refit() {
     const rect = e => { const g = document.createRange(); const kids = [...e.children].filter(x => !x.classList.contains('tb')); if (e.classList.contains('ex') && kids.length) { g.setStartBefore(kids[0]); g.setEndAfter(kids.at(-1)); } else g.selectNodeContents(e); return g.getBoundingClientRect(); }, seen = e => e && e.getClientRects().length;
     for (const c of document.querySelectorAll('.card:not(.boss)')) {
-      c.classList.remove('tight', 't2', 't3'); const b = c.getBoundingClientRect(), $$ = q => { const e = c.querySelector(q); return seen(e) ? e : null; };
+      c.classList.remove('tight', 't2', 't3', 'nd', 'pt'); const b = c.getBoundingClientRect(), $$ = q => { const e = c.querySelector(q); return seen(e) ? e : null; };
       const bad = (q, others) => { const e = $$(q); if (!e) return false; const r = rect(e); return e.scrollWidth > e.clientWidth + 1 || r.right > b.right - 5 || others.some(o => { const x = $$(o); if (!x) return false; const y = rect(x); return r.left < y.right + 5 && y.left < r.right + 5 && r.top < y.bottom - 2 && y.top < r.bottom - 2; }); };
       if ($$('.fin') && rect($$('.fin')).right > b.right - 9) c.classList.add('t3'); // 決戰的人數會頂到框就只寫輸贏
       const tall = () => c.scrollHeight > c.clientHeight + 1;
+      if ($$('.tag .lg') && bad('.tag', ['.pas', '.ex', '.trt'])) c.classList.add('pt');
+      if ($$('.td') && (tall() || bad('.ex', ['.tag', '.fin', '.pas', '.sp', '.res', '.num']))) c.classList.add('nd');
       if ($$('.sp') && (tall() || bad('.sp', ['.pas', '.ex', '.trt', '.fin', '.res']))) c.classList.add('tight');
       if ($$('.ex') && (tall() || bad('.ex', ['.tag', '.fin', '.pas']))) c.classList.add('tight', 't2');
     }
@@ -60,15 +62,15 @@ export function createUI(on) {
     if (s.phase === 'choose') {
       const all = s.groups.map((g, i) => preview(s, action(i)));
       box.innerHTML = s.groups.map((g, i) => {
-        const p = all[i], [c, tx, own] = tagOf(m, g.type, p.effective / g.n), changed = p.mainAfter !== p.mainBefore, gb = gainText(p), kb = p.boosts.filter(b => b.kind === 'king' && b.id !== 'crown').map(b => `<span class="mk">${relicSVG(b.id)}</span>${b.text.replace(`${RELICS[b.id].name} `, '')}`).join('');
+        const p = all[i], [c, tx, own] = tagOf(m, g.type, p.effective / g.n, p.boosts), changed = p.mainAfter !== p.mainBefore, gb = gainText(p), kb = p.boosts.filter(b => b.kind === 'king' && b.id !== 'crown').map(b => `<span class="mk">${relicSVG(b.id)}</span>${b.text.replace(`${RELICS[b.id].name} `, '')}`).join('');
         // 放走這群會怎樣：同袍誓、小刀要選對群才生效，寫在那一張卡上，這裡寫一般的情況
         const ps = all.map(x => x.passes[i]).filter(Boolean), n = Math.max(...ps.map(x => x.n)), back = Math.max(...ps.map(x => x.back || 0)), pas = back ? `明晚回來 ${N(back)}` : n ? `國王+${N(n)}` : '國王不變';
         const r = p.win ? `<div class="res">戰後 <b>${N(p.after)}</b><span class="${changed ? '' : 'same'}">${changed ? '主力變' : '主力仍是'}${NAME[p.mainAfter]}</span></div>` : `<div class="res"><b>打不過</b><span>${tell() && !flag && flagHelps(i) ? '換旗就能打' : `要多於 ${P(p.effective, true)}`}</span></div>`;
         const f = s.next?.kind === 'final' && p.win && p.finalAfter, alt = f && !f.win && f.flagWin, fin = f ? `<div class="fin ${f.win || alt ? 'good' : 'bad'}${alt ? ' alt' : ''}"><i>選完</i><em>決戰 </em>${f.win ? '贏' : alt ? '換旗贏' : '輸'}${alt ? '' : `<span> ${N(f.mine)}:${P(f.effective, f.win)}</span>`}</div>` : '', sp = p.win ? `<div class="sp"><i>剩${N(p.survivors)}＋</i>收${N(p.gained)}</div>` : '';
         const ex = [gb && `<span class="bst ${p.gainMult < 1 ? 'less' : ''}">${gb}</span>`, g.back > 0 && `<span class="bk">歸來 +${N(g.back)}</span>`, kb && p.win && `<span class="kb">${kb}</span>`].filter(Boolean).join('');
-        const tail = ex ? `<div class="ex">${g.trait ? badge(g) : ''}${ex}</div>` : g.trait ? `<div class="trt">${badge(g)} <span>${traitDesc(g.trait, s)}</span></div>` : '';
+        const tail = ex ? `<div class="ex">${g.trait ? badge(g) : ''}${ex}${g.trait ? `<span class="td">${traitDesc(g.trait, s)}</span>` : ''}</div>` : g.trait ? `<div class="trt">${badge(g)} <span>${traitDesc(g.trait, s)}</span></div>` : '';
         const label = `第${i + 1}群，${NAME[g.type]}兵 ${N(g.n)}，${g.back > 0 ? `其中歸來 ${N(g.back)}，` : ''}${tx}，${p.win ? `戰後 ${N(p.after)}，剩 ${N(p.survivors)} 加收編 ${N(p.gained)}${p.boosts.length ? `（${p.boosts.map(b => b.text).join('、')}）` : ''}，主力${NAME[p.mainAfter]}${f ? `，選完若決戰會${f.win ? '贏' : alt ? '輸，換旗能贏' : '輸'}` : ''}` : '打不過'}，${g.trait ? `${TRAITS[g.trait].name}：${traitDesc(g.trait, s)}，` : ''}不選則${pas}`;
-        return `<button class="card ${p.win ? '' : 'no'} ${g.trait ? 'has' : ''} ${ex ? 'more' : ''} ${gb ? 'gb' : ''} ${p.gainMult > 1 ? 'up' : ''}" data-i="${i}" ${p.win ? '' : 'aria-disabled="true"'} aria-label="${label}"><img src="${icons[g.type]}" alt="" draggable="false"><div class="num"><b>${N(g.n)}</b><small>${NAME[g.type]}兵<kbd>${i + 1}</kbd></small></div><div class="tag ${c}">${own ? `<span class="mk">${relicSVG(own)}</span>` : ''}${tx}</div>${r}${sp}${fin}${tail}<div class="pas ${g.trait === 'loyal' && !back ? 'hot' : ''}"><span>不選</span><span>${pas}</span></div></button>`;
+        return `<button class="card ${p.win ? '' : 'no'} ${g.trait ? 'has' : ''} ${ex ? 'more' : ''} ${gb ? 'gb' : ''} ${p.gainMult > 1 ? 'up' : ''}" data-i="${i}" ${p.win ? '' : 'aria-disabled="true"'} aria-label="${label}"><img src="${icons[g.type]}" alt="" draggable="false"><div class="num"><b>${N(g.n)}</b><small>${NAME[g.type]}兵<kbd>${i + 1}</kbd></small></div><div class="tag ${c}">${own ? `<span class="lg">${tx}</span><span class="st">${own}</span>` : tx}</div>${r}${sp}${fin}${tail}<div class="pas ${g.trait === 'loyal' && !back ? 'hot' : ''}"><span>不選</span><span>${pas}</span></div></button>`;
       }).join(''); refit(); return;
     }
     if (!s.foe) { box.innerHTML = ''; return; } const p = preview(s, action()), fin = s.phase === 'final', mult = fin ? moonOf(s).finalMult : 1, names = p.boosts.map(b => b.text).join('、'), bt = p.boosts.map(b => `<span>${RELICS[b.id] ? `<span class="mk">${relicSVG(b.id)}</span>${b.text.replace(`${RELICS[b.id].name} `, '')}` : b.text}</span>`).join('');
@@ -106,7 +108,16 @@ export function createUI(on) {
   function boom(n, boosts = []) { const e = $('#boom'); if (!n) { e.hidden = true; return; } const l = boosts.filter(b => SHORT[b.id] && b.kind === 'gain' && /×/.test(b.text)); e.hidden = false; e.style.setProperty('--w', Math.min(1, Math.log2(n) / 5).toFixed(2)); e.innerHTML = `<small>${l.map(b => l.length > 1 ? b.text : b.text.replace(/ ×.*/, '')).join('　')}</small><b>${times(n)}</b>`; }
   function odds() { // 換旗時用該兵種當主力來估
     const o = finalOdds(s, flag?.type), e = $('#odds'); e.hidden = s.phase === 'won' || s.phase === 'lost'; e.className = o.win ? 'ok' : ''; e.innerHTML = `若<i>今晚</i>決戰${moonOf(s).finalMult !== 1 ? `<i class="fm">國王×${moonOf(s).finalMult}</i>` : ''}<b>${o.win ? '會贏' : '會輸'} ${N(o.mine)}：${P(o.effective, o.win)}</b>`; }
-  const refresh = () => { setMine(s.army, null, flag?.type); odds(); cards(); low(); tonight(); const fm = moonOf(s).finalMult, ht = hint(); $('#hint').textContent = ht && s.phase === 'choose' && !s.offer && !flag && s.night <= 3 && fm !== 1 ? `${ht}\n決戰時國王戰力 ×${fm}` : ht; $('#hint').classList.toggle('cost', !!flag); $('#hint').classList.toggle('loot', !!s.offer); };
+  const refresh = () => { setMine(s.army, null, flag?.type); odds(); cards(); low(); tonight(); const fm = moonOf(s).finalMult, ht = hint(); $('#hint').textContent = ht && s.phase === 'choose' && !s.offer && !flag && s.night <= 3 && fm !== 1 ? `${ht}\n決戰時國王戰力 ×${fm}` : ht; $('#hint').classList.toggle('cost', !!flag); $('#hint').classList.toggle('loot', !!s.offer); traitHint(); };
+  // 卡片上放不下特性說明時，這一局第一次遇到的那夜改寫在提示列；擠到遺物圖示就不寫
+  let told = {}, toldSeed = null;
+  function traitHint() {
+    if (toldSeed !== s.seed || s.night === 1) { told = {}; toldSeed = s.seed; }
+    if (s.phase !== 'choose' || s.offer || flag) return;
+    const l = s.groups.filter((g, i) => g.trait && (told[g.trait] ??= s.night) === s.night && $(`.card[data-i="${i}"]`)?.classList.contains('nd')); if (!l.length) return;
+    const h = $('#hint'), old = h.textContent, r = $('#relics'); h.textContent = [old.split('\n')[0], ...l.map(g => `${TRAITS[g.trait].name}：${traitDesc(g.trait, s)}`)].filter(Boolean).join('\n');
+    if (r.children.length && h.getBoundingClientRect().bottom > r.getBoundingClientRect().top - 2) h.textContent = old;
+  }
   function openFlag() { if (!flags().length) return; const f = flags(); if (flag) flag = { type: f[(f.indexOf(flag.type) + 1) % f.length] }; else flag = { type: f.length === 1 ? f[0] : null }; refresh(); }
   function closeFlag() { if (!flag) return false; flag = null; refresh(); return true; }
   const say = t => { $('#sr').textContent = t; };
