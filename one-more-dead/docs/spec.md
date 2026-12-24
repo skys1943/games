@@ -38,11 +38,14 @@ state = 可 JSON 化 {v:1, seed, rng, moon, night, phase:'choose'|'vanguard'|'fi
   next:{kind:'groups',groups:[{type,size|null,n|null}]} | {kind:'vanguard',foe} | {kind:'final'} | null,
   bannerUsed:boolean, history:[{night,kind:'fight'|'dig'|'vanguard'|'final',type?,win,before,after,gained,passed:[{type,n,met,trait}],banner?,army?/*先鋒與決戰的戰前兵力*/}]}
 total(army), mainType(army), multiplier(myType, foeType, moon)
-preview(state, action) -> {ok, reason?, win, before, effective, survivors, gained, after, armyAfter, mainBefore, mainAfter, kingAfter, kingGain}
+preview(state, action) -> {ok, reason?, win, before, effective, survivors, gained, after, armyAfter, mainBefore, mainAfter, kingAfter, kingGain,
+  finalAfter:{win,mine,effective,flagWin} /*做完這個行動後立刻決戰的結果；flagWin＝不換旗會輸或贏之外，還沒用的換旗能不能贏*/}
 act(state, action) -> {state:新狀態, event:{kind,win,mainUsed,foe,lost,gained,passed,armyBefore,armyAfter,kingBefore,kingAfter}}
 action = {type:'fight', index?:0..2, banner?:兵種} | {type:'dig'}   // 先鋒與決戰不需 index
 finalOdds(state) -> {win, mine, effective}  // 若現在就決戰（不換旗）
-summary(state) -> {result, night, army, kingShare:[{night,type,n,pct}] /*放走的人裡佔國王兵力最多的前 3 筆*/, tip:一句中文}
+summary(state) -> {result, night, army, kingShare:[{night,type,n,pct}] /*放走的人裡佔國王兵力最多的前 3 筆*/, tip:一句中文,
+  turning:null | {night, chose:{type,n,trait}|null, better:{type,n,trait}, index /*better 是當夜第幾群*/, text:一句中文}}
+  // turning：只有輸了才有；離結局最近、改打另一群就能贏的那一夜，實際推演到打贏決戰才算。重播對不上（舊版紀錄）為 null
 ```
 `src/save.js`：key `one-more-dead-v1`；`load(storage)`、`save(storage,data)`；data={v:1,unlocked,best:{moon:兵力},wins,runs,raised /*累計復活*/,muted,run:state|null}。壞檔、未知版本不可丟例外，回到預設值。
 
@@ -54,7 +57,7 @@ summary(state) -> {result, night, army, kingShare:[{night,type,n,pct}] /*放走�
 - 黑暗奇幻、不 Q：近黑剪影、寫實細長比例（頭身 1:6～7），月光側 1px 輪廓光；大血月、薄雲、三層視差（枯樹、殘塔、墓碑）、霧帶。遠景是王城，城上旗幟與火把數隨國王兵力增加
 - 只有魂火是青綠色（我方眼光、復活光點）；敵方與國王是暗紅、琥珀
 - 上方：第幾夜／10、國王總兵力與三兵種比例、「若今晚決戰」勝負指標；中間戰場；下方三張敵群卡、換旗與挖墳；明晚預告緊貼卡片
-- 敵群卡：兵種大圖示、人數、剋／被剋標記、「戰後 20（主力變騎）」、「不選：國王 +N」；打不過的變暗並寫「打不過」。不選字最小 13px，按鈕高至少 48px
+- 敵群卡：兵種大圖示、人數、剋／被剋標記、「戰後 20（主力變騎）」、「不選：國王 +N」；打不過的變暗並寫「打不過」。「決戰 贏／換旗贏／輸」只在第 9 夜顯示：每夜都寫會變成照著點，試玩已驗證。不選字最小 13px，按鈕高至少 48px
 - 流程：點卡 → 2～3 秒對撞（可點擊跳過）→ 屍體倒地 → 魂火升起、敵人站起來變成我方（本作招牌時刻，要演清楚、數字跳增）→ 沒選的兩群紅眼剪影走向王城，國王數字跳增 → 下一夜
 - 先鋒與決戰有各自的登場；決戰結束有勝負畫面：最終兵力、`summary` 的「第 6 夜放走的 180 弓兵佔國王三成」、立刻再來一局（一鍵）、同一局重打
 - 開場 5 秒內就能動手：進頁面直接在第 1 夜，沒有劇情與彈窗；第 1～3 夜各一行情境提示

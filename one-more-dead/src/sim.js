@@ -229,6 +229,10 @@ export function preview(state, action) {
   return {
     ok, ...(reason ? { reason } : {}), win, before, effective, survivors, gained, after,
     armyAfter, mainBefore, mainAfter, kingAfter, kingGain,
+    finalAfter: {
+      ...finalOdds({ army: armyAfter, king: kingAfter, moon: state.moon }),
+      flagWin: !state.bannerUsed && action?.banner == null && flagWins({ army: armyAfter, king: kingAfter, moon: state.moon }),
+    },
   };
 }
 
@@ -266,11 +270,16 @@ export function act(state, action) {
   };
 }
 
+/** 若現在就決戰（不換旗）；只看 army、king、moon。 */
 export function finalOdds(state) {
   const mine = total(state.army);
   const effective = effectiveOf(state.king, mainType(state.army), state.moon, moonOf(state.moon).finalMult);
   return { win: mine > effective, mine, effective };
 }
+
+/** 換旗（主力以外、手上有的兵種）能不能打贏決戰。 */
+const flagWins = ({ army, king, moon: id }) => TYPES.some((t) => t !== mainType(army) && army[t] > 0
+  && total(army) > effectiveOf(king, t, id, moonOf(id).finalMult));
 
 /** pct 是那批人留到最後的部分佔國王兵力的百分比（先鋒帶走的已扣除）；n 是當時投靠國王的人數。 */
 export function summary(state) {
@@ -284,7 +293,7 @@ export function summary(state) {
     }))
     .sort((a, b) => b.pct - a.pct || b.n - a.n)
     .slice(0, 3);
-  return { result: state.phase, night: state.night, army: { ...state.army }, kingShare, tip: tipFor(state, last) };
+  return { result: state.phase, night: state.night, army: { ...state.army }, kingShare, tip: tipFor(state, last), turning: turningOf(state) };
 }
 
 function people(n, moonId) {
@@ -302,19 +311,99 @@ function tipFor(state, last) {
   const place = isFinal ? '決戰' : '先鋒戰';
   const foe = isFinal ? state.king : vanguardOf(state.king);
   const need = (main) => effectiveOf(foe, main, state.moon, isFinal ? moonOf(state.moon).finalMult : 1);
-  const parts = [];
-  if (last.army) {
-    const mine = total(last.army);
-    const main = mainType(last.army);
-    if (!state.bannerUsed) {
-      const flags = TYPES.filter((t) => t !== main && last.army[t] > 0 && mine > need(t)).sort((a, b) => need(a) - need(b));
-      if (flags.length) return `${place}換旗成${TYPE_NAMES[flags[0]]}就能贏。`;
-    }
-    parts.push(`${place}還差 ${people(Math.floor(need(last.banner ?? main)) - mine + 1, state.moon)} 人`);
+  if (!last.army) return `國王最多的是${TYPE_NAMES[mainType(state.king)]}。`;
+  const mine = total(last.army);
+  const main = mainType(last.army);
+  if (!state.bannerUsed) {
+    const flags = TYPES.filter((t) => t !== main && last.army[t] > 0 && mine > need(t)).sort((a, b) => need(a) - need(b));
+    if (flags.length) return `${place}換旗成${TYPE_NAMES[flags[0]]}就能贏。`;
   }
-  parts.push(`國王最多的是${TYPE_NAMES[mainType(state.king)]}`);
-  const joined = (h) => h.passed.reduce((n, p) => n + p.n, 0);
-  const worst = state.history.reduce((a, b) => (joined(b) > joined(a) ? b : a));
-  if (joined(worst)) parts.push(`第 ${worst.night} 夜放走最多，國王多了 ${people(joined(worst), state.moon)} 人`);
-  return `${parts.join('。')}。`;
+  const used = last.banner ?? main;
+  const threat = TYPES.map((t) => ({ t, mult: multiplier(used, t, state.moon) }))
+    .reduce((a, b) => (foe[b.t] * b.mult > foe[a.t] * a.mult ? b : a));
+  const why = threat.mult > 1 ? `，他們剋你的${TYPE_NAMES[used]}` : threat.mult < 1 ? '，你剋他們，但人還是太多' : '';
+  return `${place}還差 ${people(Math.floor(need(used)) - mine + 1, state.moon)} 人。對你威脅最大的是${TYPE_NAMES[threat.t]}${why}。`;
+}
+
+const playing = (s) => s.phase !== 'won' && s.phase !== 'lost';
+
+/** 從種子重播整局，回傳每一夜開打前的狀態與行動；對不上（舊版規則、改過的存檔）回 null。 */
+function replay(state) {
+  let s = createRun({ seed: state.seed, moon: state.moon });
+  const steps = [];
+  for (const h of state.history) {
+    // 每夜三群兵種不重複，用 type 就能還原 index，不必另外存
+    const action = h.kind === 'dig' ? { type: 'dig' } : {
+      type: 'fight',
+      ...(h.kind === 'fight' ? { index: s.groups.findIndex((g) => g.type === h.type) } : {}),
+      ...(h.banner ? { banner: h.banner } : {}),
+    };
+    steps.push({ state: s, action });
+    const next = act(s, action);
+    if (!next.event || next.state.history.at(-1).after !== h.after) return null;
+    s = next.state;
+  }
+  const same = s.phase === state.phase && TYPES.every((t) => s.army[t] === state.army[t] && s.king[t] === state.king[t]);
+  return same ? steps : null;
+}
+
+/** 避不開的戰鬥：能不換旗就不換，非換不可才換。 */
+function forced(s) {
+  const wins = (a) => { const p = preview(s, a); return p.ok && p.win; };
+  return [{ type: 'fight' }, ...TYPES.map((banner) => ({ type: 'fight', banner }))].find(wins);
+}
+// 後續打法：先照玩家原本的選擇，走不通再試兩種簡單策略
+const greedy = (score) => (s) => {
+  const list = [0, 1, 2].map((index) => ({ type: 'fight', index })).map((a) => ({ a, p: preview(s, a) })).filter((x) => x.p.ok);
+  return list.length ? list.reduce((x, y) => (score(y.p) > score(x.p) ? y : x)).a : { type: 'dig' };
+};
+const PLANS = [
+  (s, original) => original,
+  greedy((p) => p.after - p.kingGain),
+  greedy((p) => p.after),
+];
+
+/** 照計畫推到底；真的打贏決戰才回傳（flag 是計畫中換的旗），否則 null。 */
+function playOut(start, plan, steps) {
+  let s = start;
+  let flag = null;
+  while (playing(s)) {
+    const original = steps[s.night - 1]?.action;
+    let action = s.phase === 'choose' ? plan(s, original) : null;
+    if (s.phase !== 'choose') {
+      const kept = plan === PLANS[0] && original ? preview(s, original) : null;
+      action = kept?.ok && kept.win ? original : forced(s);
+    }
+    const next = action && act(s, action);
+    if (!next?.event) return null;
+    if (action.banner) flag = { banner: action.banner, kind: next.event.kind, night: s.night };
+    s = next.state;
+  }
+  return s.phase === 'won' ? { flag } : null;
+}
+
+/** 輸了才找：離結局最近、改打另一群就能贏的那一夜。每個答案都實際推演到打贏決戰。 */
+function turningOf(state) {
+  if (state.phase !== 'lost') return null;
+  const steps = replay(state);
+  if (!steps) return null;
+  const brief = ({ type, n, trait }) => ({ type, n, trait });
+  for (const { state: s, action } of [...steps].reverse()) {
+    if (s.phase !== 'choose') continue;
+    for (const plan of PLANS) for (let index = 0; index < 3; index++) {
+      if (index === action.index) continue;
+      const next = act(s, { type: 'fight', index });
+      const won = next.event && playOut(next.state, plan, steps);
+      if (!won) continue;
+      const g = s.groups[index];
+      const { flag } = won;
+      const same = plan === PLANS[0] || steps.every((x) => x.state.night <= s.night || x.state.phase !== 'choose');
+      const complete = steps.length === RULES.lastNight;
+      const where = flag && (flag.kind === 'final' ? '決戰' : `第 ${flag.night} 夜`);
+      const text = `第 ${s.night} 夜改打 ${people(g.n, s.moon)} 個${TYPE_NAMES[g.type]}，`
+        + (same && complete ? `${flag ? `${where}換旗成${TYPE_NAMES[flag.banner]}，` : ''}就能贏。` : '後面就還有贏的路。');
+      return { night: s.night, chose: action.type === 'dig' ? null : brief(s.groups[action.index]), better: brief(g), index, text };
+    }
+  }
+  return null;
 }

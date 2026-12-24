@@ -7,14 +7,14 @@ const drawMine = n => n <= 36 ? n : Math.min(112, Math.round(36 + (n - 36) ** .6
 function split(army, n) { const t = sum(army); if (!t) return []; const o = KINDS.map(k => [k, army[k] / t * n]), r = o.map(([k, v]) => [k, army[k] ? Math.max(1, Math.floor(v)) : 0]); let left = n - r.reduce((s, x) => s + x[1], 0); const ord = o.map(([, v], i) => [v % 1, i]).sort((a, b) => b[0] - a[0]); for (let i = 0; left > 0; i++, left--) r[ord[i % 3][1]][1] += army[r[ord[i % 3][1]][0]] ? 1 : 0; return r.sort((a, b) => b[1] - a[1]).flatMap(([k, c]) => Array(c).fill(k)); }
 
 export function createView(cv, reduced) {
-  const g = cv.getContext('2d', { alpha: false }), R = rng(99); let W = 1, H = 1, dpr = 1, f, S, spr, flames, teal, ember, dust, units = [], parts = [], groups = [], state = null, T = 0, zoom = 1, zoomTo = 1, shake = 0, dark = 0, darkTo = 0, kingN = 0, kingTo = 0, flare = 0, queue = [], playing = null, strips = {}, raf = 0, last = 0, hover = -1, px = 0, pxTo = 0, mineN = 0, hostN = 0, hostA = 0, anchors = [], armyFlags = [], rate = 1, rush = false, sound = () => {}, quiet = false;
+  const g = cv.getContext('2d', { alpha: false }), R = rng(99); let W = 1, H = 1, dpr = 1, f, S, spr, flames, teal, ember, dust, units = [], parts = [], groups = [], state = null, T = 0, zoom = 1, zoomTo = 1, shake = 0, dark = 0, darkTo = 0, kingN = 0, kingTo = 0, flare = 0, queue = [], playing = null, strips = {}, raf = 0, last = 0, hover = -1, px = 0, pxTo = 0, mineN = 0, hostN = 0, hostA = 0, anchors = [], armyFlags = [], rate = 1, rush = false, todo = [], sound = () => {}, quiet = false;
   const snd = (...a) => { if (!quiet) sound(...a); };
   const Y = d => f.horizon + (f.bottom - f.horizon) * d, unitH = d => f.unit * zoom * (.14 + .86 * d);
   const zoomFor = n => lerp(1, .56, clamp(Math.log10(Math.max(n, 12) / 12) / 1.9));
 
   function layout(field, anch) {
     dpr = Math.min(2, devicePixelRatio || 1); const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr); f = { x: field.x * dpr, y: field.y * dpr, w: field.w * dpr, h: field.h * dpr }; f.horizon = f.y + f.h * .42; f.bottom = f.y + f.h * .97; f.unit = Math.min(f.h * .245, f.w * .28); anchors = anch.map(a => a * dpr);
-    W = cv.width = w; H = cv.height = h; S = makeScene(W, H, f, dpr); spr = makeSprites(Math.min(260, f.unit * 1.05)); spr.warm(); flames ||= flameFrames(); teal ||= dot('90,255,214'); ember ||= dot('255,96,44'); dust ||= dot('120,100,112');
+    W = cv.width = w; H = cv.height = h; S = makeScene(W, H, f, dpr); spr = makeSprites(Math.min(260, f.unit * 1.05)); spr.warm(); todo = []; for (const sd of [2, 3, 5, 6]) for (const t of KINDS) for (let k = 0; k < (sd === 2 ? 1 : 6); k++) todo.push([t, sd, k]); flames ||= flameFrames(); teal ||= dot('90,255,214'); ember ||= dot('255,96,44'); dust ||= dot('120,100,112');
     const sw = Math.min(f.w * .9, 1100 * dpr); strips = { king: crowdStrip(1, 13 * dpr * Math.max(1, f.h / dpr / 420), Math.min(f.w * .62, 620 * dpr), 3), mine: crowdStrip(0, f.unit * .4, sw, 4), host: crowdStrip(1, f.unit * .24, sw * .9, 5) };
   }
   // 排陣：第一排靠敵人，往後加排；人多就排得更深更密
@@ -142,7 +142,7 @@ export function createView(cv, reduced) {
     for (const p of parts) { if (p.img === dust) continue; g.globalAlpha = 1 - p.t / p.life; g.drawImage(p.img, p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); } g.globalCompositeOperation = 'source-over'; for (const p of parts) if (p.img === dust) { g.globalAlpha = .28 * (1 - p.t / p.life); g.drawImage(dust, p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); }
     g.globalAlpha = 1; g.drawImage(S.near, -P + L(1), S.nearY); if (state?.phase === 'choose' && !playing) groups.forEach((x, i) => { if (x.trait) mark(groupX(i), Y(.26) - unitH(.36) * 2.02, x.trait, hostA); }); g.restore(); g.drawImage(S.vig, 0, 0, W, H);
   }
-  function loop(n) { raf = requestAnimationFrame(loop); const dt = Math.min(rush ? .2 : playing ? .12 : .05, (n - last) / 1000); last = n; px += (pxTo - px) * Math.min(1, dt * 3); for (let left = dt * rate; left > 1e-5;) { const d = Math.min(.05, left); step(d); left -= d; if (!playing) break; } draw(); }
+  function loop(n) { raf = requestAnimationFrame(loop); const dt = Math.min(rush ? .2 : playing ? .12 : .05, (n - last) / 1000); last = n; px += (pxTo - px) * Math.min(1, dt * 3); if (todo.length && !playing) { const [t, sd, k] = todo.shift(); for (const h of [unitH(.5), unitH(.95)]) spr.get(t, sd, k, h); } /* 閒著時每幀先畫一張，免得第一次復活時卡頓 */ for (let left = dt * rate; left > 1e-5;) { const d = Math.min(.05, left); step(d); left -= d; if (!playing) break; } draw(); }
   return {
     layout(field, anch, s) { if (playing) finish(); layout(field, anch); if (s) show(s); }, show, play, next, skip, get playing() { return !!playing; }, start() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); } }, stop() { cancelAnimationFrame(raf); raf = 0; }, pointer(v) { pxTo = v; }, hover(i) { hover = i; }, set sound(fn) { sound = fn; }
   };

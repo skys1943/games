@@ -6,22 +6,24 @@ import { createView } from './view.js';
 import { createAudio } from './audio.js';
 const $ = s => document.querySelector(s), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = (() => { try { localStorage.getItem('x'); return localStorage; } catch { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; } })();
-const data = load(store), audio = createAudio(), view = createView($('#cv'), reduced); let busy = false, lockTill = 0, pick = 1, fresh = false;
+const data = load(store), audio = createAudio(), view = createView($('#cv'), reduced); let busy = false, lockTill = 0, pick = 1;
 view.sound = (n, a) => audio.play(n, a); audio.mute(data.muted);
 const keep = () => save(store, data), ended = () => data.run.phase === 'won' || data.run.phase === 'lost', locked = () => busy || performance.now() < lockTill;
 // 演出中的點擊只負責跳過；收尾後要等玩家停手滿 QUIET 毫秒，才接受下一個選擇
 const QUIET = 450; let lastTap = -1e9, swallow = false, timer = 0;
 function settle(ms) { lockTill = Math.max(lockTill, performance.now() + ms); clearTimeout(timer); const f = () => { const left = lockTill - performance.now(); document.body.classList.toggle('wait', left > 0); if (left > 0) timer = setTimeout(f, left + 5); }; f(); }
 function press(e, jump = true) { const free = e.target?.closest?.('#bMute'); const t = lastTap = Math.min(performance.now(), e.timeStamp || Infinity); /* 用按下當時的時間，畫面卡住時積著的點擊才不會變成選擇 */ swallow = (busy || t < lockTill) && !free; if (!swallow) return false; if (busy) { if (jump) view.skip(); } else settle(t + QUIET - performance.now()); return true; }
+// 這一局剛解鎖了下一輪：記在局裡，重新整理後結局畫面仍知道
+const fresh = () => data.run.phase === 'won' && data.run.opened === true;
 const newSeed = () => (Math.random() * 0xffffffff) >>> 0;
 
-function start(moon, seed = newSeed()) { data.run = createRun({ seed, moon }); data.runs++; fresh = false; keep(); ui.close(); ui.resetFlag(); ui.render(data.run); view.show(data.run, { enter: true }); settle(300); }
-function showEnd() { pick = fresh ? data.unlocked : data.run.moon; ui.end(data, pick, fresh); }
+function start(moon, seed = newSeed()) { data.run = createRun({ seed, moon }); data.runs++; keep(); ui.close(); ui.resetFlag(); ui.render(data.run); view.show(data.run, { enter: true }); settle(300); }
+function showEnd() { pick = fresh() ? data.unlocked : data.run.moon; ui.end(data, pick, fresh()); }
 
 function doAct(action) {
   if (locked() || ui.open) return; const old = data.run, { state, event } = act(old, action); if (!event) return;
   busy = true; data.run = state; data.raised += (total(event.gained || {}) || 0) * MOONS[old.moon - 1].scale;
-  if (state.phase === 'won') { const m = state.moon, n = total(state.army); data.wins++; data.best[m] = Math.max(data.best[m] || 0, n); if (m === data.unlocked && m < MOONS.length) { data.unlocked++; fresh = true; } }
+  if (state.phase === 'won') { const m = state.moon, n = total(state.army); data.wins++; data.best[m] = Math.max(data.best[m] || 0, n); if (m === data.unlocked && m < MOONS.length) { data.unlocked++; state.opened = true; } }
   keep();
   const before = total(event.armyBefore), after = total(event.armyAfter), left = event.win ? before - total(event.lost) : 0, kb = total(event.kingBefore), ka = total(event.kingAfter), scale = MOONS[old.moon - 1].scale; let flown = false, rushed = false;
   ui.resetFlag(); ui.busy(true);
@@ -34,7 +36,7 @@ function doAct(action) {
 }
 const ui = createUI({
   act: doAct, hover: i => view.hover(i), tap: () => audio.play('tap'),
-  menu() { if (locked()) return; pick = data.run.moon; ui.menu(data, pick, !ended()); }, pick(m) { pick = m; ended() ? ui.end(data, pick, fresh) : ui.menu(data, pick, true); },
+  menu() { if (locked()) return; pick = data.run.moon; ui.menu(data, pick, !ended()); }, pick(m) { pick = m; ended() ? ui.end(data, pick, fresh()) : ui.menu(data, pick, true); },
   close: () => ui.close(), new: () => start(pick), same: () => start(data.run.moon, data.run.seed),
   mute() { data.muted = !data.muted; audio.mute(data.muted); ui.muted(data.muted); keep(); }
 });
@@ -55,7 +57,7 @@ addEventListener('keydown', e => {
   if (k === 'tab' || k === 'shift') return; if (k === 'm') { if (!e.repeat) $('#bMute').click(); return; }
   if (e.repeat && locked()) { e.preventDefault(); return; } if (press(e, k === ' ' || k === 'enter')) { e.preventDefault(); return; } if (e.repeat) { if (k === ' ' || k === 'enter') e.preventDefault(); return; }
   if (ui.open) { if (k === 'escape' && !ended()) ui.close(); return; }
-  if (k >= '1' && k <= '3' && k.length === 1) ui.choose(+k - 1); else if (k === 'd' && data.run.phase === 'choose') doAct({ type: 'dig' }); else if (k === 'b') ui.openFlag(); else if (k === 'escape') ui.closeFlag();
+  if (k >= '1' && k <= '3' && k.length === 1) ui.choose(+k - 1); else if ((k === 'enter' || k === ' ') && (data.run.phase === 'vanguard' || data.run.phase === 'final') && !document.activeElement?.closest('button')) { e.preventDefault(); ui.choose(null); } else if (k === 'd' && data.run.phase === 'choose') doAct({ type: 'dig' }); else if (k === 'b') ui.openFlag(); else if (k === 'escape') ui.closeFlag();
 });
 document.addEventListener('visibilitychange', () => { document.hidden ? view.stop() : view.start(); audio.hidden(document.hidden); });
 

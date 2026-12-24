@@ -275,6 +275,12 @@ test('長跑：不改動輸入、JSON 來回可繼續、無負數或 NaN、previ
       assert.deepEqual(JSON.parse(JSON.stringify(state)), state);
       assert.deepEqual(state.army, p.armyAfter);
       assert.deepEqual(state.king, p.kingAfter);
+      const { flagWin, ...odds } = p.finalAfter;
+      assert.deepEqual(odds, finalOdds(state));
+      if (state.phase === 'final') {
+        const real = TYPES.some((banner) => { const q = preview(state, { type: 'fight', banner }); return q.ok && q.win; });
+        assert.equal(flagWin, real);
+      }
       assert.equal(p.after, p.survivors + p.gained);
       for (const t of TYPES) {
         assert.equal(event.armyAfter[t], event.armyBefore[t] - event.lost[t] + event.gained[t]);
@@ -378,16 +384,22 @@ test('結算提示：換旗真的能贏才說換旗，而且說對兵種', () =>
   assert.doesNotMatch(lose(finalState(army(60, 0, 40), army(0, 0, 200)), { type: 'fight', banner: 'bow' }), /換旗/);
 });
 
-test('結算提示：國王最多的兵種看實際兵力，差幾人與哪一夜都算得對', () => {
+test('結算提示：威脅最大的兵種算進相剋，差幾人算得對', () => {
   const history = [
     { night: 6, kind: 'fight', type: 'horse', win: true, before: 9, after: 9, gained: 1, passed: [{ type: 'spear', n: 80, met: 80, trait: null }] },
     { night: 8, kind: 'fight', type: 'horse', win: true, before: 9, after: 9, gained: 1, passed: [{ type: 'bow', n: 50, met: 50, trait: null }] },
   ];
   const tip = lose(finalState(army(100, 0, 0), army(80, 0, 120), { bannerUsed: true, history }));
   // 80×1＋120×1.5＝260，要 261 人才贏
-  assert.equal(tip, '決戰還差 161 人。國王最多的是弓兵。第 6 夜放走最多，國王多了 80 人。');
+  assert.equal(tip, '決戰還差 161 人。對你威脅最大的是弓兵，他們剋你的槍兵。');
   const big = lose(finalState(army(100, 0, 0), army(80, 0, 120), { moon: 4, bannerUsed: true, history }));
   assert.match(big, /還差 16\.1萬 人/);
+  // 騎兵人最多，但被槍剋；弓 920×1.5 > 騎 2220÷2
+  assert.match(lose(finalState(army(500, 0, 0), army(0, 2220, 920))), /威脅最大的是弓兵，他們剋你的槍兵/);
+  // 血月 2 顛倒：同一批人換成騎兵威脅最大
+  assert.match(lose(finalState(army(500, 0, 0), army(0, 2220, 920), { moon: 2 })), /威脅最大的是騎兵，他們剋你的槍兵/);
+  assert.match(lose(finalState(army(500, 0, 0), army(900, 10, 10))), /威脅最大的是槍兵。$/);
+  assert.match(lose(finalState(army(500, 0, 0), army(0, 2220, 0))), /威脅最大的是騎兵，你剋他們，但人還是太多/);
 });
 
 test('結算提示：隨機打到輸，提到換旗的都驗算過', () => {
@@ -409,6 +421,63 @@ test('結算提示：隨機打到輸，提到換旗的都驗算過', () => {
     assert.doesNotMatch(tip, /NaN|undefined|差 0|差 -/);
   }
   assert.ok(hinted > 0);
+});
+
+/** 測試自己的窮舉：從 s 開始有沒有任何走法能贏。 */
+function winnable(s) {
+  if (over(s)) return s.phase === 'won';
+  return actions(s).filter((a) => preview(s, a).win).some((a) => winnable(act(s, a).state));
+}
+
+test('關鍵一夜：重播得回當夜，說能贏就真的能贏，而且夠快', () => {
+  let found = 0, sure = 0, lost = 0, slowest = 0;
+  for (let i = 1; i <= 500; i++) {
+    let s = createRun({ seed: `turn-${i}`, moon: (i % 5) + 1 });
+    const rnd = lcg(i), states = [];
+    while (!over(s)) { states.push(s); s = act(s, pick(s, rnd)).state; }
+    const before = JSON.stringify(s);
+    const t0 = performance.now();
+    const { turning } = summary(s);
+    slowest = Math.max(slowest, performance.now() - t0);
+    assert.equal(JSON.stringify(s), before);
+    assert.deepEqual(summary(JSON.parse(before)).turning, turning);
+    if (s.phase === 'won') { assert.equal(turning, null); continue; }
+    lost++;
+    if (!turning) continue;
+    found++;
+    const at = states[turning.night - 1];
+    const { type, n, trait } = at.groups[turning.index];
+    assert.deepEqual(turning.better, { type, n, trait });
+    if (turning.chose) assert.notEqual(turning.chose.type, type);
+    assert.ok(turning.text.startsWith(`第 ${turning.night} 夜改打 `));
+    const after = act(at, { type: 'fight', index: turning.index }).state;
+    if (turning.night >= 8) assert.ok(winnable(after), turning.text);
+    if (!turning.text.includes('就能贏')) continue;
+    // 「就能贏」：之後照玩家原本的選擇走，只多做句子裡說的換旗
+    sure++;
+    const named = { 槍兵: 'spear', 騎兵: 'horse', 弓兵: 'bow' }[turning.text.match(/換旗成(..)/)?.[1]];
+    const flagNight = turning.text.includes('決戰換旗') ? 10 : Number(turning.text.match(/第 (\d+) 夜換旗/)?.[1]);
+    let x = after;
+    while (!over(x)) {
+      const h = s.history[x.night - 1];
+      const a = h.kind === 'dig' ? { type: 'dig' } : { type: 'fight' };
+      if (h.kind === 'fight') a.index = x.groups.findIndex((g) => g.type === h.type);
+      if (named && x.night === flagNight) a.banner = named;
+      const r = act(x, a);
+      assert.ok(r.event, `${turning.text}（第 ${x.night} 夜走不下去）`);
+      x = r.state;
+    }
+    assert.equal(x.phase, 'won', turning.text);
+  }
+  assert.ok(lost > 0 && found > 0 && sure > 0, `${lost}/${found}/${sure}`);
+  assert.ok(slowest < 50, `最慢 ${slowest.toFixed(1)}ms`);
+  console.log(`輸 ${lost} 局，找到關鍵一夜 ${found}，其中說「就能贏」${sure}，最慢 ${slowest.toFixed(1)}ms`);
+});
+
+test('關鍵一夜：紀錄對不上就回 null，不亂說', () => {
+  const end = act(finalState(army(60, 0, 0), army(0, 0, 90)), { type: 'fight' }).state;
+  assert.equal(summary(end).turning, null);
+  assert.equal(summary(createRun({ seed: 1 })).turning, null);
 });
 
 const box = (value) => ({ value, getItem() { return this.value; }, setItem(k, v) { assert.equal(k, KEY); this.value = v; } });
