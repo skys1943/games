@@ -1,8 +1,11 @@
-import {build} from 'esbuild';import fs from 'fs';import subset from 'subset-font';
+import {build} from 'esbuild';import fs from 'fs';import subset from 'subset-font';import {BASE,DATA} from './src/data.js';
 const root=new URL('.',import.meta.url).pathname;let html=fs.readFileSync(root+'src/index.html','utf8').replace('c1.6 1.6 1.6 4.400 6','c1.600 1.600 1.600 4.400 0 6');
-const D=[['spear','槍',36,3,418],['horse','騎',26,21,858],['bow','弓',52,7,667]];
-html=html.replace('<!--CARDS-->',D.map(([t,n,c,m,a],i)=>`<button class="card" data-tex="parch" aria-label="${n}兵 ${c}，戰後 ${a}，收編 ×${m}，放走則國王 +${c}"><canvas class="pic" id="t${i}"></canvas><span class="t brush">${n}</span><span class="c">${c}</span><span class="seal" data-tex="seal">×${m}</span><span class="af">戰後<b>${a}</b></span><span class="go">放走 國王 +${c}</span></button>`).join(''));
-const chars=[...new Set(html.replace(/<script>[\s\S]*/,'').replace(/<!--.*?-->/g,'').replace(/<style>[\s\S]*?<\/style>/,'').replace(/<[^>]+>/g,'')+'0123456789×+，。殺一個多')].filter(c=>c.trim());
+const ic=t=>`<i class="${{spear:'cs',horse:'ch',bow:'cb'}[t]}" data-ic="${t}"></i>`;
+html=html.replace('<!--CARDS-->',DATA.map((d,i)=>`<button class="card" data-tex="parch" aria-label="${d.name}兵 ${d.n}${d.trait?'，'+d.trait:''}，${d.rel}，戰後 ${d.after}，收編 ×${d.mult}，放走則國王 +${d.n}"><canvas class="pic" id="t${i}"></canvas><span class="t brush">${d.name}</span><span class="c">${d.n}</span>${d.trait?`<span class="tw">${d.trait}</span>`:''}<span class="seal k${d.tier}" data-tex="${['seal0','seal','seal2'][d.tier]}">×${d.mult}</span><span class="rl2 ${d.relc}">${d.rel}</span><span class="af">戰後<b>${d.after}</b></span><span class="go">放走 國王+${d.n}</span></button>`).join(''))
+ .replace('<!--TAGS-->',DATA.map(d=>`<div class="tag ${{spear:'cs',horse:'ch',bow:'cb'}[d.t]}"><span data-ic="${d.t}"></span><b>${d.n}</b>${d.trait?`<em>${d.trait}</em>`:''}</div>`).join(''))
+ .replace('<!--NIGHT-->',BASE.night).replace('<!--TRACK-->',Array.from({length:BASE.last},(_,k)=>{const n=k+1,v=BASE.vanguard.includes(n),f=n===BASE.last;return`<i class="${n<BASE.now?'d ':''}${n===BASE.now?'n ':''}${v?'v ':''}${f?'f':''}">${v?'<b>先鋒</b>':f?'<b>決戰</b>':''}</i>`}).join(''))
+ .replace('<!--NEXT-->',`<b>${BASE.next}</b><span>${BASE.nextBy.map(t=>ic(t)).join('或 ')} 最多</span>`);
+const chars=[...new Set(html.replace(/<script>[\s\S]*/,'').replace(/<!--.*?-->/g,'').replace(/<style>[\s\S]*?<\/style>/,'').replace(/<[^>]+>/g,'')+'0123456789×+，。：～殺一個多會贏輸'+JSON.stringify(DATA).replace(/[^\u3000-\uffff]/g,''))].filter(c=>c.trim());
 async function font(pkg,w,name,fw){const dir=root+'node_modules/@fontsource/'+pkg+'/';const css=fs.readFileSync(dir+w+'.css','utf8');const by={};
  for(const b of css.split('@font-face').slice(1)){const f=/files\/([^)]+?\.woff2)/.exec(b),u=/unicode-range:\s*([^;]+)/.exec(b);if(!f||!u)continue;const rs=u[1].split(',').map(x=>x.trim().slice(2).split('-').map(h=>parseInt(h,16)));
   for(const c of chars){const p=c.codePointAt(0);if(rs.some(([a,z])=>p>=a&&p<=(z??a)))(by[f[1]]??=new Set()).add(c)}}
