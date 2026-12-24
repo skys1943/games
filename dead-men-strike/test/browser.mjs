@@ -209,7 +209,7 @@ async function run(browser, mode) {
   // 玩完一局
   const seed = pickSeed();
   let mirror = createRun({ seed });
-  await loadRun(mirror, { taughtKill: true, taughtTurn: true });
+  await loadRun(mirror, { taughtKill: true, taughtTurn: true, taughtLeak: true }); // 教學另外測，這裡每步都核對第一刀的人數
   T('教過就不再教', await p.evaluate(() => !__game.overlay.point) && !(await p.textContent('#tip')).includes('圈起來'));
   const problems = [];
   const used = {};
@@ -304,19 +304,28 @@ async function run(browser, mode) {
   // 第 2 回合教轉：指著的人轉了，下一刀真的更長；沒有這種人就不提示
   const wrong = [];
   let hinted = 0;
-  for (let k = 1; k <= 6; k++) {
+  for (let k = 1; k <= 8; k++) {
     const s = act(createRun({ seed: k }), plan(createRun({ seed: k }))).state;
     await loadRun(s);
     const id = await p.evaluate(() => __game.turnHint);
     const now = Math.max(...enemyChains(s).map((c) => c.count));
     const gain = (who) => {
       const t = act(s, { type: 'turn', id: who });
-      return !t.event.leaked.length && enemyChains(t.state).some((c) => c.count > now && c.waves.flat().some((x) => x.id === who));
+      const turned = t.state.units.find((x) => x.id === who);
+      return !t.event.leaked.length && chain(t.state, who).count > now && targets(t.state, turned).length > 0;
     };
     if (id === null ? s.units.some((x) => !x.mine && gain(x.id)) : !gain(id)) wrong.push(k);
-    if (id !== null && !hinted++) await shot('turn-hint');
+    if (id !== null && !hinted++) {
+      await shot('turn-hint');
+      const him = s.units.find((x) => x.id === id);
+      await tapCell(him.row, him.col);
+      await press('#turnBtn');
+      const text = await p.textContent('#tip');
+      T('照提示轉，預覽不會說揮空', text.includes('打到') && !text.includes('揮空'), text);
+      await shot('turn-hint-preview');
+    }
   }
-  T(`教轉的提示都驗算過（6 局有 ${hinted} 局提示）`, !wrong.length && hinted > 0, wrong.join());
+  T(`教轉的提示都驗算過（8 局有 ${hinted} 局提示）`, !wrong.length && hinted > 0, wrong.join());
 
   // 國王進場
   const arrive = findScene((s, a) => s.turn === RULES.kingTurn - 1 && act(s, a).state.phase === 'play');
@@ -349,21 +358,22 @@ async function run(browser, mode) {
   // 轉：先預覽，取消不算，確定才算；按鈕標出會漏幾人；預覽畫到第二波
   const wary = findScene((s, act1) => {
     const lost = (type) => act(s, { type, id: act1.id }).event.leaked.length;
-    return s.lives === 3 && lost('kill') > 0 && lost('turn') > 0 && chain(s, act1.id).waves.length > 2;
+    return s.lives === 3 && lost('kill') > 0 && lost('turn') > 0 && act(s, { type: 'turn', id: act1.id }).state.units.some((x) => x.id === act1.id) && chain(s, act1.id).waves.length > 2;
   });
   await loadRun(wary.state, { taughtKill: true, taughtTurn: true });
   const him = wary.state.units.find((x) => x.id === wary.action.id);
   const lose = (type) => act(wary.state, { type, id: him.id }).event.leaked.length;
-  const spinned = { ...him, dir: (him.dir + 1) % 4 };
-  const field = { ...wary.state, units: wary.state.units.map((x) => (x.id === him.id ? spinned : x)) };
+  // 預覽畫的是轉完、大家前進之後
+  const wavesAfter = () => waves(act(wary.state, { type: 'turn', id: him.id }).state);
   const seenWaves = () => p.evaluate(() => ({ first: __game.overlay.hits, second: __game.overlay.second.flatMap((x) => x.ids) }));
   const waves = (s) => ({ first: targets(s, s.units.find((x) => x.id === him.id)), second: (chain(s, him.id).waves[1] || []).flatMap((x) => x.hits) });
   await tapCell(him.row, him.col);
   T('選取時畫出前兩波', same(await seenWaves(), waves(wary.state)), JSON.stringify(await seenWaves()));
+  T('第一次會漏人時說明魂燈', (await p.textContent('#tip')).includes('一個熄一盞魂燈'));
   T('殺鈕標出會漏幾人', (await p.textContent('#kill')).includes(`會漏 ${lose('kill')} 人`), await p.textContent('#kill'));
   await shot('two-waves');
   await press('#turnBtn');
-  T('按轉只是預覽', same(await game(), wary.state) && same(await seenWaves(), waves(field)));
+  T('按轉只是預覽', same(await game(), wary.state) && same(await seenWaves(), wavesAfter()), JSON.stringify(await seenWaves()));
   T('確定轉標出會漏幾人', (await p.textContent('#turnOk')).includes(`會漏 ${lose('turn')} 人`), await p.textContent('#turnOk'));
   T('預覽轉的按鈕不擠', !(await p.evaluate(inspect)).length, (await p.evaluate(inspect)).join('；'));
   await shot('turn-preview');
@@ -378,6 +388,7 @@ async function run(browser, mode) {
   await skip();
   const turnedBad = await mismatch(act(wary.state, { type: 'turn', id: him.id }).state);
   T('確定才真的轉', !turnedBad, turnedBad);
+  T('魂燈的說明只教一次', await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).taughtLeak, KEY));
 
   // 磨死：沒有人砍到國王，也有演出與結局
   const drained = findScene((s, a) => {
@@ -548,6 +559,7 @@ function inspect() {
     const a = __game.cell(0, 0);
     const z = __game.cell(5, 4);
     if (a.size < 44) bad.push(`格子只有 ${a.size}`);
+    if (H < 420 && a.size * 6 < H * 0.84) bad.push(`橫向棋盤沒有用足高度：${a.size}`);
     const board = { l: a.x, t: a.y - a.size * 0.8, r: z.x + z.size, b: z.y + z.size };
     inView('棋盤', board);
     boxes.push(['棋盤', board]);

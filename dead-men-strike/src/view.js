@@ -446,7 +446,7 @@ function makeBackdrop(L) {
 /* ====================================================================== */
 export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
   const g = canvas.getContext('2d', { alpha: false });
-  const L = { W: 0, H: 0, dpr: 1, cell: 60, gx: 0, gy: 0, horizon: 0 };
+  const L = { W: 0, H: 0, dpr: 1, cell: 60, gx: 0, gy: 0, horizon: 0, far: { y: -0.47, size: 0.74 } };
   let sprites = makeSprites(60);
   let backdrop = null;
 
@@ -475,7 +475,8 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     const H = Math.round(window.innerHeight * dpr);
     const box = boardEl.getBoundingClientRect();
     // 高一點的畫面留一段天空給血月和王城，矮的就全給棋盤
-    const rows = ROWS + (box.height > 560 ? 1.7 : 0.9);
+    const short = box.height < 420;
+    const rows = ROWS + (box.height > 560 ? 1.7 : short ? 0.76 : 0.9);
     const cell = Math.floor(Math.min(box.width / COLS, box.height / rows, 130) * dpr);
     const gx = Math.round((box.left + box.width / 2) * dpr - (cell * COLS) / 2);
     const slack = box.height * dpr - cell * (ROWS + 0.9);
@@ -484,7 +485,9 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
     if (cell !== L.cell) sprites = makeSprites(cell);
-    Object.assign(L, { W, H, dpr, cell, gx, gy, horizon: Math.round(gy - cell * 0.22) });
+    // 橫向手機高度很珍貴：預告列縮小、靠近棋盤，上面留一點空
+    const far = short ? { y: -0.36, size: 0.6 } : { y: -0.47, size: 0.74 };
+    Object.assign(L, { W, H, dpr, cell, gx, gy, far, horizon: Math.round(gy - cell * 0.22) });
     backdrop = makeBackdrop(L);
   }
   // 列可以是小數；-1 是預告列（遠、小、半透明），再往上就看不見
@@ -494,8 +497,8 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     const far = row < -1 ? -1 - row : 0;
     return {
       x: gx + (lerp((col - 2) * 0.9 + 2, col, p) + 0.5) * cell,
-      y: row >= 0 ? gy + (row + 0.5) * cell : gy + lerp(-0.47, 0.5, p) * cell - far * cell * 0.3,
-      size: row >= 0 ? 1 : lerp(0.74, 1, p) * (1 - far * 0.3),
+      y: row >= 0 ? gy + (row + 0.5) * cell : gy + lerp(L.far.y, 0.5, p) * cell - far * cell * 0.3,
+      size: row >= 0 ? 1 : lerp(L.far.size, 1, p) * (1 - far * 0.3),
       alpha: row >= 0 ? clamp(6.4 - row) : lerp(0.78, 1, p) * clamp(1 - far),
     };
   }
@@ -993,6 +996,10 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     const grow = ease.out(clamp(p * 1.8));
     const fade = alpha * (p < 0.45 ? 1 : clamp((1 - p) / 0.55));
     g.save();
+    // 刀光只留在戰場上，不要透到旁邊的按鈕和文字
+    g.beginPath();
+    g.rect(L.gx - cell * 0.1, 0, cell * (COLS + 0.2), L.gy + cell * (ROWS + 0.1));
+    g.clip();
     g.translate(from.x, from.y);
     g.lineCap = 'round';
     if (type === 'blade') {
@@ -1071,6 +1078,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       g.lineWidth = L.dpr * 2.5;
       g.stroke();
       for (const c of o.cells) {
+        if (c.row < 0) continue; // 預告列沒有格子，只畫準星
         square(c.row, c.col, 0.03);
         g.fillStyle = `rgba(${SOUL},.24)`;
         g.fill();

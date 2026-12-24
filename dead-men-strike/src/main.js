@@ -12,6 +12,7 @@ let state = saved.state || createRun({ seed: newSeed() });
 let busy = false;
 let pickedId = null; // 選取的人：id 或 'king'
 let hover = null; // 滑鼠底下的格子
+let teachingLeak = false; // 畫面上正在說明漏人與魂燈
 let turning = false; // 正在預覽「轉」：選取的人先畫成轉過的樣子
 let placing = null; // 正在放的亡靈 {hand, row, col, dir}
 let lastCount = 0;
@@ -87,7 +88,7 @@ function triggersOf(ghost) {
   const field = { ...state, units: [...state.units, ghost] };
   return state.units.filter((u) => !u.mine && targets(field, u).includes(ghost.id));
 }
-// 第 2 回合教「轉」：找一個轉了之後，下一刀真的比現在最長那刀更長的人
+// 第 2 回合教「轉」：轉完、大家前進後，直接點他本人就比現在任何一刀都長，而且預覽的第一刀不揮空
 let turnHintFor = null;
 let turnHintId = null;
 function turnHint() {
@@ -101,12 +102,10 @@ function turnHint() {
     if (u.mine) continue;
     const r = act(state, { type: 'turn', id: u.id });
     if (r.event.leaked.length) continue;
-    for (const c of chains(r.state)) {
-      // 他自己要在那一串裡，才算是轉他的功勞
-      if (c.count <= longest || !c.waves.flat().some((x) => x.id === u.id)) continue;
-      longest = c.count;
-      turnHintId = u.id;
-    }
+    const { count } = chain(r.state, u.id);
+    if (count <= longest || !targets(r.state, r.state.units.find((x) => x.id === u.id)).length) continue;
+    longest = count;
+    turnHintId = u.id;
   }
   return turnHintId;
 }
@@ -118,14 +117,31 @@ function ruleToTeach() {
   return null;
 }
 
+// 轉的預覽：算的是「轉完、大家前進一步之後」，再退回一列畫在現在的位置上。
+// 所以會打到下一排進場的人（畫在預告列，row 是 -1），走出底線的人則不算
+function turnedView(unit) {
+  const after = act(state, { type: 'turn', id: unit.id }).state;
+  const back = (c) => ({ row: c.row - 1, col: c.col });
+  const him = after.units.find((u) => u.id === unit.id);
+  if (!him) return { gone: true, cells: [], hits: [], hitCells: [], second: [] };
+  const taken = (c) => (after.king?.row === c.row && after.king.col === c.col)
+    || after.units.some((u) => u.row === c.row && u.col === c.col);
+  const cells = reach(after, him);
+  return {
+    cells: cells.map(back),
+    hits: targets(after, him),
+    hitCells: cells.filter(taken).map(back),
+    second: secondWave(him, after).map((s) => ({ from: back(s.from), ids: s.ids, cells: s.cells.map(back) })),
+  };
+}
 // 被第一刀打死的人，站起來各自會打到誰（只看到這一步，不說總數）
-function secondWave(unit) {
-  const field = { ...state, units: [...state.units.filter((u) => u.id !== unit.id), unit] };
+function secondWave(unit, base = state) {
+  const field = { ...base, units: [...base.units.filter((u) => u.id !== unit.id), unit] };
   const cellOf = (id) => field.units.find((u) => u.id === id);
   return (chain(field, unit.id).waves[1] || []).map((s) => ({
     from: cellOf(s.id),
     ids: s.hits,
-    cells: [...s.hits.map(cellOf), ...(s.king ? [state.king] : [])],
+    cells: [...s.hits.map(cellOf), ...(s.king ? [base.king] : [])],
   })).filter((s) => s.cells.length);
 }
 // 這一步做下去會漏掉幾個人
@@ -154,7 +170,8 @@ function render() {
       overlay.turned = unit;
     }
     overlay.unit = unit;
-    if (unit.type !== 'king') {
+    if (turning) Object.assign(overlay, turnedView(unit));
+    else if (unit.type !== 'king') {
       overlay.cells = reach(state, unit);
       overlay.hits = targets(state, unit);
       overlay.second = secondWave(unit);
@@ -169,6 +186,8 @@ function render() {
     overlay.point = { row: u.row, col: u.col, text: teachKill ? '殺他' : '轉他' };
   }
   const enemy = unit && unit.type !== 'king' && !unit.mine;
+  const leaks = enemy ? { kill: leaksIf('kill', unit), turn: leaksIf('turn', unit) } : { kill: 0, turn: 0 };
+  teachingLeak = !data.taughtLeak && (leaks.kill > 0 || leaks.turn > 0);
   overlayNow = overlay;
   view.setOverlay(overlay);
   document.body.classList.toggle('busy', busy);
@@ -180,7 +199,9 @@ function render() {
     triggers: overlay.triggers || [],
     hits: overlay.hits,
     turning,
-    leaks: enemy ? { kill: leaksIf('kill', unit), turn: leaksIf('turn', unit) } : { kill: 0, turn: 0 },
+    gone: overlay.gone,
+    leaks,
+    teachLeak: teachingLeak,
     taughtHand: data.taughtHand,
     showEnd: !busy && state.phase !== 'play',
   });
@@ -212,6 +233,7 @@ async function commit(action) {
   // 教過一次就記在存檔，之後的局不再出現
   if (action.type === 'kill') data.taughtKill = true;
   if (action.type !== 'place' && turnHint() !== null) data.taughtTurn = true;
+  if (teachingLeak && action.type !== 'place') data.taughtLeak = true;
   justTurned = action.type === 'turn';
   if (justTurned) lastCount = lastDmg = 0;
   state = result.state;

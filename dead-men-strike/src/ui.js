@@ -119,6 +119,7 @@ export function createUI(on) {
     $('ok').disabled = $('spin').disabled = busy || placing?.row === undefined;
   }
 
+  const LEAK_RULE = '走過底線的敵人，一個熄一盞魂燈；三盞全熄就輸';
   const DRAIN_RULE = '每倒下一具，國王就掉 1 血';
   const BONUS_RULE = `這一串砍到國王，再多掉 ${RULES.kingBonus} 血`;
   const LOOK = '點一個人，看他死後會砍到誰';
@@ -133,12 +134,16 @@ export function createUI(on) {
     }
     if (unit?.type === 'king') return [BONUS_RULE, DRAIN_RULE];
     if (unit?.mine) return ['自己人：被連鎖打到就會出手', reachText(hits)];
-    if (m.turning) return [`轉成這樣，${reachText(hits)}`, '按「確定轉」才算，點別處取消'];
+    if (m.turning) {
+      const main = m.gone ? '轉完他就走過底線了' : `轉完大家前進，${reachText(hits)}`;
+      return [main, m.teachLeak ? LEAK_RULE : '按「確定轉」才算，點別處取消'];
+    }
     if (m.teachKill) {
       if (!unit) return ['點圈起來的人', ''];
       return unit.id === state.hint ? ['按「殺」', '他會站起來，替你砍'] : ['他死後會砍亮起的格子', reachText(hits)];
     }
-    if (unit && unit.id === m.turnHint) return ['按「轉」看看，下一刀能連更長', '轉也算一回合，大家會前進'];
+    if (unit && m.teachLeak) return [`${TYPE_INFO[unit.type].name}兵死後${STRIKES[unit.type]}`, LEAK_RULE];
+    if (unit && unit.id === m.turnHint) return ['按「轉」看看，下一刀殺他能連更長', '轉也算一回合，大家會前進'];
     if (unit) return [`${TYPE_INFO[unit.type].name}兵死後${STRIKES[unit.type]}`, reachText(hits)];
     // 主文固定說剛才發生什麼，小字才輪流教東西
     let main = '';
@@ -146,7 +151,7 @@ export function createUI(on) {
     else if (m.justTurned) main = '轉好了，大家也前進了一步';
     let sub = LOOK;
     if (m.rule) sub = m.rule === 'taughtBonus' ? `國王來了：${BONUS_RULE}` : DRAIN_RULE;
-    else if (m.turnHint !== null) sub = '轉圈起來的人，下一刀能連更長';
+    else if (m.turnHint !== null) sub = '轉圈起來的人，下一刀殺他能連更長';
     else if (state.hand.length && !m.taughtHand) sub = '點發亮的亡靈，再點空格放下';
     return main ? [main, sub] : [sub, sub === LOOK ? '每殺一次或轉一次，大家前進一步' : ''];
   }

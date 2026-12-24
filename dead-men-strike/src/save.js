@@ -5,7 +5,7 @@ import { act, createRun } from './sim.js';
 export const KEY = 'dead-men-strike-v1';
 
 // last 是最近打完的一局、before 是再前一局，結局拿來比：{best 最長連鎖, hp 國王剩幾血}
-export const fresh = () => ({ v: 1, best: 0, wins: 0, games: 0, muted: false, taughtHand: false, taughtKill: false, taughtTurn: false, taughtDrain: false, taughtBonus: false, last: null, before: null, run: null });
+export const fresh = () => ({ v: 1, best: 0, wins: 0, games: 0, muted: false, taughtHand: false, taughtKill: false, taughtTurn: false, taughtDrain: false, taughtBonus: false, taughtLeak: false, last: null, before: null, run: null });
 
 const count = (x) => (Number.isInteger(x) && x >= 0 && x < 1e9 ? x : 0);
 
@@ -35,7 +35,7 @@ export function load() {
   data.wins = count(raw.wins);
   data.games = count(raw.games);
   data.muted = raw.muted === true;
-  for (const key of ['taughtHand', 'taughtKill', 'taughtTurn', 'taughtDrain', 'taughtBonus']) data[key] = raw[key] === true;
+  for (const key of ['taughtHand', 'taughtKill', 'taughtTurn', 'taughtDrain', 'taughtBonus', 'taughtLeak']) data[key] = raw[key] === true;
   for (const key of ['last', 'before']) {
     if (raw[key] && typeof raw[key] === 'object') data[key] = { best: count(raw[key].best), hp: count(raw[key].hp) };
   }
