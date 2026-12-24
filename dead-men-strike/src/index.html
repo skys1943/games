@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0a0913">
+<title>死人會補刀</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --soul: #6dffdc;
+  --amber: #ffc08a;
+  --red: #ff7a5a;
+  --text: #f1e4dc;
+  --dim: #b9a4a2;
+  --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: #0a0913;
+  color: var(--text);
+  font: 15px/1.45 system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+[hidden] { display: none !important; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#app {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-width: 680px;
+  padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  display: grid;
+  grid-template: "top" 44px "boss" 26px "board" minmax(0, 1fr) "tip" 50px "bar" 68px / minmax(0, 1fr);
+  gap: 4px;
+  pointer-events: none;
+}
+#app button { pointer-events: auto; }
+
+#top { grid-area: top; display: flex; align-items: center; gap: 10px; text-shadow: 0 1px 5px #000; }
+#turn { font: 700 21px/1.6 var(--serif); white-space: nowrap; }
+#boss { grid-area: boss; position: relative; display: flex; align-items: center; gap: 8px; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+#boss > b { font: 700 17px/1.4 var(--serif); color: var(--amber); }
+#hp { position: relative; flex: 1; min-width: 0; height: 20px; border: 1.5px solid #d98552; border-radius: 3px; background: #12050a; }
+#hp i { position: absolute; left: 0; top: 0; bottom: 0; }
+#hpLag { background: #ffe3c4; transition: width .4s .25s; }
+#hpNow { background: linear-gradient(#d03a2c, #861a1a); }
+#hpText { position: absolute; inset: 0; text-align: center; font: 700 14px/17px system-ui, sans-serif; color: #fff4e4; text-shadow: 0 0 3px #300, 0 1px 2px #300; }
+#king { font-size: 14px; color: var(--amber); }
+#king b { font-size: 17px; }
+#king.near { color: var(--red); }
+/* 扣血數字：--force 0～1，越大越重 */
+#hit {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 100%;
+  translate: -50% 0;
+  text-align: center;
+  color: #ffe08a;
+  font: 700 15px/1.2 var(--serif);
+  text-shadow: 0 0 5px #200, 0 0 5px #200, 0 2px 3px #200;
+}
+#hit b { display: block; font: 900 calc(30px + 38px * var(--force))/1 Georgia, var(--serif); }
+#hit.go { animation: slam .36s cubic-bezier(.2, 1.4, .5, 1); }
+#hit.tick { animation: tick .12s ease-out; }
+#boss.hurt #hp { animation: jolt calc(.2s + .3s * var(--force)) linear; }
+@keyframes slam { from { scale: 2.4; opacity: 0; } }
+@keyframes tick { from { scale: 1.25; } }
+@keyframes jolt {
+  20% { translate: calc(-4px - 9px * var(--force)) 2px; }
+  45% { translate: calc(3px + 7px * var(--force)) -2px; }
+  70% { translate: calc(-2px - 4px * var(--force)) 1px; }
+}
+#lives { flex: none; margin-left: auto; display: flex; gap: 2px; }
+#lives svg { width: 21px; height: 30px; }
+#lives .lit { color: var(--soul); filter: drop-shadow(0 0 5px rgba(109, 255, 220, .7)); }
+#lives .out { color: #5b4a50; }
+#lives .out .flame { display: none; }
+#mute { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--dim); }
+#mute svg { width: 23px; }
+
+#board { grid-area: board; min-height: 0; }
+
+#tip {
+  grid-area: tip;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.4;
+  text-shadow: 0 1px 4px #000, 0 0 8px #000;
+}
+#tip b { color: var(--soul); }
+#tip small { font-size: 14px; color: var(--dim); }
+
+#bar { grid-area: bar; display: flex; gap: 8px; }
+#hand { display: flex; gap: 6px; }
+.soul {
+  width: 58px;
+  border: 1.5px dashed #5e4c55;
+  border-radius: 8px;
+  color: #a08d94;
+  font-size: 13px;
+  line-height: 1.25;
+  background: rgba(10, 6, 12, .72);
+  padding: 0;
+}
+.soul.full {
+  border: 1.5px solid var(--soul);
+  color: var(--soul);
+  background: radial-gradient(circle at 50% 40%, rgba(40, 150, 128, .55), rgba(5, 26, 25, .9));
+  box-shadow: 0 0 14px rgba(109, 255, 220, .3);
+}
+.soul.on { background: var(--soul); color: #04211e; }
+.soul svg { width: 34px; height: 34px; display: block; margin: 0 auto; }
+.call { animation: call .6s infinite alternate; }
+@keyframes call { to { box-shadow: 0 0 24px rgba(109, 255, 220, .95); } }
+.acts { flex: 1; min-width: 0; display: flex; gap: 8px; }
+.act {
+  flex: 1;
+  min-width: 48px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1.5px solid #7a4a3f;
+  background: linear-gradient(#33161a, #1a0b10);
+  font: 700 24px/1.1 var(--serif);
+  white-space: nowrap;
+}
+.act small { display: block; margin-top: 3px; font: 13px/1.1 system-ui, sans-serif; color: var(--dim); }
+.act:active { transform: translateY(1px); }
+.act:disabled { opacity: .42; cursor: default; }
+#kill { flex: 1.6; }
+#kill:enabled { border-color: #ff9a70; background: linear-gradient(#a32f24, #5a1518); box-shadow: 0 0 18px rgba(255, 90, 60, .35); }
+#kill:enabled small { color: #ffd9c4; }
+#turnBtn:enabled { border-color: var(--amber); }
+.place .act { font-size: 19px; }
+#turnOk { flex: 1.6; border-color: var(--amber); background: linear-gradient(#6b4423, #331a12); }
+#app .act small.leak { color: #ffd34d; font-weight: 700; }
+#ok:enabled { flex: 1.3; border-color: var(--soul); color: #04211e; background: var(--soul); }
+
+#end {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(420px, calc(100vw - 20px));
+  height: fit-content;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 18px 18px 16px;
+  text-align: center;
+  border: 1.5px solid #8d4636;
+  border-radius: 10px;
+  background: linear-gradient(rgba(38, 13, 18, .97), rgba(10, 6, 12, .97));
+  box-shadow: 0 10px 60px #000;
+  pointer-events: auto;
+}
+#end.won { border-color: var(--soul); background: linear-gradient(rgba(8, 52, 47, .97), rgba(6, 12, 15, .97)); }
+#end h1 { font: 900 30px/1.2 var(--serif); }
+#end .facts { margin-top: 4px; color: var(--dim); font-size: 14px; }
+#end p { margin-top: 10px; }
+#end h1 em { font: 900 58px/1 Georgia, var(--serif); color: #ffd394; margin: 0 4px; }
+#end .stats { display: flex; gap: 10px; margin-top: 8px; }
+#end .stats div { flex: 1; color: var(--amber); }
+#end .stats b { font: 900 50px/1.1 Georgia, var(--serif); color: #fff1d8; margin: 0 4px; }
+#end .stats small { display: block; font-size: 14px; color: var(--dim); }
+#end .stats .up { color: var(--soul); }
+#end .miss { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-left: 3px solid var(--soul); background: rgba(109, 255, 220, .09); text-align: left; }
+#end .miss img { width: 72px; height: 72px; flex: none; }
+#end .miss svg { width: 50px; height: 60px; flex: none; }
+#end .miss small { font-size: 14px; color: var(--dim); }
+#end .miss b { color: var(--soul); }
+#end .acts { margin-top: 16px; }
+#end .act { height: 56px; font-size: 19px; }
+#again { flex: 1.3; border-color: #ff9a70; background: linear-gradient(#a32f24, #5a1518); }
+
+/* 橫向手機：資訊在左、棋盤在中、按鈕在右 */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #app {
+    max-width: none;
+    grid-template: "top board bar" 44px "boss board bar" 50px "tip board bar" minmax(0, 1fr) / minmax(150px, 1fr) minmax(0, 300px) minmax(150px, 1fr);
+    gap: 0 14px;
+  }
+  #turn { line-height: 44px; }
+  #tip { padding-top: 6px; }
+  #boss { flex-wrap: wrap; gap: 2px 8px; align-content: center; }
+  #hp { flex: 1 0 100%; order: 5; }
+  #tip { justify-content: flex-start; align-items: flex-start; text-align: left; }
+  #bar { flex-direction: column; justify-content: flex-end; }
+  #hand { height: 66px; }
+  .soul { width: 64px; }
+  .acts { flex: none; flex-direction: column; }
+  .act { flex: none !important; height: 62px; }
+  #bar .place .act { height: 50px; }
+  #end { width: min(560px, calc(100vw - 20px)); padding: 10px 18px; }
+  #end .acts { flex-direction: row; margin-top: 10px; }
+  #end .act { flex: 1 !important; height: 48px; }
+  #end .stats { margin-top: 0; }
+  #end .stats b { font-size: 36px; }
+  #end h1 em { font-size: 40px; }
+  #end .miss img { width: 56px; height: 56px; }
+  #end p { margin-top: 6px; }
+}
+@media (max-width: 350px) {
+  #top { gap: 6px; }
+  #turn { font-size: 17px; }
+  #lives { gap: 0; }
+  #lives svg { width: 18px; }
+  #king { font-size: 13px; }
+  #end { padding: 12px; }
+  .soul { width: 52px; }
+  #tip { font-size: 14px; }
+  #tip small { font-size: 13px; }
+  .place .act { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="app">
+  <header id="top">
+    <div id="turn"></div>
+    <div id="lives"></div>
+    <button id="mute"></button>
+  </header>
+  <div id="boss">
+    <b>國王</b>
+    <div id="hp"><i id="hpLag"></i><i id="hpNow"></i><span id="hpText"></span></div>
+    <span id="king"></span>
+    <div id="hit" hidden></div>
+  </div>
+  <main id="board"></main>
+  <div id="tip" aria-live="polite"></div>
+  <div id="bar">
+    <div id="hand"></div>
+    <div class="acts" id="fight">
+      <button class="act" id="kill">殺<small></small></button>
+      <button class="act" id="turnBtn">轉<small></small></button>
+    </div>
+    <div class="acts place" id="turning" hidden>
+      <button class="act" id="turnOk">確定轉<small></small></button>
+      <button class="act" id="turnNo">取消</button>
+    </div>
+    <div class="acts place" id="place" hidden>
+      <button class="act" id="ok">放好</button>
+      <button class="act" id="spin">轉向</button>
+      <button class="act" id="cancel">取消</button>
+    </div>
+  </div>
+</div>
+<section id="end" hidden></section>
+<script>/*GAME*/</script>
+</body>
+</html>
