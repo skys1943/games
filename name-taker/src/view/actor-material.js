@@ -79,25 +79,26 @@ export function actorMaterial(tx, { rep = 1, rim = 0x000000, fill = 0x000000, gl
   m.userData.u = u
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _misc;flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;uniform float uRep;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _misc;flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;varying float vH;uniform float uRep;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLay=int(_misc.x+.5);vGlowA=_misc.y/255.;vClean=_misc.z/255.;vT=uv*uRep;')
+      .replace('#include <project_vertex>', 'vH=(modelMatrix*vec4(transformed,1.)).y;\n#include <project_vertex>')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
 uniform sampler2DArray uCol,uNrm,uArm;uniform vec3 uMean[8];uniform vec4 uLay[8];uniform vec2 uRgh[8];uniform vec3 uRim,uFill,uGlow,uFlashC;uniform float uGlowK,uFlash,uBurn,uTime;
-flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;
+flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;varying float vH;
 float aH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float aV(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(aH(i),aH(i+vec2(1.,0.)),f.x),mix(aH(i+vec2(0.,1.)),aH(i+1.),f.x),f.y);}
 mat3 actTBN(vec3 p,vec3 n,vec2 q){vec3 a=dFdx(p),b=dFdy(p);vec2 s=dFdx(q),t=dFdy(q);vec3 x=cross(b,n),y=cross(n,a);vec3 T=x*s.x+y*t.x,B=x*s.y+y*t.y;float d=max(dot(T,T),dot(B,B));float k=d==0.?0.:inversesqrt(d);return mat3(T*k,B*k,n);}`)
       .replace('#include <map_fragment>', 'vec4 aL=uLay[vLay];vec3 aT=vec3(vT*aL.x,float(vLay));vec3 aC=texture(uCol,aT).rgb/uMean[vLay];vec3 aM=texture(uArm,aT).rgb;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb=pow(vColor.rgb,vec3(2.2))*mix(vec3(1.),mix(clamp(aC,0.,3.),vec3(dot(clamp(aC,0.,3.),vec3(.333))),vClean),aL.y)*mix(1.,aM.r,.7);if(!gl_FrontFacing)diffuseColor.rgb*=.4;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb=pow(vColor.rgb,vec3(2.2))*mix(vec3(1.),mix(clamp(aC,0.,3.),vec3(dot(clamp(aC,0.,3.),vec3(.333))),vClean),aL.y)*mix(1.,aM.r,.7);if(!gl_FrontFacing)diffuseColor.rgb*=.5;float aG=smoothstep(-.05,.45,vH);diffuseColor.rgb*=.5+.5*aG;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(uRgh[vLay].x+uRgh[vLay].y*aM.g,.08,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=aL.w;')
       .replace('#include <normal_fragment_maps>', 'vec3 aN=texture(uNrm,aT).xyz*2.-1.;aN.xy*=aL.z;normal=normalize(actTBN(-vViewPosition,normal,vT)*aN);')
       .replace('#include <emissivemap_fragment>', `float aF=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
 float aW=clamp(dot(normal,vec3(-.38,.68,.63))*.5+.5,0.,1.);totalEmissiveRadiance+=diffuseColor.rgb*uFill*(.12+.88*aW*aW);
-totalEmissiveRadiance+=uGlow*(vGlowA*uGlowK*pow(vColor.rgb,vec3(1.6)))+uRim*(aF*aF*aF*smoothstep(-.35,.5,normal.y)*1.15);
-if(uBurn>0.){vec2 q=vT*9.;float n=aV(q+aV(q*2.3)*1.4),r=1.-abs(n*2.-1.),k=smoothstep(.8,.99,r),b=.65+.35*sin(uTime*6.+n*19.);
-diffuseColor.rgb*=1.-uBurn*.5*smoothstep(.35,.8,r);totalEmissiveRadiance+=uBurn*(vec3(2.6,.62,.07)*k*b+vec3(1.5,.34,.04)*aF*aF*aF*aF);}`)
+totalEmissiveRadiance+=uGlow*(vGlowA*uGlowK*pow(vColor.rgb,vec3(1.6)))+uRim*(aF*aF*aF*smoothstep(-.35,.5,normal.y)*1.15*aG*(.3+1.3*min(1.,diffuseColor.g*1.6)));
+if(uBurn>0.){vec2 q=vT*9.;float n=aV(q+aV(q*2.3)*1.4),r=1.-abs(n*2.-1.),k=smoothstep(.86,1.,r),b=.65+.35*sin(uTime*6.+n*19.);
+diffuseColor.rgb*=1.-uBurn*.5*smoothstep(.35,.8,r);totalEmissiveRadiance+=uBurn*(vec3(1.9,.4,.04)*k*b+vec3(1.5,.34,.04)*aF*aF*aF*aF);}`)
       .replace('#include <opaque_fragment>', 'outgoingLight+=uFlashC*uFlash*(.16+1.5*aF*aF)+outgoingLight*uFlash*1.4;\n#include <opaque_fragment>')
   }
   m.customProgramCacheKey = () => 'nt-actor'

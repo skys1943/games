@@ -1,5 +1,6 @@
 // 特效用的四種單次繪製批次：光帶、貼地圖形、直立火卡、貼地音波牆。全部是固定容量，每幀重填。
 import * as THREE from 'three';
+import { HERO, VEIL } from './fx-particles.js';
 
 const TAIL = `
 #include <tonemapping_fragment>
@@ -22,12 +23,12 @@ export class Ribbons {
     for (let i = 0; i < max; i++) ix.set([0, 1, 2, 2, 1, 3].map((v) => v + i * 4), i * 6);
     g.setIndex(new THREE.BufferAttribute(ix, 1));
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      ...blend, side: THREE.DoubleSide,
+      ...blend, uniforms: { uHero: HERO }, side: THREE.DoubleSide,
       vertexShader: 'attribute vec4 aC; varying vec2 vUv; varying vec4 vC; void main(){ vUv = uv; vC = aC; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vUv; varying vec4 vC;
+      fragmentShader: `${VEIL}varying vec2 vUv; varying vec4 vC;
 void main(){ float d = abs(vUv.y * 2.0 - 1.0), e = max(0.0, 1.0 - d); float core = smoothstep(0.80, 0.93, 1.0 - d * 0.999) ; float glow = e * e * e; float cap = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x); cap = mix(1.0, cap, step(1.5, vC.a));
  float w = vC.a > 1.5 ? vC.a - 2.0 : vC.a; vec3 c = vC.rgb * glow * 0.6 + (vC.rgb * 0.5 + 0.7 * max(vC.r, max(vC.g, vC.b))) * core * w; gl_FragColor = vec4(max(c * cap, 0.0), 0.0);${TAIL}
- gl_FragColor.a = 0.0; }`,
+ gl_FragColor.a = 0.0; gl_FragColor.rgb *= veil(); }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 18;
     scene.add(this.mesh);
@@ -134,12 +135,12 @@ export const C = { FLAME: 0, PILLAR: 1, GHOST: 2, WISP: 3 };
 export function makeCards(scene, max, time) {
   const plane = new THREE.PlaneGeometry(1, 1); plane.translate(0, 0.5, 0);
   const mat = new THREE.ShaderMaterial({
-    ...blend, uniforms: { time }, side: THREE.DoubleSide,
+    ...blend, uniforms: { time, uHero: HERO }, side: THREE.DoubleSide,
     // aA: xyz,種子  aB: 寬,高,kind,濃度  aC: rgb（火焰＝外焰色）,白熱度
     vertexShader: `attribute vec4 aA, aB, aC; varying vec2 vUv; flat varying vec4 vC; flat varying vec3 vK;
 void main(){ vec3 cr = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]); cr = normalize(cr + vec3(1e-5, 0.0, 0.0)); vec3 up = vec3(0.0, 1.0, 0.0); vec3 cu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); up = normalize(mix(up, cu, aB.z < 0.5 ? 0.45 : aB.z > 2.5 ? 0.6 : 0.0));
  vec3 w = aA.xyz + cr * position.x * aB.x + up * position.y * aB.y; vUv = uv; vC = aC; vK = vec3(aB.z, aB.w, aA.w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: `uniform float time; varying vec2 vUv; flat varying vec4 vC; flat varying vec3 vK;${NOISE}
+    fragmentShader: `${VEIL}uniform float time; varying vec2 vUv; flat varying vec4 vC; flat varying vec3 vK;${NOISE}
 void main(){ int k = int(vK.x + 0.5); vec2 u = vUv; float x = u.x * 2.0 - 1.0; vec3 col = vec3(0.0); float a = 0.0, s = vK.z;
  if (k == 0) { float n = fbm(vec2(u.x * 2.4 + s * 5.3, u.y * 1.9 - time * 2.3 - s)); float n2 = vn(vec2(u.x * 5.0 - s * 3.1, u.y * 3.6 - time * 3.6)); float sway = (vn(vec2(s * 9.0, u.y * 1.6 - time * 1.7)) - 0.5) * u.y * 0.9; float w = mix(0.72, 0.06, pow(u.y, 0.8)); float d = 1.0 - abs(x + sway) / max(w, 0.02); float f = d * 0.9 + (n - 0.5) * 1.5 + (n2 - 0.5) * 0.5 - u.y * 0.55; f *= smoothstep(0.0, 0.1, u.y); float m = smoothstep(0.08, 0.34, f); float h = smoothstep(0.42, 1.0, f);
   vec3 fc = vC.rgb * 0.74;
@@ -148,7 +149,7 @@ void main(){ int k = int(vK.x + 0.5); vec2 u = vUv; float x = u.x * 2.0 - 1.0; v
  else if (k == 2) { float wd = mix(0.70, 0.40, smoothstep(0.0, 0.66, u.y)); wd = mix(wd, 0.23, smoothstep(0.66, 0.78, u.y)); wd *= sqrt(max(0.0, 1.0 - pow(max(0.0, (u.y - 0.8) / 0.18), 2.0))); wd += (vn(vec2(u.y * 7.0 + x, s)) - 0.5) * 0.12 * (1.0 - u.y); float m = smoothstep(wd, wd - 0.1, abs(x)) * smoothstep(0.02, 0.28, u.y + (vn(vec2(x * 6.0, s)) - 0.5) * 0.22); float rim = m * (1.0 - smoothstep(0.0, 0.32, wd - abs(x))); col = vC.rgb * (m * 0.3 + rim * 0.9) * (0.7 + 0.5 * vn(vec2(x * 4.0, u.y * 14.0))); }
  else { float n = fbm(vec2(x * 1.3 + s * 4.0, u.y * 1.7 - time * 0.55)); float m = smoothstep(0.3, 0.75, n + (1.0 - abs(x)) * 0.35 - u.y * 0.25) * smoothstep(1.0, 0.5, abs(x)) * smoothstep(1.0, 0.55, u.y) * smoothstep(0.0, 0.15, u.y); col = vC.rgb * m; a = m * vC.a; }
  gl_FragColor = vec4(max(col, 0.0), 1.0);${TAIL}
- gl_FragColor = vec4(gl_FragColor.rgb * vK.y, clamp(a, 0.0, 1.0) * vK.y); }`,
+ gl_FragColor = vec4(gl_FragColor.rgb * vK.y, clamp(a, 0.0, 1.0) * vK.y) * veil(); }`,
   });
   const I = instanced(scene, plane, max, ['aA', 'aB', 'aC'], mat, 12);
   const [A, B, D] = [[], [], []];

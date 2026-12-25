@@ -24,17 +24,13 @@ export function renderEvents(events, seconds = 2.5, g = { player: { x: 0, z: 0 }
   }, { step: 0.01, ...opts });
 }
 
-/** 一首曲子從第 bar 小節開始；state(t) 回傳餵給 update 的遊戲狀態。 */
-export function renderScene(name, seconds = 30, { bar = 0, state, phase = 1, ...opts } = {}) {
+/** 一首曲子；state(t) 回傳餵給 update 的遊戲狀態。scene 名稱可以是 score.js 的任何一首。 */
+export function renderScene(name, seconds = 30, { state, phase = 1, ...opts } = {}) {
   let begun = false;
   return render(seconds, (en, t) => {
-    if (!begun) {
-      begun = true;
-      en.scene(name);
-      en.music.phase = phase;
-      if (bar) en.music.jump(bar);
-    }
-    if (state) en.update(state(t), 1 / 60);
+    if (!begun) { begun = true; en.scene(name); en.music.phase = phase; }
+    if (state) en.update(state(t), opts.step || 1 / 60);
+    opts.spy?.(en);
   }, opts);
 }
 

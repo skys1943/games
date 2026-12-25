@@ -1,6 +1,6 @@
 // 全部特效。持續的東西讀 g 的陣列；一次性的東西由事件觸發，放進固定容量的清單。
 import * as THREE from 'three';
-import { Particles, CELL, makeAsh } from './fx-particles.js';
+import { Particles, CELL, makeAsh, HERO } from './fx-particles.js';
 import { Ribbons, makeGround, G, makeCards, C, makeWaves, makeDigits, NOISE } from './fx-batch.js';
 import { pool, bellMesh, handGeo, shardGeo, chunkGeo, domeMesh, nameMeshes, relicModels, RELIC_COLOR } from './fx-props.js';
 
@@ -11,6 +11,7 @@ const rr = (a, b) => a + R() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const V1 = new THREE.Vector3();
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 const FIRE = [2.3, 0.68, 0.13], BOLT = [0.32, 0.85, 1.55], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
 const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD };
@@ -19,7 +20,7 @@ export function createFx(scene, stage, quality, heroObj) {
   const ghosts = makeGhosts(scene, heroObj);
   let ghostT = 0;
   const time = { value: 0 };
-  let q = quality;
+  let q = quality, scrH = 720;
   const parts = new Particles(scene, 2600);
   const rib = new Ribbons(scene, 1500);
   const gnd = makeGround(scene, 220, time);
@@ -225,6 +226,8 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     const frame = Math.floor(t / 0.045);
     const ix = (o) => lerp(o.px ?? o.x, o.x, alpha), iz = (o) => lerp(o.pz ?? o.z, o.z, alpha);
     const px = ix(p), pz = iz(p);
+    // 主角前方的特效讓路；畫面外快到的敵人在邊緣地上先亮一塊
+    { const e = camera.matrixWorldInverse.elements, vz = -(e[2] * px + e[6] * 0.95 + e[10] * pz + e[14]); V1.set(px, 0.95, pz).project(camera); HERO.value.set((V1.x * 0.5 + 0.5) * scrH * camera.aspect, (V1.y * 0.5 + 0.5) * scrH, opt.menu ? 0.01 : scrH * 0.5 * camera.projectionMatrix.elements[5] * 1.15 / Math.max(1, vz), V1.z * 0.5 + 0.5); }
     rib.begin(camera); gnd.begin(); cards.begin(); waves.begin(); digits.begin(); bells.begin(); hands.begin(); shards.begin(); chunks.begin();
 
     // 固定火：燭火與火盆
@@ -289,7 +292,8 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     // 燃燒的敵人、菁英光
     for (const e of g.enemies) {
       const x = ix(e), z = iz(e), s = e.scale || 1;
-      if (e.burn > 0 && e.kind !== 'bellking') { cards.put(C.FLAME, x + 0.1, 0.1, z + 0.15, 0.75, (e.kind === 'crawler' ? 0.8 : 1.35) * s, 2, 0.6, 0.1, 0.75, 0.8, e.id % 9); }
+      if (e.burn > 0 && e.kind !== 'bellking') { const low = e.kind === 'crawler'; for (let k = 0; k < 3; k++) { const h = hash(e.id * 1.7 + k), a = h * TAU + e.a; cards.put(C.FLAME, x + Math.cos(a) * 0.26 * s, (low ? 0.15 : 0.35 + k * 0.4) * s, z + Math.sin(a) * 0.2 * s, (0.3 + h * 0.18) * s, (low ? 0.5 : 0.62) * (0.8 + h * 0.5) * s, 2, 0.55, 0.08, 0.7, 0.6, h * 9 + k); } if (dt > 0 && R() < dt * 5) parts.emit(x + rr(-0.3, 0.3), (low ? 0.4 : 1.2) * s, z, rr(-0.3, 0.3), rr(1, 2.2), 0, rr(0.4, 0.8), 0.07, 0.02, CELL.GLOW, 4, 1.2, 0.2, 1, 1, -0.4, 0.5); }
+      if (!opt.menu && g.phase !== 'taking') { V1.set(x, 0.9, z).project(camera); const m = Math.max(Math.abs(V1.x), Math.abs(V1.y)); if (m > 1.02 && m < 1.9) { V1.x = clamp(V1.x, -0.97, 0.97); V1.y = clamp(V1.y, -0.95, 0.95); V1.z = 0.5; V1.unproject(camera).sub(camera.position); const u = -camera.position.y / Math.min(-0.05, V1.y); gnd.put(G.GLOW, camera.position.x + V1.x * u, camera.position.z + V1.z * u, 0, 0.9, 0.9, 0, 0, RED[0], RED[1], RED[2], (e.act === 'windup' ? 0.95 : 0.5) * sm(1.9, 1.3, m), 0.05); } }
       if (e.elite) { gnd.put(G.RUNE, x, z, 0, 1.25, 1.25, 0, 0, GOLD[0] * 0.8, GOLD[1] * 0.8, GOLD[2] * 0.8, 0.9, 0.04, 0, e.id % 5); if (dt > 0 && R() < dt * 9) parts.emit(x + rr(-0.5, 0.5), rr(0.2, 1), z + rr(-0.5, 0.5), 0, rr(0.8, 1.6), 0, 0.9, 0.09, 0.02, CELL.GLOW, 3.2, 1.7, 0.4, 1, 1, 0, 0.4); }
       if (e.stun > 0 && e.kind !== 'crawler') { const y = (e.kind === 'bellking' ? 5.1 : 2.1 * s); for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.09; parts.emit(x + Math.cos(a) * 0.45 * s, y, z + Math.sin(a) * 0.45 * s, 0, 0, 0, 0.02 + dt, 0.3, 0.3, CELL.STAR, 2.6, 2.1, 1, 0.9, 1, 0, 0); } }
       if (e.kind === 'caster' && e.act === 'windup') { const k = clamp(e.actT / (e.actDur || 1)); parts.emit(x + Math.sin(e.a) * 0.4, 1.75 * s, z + Math.cos(e.a) * 0.4, 0, 0, 0, 0.02 + dt, 0.3 + k * 0.6, 0.3 + k * 0.6, CELL.GLOW, 2.2, 0.18, 0.55, 0.9, 1, 0, 0); }
@@ -317,14 +321,14 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       const at = b.land ?? b.dur - 0.8, fall = 0.3, k = clamp((b.t - (at - fall)) / fall), s = 2.35 * (0.55 + 0.45 * sm(0, 0.5, k));
       if (b.t < at - fall) { gnd.put(G.GLOW, b.x, b.z, 0, 1, 1, 0, 0, 0, 0, 0, 0.1); continue; }
       const y = 7.5 * (1 - k * k), after = b.t - at, sink = sm(0.28, 0.7, after);
-      bells.put(b.x, after > 0 ? -0.18 - sink * 2.9 : y, b.z, after > 0 ? 0.13 * Math.exp(-after * 6) * Math.sin(after * 38) : 0, b.id, after > 0 ? 0.06 : 0, s, s, s, 1.25, 0.62, 0.45);
+      bells.put(b.x, after > 0 ? -0.18 - sink * 2.9 : y, b.z, after > 0 ? 0.13 * Math.exp(-after * 6) * Math.sin(after * 38) : 0, b.id, after > 0 ? 0.06 : 0, s, s, s, 2.3, 1.0, 0.6);
       if (k < 1) { rib.seg(b.x, y + 5, b.z, b.x, y + 1.5, b.z, 0.2, 1.1, FOE[0], FOE[1], FOE[2], 0, 0.35, 0); }
     }
     for (let i = bigBells.length - 1; i >= 0; i--) {
       const b = bigBells[i]; b.t += dt; if (b.t > b.dur) { bigBells.splice(i, 1); continue; }
       const S = 5.4, k = clamp(b.t / 0.35), after = b.t - 0.35, sink = sm(1.5, 2.25, after), ring = after > 0 ? Math.exp(-((after % 0.35)) * 7) * (after < 1.05 ? 1 : Math.exp(-(after - 1.05) * 6)) : 0;
       const y = after > 0 ? -0.22 - sink * 5.6 : 16 * (1 - k * k * k);
-      bells.put(b.x + Math.sin(t * 90) * 0.03 * ring, y, b.z, ring * 0.035 * Math.sin(after * 44), 0.4, ring * 0.03 * Math.sin(after * 37), S, S, S, 1.6 + ring * 2.2, 1.35 + ring * 1.5, 1 + ring * 0.6);
+      bells.put(b.x + Math.sin(t * 90) * 0.03 * ring, y, b.z, ring * 0.035 * Math.sin(after * 44), 0.4, ring * 0.03 * Math.sin(after * 37), S, S, S, 4.4 + ring * 3.4, 2.1 + ring * 1.8, 0.85 + ring * 0.6);
       if (k < 1) for (let j = 0; j < 5; j++) { const a = j * 1.257; rib.seg(b.x + Math.cos(a) * 2.4, y + 7, b.z + Math.sin(a) * 2.4, b.x + Math.cos(a) * 2.6, y + 0.6, b.z + Math.sin(a) * 2.6, 0.05, 0.3, GOLD[0], GOLD[1], GOLD[2], 0, 0.9, 0.3); }
       if (after > 0 && after < 1.6) stage.shared.uGlow.value = Math.max(stage.shared.uGlow.value, ring * 1.4);
       gnd.put(G.GLOW, b.x, b.z, 0, 4.2, 4.2, 0, 0, GOLD[0], GOLD[1], GOLD[2], after > 0 ? ring * 0.8 : k * 0.4);
@@ -411,6 +415,6 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     event, update, lights, light,
     setQuality(v) { q = v; lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
     clear() { ghosts.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
-    size(h, tan) { ash.u.s.value = h / (2 * tan) * 0.012; },
+    size(h, tan) { scrH = h; ash.u.s.value = h / (2 * tan) * 0.012; },
   };
 }

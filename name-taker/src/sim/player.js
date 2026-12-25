@@ -42,6 +42,8 @@ export function readInput(g, cmd) {
   }
   for (const k of KEYS) p.held[k] = !!cmd[k]
 }
+/** 按鍵緩衝倒數；演出中不能動也要倒數，不然會留到演出後才放出來 */
+export const ageBuffer = (p) => { for (const k of KEYS) p.buf[k] = p.buf[k] > STEP ? p.buf[k] - STEP : 0 }
 const setAct = (p, act, dur) => { p.act = act; p.actT = 0; p.actDur = dur }
 const limitAim = (p, range) => {
   const dx = p.tx - p.x, dz = p.tz - p.z, d = hyp(dx, dz), k = d > range ? range / d : 1
@@ -99,7 +101,7 @@ export function stepPlayer(g, cmd) {
       if (mv) p.a = wrap(p.a + wrap(Math.atan2(p.vx, p.vz) - p.a) * 0.3)
     } else p.a = angTo(p, { x: p.tx, z: p.tz })
   }
-  for (const k of KEYS) p.buf[k] = p.buf[k] > STEP ? p.buf[k] - STEP : 0
+  ageBuffer(p)
 }
 
 // ── 斬行 ──

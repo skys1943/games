@@ -100,7 +100,7 @@ export function cloth(A, dt, wind, t) {
     S.p[0].copy(w1); S.o[0].copy(w1); const n = h > 0 ? Math.max(1, Math.round(h * 90)) : 0, d = h / (n || 1), damp = Math.exp(-3.4 * d)
     const wx = Math.sin(t * 1.3 + k) * 0.5 + Math.sin(t * 2.9 + k * 2) * 0.3
     for (let q = 0; q < n; q++) for (let i = 1; i < S.p.length; i++) {
-      const p = S.p[i], o = S.o[i]; w2.copy(p).sub(o).multiplyScalar(damp); o.copy(p); p.add(w2); p.y -= 9 * d * d * s; p.x += wx * wind * d * d * s; rest(i, w3); p.lerp(w3, 1 - Math.exp(-(front ? 9 : 4.2) * d / (0.6 + i * 0.5)))
+      const p = S.p[i], o = S.o[i]; w2.copy(p).sub(o).multiplyScalar(damp); o.copy(p); p.add(w2); p.y -= 9 * d * d * s; p.x += (wx * wind + (A.gust || 0)) * d * d * s; if (A.gust) p.z -= A.gust * 0.25 * d * d; rest(i, w3); p.lerp(w3, 1 - Math.exp(-(front ? 9 : 4.2) * d / (0.6 + i * 0.5)))
       const u = S.p[i - 1]; w2.copy(p).sub(u); const l = w2.length() || 1, L = c.len[i - 1] * s; p.copy(u).addScaledVector(w2, L / l); if (p.y < fl) p.y = fl
       // 不往身體裡穿：在人物座標裡限制前後
       w2.copy(p).sub(r.position).applyQuaternion(iq); const lim = c.pts[i].z * s; if (A.upright && (front ? w2.z < lim * 0.75 : w2.z > lim * 0.8)) { w2.z = front ? lim * 0.75 : lim * 0.8; p.copy(w2.applyQuaternion(r.quaternion)).add(r.position) }

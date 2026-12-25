@@ -5,13 +5,13 @@ import { rng } from './dsp.js';
 
 // battle、finale 的一拍是八分音符（12/8），其他是四分音符。bpm 可以隨階段變。
 export const SONGS = {
-  title: { bpm: 52, beats: 4, form: 16, wet: 0.85, gain: 1 },
-  battle: { bpm: 318, beats: 12, form: 32, wet: 0.25, gain: 1 },
+  title: { bpm: 52, beats: 4, form: 16, wet: 0.85, gain: 0.9 },
+  battle: { bpm: 318, beats: 12, form: 32, wet: 0.25, gain: 1.15 },
   boss: { bpm: [126, 140, 156], beats: 4, form: 24, wet: 0.24, gain: 1 },
   kneel: { bpm: 56, beats: 4, form: 4, wet: 0.8, gain: 1 },
   finale: { bpm: 366, beats: 12, form: 16, wet: 0.3, gain: 1 },
-  win: { bpm: 63, beats: 4, form: 16, wet: 0.7, gain: 1 },
-  dead: { bpm: 48, beats: 4, form: 12, wet: 0.85, gain: 1 },
+  win: { bpm: 63, beats: 4, form: 16, wet: 0.7, gain: 0.9 },
+  dead: { bpm: 48, beats: 4, form: 12, wet: 0.85, gain: 0.9 },
 };
 export function tempo(song, phase = 1) {
   const { bpm } = SONGS[song];

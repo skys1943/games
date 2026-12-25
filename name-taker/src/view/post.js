@@ -27,7 +27,7 @@ vec3 over(vec3 c, vec2 uv){ vec2 d = (uv - vec2(0.5, 0.5)) * vec2(mix(1.0, aspec
     this.mix = mk(`varying vec2 vUv; uniform sampler2D t; uniform sampler2D b; ${GRADE} ${SAFE}
 vec3 at(vec2 u){ return safe(texture2D(t, u).rgb); }
 void main(){ vec2 d = vUv - 0.5; vec3 c = at(vUv); if (ca > 0.001) { vec2 o = d * dot(d, d) * ca * 0.035; c.r = at(vUv - o).r; c.b = at(vUv + o).b; }
- c += safe(texture2D(b, vUv).rgb) * 0.62; c *= 1.0 + flashC * flash * 1.1; c += flashC * flash * 0.06; gl_FragColor = vec4(c * 1.12, 1.0);
+ c += safe(texture2D(b, vUv).rgb) * 0.62; c *= 1.0 + flashC * flash * 1.1; c += flashC * flash * 0.06; float hm = max(c.r, max(c.g, c.b)); if (hm > 1.1) c *= (1.1 + 1.1 * log(hm / 1.1)) / hm; gl_FragColor = vec4(c * 1.12, 1.0);
 #include <tonemapping_fragment>
  c = gl_FragColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, mix(1.14, 0.38, quiet * (1.0 - smoothstep(0.0, 0.25, c.r - c.b)))); c = mix(c, c * vec3(0.90, 0.99, 1.12) + vec3(0.0, 0.0035, 0.009), smoothstep(0.42, 0.0, l)); c *= 1.0 - quiet * 0.35 * smoothstep(0.9, 0.2, l);
  c = over(c, vUv); gl_FragColor = vec4(max(c, 0.0), 1.0);

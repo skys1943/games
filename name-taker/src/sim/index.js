@@ -1,7 +1,7 @@
 // 〈奪名者〉規則入口：固定 1/60 秒，同種子同輸入結果一致
 import { STEP, WAVES, MAX_ALIVE, RELICS, comboOf, RULES, KINDS } from './data.js'
 import { rnd, id, dist, emit, freeze, kill, clamp, hyp, angTo } from './core.js'
-import { makePlayer, readInput, stepPlayer, stepFields, stepThralls, gainRelic } from './player.js'
+import { makePlayer, readInput, ageBuffer, stepPlayer, stepFields, stepThralls, gainRelic } from './player.js'
 import { spawn, stepEnemies, stepHazards } from './foes.js'
 import { initBoss } from './boss.js'
 export { RELICS, COMBOS, SKILLS, KINDS, MOVES } from './data.js'
@@ -137,11 +137,11 @@ export function step(g, cmd = NONE) {
   const p = g.player
   mark(g.enemies); mark(g.thralls); mark(g.shots); mark(g.rains)
   p.px = p.x; p.pz = p.z
-  if (g.phase === 'taking' || g.phase === 'dead') { p.actT += STEP; if (g.phase === 'dead') { p.vx = p.vz = 0 } }
+  if (g.phase === 'taking' || g.phase === 'dead') { p.actT += STEP; ageBuffer(p); if (g.phase === 'dead') { p.vx = p.vz = 0 } }
   else stepPlayer(g, cmd)
   stepFields(g); stepThralls(g); stepEnemies(g); stepHazards(g)
   for (const c of g.corpses) c.t += STEP
-  if (g.corpses.length && g.corpses[0].t >= g.corpses[0].dur) g.corpses = g.corpses.filter((c) => c.t < c.dur)
+  if (g.corpses.some((c) => c.t >= c.dur)) g.corpses = g.corpses.filter((c) => c.t < c.dur)
   if (g.comboT > 0) { g.comboT = Math.max(0, g.comboT - STEP); if (!g.comboT) g.combo = 0 }
   if (g.phase !== 'dead') { director(g); if (g.drops.length) stepDrops(g) }
   return g

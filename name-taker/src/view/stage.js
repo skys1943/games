@@ -229,9 +229,9 @@ export async function createStage(scene, quality) {
       }
       fresh = false;
       coal.emissiveIntensity = (2 + Math.sin(t * 5) * 0.5) * L;
-      hearth.intensity = (menu ? 1300 : 760) * (hearth.castShadow ? 1 : 0.5) * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
+      hearth.intensity = (menu ? 620 : 700) * (hearth.castShadow ? 1 : 0.5) * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
       moon.intensity = (menu ? 0.8 : 1.45) * L; back.intensity = 1.2 * (1 - dim * 0.5); hemi.intensity = 0.95 * (1 - dim * 0.6);
-      if (menu) { hero.position.set(heroPos.x + 1.1, 2.7, heroPos.z - 1.5); hero.intensity = 20; } else { hero.position.set(heroPos.x + 0.2, 3.3, heroPos.z - 1.1); hero.intensity = 34 + dim * 8; }
+      if (menu) { hero.position.set(heroPos.x + 1.1, 2.7, heroPos.z - 1.5); hero.intensity = 46; hero.color.setHex(0xff9a4a); } else { hero.color.setHex(0xdfeaff); hero.position.set(heroPos.x + 0.2, 3.3, heroPos.z - 1.1); hero.intensity = 34 + dim * 8; }
     },
   };
 }

@@ -20,7 +20,7 @@ const K = {
   ghoul: { D: 2.5, st: 0.4, lift: 0.22, lean: 0.12, bob: 0.07, arm: 0.26, ref: 5, size: 1, rim: 0x2b383c, glow: 0xffb040, glowK: 2.6, warm: 5 },
   shield: { D: 1.35, st: 0.6, lift: 0.1, lean: 0.08, bob: 0.035, arm: 0.04, ref: 2.6, size: 1.06, rim: 0x263438, glow: 0xff8a40, glowK: 3, warm: 3 },
   caster: { D: 9, st: 1, lift: 0, lean: 0.2, bob: 0, arm: 0, ref: 3, size: 1.05, rim: 0x3a2848, glow: 0xc27bff, glowK: 3.2, warm: 3 },
-  bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0x8a7a54, fill: 0xcfe0e8, fillK: 1.1, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
+  bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
 }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
 const clamp = THREE.MathUtils.clamp, lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => a - TAU * Math.round(a / TAU)
@@ -29,6 +29,10 @@ export function createActors(scene, { quality = 'high' } = {}) {
   const root = new THREE.Group(); root.name = 'actors'; scene.add(root)
   const hero = new THREE.Group(), bossHead = new THREE.Object3D(); hero.name = 'hero'; root.add(hero, bossHead)
   const models = {}, pool = {}, live = new Map(), tmp = new Float32Array(PN)
+  // 腳下的接地陰影：全部人物共用一個實例網格
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const c = cv.getContext('2d'), d = c.createRadialGradient(32, 32, 2, 32, 32, 31); d.addColorStop(0, '#fff'); d.addColorStop(0.45, '#888'); d.addColorStop(1, '#000'); c.fillStyle = d; c.fillRect(0, 0, 64, 64) }
+  const blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 90), bm = new THREE.Matrix4(); blob.frustumCulled = false; blob.renderOrder = 2; blob.count = 0; root.add(blob)
+  const foot = (x, z, r) => { if (blob.count < 90) blob.setMatrixAt(blob.count++, bm.makeScale(r, 1, r * 0.85).setPosition(x, 0.018, z)) }
   let tx = null, H = null, lastT = 0, time = 0, q = quality, seen = 0, dead = false
   const ready = loadActorTextures(quality === 'low' ? 256 : 512, quality === 'high' ? 4 : 1).then(async (t) => {
     if (dead) return t.dispose(); tx = t
@@ -110,9 +114,11 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (v > 0.3) { const s = Math.sin(e.a), c = Math.cos(e.a), lz = (vx * s + vz * c) / v, lx = (vx * c - vz * s) / v; A.dx += (lx - A.dx) * k; A.dz += (lz - A.dz) * k; const n = Math.hypot(A.dx, A.dz) || 1; A.dx /= n; A.dz /= n }
   }
   function bell(A, e, sd) {
-    A.out[F.b] -= 0.42 // 鐘往後仰，斜俯視才看得到鐘口的光
-    if (e.act === 'attack' && e.move === 'rings') { const T = Math.max(0.2, (e.actDur - 0.25) / 2); A.out[F.b] += Math.cos((e.actT / T) * TAU * 0.5 * 2) * -0.42; A.out[F.b + 1] += Math.sin((e.actT / T) * TAU) * 0.12 }
+    A.out[F.b] -= 0.1
+    if (e.act === 'attack' && e.move === 'rings') { const T = Math.max(0.2, (e.actDur - 0.25) / 2); A.out[F.b] += Math.cos((e.actT / T) * TAU * 0.5 * 2) * -0.26; A.out[F.b + 1] += Math.sin((e.actT / T) * TAU) * 0.12 }
     if (e.act === 'windup' && e.move === 'dome') { const k = e.actT / e.actDur, s = k * k * 0.05; A.out[F.b] += Math.sin(time * 47) * s; A.out[F.b + 1] += Math.sin(time * 53) * s; A.out[F.c + 2] += Math.sin(time * 41) * s * 0.5 }
+    // 身體後仰時鐘頭少仰一點：仰過頭在斜俯視下只剩一片鐘內壁，看不出是鐘
+    { const o = A.out, up = o[F.hr] + o[F.s] + o[F.c] + o[F.hd]; if (e.act !== 'die') o[F.b] = Math.max(o[F.b], -0.42 - up) }
     if (sd > 0) { const a = A.out[F.b] + A.out[F.hd] * 0.5 + A.out[F.c] * 0.5; A.clapV += ((-a * 0.9 - A.clapX) * 90 - A.clapV * 3.2) * sd; A.clapX = clamp(A.clapX + A.clapV * sd, -0.55, 0.55); A.clapZ = -A.out[F.b + 1] * 0.8 }
   }
   function finish(A, x, y, z, a, e, dt, sd) {
@@ -127,6 +133,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; speed(A, e, sd); pose(A, e, sd, alpha, dt); if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
     if (A.model.shd >= 0) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
+    if (e.act !== 'spawn' && kind !== 'caster') foot(lerp(e.px, e.x, alpha), lerp(e.pz, e.z, alpha), (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
     finish(A, lerp(e.px, e.x, alpha), e.y || 0, lerp(e.pz, e.z, alpha), A.yaw, e, dt, sd); return A
   }
   function corpse(c, sd, dt) {
@@ -146,16 +153,19 @@ export function createActors(scene, { quality = 'high' } = {}) {
     ready, hero, bossHead,
     update(g, dt, alpha = 1, { menu = false } = {}) {
       if (!H) return
-      const sd = clamp(g.t - lastT, 0, 0.1) || (menu ? Math.min(dt, 0.1) : 0); lastT = g.t; time += g.freeze > 0 ? 0 : Math.min(dt, 0.1); seen++
+      const sd = clamp(g.t - lastT, 0, 0.1) || (menu ? Math.min(dt, 0.1) : 0); lastT = g.t; blob.count = 0; time += g.freeze > 0 ? 0 : Math.min(dt, 0.1); seen++
       const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
       speed(H, p, sd); const e = menu ? { act: 'menu', actT: 0, actDur: 1, x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a } : p; if (menu) H.sp = 0
       pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
+      H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : 1); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 0; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
       H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
       finish(H, lerp(p.px ?? p.x, p.x, alpha), 0, lerp(p.pz ?? p.z, p.z, alpha), H.yaw, p, dt, sd)
+      foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }
       let B = null
       for (const x of g.enemies) { const A = foe(x, x.kind, sd, dt, alpha); if (x.kind === 'bellking') B = A }
       for (const x of g.thralls) foe(x, 'thrall', sd, dt, alpha)
       for (const c of g.corpses) corpse(c, sd, dt)
+      blob.instanceMatrix.needsUpdate = true
       for (const [id, A] of live) if (A.stamp !== seen) { live.delete(id); put(A) }
       if (B) { B.root.updateMatrixWorld(true); B.bones[B.model.bell].getWorldPosition(bossHead.position) }
     },

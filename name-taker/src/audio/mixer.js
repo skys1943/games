@@ -4,11 +4,11 @@ import { sample, ready, impulse, LOOPS } from './bank.js';
 
 export const MAX_SFX = 40;
 export const MAX_MUSIC = 40;
-const MUSIC_TRIM = 0.5;
+const CROWD = 0.72; // 一般音效壓低一截，喪鐘與頭目預警才突得出來
+const MUSIC_TRIM = 0.38;
 const PANS = [-0.7, -0.45, -0.2, 0, 0.2, 0.45, 0.7];
 const WETS = [0.12, 0.45];
 const STACK = 0.045; // 這段時間內的同一個音色算同音疊加
-const OPEN = 18000;
 
 // 最後一道保險：0.8 以下完全不動，以上平滑壓到 0.97 以內
 function softClip() {
@@ -25,6 +25,7 @@ function softClip() {
 /** missing(name)：給了就代表音色可能還沒算好，沒好的先不出聲並通知對方趕工。 */
 export function createMixer(ctx, { missing = null } = {}) {
   let fixed = 0;
+  const OPEN = Math.min(18000, ctx.sampleRate / 2);
   const gain = (v, to) => {
     const g = ctx.createGain();
     g.gain.value = v;
@@ -49,18 +50,23 @@ export function createMixer(ctx, { missing = null } = {}) {
   };
   const verb = ctx.createConvolver();
   verb.normalize = false;
-  const ir = impulse(ctx.sampleRate);
-  const irb = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
-  ir.forEach((d, i) => irb.getChannelData(i).set(d));
-  verb.buffer = irb;
+  const fillVerb = () => {
+    const ir = impulse(ctx.sampleRate);
+    const b = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
+    ir.forEach((d, i) => b.getChannelData(i).set(d));
+    verb.buffer = b;
+  };
+  // 即時模式晚一點再算殘響，解鎖那一下才不會頓
+  if (missing) setTimeout(fillVerb, 60);
+  else fillVerb();
   verb.connect(master);
   const room = filterTo('highpass', 170, verb); // 低頻不進殘響，免得糊成一團
 
   // 音效分兩條：crowd 會被喪鐘這種重擊壓低，heavy 不會
   const sfx = gain(0.9, master);
   const sfxSend = gain(0.9, room);
-  const crowd = gain(1, sfx);
-  const crowdSend = gain(1, sfxSend);
+  const crowd = gain(1, gain(CROWD, sfx));
+  const crowdSend = gain(1, gain(CROWD, sfxSend));
   // 音樂：音量 → 被重擊壓低 → 低通（低血、暫停）；殘響送出也走同樣的路，否則抽空時尾音還在
   const musicLP = filterTo('lowpass', OPEN, master);
   const duck = gain(1, musicLP);
@@ -101,7 +107,7 @@ export function createMixer(ctx, { missing = null } = {}) {
   };
 
   const live = { sfx: [], music: [] };
-  const dropped = { sfx: 0, music: 0 };
+  const dropped = { sfx: 0, music: 0, key: 0 }; // key＝不該掉的重要音
   let nodes = 0;
   /** 回傳 0＝不准播；其餘為同音疊加後的音量倍率。 */
   function claim(name, pool, t, end, prio) {
@@ -112,7 +118,7 @@ export function createMixer(ctx, { missing = null } = {}) {
       if (v.t < end && v.end > t) busy++;
       if (v.name === name && Math.abs(v.t - t) < STACK) same++;
     }
-    if (busy >= (pool === 'sfx' ? MAX_SFX : MAX_MUSIC) * prio || (pool === 'sfx' && same >= 4)) { dropped[pool]++; return 0; }
+    if (busy >= (pool === 'sfx' ? MAX_SFX : MAX_MUSIC) * prio || (pool === 'sfx' && same >= 4)) { dropped[pool]++; if (prio >= 0.95) dropped.key++; return 0; }
     list.push({ name, t, end });
     return pool === 'sfx' ? 1 / (1 + same * 0.6) : 1;
   }

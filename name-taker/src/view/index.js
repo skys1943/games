@@ -19,6 +19,8 @@ function environment(renderer) {
   return rt.texture;
 }
 
+const MENU = { x: 0.6, z: -1, px: 0.6, pz: -1, a: -0.78, act: 'idle', actT: 0, inv: 0, hp: 1, hpMax: 1 }; // 站在大拱前，側前 3/4 面
+
 export function createView(canvas, { quality = 'high' } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -72,6 +74,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const fdt = Math.max(dt, Math.min(gt, 0.4)); // 掉幀時特效跟著規則時間走，不拖慢
       if (g !== lastG) { fx.clear(); quiet = hurt = flash = ca = 0; }
       if (g !== lastG || menu !== menuWas) { camera.snap(); menuWas = menu; lastG = g; }
+      // 標題畫面自己擺主角，不管規則層此刻的位置與朝向
+      if (menu) g = { ...g, player: { ...g.player, ...MENU }, enemies: [], thralls: [], corpses: [], drops: [], warns: [], shots: [] };
       const p = g.player;
       hero.x = p.px + (p.x - p.px) * alpha; hero.z = p.pz + (p.z - p.pz) * alpha;
       const opt = { numbers, menu, dim: false };

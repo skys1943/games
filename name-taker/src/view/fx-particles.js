@@ -2,6 +2,11 @@
 import * as THREE from 'three';
 import { rng } from './stage-mats.js';
 
+// 主角在畫面上的位置（像素 xy、半徑、深度）：擋在他前面的光與火在這一圈內變淡，永遠看得到人
+export const HERO = { value: new THREE.Vector4(-1e4, 0, 1, 0) };
+export const VEIL = `uniform vec4 uHero;
+float veil(){ vec2 d = (gl_FragCoord.xy - uHero.xy) / vec2(uHero.z * 0.72, uHero.z); return gl_FragCoord.z < uHero.w ? mix(0.2, 1.0, smoothstep(0.55, 1.2, length(d))) : 1.0; }
+`;
 export const CELL = { PUFF: 0, SHARD: 1, SPARK: 2, GLOW: 3, FLAME: 4, DROP: 5, SMOKE: 6, STAR: 7 };
 function atlas() {
   const S = 128, c = document.createElement('canvas');
@@ -32,17 +37,17 @@ export class Particles {
     for (const k of ['aP', 'aQ', 'aC']) { this[k] = new THREE.InstancedBufferAttribute(f(4), 4).setUsage(THREE.DynamicDrawUsage); q.setAttribute(k, this[k]); }
     this.geo = q;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: atlas() } },
+      uniforms: { map: { value: atlas() }, uHero: HERO },
       vertexShader: `attribute vec4 aP; attribute vec4 aQ; attribute vec4 aC; varying vec2 vUv; varying vec4 vC; varying float vA;
 void main(){ vec4 mv = viewMatrix * vec4(aP.xyz, 1.0); float c = cos(aQ.x), s = sin(aQ.x); vec2 q = position.xy * vec2(aP.w * aQ.w, aP.w);
  mv.xy += vec2(q.x*c - q.y*s, q.x*s + q.y*c); mv.z += 0.2;
  vUv = (vec2(mod(aQ.y, 4.0), 1.0 - floor(aQ.y / 4.0)) + position.xy * 0.96 + 0.5) * vec2(0.25, 0.5); vC = aC; vA = aQ.z;
  gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec4 vC; varying float vA;
+      fragmentShader: `${VEIL}uniform sampler2D map; varying vec2 vUv; varying vec4 vC; varying float vA;
 void main(){ float a = texture2D(map, vUv).a * vC.a; if (a < 0.004) discard; gl_FragColor = vec4(max(vC.rgb, 0.0), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vA)); }`,
+gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vA)) * veil(); }`,
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     this.mesh = new THREE.Mesh(q, mat);

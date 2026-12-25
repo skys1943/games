@@ -220,7 +220,7 @@ totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035);`);
     slab: mk({ map: T.slabC, normalMap: T.slabN, roughnessMap: T.slabA, normalScale: n(1.1), roughness: 1 }, { tint: 0xb2c2d2, sat: 0.3, gain: 0.52 }),
     stone: mk({ map: T.wallC, normalMap: T.wallN, roughnessMap: T.wallA, normalScale: n(1.05), roughness: 1 }, { tint: 0xa4b8cc, sat: 0.35, gain: 0.62 }),
     iron: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.75, roughness: 0.85 }, { tint: 0xa9b2c0, sat: 0.35, gain: 0.75, mode: 2 }),
-    bronze: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.85, roughness: 0.62, normalScale: n(1.4), side: THREE.DoubleSide }, { tint: 0xd9b58a, sat: 0.62, gain: 1.35, mode: 2 }),
+    bronze: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.85, roughness: 0.62, normalScale: n(1.4), side: THREE.DoubleSide }, { tint: 0xa8a884, sat: 0.22, gain: 1.05, mode: 2 }),
     wood: mk({ map: T.woodC, normalMap: T.woodN, roughness: 0.9 }, { tint: 0xa79a90, sat: 0.6, gain: 0.55 }),
     cloth: mk({ map: T.clothC, normalMap: T.clothN, roughness: 1, side: THREE.DoubleSide }, { tint: 0xffffff, sat: 0.4, gain: 0.8 }),
     bone: mk({ map: T.slabC, roughness: 0.8 }, { tint: 0xe6dcc6, sat: 0.4, gain: 0.8 }),
