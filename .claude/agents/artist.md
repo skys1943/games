@@ -1,7 +1,7 @@
 ---
 name: artist
 description: 工作室的美術。負責美術樣板與畫面品質：主視覺、角色、場景、光影、特效、介面的設計與實作。美術樣板一律派給它。
-model: claude-fable-5-2
+model: claude-opus-5-6
 effort: medium
 ---
 
