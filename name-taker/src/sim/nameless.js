@@ -5,8 +5,8 @@ import { targetOf, strike, spawn } from './foes.js'
 import { takeBack, dropBlades } from './tomb3.js'
 
 const TEMPO = [1, 0.92, 0.85], GAP = [0.5, 0.35, 0.22], RUSH = 0.2, LEAD = 0.35, LOCK = 0.25
-/** 拖太久他就越打越狠：第 100 秒起每多 45 秒傷害加一倍、幾乎不停手 */
-export const RAGE = [100, 45]
+/** 拖太久他就越打越狠：第 105 秒起每多 20 秒傷害加一倍、斬行多連一次（最多三次）、幾乎不停手 */
+export const RAGE = [105, 20]
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 export function initNameless(e) {
   e.phase = 1; e.gap = 0.6; e.last = null; e.q = ['lunge', 'flurry', 'seize', 'banner']; e.next = null; e.chase = 0
@@ -16,7 +16,7 @@ const usable = (e, m) => (m === 'seize' ? !e.held : m === 'held' ? !!e.held : m 
 function pick(g, e) {
   while (e.q.length) { const m = e.q.shift(); if (usable(e, m)) return m }
   const d = dist(e, g.player), W = { lunge: 3, flurry: d < 6 ? 3 : 1, seize: e.sinceSeize > 6 ? 6 : 0, held: 6, banner: 2, blank: e.phase > 1 && e.sinceBlank > 16 ? 3 : 0 }
-  let s = 0; for (const k in W) { if (k === e.last || !usable(e, k)) W[k] = 0; s += W[k] }
+  let s = 0; for (const k in W) { if ((k === e.last && k !== 'held') || !usable(e, k)) W[k] = 0; s += W[k] }
   let r = rnd(g) * s; for (const k in W) { r -= W[k]; if (r < 0) return k } return 'lunge'
 }
 /** 他會抓你的走向：預判你再走 LEAD 秒的位置 */
@@ -36,7 +36,7 @@ export function stepNameless(g, e) {
     e.stun = Math.max(0, e.stun - STEP); if (e.act !== 'stun') setAct(e, 'stun', e.stun); e.rush = 0; e.next = null; blankOff(g, e); g.shades = []
     if (e.stun <= 0) { setAct(e, 'walk', 0); e.move = null; e.gap = 0.3 } return
   }
-  if (g.phase === 'boss') { e.age += STEP; e.rage = clamp((e.age - RAGE[0]) / RAGE[1], 0, 5) }
+  if (g.phase === 'boss') { e.age += STEP; e.rage = clamp((e.age - RAGE[0]) / RAGE[1], 0, 9) }
   e.sinceSeize += STEP; e.sinceBlank += STEP
   if (e.act === 'spawn') { if (e.actT >= e.actDur && g.phase === 'boss') setAct(e, 'walk', 0); return }
   if (e.blank && (e.blankT -= STEP) <= 0 && e.act !== 'windup' && e.act !== 'attack') blankOff(g, e)
@@ -51,7 +51,7 @@ export function stepNameless(g, e) {
     const m = pick(g, e); e.last = m; if (m === 'flurry' && dist(e, p) > 3.2) { e.next = m; e.chase = 1.4; return } begin(g, e, m, tempo); return
   }
   if (e.act === 'windup') { // 出手前 LOCK 秒才鎖死方向：太早躲會被跟上，看準再閃
-    if (e.w && e.actT < e.actDur - LOCK) { e.a = turn(e.a, angTo(e, ahead(p, 0.2)), (e.move === 'seize' ? 3 : 2.4) * STEP); e.w.a = e.a; if (e.move === 'seize' && dist(e, p) > 3) { const k = 3.5 * STEP; e.x += Math.sin(e.a) * k; e.z += Math.cos(e.a) * k; e.w.x = e.x; e.w.z = e.z } }
+    if (e.w && e.actT < e.actDur - LOCK) { e.a = turn(e.a, angTo(e, ahead(p, 0.2)), (e.move === 'seize' ? 3 : 2.4) * STEP); e.w.a = e.a; if (e.move === 'seize' && dist(e, p) > 3) { const k = 5 * STEP; e.x += Math.sin(e.a) * k; e.z += Math.cos(e.a) * k; e.w.x = e.x; e.w.z = e.z } }
     if (e.actT >= e.actDur) land(g, e, tempo); return
   }
   if (e.act === 'attack') {
@@ -101,7 +101,7 @@ function land(g, e, tempo) {
   } else if (m === 'held') {
     if (e.held === 'toll') { e.ringN = 0; ring(g, e); e.actDur = 0.62 * 2 * tempo + 0.25 }
     else if (e.held === 'edict') { e.writeT = e.actDur = M.write; e.wx = null; e.wn = 0; e.spin = rnd(g) < 0.5 ? 1 : -1 }
-    else for (let i = 0; i < M.blades; i++) { const q = e.a + (i - (M.blades - 1) / 2) * M.fan; g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.9, z: e.z + Math.cos(q) * 0.9, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * M.v, vz: Math.cos(q) * M.v, t: 0, dmg: M.dmg * hard, by: 'held', blade: true }) }
+    else for (let i = 0; i < M.blades; i++) { const q = e.a + (i - M.blades / 2) * M.fan; /* 有一片正對著你 */ g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.9, z: e.z + Math.cos(q) * 0.9, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * M.v, vz: Math.cos(q) * M.v, t: 0, dmg: M.dmg * hard, by: 'held', blade: true }) }
   } else if (m === 'banner') { e.step = 1; split(g, e) }
   else if (m === 'blank') { e.blank = true; e.blankT = M.dur; emit(g, 'blank', e.x, e.z, { on: true }) }
 }
@@ -119,19 +119,19 @@ function split(g, e) {
 function after(g, e, tempo) {
   const m = e.move; e.rush = 0; e.writeT = 0
   if (m === 'flurry' && e.step < 2) { const d = dist(e, g.player); e.step++; if (d > 1.6) { const a = angTo(e, g.player), k = Math.min(MOVES.flurry.stride, d - 1.6); e.x += Math.sin(a) * k; e.z += Math.cos(a) * k } aimCut(g, e); return }
-  if (m === 'lunge' && e.hops < e.phase) { aimLunge(g, e, MOVES.lunge.windup); return }
+  if (m === 'lunge' && e.hops < e.phase + Math.min(3, Math.floor(e.rage))) { aimLunge(g, e, MOVES.lunge.windup); return }
   if (m === 'banner') { if (!e.hops || (e.hops < (e.phase > 1 ? 2 : 1) && g.shades.length)) { aimLunge(g, e, MOVES.banner.lunge); return } g.shades = [] }
-  if ((m === 'lunge' || m === 'flurry') && !e.held && e.sinceSeize > 5 && !e.q.length && rnd(g) < 0.75) { e.last = 'seize'; begin(g, e, 'seize', tempo); return } // 連招接奪：留一次翻滾給它
+  if ((m === 'lunge' || m === 'flurry' || m === 'banner') && !e.held && e.sinceSeize > 4.5 && !e.q.length && rnd(g) < 0.9) { e.last = 'seize'; begin(g, e, 'seize', tempo); return } // 連招接奪：留一次翻滾給它
   setAct(e, 'recover', e.blank ? 0.35 : KINDS.nameless.recover * tempo * (m === 'seize' && !e.held ? 1.6 : 1)) // 沒抓到人，露出破綻
 }
 function ring(g, e) {
   e.ringN++; emit(g, 'toll', e.x, e.z, { n: e.ringN, hostile: true })
   g.rings.push({ id: id(g), x: e.x, z: e.z, r: 1.2, rMax: 15, w: 0.7, v: 7.5 + e.phase * 0.5, hostile: true, dmg: MOVES.held.ring * (1 + e.rage), by: 'held', hit: new Set() })
 }
-/** 用落款：繞著你跑，跑過的路依序炸開 */
+/** 用落款：繞著你越跑越近，跑過的路依序炸開，別留在圈裡 */
 function write(g, e) {
   const M = MOVES.held, p = g.player; e.writeT -= STEP; if (e.writeT <= 0) return
-  const a = angTo(p, e) + e.spin * 0.7, x = p.x + Math.sin(a) * 2.6, z = p.z + Math.cos(a) * 2.6, q = angTo(e, { x, z }); e.a = q; e.x += Math.sin(q) * 9 * STEP; e.z += Math.cos(q) * 9 * STEP; confine(g, e, e.r)
+  const a = angTo(p, e) + e.spin * 0.7, R = 0.6 + (3 * e.writeT) / M.write, x = p.x + Math.sin(a) * R, z = p.z + Math.cos(a) * R, q = angTo(e, { x, z }); e.a = q; e.x += Math.sin(q) * 9 * STEP; e.z += Math.cos(q) * 9 * STEP; confine(g, e, e.r)
   if (e.wx != null && hyp(e.x - e.wx, e.z - e.wz) < M.step) return
   e.wx = e.x; e.wz = e.z; e.wn++; addWarn(g, { shape: 'circle', x: e.x, z: e.z, r: M.r, dur: M.fuse, glyph: true, n: e.wn, boom: { dmg: M.glyph * (1 + e.rage), by: 'held', move: 'held' } }); emit(g, 'glyph', e.x, e.z, { n: e.wn, hostile: true })
 }

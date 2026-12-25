@@ -34,19 +34,19 @@ test('同種子同輸入，整場一模一樣；不同種子不一樣', () => {
   assert.equal(sig(4), sig(4)); assert.notEqual(sig(4), sig(5))
 })
 
-test('整局流程：五間、喪鐘王、屍潮、走進第二座，再三間、抄經王、屍潮、結算', () => {
+test('整局流程：三座墓、三位王，一路打到結算', () => {
   let won = null
   for (let s = 1; s <= 12 && !won; s++) { const r = play('mix', s); if (r.g.phase === 'win') won = r }
   assert.ok(won, '十二場至少要贏一場')
   const { g, ev, phases } = won
-  assert.deepEqual(phases, [...Array(5).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', 'door', 'enter', ...Array(3).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', 'win'])
-  assert.deepEqual(of(ev, 'wave').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8]); assert.deepEqual(of(ev, 'clear').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.deepEqual(phases, [...Array(5).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', ...Array(2).fill(['door', 'enter', ...Array(3).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale']).flat(), 'win'])
+  assert.deepEqual(of(ev, 'wave').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); assert.deepEqual(of(ev, 'clear').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
   const first = ev.slice(0, ev.findIndex((e) => e.type === 'boss')), drops = of(first, 'drop').map((e) => e.relic); assert.ok(drops.length >= 6); assert.equal(new Set(drops).size, drops.length, '掉過的不重複')
-  assert.equal(g.player.relics.length, 8); assert.equal(new Set(g.player.relics).size, 8); assert.equal(of(ev, 'doors').length, 9); assert.equal(of(first, 'enter').at(-1).room, 'boss'); assert.equal(of(ev, 'enter').at(-1).room, 'boss2')
+  assert.equal(g.player.relics.length, 11); assert.equal(new Set(g.player.relics).size, 11); assert.equal(of(ev, 'doors').length, 13); assert.equal(of(first, 'enter').at(-1).room, 'boss'); assert.equal(of(ev, 'enter').at(-1).room, 'boss3')
   const seq = ev.map((e) => e.type).filter((t) => ['boss', 'bossKneel', 'take', 'taken', 'finale', 'win'].includes(t))
-  assert.deepEqual(seq, ['boss', 'bossKneel', 'take', 'taken', 'finale', 'boss', 'bossKneel', 'take', 'taken', 'finale', 'win'])
-  assert.deepEqual(of(ev, 'bossPhase').map((e) => e.n), [2, 3, 2, 3])
-  assert.equal(g.player.cd.name.id, 'toll'); assert.equal(g.player.cd.name2.id, 'edict'); assert.deepEqual(g.player.names, ['toll', 'edict'])
+  assert.deepEqual(seq, ['boss', 'bossKneel', 'take', 'taken', 'finale', 'boss', 'bossKneel', 'take', 'taken', 'finale', 'boss', 'bossKneel', 'take', 'taken', 'finale', 'win'])
+  assert.deepEqual(of(ev, 'bossPhase').map((e) => e.n), [2, 3, 2, 3, 2, 3])
+  assert.equal(g.player.cd.name.id, 'toll'); assert.equal(g.player.cd.name2.id, 'edict'); assert.deepEqual(g.player.names, ['toll', 'edict']); assert.deepEqual(g.taken, ['toll', 'edict', 'seize'])
 })
 
 test('裝備二選一：走過去站著撿、按 use 撿，另一件消失', () => {
@@ -79,8 +79,8 @@ test('撕名演出中亂按的鍵，不會留到屍潮才放出來', () => {
   assert.equal(of(go(g, 20), 'cast').length, 0)
 })
 
-test('屍潮：喪鐘清得掉、不會死人；第一座清完開門，第二座清完就贏', () => {
-  { const q = createGame({ seed: 2, at: 'finale2' }); q.player.hp = 3; const v = until(q, (k) => k.phase === 'win', (k) => ({ tx: k.enemies[0]?.x, tz: k.enemies[0]?.z, name: k.enemies.length > 8, name2: k.enemies.length > 4, bolt: true, dash: true, rain: true }), 60 * 60); assert.equal(of(v, 'dead').length, 0); assert.equal(of(v, 'win').length, 1) }
+test('屍潮：喪鐘清得掉、不會死人；前兩座清完開門，第三座清完就贏', () => {
+  { const q = createGame({ seed: 2, at: 'finale3' }); q.player.hp = 3; const v = until(q, (k) => k.phase === 'win', (k) => ({ tx: k.enemies[0]?.x, tz: k.enemies[0]?.z, name: k.enemies.length > 8, name2: k.enemies.length > 4, bolt: true, dash: true, rain: true }), 60 * 60); assert.equal(of(v, 'dead').length, 0); assert.equal(of(v, 'win').length, 1) }
   const g = createGame({ seed: 2, at: 'finale' }); g.player.hp = 3
   const ev = until(g, (q) => q.phase === 'door', (q) => ({ tx: q.enemies[0]?.x, tz: q.enemies[0]?.z, name: q.enemies.length > 8, bolt: true, dash: true, rain: true }), 60 * 60)
   assert.ok(of(ev, 'die').filter((e) => e.source === 'toll').length >= RULES.finaleN * 0.4)
@@ -273,9 +273,9 @@ const EVENTS = {
   room: 'room', doors: '', enter: 'room', clear: 'n', bellHit: 'id', coffinHit: 'id', coffinBreak: 'id', lampHit: 'hp', lampOut: '', fall: 'id kind', heal: 'n',
 }
 /** 新裝備的事件與物件在 gear.test.mjs 驗、第二座墓的在 tomb2.test.mjs 驗，這裡只要求出現時不算錯 */
-const GEAR_EVENTS = new Set('freeze shatter orb beam echoDash hook wave2 implode giantSlam leash decoy decoyEnd tomb water shock shelfFall split inkBurn link linkCut copied copyBreak mine scrolls tide erase unseal glyph glyphBoom edictEnd'.split(' '))
+const GEAR_EVENTS = new Set('freeze shatter orb beam echoDash hook wave2 implode giantSlam leash decoy decoyEnd tomb water shock shelfFall split inkBurn link linkCut copied copyBreak mine scrolls tide erase unseal glyph glyphBoom edictEnd mirrorCast veilBlock tileCrack tileDown tileRise fallHurt crackStone stone steal stealBack seized takeBack held shades shadeBreak blank seizeCast bladeFly bladeHit'.split(' '))
 test('契約：g 的欄位、每一種物件與事件都真的出現而且欄位齊全', () => {
-  const seenO = new Set(), seenE = new Set(), ACTS = new Set(['idle', 'run', 'bolt', 'dash', 'rain', 'raise', 'name', 'roll', 'hurt', 'take', 'dead']), EACT = new Set(['spawn', 'walk', 'idle', 'windup', 'attack', 'recover', 'hurt', 'stun', 'kneel'])
+  const seenO = new Set(), seenE = new Set(), ACTS = new Set(['idle', 'run', 'bolt', 'dash', 'rain', 'raise', 'name', 'roll', 'hurt', 'take', 'dead']), EACT = new Set(['spawn', 'walk', 'idle', 'windup', 'attack', 'recover', 'hurt', 'stun', 'kneel', 'steal'])
   const G = 't freeze phase phaseT phaseDur wave waveMax kills combo comboT arena player boss'.split(' '), P = 'x z px pz a hp hpMax act actT actDur inv tx tz vx vz relics combos cd'.split(' ')
   const watch = (g, ev) => {
     for (const k of G) assert.notEqual(g[k], undefined, k); for (const k of P) assert.notEqual(g.player[k], undefined, `player.${k}`)

@@ -77,15 +77,15 @@ export const BATCHES = [
   [B2(12, 3, 5, 2, 1, 8, 6.5), B2(10, 7, 6, 2, 1, 9, 7), B2(14, 5, 6, 3, 2, 10, 7), B2(11, 8, 6, 3, 1, 10, 7), B2(14, 7, 7, 3, 2, 0, 99)],
   [B2(13, 4, 5, 2, 1, 9, 6.5), B2(10, 8, 6, 3, 1, 10, 7), B2(14, 6, 6, 3, 2, 10, 7), B2(12, 8, 7, 3, 1, 10, 7), B2(14, 8, 7, 3, 2, 0, 99)],
   // 無面墓：爬屍當底，每波兩三尊無面像、一隻拾名鬼
-  [B3(12, 2, 3, 1, 0, 2, 0, 8, 6.5), B3(11, 5, 4, 2, 1, 2, 1, 9, 7), B3(13, 5, 4, 2, 0, 2, 1, 9, 7), B3(12, 6, 5, 2, 1, 2, 1, 0, 99)],
-  [B3(13, 3, 4, 1, 1, 2, 1, 9, 6.5), B3(11, 6, 5, 2, 0, 3, 1, 9, 7), B3(14, 5, 5, 3, 1, 2, 1, 10, 7), B3(12, 7, 6, 2, 1, 3, 1, 10, 7), B3(14, 6, 6, 3, 1, 3, 1, 0, 99)],
-  [B3(14, 4, 5, 2, 0, 2, 1, 9, 6.5), B3(12, 7, 5, 3, 1, 3, 1, 10, 7), B3(15, 6, 6, 3, 1, 3, 1, 10, 7), B3(14, 7, 6, 3, 1, 3, 1, 10, 7), B3(15, 7, 7, 3, 2, 3, 1, 0, 99)],
+  [B3(13, 3, 5, 2, 0, 2, 0, 11, 5.5), B3(12, 6, 5, 3, 1, 2, 1, 12, 6), B3(14, 6, 5, 3, 0, 2, 1, 12, 6), B3(13, 7, 6, 3, 1, 3, 1, 0, 99)],
+  [B3(14, 4, 6, 2, 1, 2, 1, 12, 5.5), B3(12, 7, 6, 3, 1, 3, 1, 13, 6), B3(15, 6, 6, 4, 1, 3, 1, 13, 6), B3(13, 8, 7, 3, 1, 3, 1, 13, 6), B3(15, 7, 7, 4, 1, 3, 1, 0, 99)],
+  [B3(15, 5, 6, 3, 1, 3, 1, 12, 5.5), B3(13, 8, 6, 4, 1, 3, 1, 13, 6), B3(16, 7, 7, 4, 1, 3, 1, 13, 6), B3(15, 8, 7, 4, 1, 3, 1, 13, 6), B3(16, 8, 8, 4, 2, 3, 1, 0, 99)],
 ]
 /** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人） */
 export const MORE = [{ every: 4.6, at: { crawler: 8, ghoul: 3 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }, null, null, { every: 6.5, at: { inkling: 7, ghoul: 2 } }, null, null, { every: 6.5, at: { crawler: 8, ghoul: 2 } }]
-export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }, null, { inkling: 11, ghoul: 4, shield: 3, caster: 1, binder: 1 }, { inkling: 12, ghoul: 5, shield: 3, caster: 2, binder: 1 }, ...[1, 1, 2].map((s, i) => ({ crawler: 10 + i, ghoul: 3, shield: 2, caster: 1, statue: s, thief: i % 2 }))] }
+export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }, null, { inkling: 11, ghoul: 4, shield: 3, caster: 1, binder: 1 }, { inkling: 12, ghoul: 5, shield: 3, caster: 2, binder: 1 }, ...[1, 1, 2].map((s, i) => ({ crawler: 11 + i, ghoul: 4, shield: 3, caster: 2, statue: s, thief: i % 2 }))] }
 /** 棺列：每具棺 every 秒爬出一組；過了 rush 秒還沒拆的棺爬得快一倍多 */
-export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk'], ['cccc', 'ggc', 'sm', 'sk'], ['cccc', 'ggc', 'sm', 'skt'], ['ccccc', 'ggc', 'ssm', 'skt']] }
+export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk'], ['ccccc', 'ggc', 'ssm', 'sk'], ['ccccc', 'ggcc', 'ssm', 'skt'], ['ccccc', 'gggc', 'ssm', 'skkt']] }
 export const LETTER = { c: 'crawler', g: 'ghoul', s: 'shield', k: 'caster', i: 'inkling', b: 'binder', m: 'statue', t: 'thief' }
 export const ELITES = { ghoul: '啃名者 莫葛', shield: '不退的 赫敦', caster: '念名人 奧榭' }
 export const isElite = (n) => n === 3 || n === 5 || n === 8 || n === 11

@@ -70,7 +70,7 @@ export const KINDS = {
   // t3：動作在 tomb3.js
   statue: { id: 'statue', name: '無面像', desc: '你看著他，他就是石頭；別過頭，他就衝過來。斬行穿過石頭會打裂。', hp: 110, r: 0.6, speed: 7.5, dmg: 24, windup: 0.6, range: 2.5, recover: 1.1, turn: 12, power: 0.3, t3: true },
   thief: { id: 'thief', name: '拾名鬼', desc: '不打你，偷走你一招就跑。殺了他，所有招立刻能用。', hp: 40, r: 0.45, speed: 7.5, dmg: 0, windup: 0.35, range: 1.9, recover: 0.7, turn: 10, power: 1, t3: true },
-  nameless: { id: 'nameless', name: '無名王', desc: '上一個奪名者，會撕走你的名拿來打你。', hp: 13500, r: 0.9, speed: 5.6, dmg: 24, windup: 0.6, range: 4, recover: 0.4, turn: 7, power: 0, scale: 1.7 },
+  nameless: { id: 'nameless', name: '無名王', desc: '上一個奪名者，會撕走你的名拿來打你。', hp: 14600, r: 0.9, speed: 5.6, dmg: 24, windup: 0.6, range: 4, recover: 0.4, turn: 7, power: 0, scale: 1.7 },
 }
 
 export const MOVES = {
@@ -104,4 +104,4 @@ export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打�
 export const isBoss = (e) => e.kind === 'bellking' || e.kind === 'scribe' || e.kind === 'nameless'
 export const MAX_ALIVE = 64
 export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
-export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36, 20, 20, 40, 20, 20, 40], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36, 20, 20, 40, 14, 14, 24], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }

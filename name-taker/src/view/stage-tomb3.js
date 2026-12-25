@@ -1,6 +1,6 @@
 // 無面墓：磨亮的黑石地、字被鑿掉的碑、沒有臉的石像、撕碎的長幡、斜落的光柱。崩階的地板塊也在這裡畫。
 import * as THREE from 'three';
-import { rng, HOLES } from './stage-mats.js';
+import { rng, HOLES, PITS } from './stage-mats.js';
 import { M, chamfer } from './stage-build.js';
 import { NOISE } from './fx-batch.js';
 
@@ -98,7 +98,7 @@ vec3 polish(vec3 w, vec3 V, vec2 g, float gloss){ vec3 R = reflect(-V, normalize
 float shaft(vec2 p){ float s = 0.0; for (int i = 0; i < 6; i++) { vec2 d = p - uSh[i].xy; float a = uSh[i].w; d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d; vec2 h = vec2(fract(uSh[i].z) * 10.0, floor(uSh[i].z) * 0.1); vec2 e = smoothstep(h + 0.35, h - 0.45, abs(d + (vn(p * 2.0) - 0.5) * 0.3)); s += e.x * e.y * (0.55 + 0.6 * vn(vec2(d.x * 3.5, d.y * 0.4 + float(i)))); } return s; }`;
 
 export function createTomb3(scene, mats, T, stageLights, envMap) {
-  const u = { uT: { value: 0 }, uDim: { value: 1 }, uMid: { value: 0 }, uLow: { value: 0 }, uSh: { value: SHAFTS.map(([x, z, w, d, a]) => new THREE.Vector4(x, z, Math.round(d * 10) + w / 10, a)) }, uLp3: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uLc3: { value: Array.from({ length: 5 }, () => new THREE.Vector3()) }, uGrime3: { value: T.grime } };
+  const u = { uT: { value: 0 }, uDim: { value: 1 }, uMid: { value: 0 }, uLow: { value: 0 }, uSh: { value: SHAFTS.map(([x, z, w, d, a]) => new THREE.Vector4(x, z, Math.round(d * 10) + w / 10, a)) }, uLp3: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uLc3: { value: Array.from({ length: 5 }, () => new THREE.Vector3()) }, uGrime3: { value: T.grime }, uPit3: { value: PITS } };
   const make = (tile) => {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0, envMap, envMapIntensity: 0.22, defines: tile ? { TILE: 1, STANDARD: '' } : { STANDARD: '' } });
     m.onBeforeCompile = (s) => {
@@ -109,12 +109,13 @@ vec4 fw = vec4(transformed, 1.0); vTile = vec2(0.0);
 fw = instanceMatrix * fw; vTile = aTile;
 #endif
 vFw = (modelMatrix * fw).xyz;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGrime3;' + FLOOR)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGrime3; uniform vec4 uPit3[4];' + FLOOR)
         .replace('#include <map_fragment>', `vec2 fp = vFw.xz; vec2 tc = (fp + vec2(15.0, 11.0)) / vec2(2.5, 2.75), tf = abs(fract(tc) - 0.5); vec2 sd2 = (0.5 - tf) * vec2(2.5, 2.75); float seam = smoothstep(0.035, 0.012, min(sd2.x, sd2.y)); float bev = smoothstep(0.10, 0.03, min(sd2.x, sd2.y));
 float gr = fbm(fp * 0.42), g2 = texture2D(uGrime3, fp.yx * 0.03).g, id = h21(floor(tc) + 3.0);
 #ifdef TILE
 if (vFw.y < -0.04 && abs(dot(vNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) < 0.6) { seam = bev = 0.0; }
 #else
+for (int i = 0; i < 4; i++) if (fp.x > uPit3[i].x && fp.x < uPit3[i].z && fp.y > uPit3[i].y && fp.y < uPit3[i].w) discard;
 if (uLow > 0.5 && abs(fp.x) < 15.0 && abs(fp.y) < 11.0) discard;
 #endif
 float vein = smoothstep(0.018, 0.0, abs(fbm(fp * 0.55 + 3.0) - 0.5)) * smoothstep(0.4, 0.7, vn(fp * 0.7)); float worn = smoothstep(0.46, 0.74, gr + (g2 - 0.4) * 0.12);

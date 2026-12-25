@@ -25,7 +25,7 @@ export const BYTES3 = { nameless: namelessB, statue: statueB, thief: thiefB }
 export const BOSS3 = { nameless: 1 }
 // 欄位意義同 actors.js 的 K
 export const K3 = {
-  nameless: { D: 3.0, st: 0.38, lift: 0.22, lean: 0.34, bob: 0.045, arm: 0.12, ref: 3.4, size: 1, rim: 0xcdb6ff, rimK: 1.9, fill: 0xd6c8f4, fillK: 2.0, glow: 0xffffff, glowK: 2.3, warm: 1, rep: 1.25 },
+  nameless: { D: 3.0, st: 0.38, lift: 0.22, lean: 0.34, bob: 0.045, arm: 0.12, ref: 3.4, size: 1, rim: 0xcdb6ff, rimK: 1.9, fill: 0xdcd0f6, fillK: 2.7, glow: 0xffffff, glowK: 2.3, warm: 1, rep: 1.25 },
   statue: { D: 1.9, st: 0.56, lift: 0.12, lean: 0.16, bob: 0.03, arm: 0.05, ref: 4.5, size: 1.12, rim: 0x57506e, fill: 0xd8d4e6, fillK: 0.55, glow: 0xb48cff, glowK: 0.5, warm: 3 },
   thief: { D: 2.7, st: 0.38, lift: 0.26, lean: 0.12, bob: 0.08, arm: 0.2, ref: 5, size: 1.04, rim: 0x55486a, fill: 0xe0ccd6, fillK: 0.95, glow: 0xffffff, glowK: 2.4, warm: 1 },
 }

@@ -235,7 +235,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   let tick = 0;
   function update(g, dt, alpha, camera, opt) {
     time.value += dt; const t = time.value, p = g.player;
-    const NAMEC = g.boss?.kind === 'scribe' ? JADE : GOLD; // 撕名演出的顏色
+    const NAMEC = g.boss?.kind === 'scribe' ? JADE : g.boss?.kind === 'nameless' ? RIP : GOLD; // 撕名演出的顏色
     tick += dt;
     const frame = Math.floor(t / 0.045);
     const ix = (o) => lerp(o.px ?? o.x, o.x, alpha), iz = (o) => lerp(o.pz ?? o.z, o.z, alpha);

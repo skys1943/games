@@ -33,18 +33,18 @@ test('測試用起點：6／7／8／boss2／finale2 都能開，第二座自動�
   assert.deepEqual(createGame({ names: ['toll', 'edict'] }).player.cd.name2.id, 'edict')
 })
 
-test('整條流程：第一座屍潮清光→一扇漲水門→三間→抄經王→撕落款→屍潮→結算', () => {
+test('整條流程：第一座屍潮清光→一扇漲水門→三間→抄經王→撕落款→屍潮→下一扇門', () => {
   let r = null
   for (let s = 1; s <= 12 && !r; s++) {
     const g = createGame({ seed: s, at: 'finale' }), bot = makeBot('mix', s), ev = [], phases = []
-    for (let i = 0; i < 700 * 60 && g.phase !== 'win' && g.phase !== 'dead'; i++) { if (phases.at(-1) !== g.phase) phases.push(g.phase); if (g.phase === 'wave') g.player.hp = 100; if (g.phase === 'boss') g.player.hp = Math.max(g.player.hp, 60); step(g, bot(g)); ev.push(...drain(g)); if (phases.length === 2 && g.phase === 'door' && phases.at(-1) !== 'door') assert.equal(g.tomb, 1) }
-    phases.push(g.phase); if (g.phase === 'win') r = { g, ev, phases }
+    for (let i = 0; i < 700 * 60 && g.tomb < 3 && g.phase !== 'dead'; i++) { if (phases.at(-1) !== g.phase) phases.push(g.phase); if (g.phase === 'wave') g.player.hp = 100; if (g.phase === 'boss') g.player.hp = Math.max(g.player.hp, 60); step(g, bot(g)); ev.push(...drain(g)); if (phases.length === 2 && g.phase === 'door' && phases.at(-1) !== 'door') assert.equal(g.tomb, 1) }
+    if (g.tomb === 3) r = { g, ev, phases }
   }
   assert.ok(r); const { g, ev, phases } = r
-  assert.deepEqual(phases, ['finale', 'door', 'enter', ...Array(3).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', 'win'])
-  assert.deepEqual(of(ev, 'enter').map((e) => e.room)[0], 'flood'); assert.equal(of(ev, 'enter').at(-1).room, 'boss2'); assert.deepEqual(of(ev, 'wave').map((e) => e.n), [6, 7, 8]); assert.ok(of(ev, 'wave').every((e) => e.max === 8))
-  const i = ev.findIndex((e) => e.type === 'tomb'); assert.equal(ev.filter((e) => e.type === 'tomb').length, 1); assert.equal(ev[i + 1].type, 'room')
-  assert.equal(of(ev, 'win').length, 1); assert.equal(of(ev, 'finale').length, 2); assert.deepEqual(of(ev, 'take').map((e) => e.id), ['edict']); assert.deepEqual(of(ev, 'taken').map((e) => e.id), ['edict'])
+  assert.deepEqual(phases, ['finale', 'door', 'enter', ...Array(3).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', 'door', 'enter'])
+  assert.deepEqual(of(ev, 'enter').map((e) => e.room)[0], 'flood'); assert.deepEqual(of(ev, 'enter').slice(-2).map((e) => e.room), ['boss2', 'mirror']); assert.deepEqual(of(ev, 'wave').map((e) => e.n), [6, 7, 8]); assert.ok(of(ev, 'wave').every((e) => e.max === 8))
+  const i = ev.findIndex((e) => e.type === 'tomb'); assert.deepEqual(of(ev, 'tomb').map((e) => e.n), [2, 3]); assert.equal(ev[i + 1].type, 'room')
+  assert.equal(of(ev, 'win').length, 0); assert.equal(of(ev, 'finale').length, 2); assert.deepEqual(of(ev, 'take').map((e) => e.id), ['edict']); assert.deepEqual(of(ev, 'taken').map((e) => e.id), ['edict'])
   assert.deepEqual(g.player.names, ['toll', 'edict']); assert.equal(g.player.cd.name2.id, 'edict')
 })
 

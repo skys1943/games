@@ -132,7 +132,7 @@ function spot(g, side) { // 場邊，離主角至少 7 公尺
 }
 function sendBatch(g, at) {
   const M = g.room.id === 'mirror'; let turnK = g.batch
-  if (M && g.batch >= 2) for (const s of [1, 2]) { const q = spot(g, s); g.queue.push({ t: 0.3, kind: (g.batch + s) % 2 ? 'shield' : 'caster', x: q.x, z: q.z, veiled: true }) } // 鏡廊第三批起，兩側各一名蒙面的
+  if (M && g.batch >= 3) for (const s of [1, 2]) { const q = spot(g, s); g.queue.push({ t: 0.3, kind: (g.batch + s) % 2 ? 'shield' : 'caster', x: q.x, z: q.z, veiled: true }) } // 鏡廊第三批起，兩側各一名蒙面的
   for (const kind in at) {
     const n = at[kind]; if (!n) continue
     const pack = !!KINDS[kind].bite, groups = pack ? 2 : n
