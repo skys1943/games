@@ -7,7 +7,7 @@ export const KINDS = {
   archer: { id: 'archer', name: '弓手', hp: 26, weight: 0.8, r: 0.4, speed: 2.9, wear: 9, desc: '很輕。擲出去時，箭袋會炸開。' },
   bloat: { id: 'bloat', name: '脹屍', hp: 90, weight: 2.4, r: 0.7, speed: 1.5, wear: 20, desc: '很重，沿路滴毒。擲出去是一大片毒雲。' },
   fire: { id: 'fire', name: '火祭', hp: 30, weight: 0.8, r: 0.4, speed: 2.7, wear: 6, desc: '掃到誰，誰就著火。擲出去大爆炸，但很脆。' },
-  butcher: { id: 'butcher', name: '砍鏈人', hp: 2600, weight: 5, r: 1.15, speed: 2.5, wear: 999, desc: '他砍過很多條鏈子。現在輪到他被拖著走。' },
+  butcher: { id: 'butcher', name: '砍鏈人', hp: 15000, weight: 5, r: 1.15, speed: 2.5, wear: 999, desc: '他砍過很多條鏈子。現在輪到他被拖著走。' },
 }
 
 export const RELICS = {
@@ -46,5 +46,8 @@ export const DAMAGE = {
   sweep: 13, slam: 27, yank: 17, yankMul: 2, inner: 1, crumble: 16, crumbleR: 1.5, crush: 7,
   slamHalfWidth: 1.0, hookRange: 6.5, looseTime: 12, burn: 7, poison: 6, stuckMul: 1.5,
 }
+
+/** 一局內的成長：連續不落空、殺人數、鏈重，三者相乘 */
+export const GROWTH = { perStreak: 0.1, streakMax: 30, hold: 3.5, perKill: 0.006, perWeight: 0.2 }
 
 export const MAX_ATTACKERS = 3

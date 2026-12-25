@@ -170,7 +170,7 @@ function bakeStamps() {
   x.lineJoin = 'bevel';
   for (let i = 8; i < 12; i++) cell(i, () => {
     const n = 6 + i % 3;
-    for (let k = 0; k < n; k++) fissure(0, 0, (k / n) * 6.28 + r() * 0.8, 40 + r() * 78, 7, 8);
+    for (let k = 0; k < n; k++) fissure(0, 0, (k / n) * 6.28 + r() * 0.8, 34 + r() * r() * 92, 4.2, 9);
     for (let k = 0; k < 7; k++) { const a = r() * 6.28, d = 24 + r() * 40; crack(Math.cos(a) * d, Math.sin(a) * d, a + 1.5, 26 + r() * 24, 3, 0); }
     x.beginPath();
     x.arc(0, 0, 13, 0, 7);

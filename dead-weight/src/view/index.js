@@ -59,7 +59,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
  a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(1.9, 0.20, 0.012), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
   const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
- a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
+ a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.2, 0.18, 0.015), 0.72);`, 5);
   const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(2.0, 0.24, 0.014); add = 0.6;`, 13);
 
   const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
@@ -104,6 +104,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     const tan = Math.tan((FOV * Math.PI) / 360);
     const wide = camera.aspect > 1.2 ? 21 : 13.5;
     cur.dist = Math.max(wide / 2 / (tan * camera.aspect), 13.6);
+    scene.fog.near = cur.dist + 9;
+    scene.fog.far = cur.dist + 60;
     numbers.resize(cur.w, cur.h);
     post.size(Math.round(cur.w * pr), Math.round(cur.h * pr), SETTINGS[q].bloom);
   }

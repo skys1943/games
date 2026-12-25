@@ -7,6 +7,7 @@ import { addWarn, shootAxe } from './hazards.js'
 import { inShape, spawnEnemy } from './enemies.js'
 import { angleOf, collideWorld, dist, emit, rand, turnTo } from './util.js'
 
+const CHAIN_WINDUP = 1.05 // 瞄鏈子時舉得比較久，讓你來得及收鏈
 const DEG = Math.PI / 180
 const MOVES = {
   cleave: { windup: 0.7, attack: 0.2, recover: 0.7, dmg: 20, warn: { shape: 'cone', r: 4.0, arc: 160 * DEG } },
@@ -14,6 +15,7 @@ const MOVES = {
   charge: { windup: 0.7, attack: 0.75, recover: 0.6, dmg: 18, warn: { shape: 'line', len: 10.5, w: 2.2 } },
   axe: { windup: 0.75, attack: 1.7, recover: 0.5, dmg: 18, warn: { shape: 'line', len: 9.5, w: 2.4 } },
 }
+const CHAIN_CHOP = [6, 8] // 每隔幾秒瞄一次鏈子
 const STUCK = 1.6, TOPPLE = 1.6, TOPPLE_CD = 6
 
 function setAct(e, act, dur) { e.act = act; e.actT = 0; e.actDur = dur }
@@ -22,6 +24,7 @@ export function updateBoss(g, e, dt) {
   const p = g.player
   e.toppleCd = Math.max(0, (e.toppleCd || 0) - dt)
   e.minionT = (e.minionT ?? 9) - dt
+  e.chainT = (e.chainT ?? 3) - dt
   if (!e.phase) e.phase = 1
   if (e.phase === 1 && e.hp <= e.hpMax / 2) {
     e.phase = 2
@@ -32,7 +35,7 @@ export function updateBoss(g, e, dt) {
   if (e.minionT <= 0 && g.phase === 'play') {
     e.minionT = e.phase === 2 ? 11 : 13
     const list = e.phase === 2 ? ['bone', 'fire', 'spear'] : ['bone', 'bone', 'spear']
-    if (g.enemies.length < 6) for (const k of list) spawnEnemy(g, k, { fromEdge: rand(g) < 0.5 })
+    if (g.enemies.length < 6) for (const k of list) spawnEnemy(g, k, { fromEdge: rand(g) < 0.5, hpMul: 4 })
   }
   if (e.toppled) {
     e.toppled = false
@@ -74,7 +77,9 @@ function chase(g, e, dt) {
   e.vx += (Math.sin(e.a) * sp - e.vx) * Math.min(1, 8 * dt)
   e.vz += (Math.cos(e.a) * sp - e.vz) * Math.min(1, 8 * dt)
   if (e.cd > 0 || g.phase === 'dead') return
-  const move = e.nextMove || pickMove(g, e, d)
+  // 鏈上有人可砍、而且搆得到，就改瞄鏈子
+  const mark = e.chainT <= 0 && !e.nextMove ? chainMark(g, e) : null
+  const move = mark ? 'chop' : e.nextMove || pickMove(g, e, d)
   e.nextMove = null
   if (!move) return
   const m = MOVES[move]
@@ -83,10 +88,22 @@ function chase(g, e, dt) {
   e.struck = false
   e.vx = 0
   e.vz = 0
-  e.a = face
-  setAct(e, 'windup', m.windup * fast)
-  e.warn = addWarn(g, e.id, { ...m.warn, x: e.x, z: e.z, a: face, dur: m.windup * fast })
-  emit(g, 'warn', e.x, e.z, { kind: 'butcher', move })
+  const slow = mark ? CHAIN_WINDUP : m.windup * fast
+  e.aimChain = !!mark
+  if (mark) e.chainT = CHAIN_CHOP[0] + rand(g) * (CHAIN_CHOP[1] - CHAIN_CHOP[0])
+  e.a = mark ? angleOf(mark.x - e.x, mark.z - e.z) : face
+  setAct(e, 'windup', slow)
+  e.warn = addWarn(g, e.id, { ...m.warn, x: e.x, z: e.z, a: e.a, dur: slow, chain: !!mark })
+  emit(g, 'warn', e.x, e.z, { kind: 'butcher', move, chain: !!mark })
+}
+
+/** 瞄「第一個」後面那一節，砍中就會有人脫鏈；搆不到回傳 null */
+function chainMark(g, e) {
+  if (g.corpses.length < 2 || g.chain.move) return null
+  const { nodes } = g.chain
+  const mid = nodes[Math.min(nodes.length - 2, 10)]
+  const d = Math.hypot(mid.x - e.x, mid.z - e.z)
+  return d < MOVES.chop.warn.len - 0.6 && d > 0.8 ? mid : null
 }
 
 function pickMove(g, e, d) {
@@ -100,7 +117,8 @@ function windup(g, e, dt) {
   const p = g.player, m = MOVES[e.move]
   if (e.actT < e.actDur * 0.6) {
     const lead = 0.18
-    e.a = turnTo(e.a, angleOf(p.x + p.vx * lead - e.x, p.z + p.vz * lead - e.z), 3.2 * dt)
+    const mark = e.aimChain && g.corpses.length > 1 ? g.chain.nodes[Math.min(g.chain.nodes.length - 2, 10)] : { x: p.x + p.vx * lead, z: p.z + p.vz * lead }
+    e.a = turnTo(e.a, angleOf(mark.x - e.x, mark.z - e.z), 3.2 * dt)
     Object.assign(e.warn, { a: e.a, x: e.x, z: e.z })
   }
   if (e.actT < e.actDur) return
@@ -119,7 +137,7 @@ function chop(g, e, m) {
   const bx = e.x + Math.sin(e.a) * m.warn.len, bz = e.z + Math.cos(e.a) * m.warn.len
   const node = chainCrossing(g, e.x, e.z, bx, bz, m.warn.w / 2)
   // 扯的時候鏈子繃緊在飛，砍不到；看準時機可以保住鏈
-  if (node > 0 && g.chain.move?.type !== 'yank') cutChain(g, node)
+  if (node > 0 && g.chain.move?.type !== 'yank' && cutChain(g, node) > 0) e.struck = true
 }
 
 function attack(g, e, dt) {

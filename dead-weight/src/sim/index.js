@@ -2,6 +2,7 @@
 import { ARENA } from './data.js'
 import { createChain, resizeChain, updateChain } from './chain.js'
 import { createPlayer, readInput, updatePlayer, updatePreview, updateStrike } from './player.js'
+import { updateStreak } from './combat.js'
 import { attach, makeCorpse, updateLoose } from './corpses.js'
 import { riseFromLoose, updateEnemies } from './enemies.js'
 import { updateShots, updateStatus, updateThrown, updateWarns, updateZones } from './hazards.js'
@@ -72,6 +73,7 @@ export function step(g, cmd = {}) {
   updateZones(g, dt)
   updateStatus(g, dt)
   updateWarns(g, dt)
+  updateStreak(g, dt)
   updateLoose(g, dt, riseFromLoose)
   if (!g.empty) updateWaves(g, dt)
   if (g.comboT > 0) { g.comboT -= dt; if (g.comboT <= 0) g.combo = 0 }

@@ -4,24 +4,24 @@ import { applyCap } from './corpses.js'
 import { makeEnemy, spawnEnemy } from './enemies.js'
 import { emit, rand, shuffle } from './util.js'
 
-/** 每波：依序進場的名單、同場上限、進場間隔、血量倍率 */
+/**
+ * groups 依序進場、組內洗牌：新敵人先單獨露面，再成群出現。
+ * max＝同場上限、gap＝進場間隔、hp＝血量倍率（跟著玩家的成長走）
+ */
 export const WAVES = [
-  { list: { bone: 12 }, max: 5, gap: 0.8 },
-  { list: { bone: 13, spear: 8 }, max: 7, gap: 0.75, elite: true },
-  { list: { bone: 11, spear: 6, shield: 6, archer: 5 }, max: 8, gap: 0.7, elite: true },
-  { list: { bone: 10, spear: 7, shield: 6, archer: 6, bloat: 5 }, max: 10, gap: 0.6, hp: 1.2, elite: true },
-  { list: { bone: 13, spear: 8, shield: 7, archer: 6, bloat: 5, fire: 7 }, max: 12, gap: 0.5, hp: 1.35 },
+  { groups: [{ bone: 10 }], max: 5, gap: 0.8, hp: 1 },
+  { groups: [{ bone: 5 }, { bone: 8, spear: 7 }], max: 7, gap: 0.7, hp: 1.6, elite: true },
+  { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 8, gap: 0.65, hp: 2.2, elite: true },
+  { groups: [{ bone: 5, archer: 2 }, { bloat: 1 }, { bone: 7, spear: 5, shield: 4, archer: 4, bloat: 3, fire: 2 }], max: 11, gap: 0.5, hp: 3, elite: true },
+  { groups: [{ bone: 12 }, { bone: 26, spear: 6, shield: 5, archer: 6, bloat: 4, fire: 6 }], max: 20, gap: 0.28, hp: 3.6 },
 ]
 const LAP_TIME = 20
 
 export function startWave(g, n) {
   g.wave = n
   const w = WAVES[n - 1]
-  const queue = shuffle(g, Object.entries(w.list).flatMap(([kind, count]) => Array(count).fill(kind)))
-  // 第一個進場的一定是骨兵，新敵人不會打頭陣
-  queue.sort((a, b) => (a === 'bone' ? 0 : 1) - (b === 'bone' ? 0 : 1) || 0)
-  const lead = queue.splice(0, 2)
-  g.spawn = { queue: lead.concat(shuffle(g, queue)), t: 0.6, elite: w.elite ? g.relicOrder[(n - 2) % g.relicOrder.length] : null, half: Math.floor(queue.length / 2), cleared: false }
+  const queue = w.groups.flatMap((group) => shuffle(g, Object.entries(group).flatMap(([kind, n]) => Array(n).fill(kind))))
+  g.spawn = { queue, t: 0.6, elite: w.elite ? g.relicOrder[(n - 2) % g.relicOrder.length] : null, half: Math.floor(queue.length / 2), cleared: false }
   emit(g, 'wave', g.player.x, g.player.z, { n, max: g.waveMax })
 }
 
@@ -61,11 +61,11 @@ export function updateWaves(g, dt) {
   const s = g.spawn, w = WAVES[g.wave - 1]
   s.t -= dt
   if (s.elite && s.queue.length <= s.half) {
-    spawnEnemy(g, RELICS[s.elite].kind, { relic: s.elite, fromEdge: true })
+    spawnEnemy(g, RELICS[s.elite].kind, { relic: s.elite, fromEdge: true, hpMul: w.hp })
     s.elite = null
   }
   if (s.queue.length && s.t <= 0 && g.enemies.length < w.max) {
-    spawnEnemy(g, s.queue.shift(), { hpMul: w.hp || 1 })
+    spawnEnemy(g, s.queue.shift(), { hpMul: w.hp })
     s.t = w.gap
   }
   if (!s.queue.length && !s.elite && !g.enemies.length && !g.loose.some((l) => l.rise)) {
@@ -115,9 +115,9 @@ function updateLap(g, dt) {
     emit(g, 'win', g.player.x, g.player.z, {})
     return
   }
-  if (lap.gap <= 0 && lap.t > 2 && g.enemies.length < 22) {
-    lap.gap = 0.22
+  if (lap.gap <= 0 && lap.t > 2 && g.enemies.length < 32) {
+    lap.gap = 0.13
     const kinds = ['bone', 'bone', 'bone', 'spear', 'shield', 'bloat']
-    spawnEnemy(g, kinds[Math.floor(rand(g) * kinds.length)], { hpMul: 0.7, speedMul: 1.3 })
+    spawnEnemy(g, kinds[Math.floor(rand(g) * kinds.length)], { hpMul: 2.5, speedMul: 1.3 })
   }
 }

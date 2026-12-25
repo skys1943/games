@@ -1,7 +1,7 @@
 // 小兵與菁英的行為。頭目在 boss.js。
 import { ARENA, DAMAGE, KINDS, MAX_ATTACKERS, PLAYER, RELICS } from './data.js'
 import { addZone } from './burst.js'
-import { damageEnemy, hurtPlayer, isBoss, removeWarns } from './combat.js'
+import { damageEnemy, growth, hurtPlayer, isBoss, removeWarns } from './combat.js'
 import { addWarn, shootArrow, shootPot } from './hazards.js'
 import { angleOf, clamp, collideWorld, dist, emit, nextId, rand, randRange, segDist, turnTo, wrap } from './util.js'
 import { updateBoss } from './boss.js'
@@ -157,7 +157,7 @@ function bowl(g, e, speed) {
   for (const o of g.enemies.slice()) {
     if (o === e || o.stun > 0 || o.held || isBoss(o) || o.act === 'spawn' || o.y < -0.5) continue
     if (dist(e, o) > e.r + o.r + 0.12) continue
-    damageEnemy(g, o, DAMAGE.crush, { source: 'crush', kx: e.vx * 0.55, kz: e.vz * 0.55, down: speed > 6.5 ? 0.7 : 0, stun: 0.4 })
+    damageEnemy(g, o, DAMAGE.crush * growth(g), { source: 'crush', kx: e.vx * 0.55, kz: e.vz * 0.55, down: speed > 6.5 ? 0.7 : 0, stun: 0.4 })
     e.vx *= 0.7
     e.vz *= 0.7
   }
@@ -203,7 +203,10 @@ function walk(g, e, at, d, face, dt) {
   const waiting = calm || (attackers(g) >= MAX_ATTACKERS && !ready) || e.cd > 0.9
   const keep = waiting ? Math.max(at.keep, 3.4 + (e.id % 4) * 0.5) : at.keep
   let sp = e.speed
+  if (e.poison > 0) sp *= 0.55 // 毒雲拖住腳步
   let inward = 0
+  // 你一直跑，近戰就分兩翼包抄，不排成一直線追
+  if (at.range < 5 && d > 4) face += e.orbit * Math.min(0.75, (d - 4) * 0.18)
   if (d > keep + 0.3) inward = 1
   else if (d < keep - 0.6) inward = -0.75
   const side = Math.abs(inward) < 0.5 ? 0.45 : 0.18

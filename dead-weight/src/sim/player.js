@@ -12,7 +12,7 @@ export function createPlayer(gear) {
     act: 'idle', actT: 0, actDur: 0, side: 1, inv: 0, yankCd: 0, yankCdMax: PLAYER.yankCd, yankReady: false,
     gear: gear.slice(), cap: PLAYER.baseCap, weight: 0, dir: Math.PI,
     // 以下是規則內部用
-    step: 0, comboT: 0, strike: null, plan: null, aim: Math.PI, moveDir: Math.PI, full: false,
+    streak: 0, streakT: 0, power: 1, step: 0, comboT: 0, strike: null, plan: null, aim: Math.PI, moveDir: Math.PI, full: false,
     buf: { swing: 0, yank: 0, hurl: 0 },
   }
 }

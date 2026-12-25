@@ -19,6 +19,23 @@ export function addZone(g, kind, x, z, r, dur, foe = false) {
   if (g.zones.length > 90) g.zones.shift()
 }
 
+function breakShields(g, x, z, r) {
+  for (const e of g.enemies) {
+    if (!e.shield || Math.hypot(e.x - x, e.z - z) > r + e.r) continue
+    e.shield = false
+    emit(g, 'shieldBreak', e.x, e.z, { id: e.id })
+  }
+}
+
+/** 箭袋炸開：追著遠程敵人射，最多 4 個 */
+function quiver(g, x, z, dmg) {
+  const far = g.enemies.filter((e) => (e.kind === 'archer' || e.kind === 'fire') && Math.hypot(e.x - x, e.z - z) < 12)
+  for (const e of far.slice(0, 4)) {
+    const a = angleOf(e.x - x, e.z - z)
+    damageEnemy(g, e, dmg, { source: 'burst', kx: Math.sin(a) * 6, kz: Math.cos(a) * 6, down: 0.8 })
+  }
+}
+
 /** 擲出的屍體落地時，依種類有不同效果 */
 export function corpseBurst(g, c, x, z, mul = 1) {
   const spec = {
@@ -31,7 +48,10 @@ export function corpseBurst(g, c, x, z, mul = 1) {
     butcher: { r: 5, dmg: 160, down: 1.5, knock: 14 },
   }[c.kind]
   emit(g, 'burst', x, z, { kind: c.kind, relic: c.relic, r: spec.r })
+  if (c.kind === 'fire' || c.kind === 'butcher') breakShields(g, x, z, spec.r)
   burstAt(g, x, z, spec.r, spec.dmg * mul, { knock: spec.knock ?? 8, down: spec.down ?? 0, burn: spec.burn ?? 0 })
-  if (c.kind === 'bloat') addZone(g, 'poison', x, z, 3.2, 5)
+  // 每種屍體各解一種麻煩：毒雲拖住人群、火祭炸開盾牌、箭袋回敬遠處的弓手與火祭
+  if (c.kind === 'bloat') addZone(g, 'poison', x, z, 3.6, 6)
+  if (c.kind === 'archer') quiver(g, x, z, 46 * mul)
   if (c.kind === 'fire') addZone(g, 'fire', x, z, 2.2, 1.6)
 }

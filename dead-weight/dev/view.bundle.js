@@ -32468,7 +32468,7 @@ void main() {
     x.lineJoin = "bevel";
     for (let i = 8; i < 12; i++) cell(i, () => {
       const n2 = 6 + i % 3;
-      for (let k = 0; k < n2; k++) fissure(0, 0, k / n2 * 6.28 + r() * 0.8, 40 + r() * 78, 7, 8);
+      for (let k = 0; k < n2; k++) fissure(0, 0, k / n2 * 6.28 + r() * 0.8, 34 + r() * r() * 92, 4.2, 9);
       for (let k = 0; k < 7; k++) {
         const a = r() * 6.28, d = 24 + r() * 40;
         crack(Math.cos(a) * d, Math.sin(a) * d, a + 1.5, 26 + r() * 24, 3, 0);
@@ -33598,10 +33598,10 @@ void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
       fragmentShader: `uniform vec3 b; varying vec2 p;
 float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
-void main(){ float y = p.y + 62.0; vec2 s = p - vec2(38.0, -40.0); float d = length(s);
+void main(){ float y = p.y + 62.0; vec2 s = p - vec2(47.0, -45.0); float d = length(s);
  float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
  vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(2.0, 48.0, y + (cl - 0.5) * 30.0 - s.x * 0.10));
- c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(17.4, 16.8, d) * 0.8);
+ c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(11.6, 11.1, d) * 0.8);
  gl_FragColor = vec4(c, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -33721,8 +33721,8 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
     s(B.SKIRT, amt * 0.28 + Math.sin(ph * 2) * 0.05 * amt, 0, a * 0.12);
   }
   function cape(speed, t, lift = 0) {
-    s(B.CAPE, 0.08 + speed * 0.5 + lift + Math.sin(t * 2.1) * 0.04, 0, Math.sin(t * 1.3) * 0.04);
-    s(B.CAPE2, 0.05 + speed * 0.35 + lift * 0.6 + Math.sin(t * 3.1 - 1) * (0.06 + speed * 0.12), 0, Math.sin(t * 2.3) * 0.06);
+    s(B.CAPE, 0.08 + speed * 0.3 + lift + Math.sin(t * 2.1) * 0.04, 0, Math.sin(t * 1.3) * 0.04);
+    s(B.CAPE2, 0.05 + speed * 0.24 + lift * 0.6 + Math.sin(t * 3.1 - 1) * (0.06 + speed * 0.12), 0, Math.sin(t * 2.3) * 0.06);
   }
   function posePlayer(out, st) {
     P = out;
@@ -35019,7 +35019,7 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
       const n2 = 16 * this.budget;
       for (let i = 0; i < n2; i++) {
         const a = Math.random() * 6.28, s2 = r * rnd(0.6, 2.6);
-        if (hot) this.p.emit(x, y + rnd(0, 0.5), z, Math.sin(a) * s2, rnd(0.5, 3.4), Math.cos(a) * s2, rnd(0.25, 0.55), r * 0.35, r * rnd(0.7, 1.1), CELL.SMOKE, 3.4, rnd(0.6, 1.3), 0.1, 0.95, 0.35, -1, 4, rnd(-2, 2));
+        if (hot) this.p.emit(x, y + rnd(0, 0.5), z, Math.sin(a) * s2, rnd(0.5, 3.4), Math.cos(a) * s2, rnd(0.25, 0.55), r * 0.35, r * rnd(0.7, 1.1), CELL.SMOKE, 2.6, rnd(0.25, 0.7), 0.03, 0.95, 0.35, -1, 4, rnd(-2, 2));
         this.p.emit(x, y, z, Math.sin(a) * s2 * 0.8, rnd(0.6, 2.4), Math.cos(a) * s2 * 0.8, rnd(0.7, 1.4), r * 0.3, r * rnd(0.8, 1.3), CELL.SMOKE, 0.04, 0.036, 0.036, 0.7, 0, -0.8, 2.6, rnd(-1, 1));
       }
       if (hot) this.p.emit(x, y + 0.5, z, 0, 0, 0, 0.14, r * 2.4, r * 3.2, CELL.GLOW, 4, 1.9, 0.6, 1, 0.8);
@@ -35213,13 +35213,13 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
         while (n2-- > 0) {
           const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * z.r * 0.8;
           const x = z.x + Math.sin(a) * d, q = z.z + Math.cos(a) * d;
-          if (z.kind === "fire") this.p.emit(x, 0.25, q, rnd(-0.3, 0.3), rnd(1.2, 2.8), 0, rnd(0.3, 0.6), rnd(0.6, 1.2), 0.25, CELL.FLAME, 2.8, rnd(0.5, 1), 0.07, 0.9, 0.35, -1, 1, rnd(-0.6, 0.6));
+          if (z.kind === "fire") this.p.emit(x, 0.25, q, rnd(-0.3, 0.3), rnd(1.2, 2.8), 0, rnd(0.3, 0.6), rnd(0.6, 1.2), 0.25, CELL.FLAME, 2.1, rnd(0.22, 0.5), 0.02, 0.9, 0.35, -1, 1, rnd(-0.6, 0.6));
           else this.poisonPuff(x, q, 0.3, 1);
         }
       }
       for (const e of g2.enemies) {
-        if (e.burn > 0 && Math.random() < dt * 16) this.p.emit(e.x + rnd(-0.25, 0.25), rnd(0.5, 1.7), e.z + 0.1, 0, rnd(1, 2), 0, rnd(0.25, 0.5), 0.6, 0.15, CELL.FLAME, 2.8, 0.8, 0.08, 0.9, 0.35);
-        if (e.kind === "fire" && Math.random() < dt * 9) this.p.emit(e.x, 2.1, e.z, 0, rnd(0.7, 1.5), 0, 0.5, 0.42, 0.1, CELL.FLAME, 2.2, 0.6, 0.07, 0.8, 0.35);
+        if (e.burn > 0 && Math.random() < dt * 16) this.p.emit(e.x + rnd(-0.25, 0.25), rnd(0.5, 1.7), e.z + 0.1, 0, rnd(1, 2), 0, rnd(0.25, 0.5), 0.6, 0.15, CELL.FLAME, 2.1, 0.38, 0.02, 0.9, 0.35);
+        if (e.kind === "fire" && Math.random() < dt * 9) this.p.emit(e.x, 2.1, e.z, 0, rnd(0.7, 1.5), 0, 0.5, 0.42, 0.1, CELL.FLAME, 1.9, 0.34, 0.02, 0.8, 0.35);
         if (e.act === "attack" && e.move === "charge") this.dust(e.x, e.z, dt * 40, 2.5, 1, 0.42, 1.4);
       }
       const sp = g2.chain.speed || 0;
@@ -35385,7 +35385,7 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
  a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(1.9, 0.20, 0.012), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
     const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
- a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
+ a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.2, 0.18, 0.015), 0.72);`, 5);
     const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(2.0, 0.24, 0.014); add = 0.6;`, 13);
     const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
     const tmpV = new Vector3();
@@ -35427,6 +35427,8 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
       const tan = Math.tan(FOV * Math.PI / 360);
       const wide = camera.aspect > 1.2 ? 21 : 13.5;
       cur.dist = Math.max(wide / 2 / (tan * camera.aspect), 13.6);
+      scene.fog.near = cur.dist + 9;
+      scene.fog.far = cur.dist + 60;
       numbers.resize(cur.w, cur.h);
       post.size(Math.round(cur.w * pr), Math.round(cur.h * pr), SETTINGS[q].bloom);
     }

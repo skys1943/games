@@ -15,14 +15,23 @@ for (const name of Object.keys(BOTS)) {
   const wins = list.filter((o) => o.win)
   result[name] = { win: wins.length / runs, loss: avg(done, (o) => o.lost3), lossAll: avg(list, (o) => o.lost3), done: done.length }
   console.log(`${name.padEnd(7)} 過關 ${(100 * result[name].win).toFixed(0)}%  清完前三波 ${done.length}/${runs}  前三波扣血 ${result[name].loss.toFixed(1)}（全部局 ${result[name].lossAll.toFixed(1)}）  平均 ${avg(list, (o) => o.t).toFixed(0)} 秒  過關局 ${avg(wins, (o) => o.t).toFixed(0)} 秒、頭目 ${avg(wins, (o) => o.bossT).toFixed(0)} 秒  擊殺 ${avg(list, (o) => o.kills).toFixed(0)}`)
+  const waves = list.map((o) => (o.atBoss || o.win ? 6 : o.wave))
+  const peak = [1, 2, 3, 4, 5, '頭目'].map((k) => { const l = list.filter((o) => o.peak[k]); return l.length ? Math.round(avg(l, (o) => o.peak[k])) : '－' })
+  const boss = list.filter((o) => o.atBoss || o.win)
+  Object.assign(result[name], { big: avg(list, (o) => o.big), chops: avg(boss, (o) => o.chops), lost: avg(list, (o) => o.lost || 0), perMin: avg(list, (o) => ((o.lost || 0) / o.t) * 60) })
+  console.log(`        平均到第 ${avg(waves, (n) => n).toFixed(1)} 波（頭目算 6）  五人以上命中 ${result[name].big.toFixed(1)} 次  瞄鏈縱劈 ${result[name].chops.toFixed(1)}、砍斷 ${avg(boss, (o) => o.cuts).toFixed(1)}  每分鐘扣血 ${result[name].perMin.toFixed(1)}  各波最高一擊 ${peak.join('／')}`)
   console.log('        死在', deaths, '被', by, '未結束', list.filter((o) => !['dead', 'win'].includes(o.phase)).length)
 }
-const { smart, spam, circle } = result
+const { smart, spam, circle, kite, lazy } = result
 const ratio = (r) => (r.done ? r.loss : r.lossAll) / Math.max(1, smart.loss)
 const checks = [
   ['smart 過關率 ≥ 70%', smart.win >= 0.7],
   ['spam 過關率 ≤ 15%', spam.win <= 0.15],
   ['circle 過關率 ≤ 15%', circle.win <= 0.15],
+  ['kite 過關率 ≤ 25%', kite.win <= 0.25],
+  [`lazy 比 smart 差 25% 以上（過關 ${lazy.win}：${smart.win}，每分鐘扣血 ${lazy.perMin.toFixed(1)}：${smart.perMin.toFixed(1)}）`, lazy.win <= smart.win * 0.75 || lazy.perMin >= smart.perMin * 1.25],
+  ['smart 每局五人以上命中 ≥ 6', smart.big >= 6],
+  ['瞄鏈縱劈每場 2～4.5 次', smart.chops >= 2 && smart.chops <= 4.5],
   [`spam 前三波扣血 ≥ smart 2 倍（${ratio(spam).toFixed(2)}）`, ratio(spam) >= 2],
   [`circle 前三波扣血 ≥ smart 2 倍（${ratio(circle).toFixed(2)}）`, ratio(circle) >= 2],
 ]

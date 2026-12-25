@@ -36,8 +36,8 @@ function legs(kind, ph, amt, crouch = 0) {
 }
 
 function cape(speed, t, lift = 0) {
-  s(B.CAPE, 0.08 + speed * 0.5 + lift + Math.sin(t * 2.1) * 0.04, 0, Math.sin(t * 1.3) * 0.04);
-  s(B.CAPE2, 0.05 + speed * 0.35 + lift * 0.6 + Math.sin(t * 3.1 - 1) * (0.06 + speed * 0.12), 0, Math.sin(t * 2.3) * 0.06);
+  s(B.CAPE, 0.08 + speed * 0.3 + lift + Math.sin(t * 2.1) * 0.04, 0, Math.sin(t * 1.3) * 0.04);
+  s(B.CAPE2, 0.05 + speed * 0.24 + lift * 0.6 + Math.sin(t * 3.1 - 1) * (0.06 + speed * 0.12), 0, Math.sin(t * 2.3) * 0.06);
 }
 
 // st: {act, k(0..1 進度), move, ph(步伐相位), run(0..1 速度), t, yaw(鏈子相對方向), side}

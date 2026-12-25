@@ -1,7 +1,7 @@
 // 飛行物、地面效果、預警的更新。
 import { DAMAGE, PLAYER } from './data.js'
 import { addZone, burstAt, corpseBurst } from './burst.js'
-import { chainPower, damageEnemy, hurtPlayer } from './combat.js'
+import { addStreak, chainPower, damageEnemy, growth, hurtPlayer } from './combat.js'
 import { attach, dropLoose } from './corpses.js'
 import { angleOf, clamp, emit, lerp, nextId, segDist, wrap, TAU } from './util.js'
 
@@ -48,10 +48,12 @@ export function updateThrown(g, dt) {
       else dropLoose(g, o.corpse)
       continue
     }
+    const before = g.combo
     if (o.weak) {
       emit(g, 'burst', o.x, o.z, { kind: 'bone', relic: null, r: 1.8 })
       burstAt(g, o.x, o.z, 1.8, 26 * o.power, { knock: 7 })
     } else corpseBurst(g, o.corpse, o.x, o.z, o.power * (o.corpse.relic ? 1.3 : 1))
+    if (g.combo > before) addStreak(g, 1)
     if (o.returning) Object.assign(o, { back: true, t: 0, dur: 0.45, sx: o.x, sy: 0.3, sz: o.z, hit: new Set() })
     else g.thrown.splice(i, 1)
   }
@@ -151,8 +153,8 @@ export function updateStatus(g, dt) {
     e.tick += dt
     if (e.tick >= 0.5) {
       e.tick -= 0.5
-      if (e.burn > 0) damageEnemy(g, e, DAMAGE.burn / 2, { source: 'fire', quiet: true })
-      if (e.poison > 0 && e.hp > 0) damageEnemy(g, e, DAMAGE.poison / 2, { source: 'poison', quiet: true })
+      if (e.burn > 0) damageEnemy(g, e, (DAMAGE.burn / 2) * growth(g), { source: 'fire', quiet: true })
+      if (e.poison > 0 && e.hp > 0) damageEnemy(g, e, (DAMAGE.poison / 2) * growth(g), { source: 'poison', quiet: true })
     }
     e.burn = Math.max(0, e.burn - dt)
     e.poison = Math.max(0, e.poison - dt)

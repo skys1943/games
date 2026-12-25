@@ -2,6 +2,7 @@
 import { CHAIN, DAMAGE, KINDS } from './data.js'
 import { chainLength, refreshLoad, resizeChain } from './chain.js'
 import { collideWorld, dist, emit, hasGear, nextId, segDist } from './util.js'
+import { growth } from './combat.js'
 import { burstAt } from './burst.js'
 
 const HOOK_FREEZE = 0.03
@@ -61,7 +62,7 @@ export function crumbleBroken(g) {
 export function crumble(g, c, power) {
   emit(g, 'crumble', c.x, c.z, { id: c.id, kind: c.kind })
   const r = DAMAGE.crumbleR * (hasGear(g, 'light') ? 2 : 1)
-  burstAt(g, c.x, c.z, r, DAMAGE.crumble * power, { source: 'crush', knock: 5 })
+  burstAt(g, c.x, c.z, r, DAMAGE.crumble * power * growth(g), { source: 'crush', knock: 5 })
 }
 
 export function dropLoose(g, c, dur = DAMAGE.looseTime, extra = {}) {

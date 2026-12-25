@@ -76,7 +76,7 @@ export class Effects {
     const n = 16 * this.budget;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.28, s = r * rnd(0.6, 2.6);
-      if (hot) this.p.emit(x, y + rnd(0, 0.5), z, Math.sin(a) * s, rnd(0.5, 3.4), Math.cos(a) * s, rnd(0.25, 0.55), r * 0.35, r * rnd(0.7, 1.1), CELL.SMOKE, 3.4, rnd(0.6, 1.3), 0.1, 0.95, 0.35, -1, 4, rnd(-2, 2));
+      if (hot) this.p.emit(x, y + rnd(0, 0.5), z, Math.sin(a) * s, rnd(0.5, 3.4), Math.cos(a) * s, rnd(0.25, 0.55), r * 0.35, r * rnd(0.7, 1.1), CELL.SMOKE, 2.6, rnd(0.25, 0.7), 0.03, 0.95, 0.35, -1, 4, rnd(-2, 2));
       this.p.emit(x, y, z, Math.sin(a) * s * 0.8, rnd(0.6, 2.4), Math.cos(a) * s * 0.8, rnd(0.7, 1.4), r * 0.3, r * rnd(0.8, 1.3), CELL.SMOKE, 0.04, 0.036, 0.036, 0.7, 0, -0.8, 2.6, rnd(-1, 1));
     }
     if (hot) this.p.emit(x, y + 0.5, z, 0, 0, 0, 0.14, r * 2.4, r * 3.2, CELL.GLOW, 4, 1.9, 0.6, 1, 0.8);
@@ -273,13 +273,13 @@ export class Effects {
       while (n-- > 0) {
         const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * z.r * 0.8;
         const x = z.x + Math.sin(a) * d, q = z.z + Math.cos(a) * d;
-        if (z.kind === 'fire') this.p.emit(x, 0.25, q, rnd(-0.3, 0.3), rnd(1.2, 2.8), 0, rnd(0.3, 0.6), rnd(0.6, 1.2), 0.25, CELL.FLAME, 2.8, rnd(0.5, 1), 0.07, 0.9, 0.35, -1, 1, rnd(-0.6, 0.6));
+        if (z.kind === 'fire') this.p.emit(x, 0.25, q, rnd(-0.3, 0.3), rnd(1.2, 2.8), 0, rnd(0.3, 0.6), rnd(0.6, 1.2), 0.25, CELL.FLAME, 2.1, rnd(0.22, 0.5), 0.02, 0.9, 0.35, -1, 1, rnd(-0.6, 0.6));
         else this.poisonPuff(x, q, 0.3, 1);
       }
     }
     for (const e of g.enemies) {
-      if (e.burn > 0 && Math.random() < dt * 16) this.p.emit(e.x + rnd(-0.25, 0.25), rnd(0.5, 1.7), e.z + 0.1, 0, rnd(1, 2), 0, rnd(0.25, 0.5), 0.6, 0.15, CELL.FLAME, 2.8, 0.8, 0.08, 0.9, 0.35);
-      if (e.kind === 'fire' && Math.random() < dt * 9) this.p.emit(e.x, 2.1, e.z, 0, rnd(0.7, 1.5), 0, 0.5, 0.42, 0.1, CELL.FLAME, 2.2, 0.6, 0.07, 0.8, 0.35);
+      if (e.burn > 0 && Math.random() < dt * 16) this.p.emit(e.x + rnd(-0.25, 0.25), rnd(0.5, 1.7), e.z + 0.1, 0, rnd(1, 2), 0, rnd(0.25, 0.5), 0.6, 0.15, CELL.FLAME, 2.1, 0.38, 0.02, 0.9, 0.35);
+      if (e.kind === 'fire' && Math.random() < dt * 9) this.p.emit(e.x, 2.1, e.z, 0, rnd(0.7, 1.5), 0, 0.5, 0.42, 0.1, CELL.FLAME, 1.9, 0.34, 0.02, 0.8, 0.35);
       if (e.act === 'attack' && e.move === 'charge') this.dust(e.x, e.z, dt * 40, 2.5, 1, 0.42, 1.4);
     }
     const sp = g.chain.speed || 0;

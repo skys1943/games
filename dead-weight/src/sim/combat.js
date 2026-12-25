@@ -1,5 +1,5 @@
 // 傷害結算：鏈子打人、敵人受傷與死亡、玩家受傷。
-import { CHAIN, DAMAGE, PLAYER } from './data.js'
+import { CHAIN, DAMAGE, GROWTH, PLAYER } from './data.js'
 import { bounceChain, chainLength, nodeDist } from './chain.js'
 import { claimBody, crumbleBroken, wearCorpse } from './corpses.js'
 import { addZone } from './burst.js'
@@ -63,9 +63,29 @@ function countHit(g, strike, dmg) {
   if (strike.n === 1 || strike.n === 3 || strike.n === 5) g.freeze = Math.min(0.12, g.freeze + 0.04)
 }
 
+/** 連續不落空：打中加、落空扣四成、太久沒打中慢慢掉 */
+export function addStreak(g, n) {
+  const p = g.player
+  if (n > 0) {
+    p.streak = Math.min(GROWTH.streakMax, p.streak + 1 + (n >= 3 ? 1 : 0) + (n >= 5 ? 1 : 0))
+    p.streakT = GROWTH.hold
+  } else p.streak = Math.floor(p.streak * 0.6)
+}
+
+export function updateStreak(g, dt) {
+  const p = g.player
+  p.streakT -= dt
+  if (p.streakT <= 0 && p.streak > 0) { p.streak--; p.streakT = 0.25 }
+  p.power = growth(g)
+}
+
+/** 連擊與殺人數的成長倍率，所有傷害都吃 */
+export const growth = (g) => (1 + GROWTH.perStreak * g.player.streak) * (1 + GROWTH.perKill * g.kills)
+
 export function finishStrike(g, strike) {
   if (!strike || strike.done) return
   strike.done = true
+  addStreak(g, strike.n)
   if (strike.n >= 3) emit(g, 'multi', g.player.x, g.player.z, { n: strike.n, dmg: Math.round(strike.dmg), source: strike.type })
 }
 
@@ -73,7 +93,8 @@ export function finishStrike(g, strike) {
 export function chainPower(g, c) {
   const weight = c ? 0.55 + 0.45 * c.weight : 0.45
   const crowd = 1 + 0.1 * Math.max(0, g.corpses.length - 1)
-  return weight * crowd * (hasGear(g, 'coffin') ? 4 : 1) * (c && c.fresh > 0 ? 2 : 1)
+  const load = 1 + GROWTH.perWeight * Math.max(0, g.corpses.reduce((s, o) => s + o.weight, 0) - 1)
+  return growth(g) * load * weight * crowd * (hasGear(g, 'coffin') ? 4 : 1) * (c && c.fresh > 0 ? 2 : 1)
 }
 
 /** 盾兵正面 120° 會擋；出招和倒地時沒有防備 */
@@ -109,7 +130,9 @@ export function strikeChain(g, strike) {
       dirZ = mid.vz / v
     } else continue
     strike.hit.add(e.id)
-    if (!yank && shieldBlocks(g, e)) {
+    // 槍尖穿盾：盾兵擋得住屍體，擋不住掛在鏈尾的槍
+    const pierce = body && body.c.kind === 'spear' && body.i === g.corpses.length - 1
+    if (!yank && !pierce && shieldBlocks(g, e)) {
       emit(g, 'block', e.x, e.z, { id: e.id })
       strike.blocked = true
       continue
@@ -253,6 +276,7 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false } = {}) {
   if (dmg <= 0) return false
   p.hp = Math.max(0, p.hp - dmg)
   p.inv = PLAYER.hurtInv
+  p.streak = Math.floor(p.streak * 0.7)
   emit(g, 'hurt', p.x, p.z, { dmg, hp: p.hp })
   if (p.hp <= 0) {
     p.act = 'dead'
