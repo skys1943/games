@@ -189,7 +189,7 @@ export function createUI(on) {
     }
     $('fight').hidden = !!placing || m.turning;
     $('turning').hidden = !m.turning;
-    note('kill', m.leaks.kill, state.lives, KILL_NOTE);
+    note('kill', m.leaks.kill, state.lives, unit ? KILL_NOTE : '先點一個敵人');
     note('turnBtn', m.leaks.turn, state.lives, unit?.guard ? '護衛不能轉' : TURN_NOTE);
     note('turnOk', m.leaks.turn, state.lives, '大家前進一步');
     $('place').hidden = !placing;

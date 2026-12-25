@@ -15,6 +15,8 @@
   --dim: #b9a4a2;
   --bone: #ffe0a0;
   --order: #ff7fa5;
+  --iron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%2352414a'/%3E%3Cstop offset='.2' stop-color='%232b2027'/%3E%3Cstop offset='1' stop-color='%23150d12'/%3E%3C/linearGradient%3E%3Cpath d='M6 2H193L198 9V52L192 58H7L2 51V8Z' fill='url(%23a)' stroke='%23a07c68' stroke-width='1.6'/%3E%3Cg fill='%23b8927a'%3E%3Ccircle cx='9' cy='9' r='1.7'/%3E%3Ccircle cx='191' cy='9' r='1.7'/%3E%3Ccircle cx='9' cy='51' r='1.7'/%3E%3Ccircle cx='191' cy='51' r='1.7'/%3E%3C/g%3E%3C/svg%3E");
+  --knife: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%238f3a2e'/%3E%3Cstop offset='.18' stop-color='%235b1c1d'/%3E%3Cstop offset='.65' stop-color='%238e2320'/%3E%3Cstop offset='1' stop-color='%23c43a2a'/%3E%3C/linearGradient%3E%3ClinearGradient id='b'%3E%3Cstop stop-color='%23c98a62'/%3E%3Cstop offset='.5' stop-color='%23fff0d2'/%3E%3Cstop offset='1' stop-color='%23ffd09a'/%3E%3C/linearGradient%3E%3Cpath d='M2 3L200 1Q226 3 239 20Q226 50 196 58L122 58L118 54L112 58L2 58Z' fill='url(%23a)'/%3E%3Cpath d='M239 20Q226 50 196 58L122 58L118 54L112 58L2 58V53L110 53L118 49L124 53L194 53Q222 45 239 20Z' fill='url(%23b)'/%3E%3Cpath d='M2 4L200 2Q225 4 237 19' fill='none' stroke='%23ffb48c' stroke-width='1.5'/%3E%3C/svg%3E");
   --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
 }
 * { box-sizing: border-box; margin: 0; }
@@ -155,7 +157,13 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .act:active { transform: translateY(1px); }
 .act:disabled { opacity: .42; cursor: default; }
 #kill { flex: 1.6; }
-#kill:enabled { border-color: #ff9a70; background: linear-gradient(#a32f24, #5a1518); box-shadow: 0 0 18px rgba(255, 90, 60, .35); }
+/* 打贏時旗子掛在最上面：後面的回合與血條藏起來，不要露出半截字 */
+@media (orientation: portrait) { .ended:has(#end.won) :is(#turn, #boss, #bones) { visibility: hidden; } }
+/* 鐵牌與刀：和標題、結局的按鈕同一套 */
+#bar .act { border: 0; background: center / 100% 100% no-repeat var(--iron); text-shadow: 0 2px 2px #0a0306; }
+#bar #kill, #bar #turnOk, #bar #ok { background-image: var(--knife); color: #fff3dc; }
+#bar .act:disabled { opacity: 1; color: #a8938f; filter: saturate(.35) brightness(.62); }
+#kill:enabled { filter: drop-shadow(0 0 9px rgba(255, 90, 60, .45)); }
 #kill:enabled small { color: #ffd9c4; }
 #turnBtn:enabled { border-color: var(--amber); }
 .place .act { font-size: 19px; }
@@ -281,8 +289,8 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #combos .act { width: 100%; }
 #end .act { height: 56px; font-size: 19px; }
 /* 主按鈕是標題那把刀的刀身，次按鈕是釘在旗上的鐵片 */
-#end .act { border: 0; background: center / 100% 100% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%2352414a'/%3E%3Cstop offset='.2' stop-color='%232b2027'/%3E%3Cstop offset='1' stop-color='%23150d12'/%3E%3C/linearGradient%3E%3Cpath d='M6 2H193L198 9V52L192 58H7L2 51V8Z' fill='url(%23a)' stroke='%23a07c68' stroke-width='1.6'/%3E%3Cg fill='%23b8927a'%3E%3Ccircle cx='9' cy='9' r='1.7'/%3E%3Ccircle cx='191' cy='9' r='1.7'/%3E%3Ccircle cx='9' cy='51' r='1.7'/%3E%3Ccircle cx='191' cy='51' r='1.7'/%3E%3C/g%3E%3C/svg%3E"); text-shadow: 0 2px 3px #000; }
-#end #again { flex: 1.3; color: #fff3dc; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%238f3a2e'/%3E%3Cstop offset='.18' stop-color='%235b1c1d'/%3E%3Cstop offset='.65' stop-color='%238e2320'/%3E%3Cstop offset='1' stop-color='%23c43a2a'/%3E%3C/linearGradient%3E%3ClinearGradient id='b'%3E%3Cstop stop-color='%23c98a62'/%3E%3Cstop offset='.5' stop-color='%23fff0d2'/%3E%3Cstop offset='1' stop-color='%23ffd09a'/%3E%3C/linearGradient%3E%3Cpath d='M2 3L200 1Q226 3 239 20Q226 50 196 58L122 58L118 54L112 58L2 58Z' fill='url(%23a)'/%3E%3Cpath d='M239 20Q226 50 196 58L122 58L118 54L112 58L2 58V53L110 53L118 49L124 53L194 53Q222 45 239 20Z' fill='url(%23b)'/%3E%3Cpath d='M2 4L200 2Q225 4 237 19' fill='none' stroke='%23ffb48c' stroke-width='1.5'/%3E%3C/svg%3E"); }
+#end .act { border: 0; background: center / 100% 100% no-repeat var(--iron); text-shadow: 0 2px 3px #000; }
+#end #again { flex: 1.3; color: #fff3dc; background-image: var(--knife); }
 
 /* 橫向手機：資訊在左、棋盤在中、按鈕在右 */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
