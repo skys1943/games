@@ -3,9 +3,10 @@ import { chromium } from 'playwright-core'
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { mergeTomb3 } from './merge-tomb3.mjs'
 import { pathToFileURL } from 'node:url'
 const [out, ...want] = process.argv.slice(2); mkdirSync(out, { recursive: true })
-const b = await build({ entryPoints: ['dev/actors.js'], bundle: true, write: false, format: 'iife', loader: { '.webp': 'dataurl', '.glb': 'binary' } })
+const b = await build({ entryPoints: ['dev/actors.js'], bundle: true, write: false, format: 'iife', plugins: [mergeTomb3], loader: { '.webp': 'dataurl', '.glb': 'binary' } })
 writeFileSync(join(out, 'actors.bundle.js'), b.outputFiles[0].text); writeFileSync(join(out, 'actors.html'), readFileSync('dev/actors.html'))
 const { SHOTS } = await import('./actors-shots.mjs')
 const exe = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find((p) => existsSync(p))
