@@ -6,10 +6,11 @@ const KEYS = { KeyQ: 'rain', KeyE: 'raise', KeyR: 'name', Space: 'roll', KeyF: '
 const PAD = { 0: 'roll', 1: 'name', 2: 'rain', 3: 'raise', 4: 'use', 5: 'dash', 6: 'dash' }; // A B X Y LB RB LT；RT 是鏈雷
 const ONCE = ['dash', 'rain', 'raise', 'name', 'roll', 'use'];
 const STICK = 52; // 搖桿推到底的像素
-const DRAG = 14; // 拖超過這個距離才算指定落點
-const PULL = 84; // 再拖這麼多像素＝最遠落點
+const DRAG = 24; // 拖超過這個距離才算指定落點；拖出去又回到這麼近＝取消
+const PULL = 76; // 再拖這麼多像素＝最遠落點
 const DEAD = 0.22; // 手把死區
 export const REACH = { bolt: 9, dash: 6.5, rain: 9, raise: 7, name: 8 };
+const LEASH = 12; // 牽魂索再按：亡僕撲得比較遠
 
 export function createInput(canvas) {
   const handlers = {};
@@ -25,7 +26,7 @@ export function createInput(canvas) {
   let padNow = null;
   let padNav = 0;
   const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0 };
-  const hold = {}; // 招 → {id, x0, y0, aim:null|{x,z 0..1}}
+  const hold = {}; // 招 → {id, x0, y0, aim:null|{x,z 0..1}, cancel}
 
   const stickEl = document.createElement('div');
   stickEl.id = 'stick';
@@ -54,7 +55,7 @@ export function createInput(canvas) {
     released = null;
     restStick();
     for (const name in hold) {
-      hold[name].el.classList.remove('down', 'aim');
+      hold[name].el.classList.remove('down', 'aim', 'cancel');
       delete hold[name];
     }
   }
@@ -118,7 +119,7 @@ export function createInput(canvas) {
       e.preventDefault();
       if (e.pointerType !== 'mouse') setMode('touch');
       if (!playing || hold[name]) return;
-      hold[name] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aim: null, el };
+      hold[name] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aim: null, cancel: false, el };
       el.classList.add('down');
       // 翻滾、撿、鏈雷按下就動；要瞄準的放開才放
       if (name === 'roll' || name === 'use' || name === 'bolt') tapped[name] = true;
@@ -131,21 +132,31 @@ export function createInput(canvas) {
       const dy = e.clientY - h.y0;
       const l = Math.hypot(dx, dy);
       if (l < DRAG && !h.aim) return;
-      const far = Math.min(1, Math.max(0.05, (l - DRAG) / PULL));
-      h.aim = l < 1 ? h.aim : { x: (dx / l) * far, z: (dy / l) * far };
-      el.classList.add('aim');
+      if (l < DRAG) {
+        // 回到鈕上：鏈雷已經在放了，改回自動瞄準；其他招放開就不施放
+        if (name === 'bolt') h.aim = null;
+        else h.cancel = true;
+      } else {
+        const far = Math.min(1, Math.max(0.05, (l - DRAG) / PULL));
+        h.aim = { x: (dx / l) * far, z: (dy / l) * far };
+        h.cancel = false;
+      }
+      el.classList.toggle('aim', !!h.aim && !h.cancel);
+      el.classList.toggle('cancel', h.cancel);
+      if (l < DRAG) return;
       el.style.setProperty('--aim', `${Math.atan2(dy, dx)}rad`);
     });
     const up = (e) => {
       const h = hold[name];
       if (!h || h.id !== e.pointerId) return;
-      if (e.type === 'pointerup' && ONCE.includes(name) && name in REACH) {
+      if (e.type === 'pointerup' && ONCE.includes(name) && name in REACH && !h.cancel) {
         tapped[name] = true;
         released = { name, aim: h.aim };
       }
-      if (e.type === 'pointerup' && name === 'bolt' && tapped.bolt) released = { name, aim: h.aim };
+      // 吞雷管是放開才射，所以放開那一刻的方向也要留著
+      if (e.type === 'pointerup' && name === 'bolt' && (tapped.bolt || h.aim)) released = { name, aim: h.aim };
       delete hold[name];
-      el.classList.remove('down', 'aim');
+      el.classList.remove('down', 'aim', 'cancel');
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
@@ -188,6 +199,8 @@ export function createInput(canvas) {
   };
   addEventListener('blur', leave);
   document.addEventListener('visibilitychange', () => document.hidden && leave());
+  // 手機轉方向：版面整個換掉，先停下來
+  matchMedia('(orientation: portrait)').addEventListener?.('change', () => mode === 'touch' && leave());
 
   /* ---------- 手把 ---------- */
   /** 每個畫面更新呼叫一次；選單操作也從這裡來。 */
@@ -218,6 +231,20 @@ export function createInput(canvas) {
       emit('nav', dx, dx ? 0 : dy);
       padNav = now + (padNav ? 160 : 380);
     }
+  }
+
+  /** 拖曳量換成地面座標。鏈雷與斬行只看方向，拖多遠都一樣。 */
+  function landing(g, name, aim) {
+    const p = g.player;
+    const k = name === 'bolt' || name === 'dash' ? REACH[name] / Math.hypot(aim.x, aim.z)
+      : name === 'raise' && p.cd.raise?.again > 0 ? LEASH : REACH[name];
+    return clampTo(g.arena, { x: p.x + aim.x * k, z: p.z + aim.z * k });
+  }
+  const DRAGGED = ['name', 'rain', 'raise', 'dash', 'bolt'];
+  /** 正在拖哪一招、會落在哪，給畫面畫在地上；沒在拖就是 null。 */
+  function aiming(g) {
+    const skill = playing && mode === 'touch' ? DRAGGED.find((k) => hold[k]?.aim) : null;
+    return skill ? { skill, ...landing(g, skill, hold[skill].aim), cancel: hold[skill].cancel } : null;
   }
 
   /** 讀走一份指令；除了 bolt，其餘只會出現一次。 */
@@ -254,15 +281,10 @@ export function createInput(canvas) {
     } else if (mode === 'touch') {
       bolt ||= !!hold.bolt;
       // 剛放開的招優先，其次是正在拖的招（落點要看得到），最後才是鏈雷
-      const drag = ['name', 'rain', 'raise', 'dash', 'bolt'].find((k) => hold[k]?.aim);
+      const drag = DRAGGED.find((k) => hold[k]?.aim && !hold[k].cancel);
       const name = released?.name ?? drag;
       const aim = released ? released.aim : drag && hold[drag].aim;
-      if (aim) at = { x: p.x + aim.x * REACH[name], z: p.z + aim.z * REACH[name] };
-      if (aim && (name === 'bolt' || name === 'dash')) {
-        // 只看方向，拖多遠都一樣
-        const k = REACH[name] / Math.hypot(aim.x, aim.z);
-        at = { x: p.x + aim.x * k, z: p.z + aim.z * k };
-      }
+      if (aim) at = landing(g, name, aim);
     } else if (pad) {
       bolt ||= pad.down[7];
       if (pad.rx || pad.ry) {
@@ -286,6 +308,7 @@ export function createInput(canvas) {
     get touching() { return Object.keys(hold); },
     bindSlot,
     read,
+    aiming,
     poll,
     reset,
     setPlaying(on) {

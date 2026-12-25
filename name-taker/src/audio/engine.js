@@ -3,7 +3,7 @@ import { createMixer } from './mixer.js';
 import { createSfx } from './sfx.js';
 import { createBeds } from './beds.js';
 import { createMusic } from './music.js';
-import { battleHeat, songFor } from './score.js';
+import { battleHeat, songFor, tension, isCalm } from './score.js';
 
 const QUIET = new Set(['title', 'win', 'dead']);
 
@@ -32,7 +32,9 @@ export function createEngine(ctx, { seed = 1, missing } = {}) {
         mix.tone(paused ? 380 : undefined);
       } else {
         const low = beds.update(g);
-        mix.tone(low ? 1500 : undefined);
+        const dark = g.room?.dark && g.phase === 'wave';
+        mix.tone(dark ? 520 : low ? 1500 : undefined); // 燈滅：音樂像被蓋住
+        music.place = { room: g.room?.id, tension: tension(g), calm: isCalm(g) };
         music.play(songFor(scene, g));
         music.phase = g.boss?.phase;
         music.follow(battleHeat(g), Math.min(0.1, dt));

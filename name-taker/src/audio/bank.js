@@ -162,6 +162,56 @@ const one = {
     for (let i = 0; i < 20; i++) modes(b, 0.06 + r() ** 1.4 * 1.1, 0.15 + r() * 0.25, [[900 + r() * 2600, 1, 0.07], [1900 + r() * 3000, 0.5, 0.04]], r);
     return b;
   },
+  chime(r) { // 懸鐘：小口、清亮、收得快
+    const b = bronze(2.6, 494, 0.95, r, 1.3);
+    modes(b, 0, 0.5, [[3120, 1, 0.12], [4710, 0.7, 0.07], [6900, 0.4, 0.03]], r);
+    return add(b, decay(filter(noise(0.03, r), 'hp', 2500), 0, 0.003), 0.8);
+  },
+  chain(r) { // 鎖鏈嘩啦收緊
+    const b = buf(0.75);
+    for (let i = 0; i < 22; i++) {
+      const f = 1300 + r() * 1500;
+      modes(b, 0.55 * (i / 22) ** 0.7 + r() * 0.02, 0.25 + r() * 0.5, [[f, 1, 0.03], [f * 1.47, 0.8, 0.022], [f * 2.31, 0.6, 0.015], [f * 3.3, 0.3, 0.009]], r);
+    }
+    return modes(b, 0.55, 1, [[412, 0.8, 0.09], [977, 1, 0.08], [2140, 0.7, 0.05]], r);
+  },
+  // ---- 木、玻璃、冰 ----
+  wood: (r) => add(modes(buf(0.35), 0, 1, [[128, 1, 0.055], [223, 0.9, 0.04], [391, 0.8, 0.026], [702, 0.5, 0.014]], r), decay(filter(noise(0.1, r), 'bp', 1100, 0.7), 0, 0.012), 1.3),
+  splinter(r) { // 棺板爆開
+    const b = decay(filter(noise(1, r), 'bp', (p) => 1700 - 1200 * p, 0.6), 0, 0.05);
+    add(b, one.wood(r), 1.1);
+    for (let i = 0; i < 16; i++) { const f = 230 + r() * 700; modes(b, 0.03 + r() ** 1.5 * 0.65, 0.5 * (1 - i / 24), [[f, 1, 0.022], [f * 1.8, 0.8, 0.014], [f * 3.4, 0.5, 0.006]], r); }
+    return b;
+  },
+  glass(r) {
+    const b = decay(filter(noise(0.6, r), 'hp', 3000), 0, 0.01);
+    for (let i = 0; i < 9; i++) modes(b, r() ** 2 * 0.3, 0.3 + r() * 0.5, [[2300 + r() * 2600, 1, 0.05], [5200 + r() * 3000, 0.5, 0.025]], r);
+    return b;
+  },
+  ice(r) { // 結霜：細裂紋一路爬上去
+    const b = buf(0.6);
+    for (let i = 0; i < 30; i++) { const k = i / 30; modes(b, k ** 0.8 * 0.45, 0.25 + k * 0.5, [[2400 + k * 3600 + r() * 700, 1, 0.012 + k * 0.025], [6200 + r() * 3500, 0.4, 0.008]], r); }
+    return add(b, shape(filter(noise(0.55, r), 'hp', 4200), (p) => p * (1 - p)), 0.8);
+  },
+  iceburst(r) {
+    const b = add(decay(noise(0.8, r), 0, 0.012), sweep(0.3, 240, 90, 0.02, 0.05), 0.8);
+    for (let i = 0; i < 24; i++) modes(b, 0.005 + r() ** 1.8 * 0.5, 0.2 + r() * 0.4, [[1700 + r() * 4200, 1, 0.03], [4000 + r() * 4500, 0.5, 0.015]], r);
+    return b;
+  },
+  // ---- 吞雷管、火浪、皮 ----
+  beam(r) { // 雷柱：一整片撕過去，不是一下
+    const b = shape(filter(granular(1.1, r, 1500, 0.0011), 'hp', 900), (p) => Math.min(1, p * 60) * (1 - p) ** 2.2);
+    let ph = 0;
+    for (let i = 0; i < b.length; i++) {
+      const p = i / b.length;
+      ph += (150 - 95 * p) / SR;
+      b[i] += ((ph % 1) - 0.5) * 1.5 * (1 - p) ** 2 * Math.min(1, p * 90);
+    }
+    add(b, decay(noise(0.2, r), 0, 0.012), 2);
+    return drive(add(b, sweep(1, 210, 36, 0.09, 0.26), 0.9), 2.6);
+  },
+  firewave: (r) => shape(add(filter(noise(1.7, r), 'lp', (p) => 380 + 2600 * Math.sin(Math.PI * p) ** 2), filter(granular(1.7, r, 55, 0.007), 'bp', 1500, 0.7), 1.2), hump(0.55, 1.1)),
+  skin: (r) => shape(filter(granular(0.4, r, 130, 0.006), 'bp', (p) => 2700 - 1500 * p, 0.8), hump(0.5)),
   // ---- 風、氣 ----
   whoosh: (r) => shape(filter(noise(0.42, r), 'bp', (p) => 240 + 760 * Math.sin(Math.PI * p) ** 2, 0.9), hump(0.75, 2)),
   suck: (r) => shape(add(filter(noise(0.5, r), 'bp', (p) => 260 + 2400 * p ** 3, 1), sweep(0.5, 45, 160, 0.4, 3), 0.5), (p) => p ** 3 * Math.min(1, (1 - p) * 40)),
@@ -226,6 +276,7 @@ const loops = {
   arcs: (r) => add(filter(granular(1.5, r, 210, 0.0012), 'hp', 1700, 0.7, true), sustained(1.5, 118, 24, [{ detune: 0, vib: 2, depth: 0.05, gain: 1 }], (p) => 0.09 / p ** 0.5, r)),
   tearing: (r) => add(filter(granular(2, r, 300, 0.004), 'bp', 1500, 0.8, true), filter(granular(2, r, 45, 0.02), 'lp', 500, 0.8, true), 1.6),
   *domehum(r) { return yield* sus(2, 131, 9, voices3(1.5, 3, 0.04), (p) => [0, 0.9, 1, 0.35, 0.6, 0.3, 0.3, 0.1, 0.2, 0.1][p], r); },
+  *whine(r) { return yield* sus(2, 220, 14, voices3(1, 7, 0.05), (p) => (p % 2 ? 1 : 0.45) / p ** 0.8, r); },
   *horde(r) { // 遠處一大群死人
     const b = buf(3);
     for (let i = 0; i < 9; i++) {
@@ -247,7 +298,7 @@ const loops = {
 };
 
 /** 有音高音色的原始頻率，供換算播放速度。 */
-export const BASE = { chop: 65, bass: 65, strings: 262, choir: 131, horn: 98, flute: 392, bell: 262, great: 131, drum: 49, frame: 132 };
+export const BASE = { chop: 65, bass: 65, strings: 262, choir: 131, horn: 98, flute: 392, bell: 262, chime: 494, great: 131, drum: 49, frame: 132 };
 export const LOOPS = new Set(Object.keys(loops));
 export const NAMES = [...Object.keys(one), ...Object.keys(loops)];
 /** 分批算的順序：先介面與標題曲，再來是第一場馬上要用的。 */

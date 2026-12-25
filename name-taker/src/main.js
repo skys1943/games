@@ -41,12 +41,13 @@ function hasWebGL() {
     return false;
   }
 }
-/** ?at=boss&relics=boots,fork&names=toll：直接跳到某一段，測試用。 */
+/** ?at=boss&relics=boots,fork&names=toll、?at=3&room=pit：直接跳到某一段，測試用。 */
 function fromQuery() {
   const at = query.get('at');
   if (!at) return null;
   const list = (k) => (query.get(k) ?? '').split(',').filter(Boolean);
   const opts = { at: /^\d+$/.test(at) ? Number(at) : at, relics: list('relics') };
+  if (query.has('room')) opts.room = query.get('room');
   if (query.has('names')) opts.names = list('names');
   if (query.has('seed')) opts.seed = Number(query.get('seed')) || 1;
   return opts;
@@ -70,6 +71,7 @@ async function main() {
   let killer = null;
   let inFinale = false;
   let lessons = null;
+  let trip = { rooms: [], relics: new Set(), combos: new Set() }; // 這一場走過的房間、第一次拿到的東西
   let pending = []; // 還沒交給畫面的事件
 
   const api = {
@@ -159,7 +161,9 @@ async function main() {
   }
   function start(opts = {}) {
     audio.unlock();
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.names], ...opts });
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.names], last: save.recent(), ...opts });
+    save.begin();
+    trip = { rooms: [], relics: new Set(), combos: new Set() };
     pending = [];
     endT = 0;
     killer = null;
@@ -202,7 +206,7 @@ async function main() {
   function finish(name) {
     const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win' });
     setState(name);
-    ui.screens.show(name, { g, by: killer, broke, finale: inFinale });
+    ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip });
     audio.scene(name);
   }
   const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60 };
@@ -219,8 +223,12 @@ async function main() {
       audio.event(e, g);
       buzz(e);
       if (e.type === 'boss') audio.scene('boss');
-      if (e.type === 'relic') save.see('relics', e.id);
-      if (e.type === 'combo') save.see('combos', e.id);
+      if (e.type === 'room') trip.rooms.push({ id: e.room, elite: !!g.room?.elite });
+      if (e.type === 'relic') {
+        if (save.see('relics', e.id)) trip.relics.add(e.id);
+        save.carry(g.player.relics);
+      }
+      if (e.type === 'combo' && save.see('combos', e.id)) trip.combos.add(e.id);
       if (e.type === 'taken') save.take(e.id);
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
@@ -258,7 +266,7 @@ async function main() {
     const s = save.data.settings;
     const events = pending;
     pending = [];
-    view.render(g, events, dt, { alpha: state === 'play' && !manual ? acc / STEP : 1, menu: state === 'title', shake: s.shake, flash: s.flash, numbers: s.numbers, skip: still });
+    view.render(g, events, dt, { alpha: state === 'play' && !manual ? acc / STEP : 1, menu: state === 'title', shake: s.shake, flash: s.flash, numbers: s.numbers, skip: still, aim: state === 'play' ? input.aiming(g) : null });
   }
   function tick(now) {
     requestAnimationFrame(tick);

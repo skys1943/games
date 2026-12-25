@@ -6,7 +6,7 @@ import { createFx } from './fx.js';
 import { createCamera } from './camera.js';
 import { Post } from './post.js';
 
-const SHAKE = { toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3 };
+const SHAKE = { toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2 };
 
 function environment(renderer) {
   // 給金屬與濕石板反射：上方冷光、後方暖光、其餘近黑
@@ -67,7 +67,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     ready, scene, camera: camera.cam, renderer, get stage() { return stage; }, get fx() { return fx; },
     resize(w, h, dpr = 1) { W = Math.max(1, w); H = Math.max(1, h); D = dpr; apply(); },
     setQuality,
-    render(g, events = [], dt = 1 / 60, { alpha = 1, menu = false, shake = 1, flash: flashOn = true, numbers = true, skip = false /* 只推進動畫不繪製，預覽頁用 */ } = {}) {
+    render(g, events = [], dt = 1 / 60, { alpha = 1, menu = false, shake = 1, flash: flashOn = true, numbers = true, aim = null, skip = false /* 只推進動畫不繪製，預覽頁用 */ } = {}) {
       if (!stage) return;
       const same = g === lastG, gt = same ? g.t - lastT : 0; lastT = g.t;
       dt = Math.min(dt, 0.1); t += dt;
@@ -78,7 +78,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (menu) g = { ...g, player: { ...g.player, ...MENU }, enemies: [], thralls: [], corpses: [], drops: [], warns: [], shots: [] };
       const p = g.player;
       hero.x = p.px + (p.x - p.px) * alpha; hero.z = p.pz + (p.z - p.pz) * alpha;
-      const opt = { numbers, menu, dim: false };
+      const opt = { numbers, menu, dim: false, aim: menu ? null : aim };
       for (const e of events) {
         fx.event(e, g, opt); actors.event?.(e, g);
         let k = SHAKE[e.type] || 0;
@@ -100,6 +100,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       actors.update(g, dt, alpha, { menu });
       fx.update(g, fdt, alpha, camera.cam, opt);
       const u = post.fx;
+      { const k = g.phase === 'enter' ? g.phaseT / (g.phaseDur || 0.9) : -1; u.fade.value = menu || k < 0 ? 0 : k < 0.5 ? Math.min(1, k / 0.36) ** 1.5 : k < 0.56 ? 1 : Math.max(0, 1 - (k - 0.56) / 0.44) ** 1.5; }
       u.hurt.value = Math.max(hurt, lowHp); u.flash.value = flashOn ? flash : flash * 0.12; u.quiet.value = quiet; u.ca.value = flashOn ? ca : 0; u.left.value = menu && camera.cam.aspect > 0.8 ? 1 : 0;
       if (!skip) post.render(scene, camera.cam, dt);
     },

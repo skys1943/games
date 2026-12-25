@@ -4,14 +4,35 @@ const seeing = (g, kind) => g.enemies.some((e) => e.kind === kind && e.act !== '
 const alive = (g) => g.enemies.filter((e) => e.act !== 'spawn').length;
 const cast = (id) => (events) => events.some((e) => e.type === 'cast' && e.skill === id);
 const saw = (type) => (events) => events.some((e) => e.type === type);
+const inRoom = (id) => (g) => g.phase === 'wave' && g.room?.id === id;
 const hostileRing = (g) => g.rings.some((r) => r.hostile) || g.boss?.move === 'rings';
+
+const pouncing = (g) => g.enemies.some((e) => e.kind === 'ghoul' && e.act === 'windup' && Math.hypot(e.x - g.player.x, e.z - g.player.z) <= 7);
+const READ = 3; // 蹲下只有半秒，字要留夠久才讀得完
 
 // when：現在用不用得到；done：這一步有沒有做到
 const LESSONS = [
   { id: 'take', when: (g) => g.phase === 'take', done: saw('take') },
   { id: 'toll', when: (g) => g.phase === 'finale' && g.player.cd.name.id, done: cast('name') },
+  { id: 'ghoul', when: (g, me) => me.left > 0, done: (events, g, me, dt) => {
+    me.left = pouncing(g) ? READ : Math.max(0, (me.left ?? 0) - dt);
+    return me.left > 0 && events.some((e) => e.type === 'roll' || e.type === 'dashStart');
+  } },
   { id: 'dome', when: (g) => (g.boss?.dome ?? 0) > 0, done: saw('domeBreak') },
   { id: 'roll', when: hostileRing, done: (events, g, me) => hostileRing(g) && events.some((e) => e.type === 'roll' || e.type === 'dashStart') && (me.rolled = true) },
+  { id: 'leash', when: (g) => g.player.cd.raise?.again > 0, done: saw('leash') },
+  { id: 'door', when: (g) => g.phase === 'door' && g.doors?.length, done: saw('enter') },
+  { id: 'coffin', when: (g, me) => me.left > 0, done: (events, g, me, dt) => {
+    const hit = events.some((e) => e.type === 'block' && g.arena?.props?.some((o) => o.kind === 'coffin' && o.id === e.id));
+    me.left = hit ? READ : Math.max(0, (me.left ?? 0) - dt);
+    return events.some((e) => e.type === 'coffinHit');
+  } },
+  // 每種新房第一次進去教一句
+  { id: 'pit', when: inRoom('pit'), done: (events, g) => inRoom('pit')(g) && events.some((e) => e.type === 'fall' || e.type === 'dashStart') },
+  { id: 'bells', when: inRoom('bells'), done: saw('bellHit') },
+  { id: 'hold', when: inRoom('hold'), done: (events, g) => inRoom('hold')(g) && g.room.t > 9 },
+  { id: 'crypt', when: inRoom('crypt'), done: saw('coffinBreak') },
+  { id: 'beam', when: (g) => g.phase === 'wave' && g.player.relics?.includes('beam'), done: saw('beam') },
   { id: 'relic', when: (g) => g.phase === 'relic' && g.drops.length, done: saw('relic') },
   { id: 'move', when: () => true, done: (events, g, me) => {
     me.from ??= { x: g.player.x, z: g.player.z };
@@ -27,6 +48,7 @@ const LESSONS = [
 export function createLessons(learned, onLearn) {
   const left = LESSONS.filter((l) => !learned.includes(l.id));
   const memory = {};
+  const useful = (l, g) => l.when(g, (memory[l.id] ??= {}));
   let current = null;
   let wait = 0; // 剛做到的那句還要亮多久
   return {
@@ -37,7 +59,7 @@ export function createLessons(learned, onLearn) {
       for (let i = left.length - 1; i >= 0; i--) {
         const l = left[i];
         // 還沒教到就自己會了，也算學會；免得老手一直被念
-        if (!l.done(events, g, (memory[l.id] ??= {}))) continue;
+        if (!l.done(events, g, (memory[l.id] ??= {}), dt)) continue;
         left.splice(i, 1);
         onLearn(l.id);
         if (current === l) wait = HOLD;
@@ -47,9 +69,9 @@ export function createLessons(learned, onLearn) {
         if (wait > 0) return;
         current = null;
       }
-      const urgent = left.find((l) => l.when(g));
+      const urgent = left.find((l) => useful(l, g));
       // 緊急的（列在前面）可以插隊；其餘的一旦出現就留到做完，除非用不到了
-      if (!current || !current.when(g) || left.indexOf(urgent) < left.indexOf(current)) current = urgent ?? null;
+      if (!current || !useful(current, g) || left.indexOf(urgent) < left.indexOf(current)) current = urgent ?? null;
     },
   };
 }

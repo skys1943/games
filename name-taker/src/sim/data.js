@@ -2,7 +2,7 @@
 export const STEP = 1 / 60
 
 export const SKILLS = {
-  bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '瞬發的雷，跳三個敵人。盾牌正面擋得住。', charges: 3, cd: 2, gap: 0.28, range: 12, dmg: 32, jumps: 3, jumpR: 4.5, act: 0.22 },
+  bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '瞬發的雷，跳三個敵人。打在盾牌正面會彈回來。', charges: 3, cd: 2.8, gap: 0.28, range: 12, dmg: 42, jumps: 3, jumpR: 4.5, act: 0.22 },
   dash: { id: 'dash', name: '斬行', key: '右鍵', desc: '朝準心衝過去，穿過敵人、破盾，殺人退冷卻。', cd: 3, len: 6.5, dmg: 30, act: 0.2, refund: 0.5, refundMax: 1, w: 1.15, backDmg: 16 },
   rain: { id: 'rain', name: '火雨', key: 'Q', desc: '指定地點落火四秒，盾牌擋不住。', cd: 5.8, r: 3, dur: 4, delay: 0.5, dmg: 7, tick: 0.4, range: 12, act: 0.32 },
   raise: { id: 'raise', name: '起屍', key: 'E', desc: '地裡爬出亡僕替你挨打，旁邊屍體越多爬出越多。', cd: 8, life: 10, taunt: 6, range: 10, act: 0.36, n: 2, max: 4, hp: 32, dmg: 8 },
@@ -10,13 +10,24 @@ export const SKILLS = {
   toll: { id: 'toll', name: '喪鐘', key: 'R', desc: '巨鐘砸下，連響三圈，震碎所有盾。', cd: 16, act: 0.7, delay: 0.35, gap: 0.35, r: [2.5, 4.5, 6.5], dmg: 40 },
 }
 
+// skill＝改哪一招
 export const RELICS = {
-  fork: { id: 'fork', name: '岔舌戒', slot: '戒指', desc: '鏈雷每打中一個，就分岔成兩道。' },
-  cloak: { id: 'cloak', name: '隨行火袍', slot: '披風', desc: '火雨跟著你走，燒得更久。' },
-  boots: { id: 'boots', name: '焦痕長靴', slot: '靴子', desc: '斬行沿路留下四秒火牆。' },
-  rod: { id: 'rod', name: '引雷釘', slot: '護符', desc: '鏈雷能打自己的亡僕，亡僕炸出一圈雷，不會受傷。' },
-  hilt: { id: 'hilt', name: '回身斬柄', slot: '手套', desc: '斬行後 1.2 秒內再按一次，斬回起點。' },
-  mask: { id: 'mask', name: '殉葬面具', slot: '頭盔', desc: '亡僕倒下或時間到，就爆炸。' },
+  fork: { id: 'fork', skill: 'bolt', name: '岔舌戒', slot: '戒指', desc: '鏈雷每打中一個，就分岔成兩道。' },
+  cloak: { id: 'cloak', skill: 'rain', name: '隨行火袍', slot: '披風', desc: '火雨跟著你走，燒得更久。' },
+  boots: { id: 'boots', skill: 'dash', name: '焦痕長靴', slot: '靴子', desc: '斬行沿路留下四秒火牆。' },
+  rod: { id: 'rod', skill: 'bolt', name: '引雷釘', slot: '護符', desc: '鏈雷能打自己的亡僕，亡僕炸出一圈雷，不會受傷。' },
+  hilt: { id: 'hilt', skill: 'dash', name: '回身斬柄', slot: '手套', desc: '斬行後 1.2 秒內再按一次，斬回起點。' },
+  mask: { id: 'mask', skill: 'raise', name: '殉葬面具', slot: '頭盔', desc: '亡僕倒下或時間到，就爆炸。' },
+  orb: { id: 'orb', skill: 'bolt', name: '遊魂珠', slot: '項鍊', desc: '鏈雷最後一個目標身上留下雷球，持續電附近的敵人。' },
+  beam: { id: 'beam', skill: 'bolt', name: '吞雷管', slot: '手甲', desc: '三格全滿時按住鏈雷蓄力，放開射出貫穿整排的雷柱。' },
+  echo: { id: 'echo', skill: 'dash', name: '遲來的影', slot: '肩甲', desc: '斬行後 0.8 秒，影子照原路再斬一次。' },
+  hook: { id: 'hook', skill: 'dash', name: '拖屍鉤', slot: '腰帶', desc: '斬過的小怪被拖到終點，堆成一團。' },
+  wave: { id: 'wave', skill: 'rain', name: '傾火壺', slot: '腰瓶', desc: '火雨變成往準心推進的火浪，推著小怪走。' },
+  crown: { id: 'crown', skill: 'rain', name: '灰燼冠', slot: '頭冠', desc: '火雨結束時，把附近敵人吸到中心再爆開。' },
+  giant: { id: 'giant', skill: 'raise', name: '縫屍線', slot: '針', desc: '亡僕縫成一具會砸地的巨屍，屍體越多越大。' },
+  leash: { id: 'leash', skill: 'raise', name: '牽魂索', slot: '鎖鏈', desc: '再按一次起屍，亡僕全撲向準心，撞飛敵人。' },
+  frost: { id: 'frost', skill: 'roll', name: '霜骨踝', slot: '腳環', desc: '翻滾沿路結霜，踩到會凍住，凍住時挨打更痛。' },
+  decoy: { id: 'decoy', skill: 'roll', name: '蛻下的皮', slot: '內襯', desc: '翻滾原地留下假人兩秒，敵人改打它。每五秒一具。' },
 }
 
 const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })
@@ -29,6 +40,18 @@ export const COMBOS = {
   'hilt+rod': C('hilt+rod', '換位', '斬行穿過亡僕，亡僕跟著斬一次。'),
   'mask+rod': C('mask+rod', '連環殉', '鏈雷打中亡僕就引爆，並馬上補一具。'),
   'cloak+rod': C('cloak+rod', '雷雨', '火雨裡每半秒落一道雷。'),
+  'beam+fork': C('beam+fork', '雷樹', '雷柱打中的每個人，各再分出兩道雷。'),
+  'orb+rod': C('orb+rod', '牽雷', '雷球黏在亡僕身上，跟著他走。'),
+  'boots+echo': C('boots+echo', '雙焰', '影子斬過時，兩側也燒起火牆。'),
+  'crown+hook': C('crown+hook', '聚殮', '斬行時，火雨移到斬行的終點。'),
+  'frost+hook': C('frost+hook', '冰串', '被拖到終點的敵人全部凍住。'),
+  'orb+wave': C('orb+wave', '雷鋒', '火浪推過時，沿路放電。'),
+  'crown+mask': C('crown+mask', '葬火', '亡僕爆炸前，先把附近敵人吸過去。'),
+  'giant+rod': C('giant+rod', '雷屍', '鏈雷打中巨屍，他立刻砸地放一圈雷。'),
+  'boots+giant': C('boots+giant', '火蹄', '巨屍砸過的地方留下火圈。'),
+  'leash+mask': C('leash+mask', '人肉火藥', '亡僕撲到定點就爆炸。'),
+  'fork+frost': C('fork+frost', '霜導', '鏈雷打凍住的敵人，不算跳躍次數。'),
+  'decoy+mask': C('decoy+mask', '假屍', '假人消失時爆炸。'),
 }
 export const comboOf = (a, b) => COMBOS[a + '+' + b] || COMBOS[b + '+' + a] || null
 
@@ -49,33 +72,9 @@ export const MOVES = {
   knock: { id: 'knock', name: '叩墓', desc: '敲地叫出爬屍。', windup: 0.9, dmg: 0 },
 }
 
-// 每波的小批。場上剩 next 隻以下就來下一批；過了 wait 秒也會來（一招清不完就會越積越多）。
-// 菁英還站著，死人就會一直從墓裡爬出來（more，每 every 秒一批）。
-export const WAVES = [
-  { name: '爬屍', elite: '啃名者 莫葛', every: 5.5, more: { crawler: 8, ghoul: 2 }, batches: [
-    { at: { crawler: 14 }, next: 4, wait: 5.0 },
-    { at: { crawler: 12, ghoul: 3 }, next: 6, wait: 5.8 },
-    { at: { crawler: 18 }, next: 6, wait: 5.8 },
-    { at: { crawler: 9, ghoul: 6 }, next: 6, wait: 6.5 },
-    { at: { crawler: 18, ghoul: 3 }, next: 7, wait: 6.5 },
-    { at: { crawler: 12, ghoul: 5 }, elite: 'ghoul', next: 0, wait: 99 },
-  ] },
-  { name: '盾列', elite: '不退的 赫敦', every: 6, more: { shield: 1, crawler: 8, ghoul: 3 }, batches: [
-    { at: { shield: 3, crawler: 12 }, next: 6, wait: 5.7 },
-    { at: { shield: 5, ghoul: 8 }, next: 6, wait: 6.3 },
-    { at: { crawler: 15, shield: 4, ghoul: 2 }, next: 7, wait: 6.3 },
-    { at: { shield: 5, ghoul: 7, crawler: 5 }, next: 7, wait: 6.9 },
-    { at: { shield: 5, ghoul: 6, crawler: 12 }, elite: 'shield', next: 0, wait: 99 },
-  ] },
-  { name: '送葬', elite: '念名人 奧榭', every: 6, more: { caster: 2, crawler: 8, ghoul: 2 }, batches: [
-    { at: { caster: 3, crawler: 14 }, next: 7, wait: 5.5 },
-    { at: { shield: 4, caster: 5, ghoul: 8 }, next: 7, wait: 6.1 },
-    { at: { crawler: 20, ghoul: 5, caster: 5 }, next: 9, wait: 5.8 },
-    { at: { shield: 5, caster: 6, crawler: 10, ghoul: 2 }, elite: 'caster', next: 0, wait: 99 },
-  ] },
-]
+// 波次、房型、門與掉落在 rooms.js
 export const SHIELD_BACK = 2.6 // 盾被撞開後，幾秒重新舉起
 export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打盾屍只有三成傷害，要換別招收掉
 export const MAX_ALIVE = 64
 export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
-export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [15, 15, 50], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }

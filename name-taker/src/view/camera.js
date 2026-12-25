@@ -29,11 +29,12 @@ export function createCamera() {
         if (n > 0) { const m = Math.hypot(ex, ez) / n, w = Math.min(1.3, m * 0.24) / (m || 1) / n; x += ex * w; z += ez * w; h += Math.min(1, far * 0.12); }
         if (g.phase === 'boss' || g.phase === 'bossIntro') { h = 15; const b = g.boss; if (b) { const w = g.phase === 'bossIntro' ? 0.75 : 0.42; x += (b.x - x) * w; z += (b.z - z) * w - 1; if (g.phase === 'bossIntro') { h = 11.5; pitch = 40; y = 1.8; spd = 3; } } }
         if ((g.phase === 'take' || g.phase === 'taking') && g.boss) { const w = g.phase === 'taking' ? 0.55 : 0.3; x += (g.boss.x - x) * w; z += (g.boss.z - z) * w; if (g.phase === 'taking') { h = 8.4; pitch = 38; y = 2; spd = 3.2; } else h = 11; }
+        if (g.phase === 'door' && g.doors?.length) { h += 1.6; z += (-9 - z) * 0.3; } // 門亮了，往北帶一點
         if (g.phase === 'dead') { h = 9; spd = 1.5; }
         // 直向：至少看得到左右各 4.4 公尺（頭目 4.8）；窄高時主角略往上放，避開拇指
         h = Math.max(h, (g.phase === 'taking' ? 6 : g.phase === 'boss' ? 9.6 : 8.8) / a);
         const hw = Math.max(4.5, 19.5 - h * a * 0.5);
-        x = clamp(x, -hw, hw); { const zl = Math.max(4.6, 14 - h / 1.576); z = clamp(z, -zl, zl + 0.5); }
+        x = clamp(x, -hw, hw); { const zl = Math.max(4.6, 14 - h / 1.576), up = g.boss && g.phase === 'boss' ? clamp(-g.boss.z - 4.5, 0, 5.5) : 0; z = clamp(z - up * 0.35, -zl - up * 0.55, zl + 0.5); h += up * 0.42; }
         if (a < 0.8) z += h * 0.09;
       }
       const s = f.first ? 1 : 1 - Math.exp(-dt * spd), s2 = f.first ? 1 : 1 - Math.exp(-dt * 3);

@@ -20,20 +20,27 @@ export function tempo(song, phase = 1) {
 
 /** 戰鬥曲各層在 0..1 緊張度下的音量。base 永遠在。 */
 const GATES = { perc: [0.1, 0.24], strings: [0.3, 0.46], horn: [0.5, 0.66], choir: [0.7, 0.88] };
-export const LAYERS = ['base', ...Object.keys(GATES)];
-export function layerGain(layer, heat) {
-  if (layer === 'base') return 1;
+export const LAYERS = ['base', 'room', ...Object.keys(GATES)];
+/** calm＝清完房間、等你選門：底鼓退後，只剩房間的氣氛。 */
+export function layerGain(layer, heat, calm = false) {
+  if (layer === 'room') return 1;
+  if (layer === 'base') return calm ? 0.4 : 1;
+  if (calm) return 0;
   const [a, b] = GATES[layer];
   return Math.max(0, Math.min(1, (heat - a) / (b - a)));
 }
 
-/** 戰況 → 緊張度：第幾波、場上敵人數、菁英。選裝備時退到最低。 */
+const CALM = new Set(['relic', 'door', 'enter']);
+export const isCalm = (g) => CALM.has(g.phase);
+/** 守燈剩的時間 → 0..1，越接近尾聲越緊；其他房間為 0。 */
+export const tension = (g) => (g.room?.id === 'hold' && g.phase === 'wave' ? Math.max(0, Math.min(1, 1 - (g.room.goal ?? 35) / 35)) : 0);
+/** 戰況 → 緊張度：第幾間、場上敵人數、菁英、守燈倒數。選裝備與選門時退到最低。 */
 export function battleHeat(g) {
-  if (g.phase === 'relic') return 0.04;
+  if (isCalm(g)) return 0.04;
   const n = g.enemies?.length || 0;
-  const wave = [0.08, 0.08, 0.26, 0.4][Math.min(3, g.wave || 0)];
+  const wave = [0.08, 0.08, 0.18, 0.28, 0.36, 0.44][Math.min(5, g.wave || 0)];
   const elite = g.enemies?.some?.((e) => e.elite) ? 0.14 : 0;
-  return Math.min(1, wave + Math.min(0.5, n * 0.02) + elite);
+  return Math.min(1, wave + Math.min(0.5, n * 0.014) + elite + tension(g) * 0.25);
 }
 
 /** 遊戲狀態 → 現在該放哪一首。base 是外殼呼叫 scene() 指定的。 */
@@ -75,17 +82,20 @@ function title(w, bar) {
 // ---------- 戰鬥：12/8，大鼓像很多人一起走路 ----------
 const GALLOP = [[36, 0, 0, 36, 0, 39, 36, 0, 0, 43, 0, 42], [36, 0, 36, 39, 0, 36, 44, 0, 43, 42, 0, 39]];
 const CALL = [[[0, 48, 6], [6, 55, 6]], [[0, 56, 3], [3, 54, 3], [6, 55, 6]], [[0, 60, 6], [6, 58, 6]], [[0, 56, 6], [6, 54, 3], [9, 55, 3]]];
-function battle(w, bar, _o, r) {
+function battle(w, bar, o, r) {
+  ROOM_LAYER[Object.hasOwn(ROOM_LAYER, o.room) ? o.room : 'hall'](w, bar % 32, o);
   const b = bar % 32;
   const sec = 'AABACCBD'[b >> 2];
   const in4 = b % 4;
   const shift = { A: [0, 0, 0, -1], B: [0, -4, -2, -1], C: [5, 5, 0, 0], D: [-4, -2, 0, 1] }[sec][in4];
   GALLOP[sec === 'A' ? 0 : 1].forEach((m, i) => {
-    if (m) w(i, 'chop', 'base', m + shift, 0.9, i % 6 === 0 ? 1 : i % 3 === 0 ? 0.85 : 0.6);
+    if (m && o.room !== 'bells' && !(o.room === 'pit' && i % 3)) w(i, 'chop', 'base', m + shift, 0.9, i % 6 === 0 ? 1 : i % 3 === 0 ? 0.85 : 0.6);
   });
-  w(0, 'bass', 'base', 36 + shift, 12.4, 0.42);
+  if (o.room !== 'bells') w(0, 'bass', 'base', 36 + shift, 12.4, 0.42);
   const drum = sec === 'D' ? [[0, 1], [2, 0.6], [3, 0.85], [6, 1], [8, 0.6], [9, 0.9], [11, 0.7]] : sec === 'B' ? [[0, 1], [3, 0.7], [5, 0.6], [6, 0.95], [9, 0.8]] : [[0, 1], [5, 0.55], [6, 0.9], [11, 0.5]];
-  for (const [t, v] of drum) w(t, 'drum', 'base', 31, 2, v);
+  // 斷橋把鼓抽空，懸鐘半速，棺列改成慢步的儀式鼓
+  const beat = o.room === 'pit' ? [[0, 1], [6, 0.5]] : o.room === 'bells' ? (b % 2 ? [[6, 0.6]] : [[0, 0.8]]) : o.room === 'crypt' ? [[0, 1], [1, 0.5], [6, 0.9]] : drum;
+  for (const [t, v] of beat) w(t, 'drum', 'base', 31, 2, v);
   // 框鼓與骨片
   for (const t of [3, 9]) w(t, 'frame', 'perc', 48, 1, 0.9);
   for (let i = 0; i < 12; i++) {
@@ -100,6 +110,33 @@ function battle(w, bar, _o, r) {
   w.chord(0, 'choir', 'choir', [48 + shift, 55 + shift, 60 + shift, 63 + shift], 12, 1);
   if (b % 8 === 0) w(0, 'toll', 'base', 36, 12, 0.5);
 }
+
+// 每種房間自己的一層，疊在同一首戰鬥曲上
+const ROOM_LAYER = {
+  hall() {},
+  pit(w, b) { // 斷橋：風從底下吹上來，笛子在對岸
+    if (b % 2 === 0) w(0, 'gale', 'room', 0, 26, 1);
+    w.line('flute', 'room', [[[0, 67, 5], [6, 66, 5]], [], [[0, 72, 9]], [[3, 63, 7]]][b % 4], 0, 0.5);
+  },
+  bells(w, b) { // 懸鐘：遠處一串鐘，永遠差半拍
+    // 鐘琴走高音旋律；低弦停掉，拍子改成一小節四下（跟 12/8 的三連錯開）
+    const tune = [[72, 79, 78, 75], [80, 79, null, 74], [84, null, 82, 79], [80, 78, 79, null]][b % 4];
+    tune.forEach((m, i) => { if (m) w(i * 3, 'farbell', 'room', m, 6, 1 - i * 0.12); });
+    if (b % 2) w(10.5, 'farbell', 'room', 91, 3, 0.4);
+    if (b % 4 === 0) w(0, 'farbell', 'room', 48, 12, 0.7);
+  },
+  hold(w, b, o) { // 守燈：滴答越來越密，弦一直往上頂
+    const n = o.tension > 0.75 ? 12 : o.tension > 0.4 ? 6 : 4;
+    for (let i = 0; i < n; i++) w((i * 12) / n, 'tock', 'room', i % 2 ? 63 : 60, 0.4, 0.7 + o.tension * 0.4);
+    const up = Math.round(o.tension * 9);
+    w.chord(0, 'strings', 'room', [60 + up, 61 + up], 11.8, 0.35 + o.tension * 0.7);
+  },
+  crypt(w, b) { // 棺列：低音詠唱，像棺材裡的人在唸
+    const c = [[[0, 36, 5], [6, 39, 2.6], [9, 38, 2.6]], [[0, 36, 11]], [[0, 36, 5], [6, 42, 2.6], [9, 41, 2.6]], [[0, 39, 5], [6, 36, 5]]][b % 4];
+    w.line('chant', 'room', c, 0, 1);
+    w.line('chant', 'room', c, 7, 0.6);
+  },
+};
 
 // ---------- 喪鐘王：4/4，三段越來越快、越來越厚；每四小節他自己的鐘敲一下 ----------
 function boss(w, bar, { phase = 1 }, r) {
@@ -206,9 +243,9 @@ function dead(w, bar) {
 }
 
 const WRITERS = { title, battle, boss, kneel, finale, win, dead };
-export function barNotes(song, bar, { phase = 1 } = {}) {
+export function barNotes(song, bar, { phase = 1, room = 'hall', tension: tight = 0 } = {}) {
   const w = writer();
-  const opts = { phase: Math.max(1, Math.min(3, phase)) };
+  const opts = { phase: Math.max(1, Math.min(3, phase)), room, tension: tight };
   WRITERS[song](w, bar, opts, rng(bar * 137 + song.length * 19));
   return w.out.sort((a, b) => a.t - b.t);
 }

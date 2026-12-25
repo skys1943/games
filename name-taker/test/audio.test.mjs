@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createAudio } from '../src/audio/index.js';
 import { NAMES, LOOPS, WARM, sample } from '../src/audio/bank.js';
-import { SONGS, LAYERS, barNotes, battleHeat, layerGain, songFor, tempo } from '../src/audio/score.js';
+import { SONGS, LAYERS, barNotes, battleHeat, layerGain, songFor, tempo, tension } from '../src/audio/score.js';
 import { bedLevels, heartGap } from '../src/audio/beds.js';
 
 const EVENTS = [
@@ -21,22 +21,29 @@ const EVENTS = [
   { type: 'hurt', dmg: 20, hp: 50 }, { type: 'roll' }, { type: 'shoot' },
   ...['bite', 'leap', 'smash', 'orbs', 'curse', 'slam', 'sweep', 'rings', 'bells', 'dome', 'knock'].map((move) => ({ type: 'warn', move })),
   ...['leap', 'smash', 'curse', 'slam', 'sweep', 'bells', 'knock'].map((move) => ({ type: 'land', move, r: 2 })),
-  { type: 'wave', n: 1, max: 3 }, { type: 'clear', n: 1 }, { type: 'drop', relic: 'fork' }, { type: 'relic', id: 'fork' }, { type: 'combo', id: 'boots+fork' },
+  ...['bellHit', 'coffinHit', 'coffinBreak', 'lampOut', 'fall', 'freeze', 'shatter', 'orb', 'beam', 'echoDash', 'wave2', 'decoy', 'decoyEnd', 'doors', 'enter'].map((type) => ({ type, id: 1 })),
+  { type: 'lampHit', hp: 600 }, { type: 'hook', n: 5 }, { type: 'implode', r: 5 }, { type: 'giantSlam', r: 3 }, { type: 'leash', n: 3, tx: 0, tz: 0 }, { type: 'heal', n: 35 },
+  { type: 'bolt', source: 'orb', pts: [] }, ...['hall', 'pit', 'bells', 'hold', 'crypt', 'boss'].map((room) => ({ type: 'room', room })),
+  { type: 'wave', n: 1, max: 5 }, { type: 'clear', n: 1 }, { type: 'drop', relic: 'fork' }, { type: 'relic', id: 'fork' }, { type: 'combo', id: 'boots+fork' },
   { type: 'boss' }, { type: 'bossPhase', n: 2 }, { type: 'bossPhase', n: 3 }, { type: 'domeBreak' }, { type: 'domeBurst' }, { type: 'bossKneel' },
   { type: 'take', id: 'toll' }, { type: 'taken', id: 'toll' }, { type: 'finale' }, { type: 'win' }, { type: 'dead', by: 'slam' }, { type: 'click' }, { type: 'hover' },
 ].map((e) => ({ x: 2, z: 1, ...e }));
 const SILENT = new Set(['bossMove']); // 招式聲由同時送出的 warn 負責
-const label = (e) => [e.type, e.skill, e.source, e.move, e.n, e.hostile && 'boss', e.back && 'back', e.elite && 'elite'].filter(Boolean).join(':');
+const label = (e) => [e.type, e.skill, e.source, e.move, e.room, e.n, e.hostile && 'boss', e.back && 'back', e.elite && 'elite'].filter(Boolean).join(':');
 
 const foes = (n) => Array.from({ length: n }, (_, id) => ({ id, kind: 'crawler', x: 3, z: 0 }));
 const game = (over = {}) => ({ phase: 'wave', wave: 1, waveMax: 3, enemies: [], rains: [], walls: [], web: [], player: { x: 0, z: 0, hp: 100, hpMax: 100 }, ...over });
 
 test('契約裡的每個事件都有對應', async () => {
   const { readFile } = await import('node:fs/promises');
-  const doc = await readFile(new URL('../docs/contract.md', import.meta.url), 'utf8');
+  const { readdir } = await import('node:fs/promises');
+  const read = (p) => readFile(new URL(p, import.meta.url), 'utf8');
+  const doc = await read('../docs/contract.md');
   const part = doc.slice(doc.indexOf('## 事件'), doc.indexOf('## view/index.js'));
   const names = [...part.matchAll(/`([a-zA-Z]+)`/g)].map((m) => m[1]);
-  assert.ok(names.length > 35, `只讀到 ${names.length} 個`);
+  // 文件之外，也看規則實際送出什麼
+  for (const f of await readdir(new URL('../src/sim/', import.meta.url))) names.push(...[...(await read('../src/sim/' + f)).matchAll(/emit\(g, '(\w+)'/g)].map((m) => m[1]));
+  assert.ok(names.length > 90, `只讀到 ${names.length} 個`);
   const have = new Set(EVENTS.map((e) => e.type));
   assert.deepEqual(names.filter((n) => !have.has(n) && !SILENT.has(n)), []);
 });
@@ -106,10 +113,15 @@ test('樂譜：音符合法；頭目曲逐段加快加厚', () => {
 
 test('戰鬥音樂：波數與敵人數越高層數越多；撕名、屍潮自動換曲', () => {
   const layers = (g) => LAYERS.filter((l) => layerGain(l, battleHeat(game(g))) > 0.1).length;
-  assert.equal(layers({ phase: 'relic', wave: 3 }), 1);
+  for (const phase of ['relic', 'door', 'enter']) assert.equal(layers({ phase, wave: 5, enemies: foes(20) }), 2); // 只剩底層與房間氣氛
+  assert.ok(layerGain('base', 0, true) < 0.6 && layerGain('choir', 1, true) === 0);
   assert.ok(layers({ wave: 1, enemies: foes(6) }) < layers({ wave: 1, enemies: foes(20) }));
   assert.ok(layers({ wave: 1, enemies: foes(12) }) < layers({ wave: 3, enemies: foes(12) }));
-  assert.equal(layers({ wave: 3, enemies: foes(25) }), LAYERS.length);
+  assert.equal(layers({ wave: 5, enemies: foes(25) }), LAYERS.length);
+  const rooms = ['hall', 'pit', 'bells', 'hold', 'crypt'].map((room) => JSON.stringify(Array.from({ length: 4 }, (_, b) => barNotes('battle', b, { room })).flat().filter((n) => n.l === 'room')));
+  assert.equal(new Set(rooms).size, 5);
+  const hold = (goal) => { const g = game({ room: { id: 'hold', goal } }); return barNotes('battle', 0, { room: 'hold', tension: tension(g) }).filter((n) => n.i === 'tock').length; };
+  assert.ok(hold(35) < hold(18) && hold(18) < hold(3), '守燈倒數要越來越密');
   assert.equal(songFor('boss', { phase: 'taking' }), 'kneel');
   assert.equal(songFor('battle', { phase: 'finale' }), 'finale');
   assert.equal(songFor('title', { phase: 'finale' }), 'title');
@@ -119,6 +131,12 @@ test('持續聲：火跟著 g.rains、撕名漸強、鐘罩越滿越響、心跳
   const rain = (t) => bedLevels(game({ rains: [{ x: 0, z: 0, r: 3, t, dur: 4 }] })).gain.fire;
   assert.equal(bedLevels(game()).gain.fire, 0);
   assert.ok(rain(2) > 0.3 && rain(3.95) < rain(2) / 2);
+  const orb = (o) => bedLevels(game({ orbs: o })).gain.arcs;
+  assert.ok(orb([]) === 0 && orb([{ x: 0, z: 0, t: 1, dur: 2.5 }]) > 0.1);
+  const charge = (c) => bedLevels(game({ player: { x: 0, z: 0, hp: 9, hpMax: 9, charge: c } }));
+  assert.equal(charge(0).gain.whine, 0);
+  assert.ok(charge(0.3).gain.whine < charge(1).gain.whine && charge(0.3).rate.whine < charge(1).rate.whine);
+  assert.ok(bedLevels(game({ waves: [{ x: 0, z: 0, t: 0.3, dur: 1 }] })).gain.fire > 0.3);
   const tear = (phaseT) => bedLevels(game({ phase: 'taking', phaseT, phaseDur: 2 })).gain.tearing;
   assert.ok(tear(0.2) < tear(1) && tear(1) < tear(1.9));
   const dome = (actT) => bedLevels(game({ phase: 'boss', boss: { move: 'dome', act: 'windup', actT, actDur: 4 } })).gain.domehum;
@@ -164,16 +182,16 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
       return out;
     }, list);
     const songPlan = [
-      ['title'], ['battle', { wave: 1, n: 4 }], ['battle', { wave: 3, n: 25 }], ['boss', { phase: 1 }], ['boss', { phase: 2 }], ['boss', { phase: 3 }], ['kneel'], ['finale'], ['win'], ['dead'],
+      ['title'], ['battle', { wave: 1, n: 4 }], ['battle', { wave: 5, n: 25 }], ...['pit', 'bells', 'hold', 'crypt'].map((room) => ['battle', { wave: 2, n: 4, room }]), ['boss', { phase: 1 }], ['boss', { phase: 2 }], ['boss', { phase: 3 }], ['kneel'], ['finale'], ['win'], ['dead'],
     ];
     const songs = async (page, plan) => page.evaluate(async (plan) => {
       const out = [];
       for (const [name, o = {}] of plan) {
-        const state = o.n ? () => ({ phase: 'wave', wave: o.wave, player: { x: 0, z: 0, hp: 1, hpMax: 1 }, enemies: Array.from({ length: Math.min(10, o.n) }, () => ({})).concat(Array(Math.max(0, o.n - 10)).fill({})) }) : undefined;
+        const state = o.n ? () => ({ phase: 'wave', wave: o.wave, room: { id: o.room || 'hall', goal: 20 }, player: { x: 0, z: 0, hp: 1, hpMax: 1 }, enemies: Array.from({ length: Math.min(10, o.n) }, () => ({})).concat(Array(Math.max(0, o.n - 10)).fill({})) }) : undefined;
         let drops = 0;
         const r = await A.renderScene(name, 16, { state, phase: o.phase, rate: 32000, step: 1 / 20 , spy: (en) => { drops = en.mix.dropped.music; } });
         const m = A.measure(r);
-        out.push({ ...m, name: [name, o.phase, o.n].filter(Boolean).join(':'), drops, bands: A.bands(r.left, r.rate).map((x) => x.share) });
+        out.push({ ...m, name: [name, o.phase, o.room, o.n].filter(Boolean).join(':'), drops, bands: A.bands(r.left, r.rate).map((x) => x.share) });
       }
       return out;
     }, plan);
@@ -182,7 +200,8 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
     const storm = async (page) => page.evaluate(async (list) => {
       let voices = 0;
       const nodes = [];
-      const g = { phase: 'boss', player: { x: 0, z: 0, hp: 10, hpMax: 100 }, boss: { phase: 3 }, enemies: Array(60).fill({}), rains: Array.from({ length: 6 }, () => ({ x: 0, z: 0, t: 1, dur: 4 })), walls: [], web: [{}, {}] };
+      const g = { phase: 'boss', player: { x: 0, z: 0, hp: 10, hpMax: 100 }, boss: { phase: 3 }, enemies: Array(60).fill({}), rains: Array.from({ length: 6 }, () => ({ x: 0, z: 0, t: 1, dur: 4 })), walls: [], web: [{}, {}], orbs: [{ x: 0, z: 0, t: 1, dur: 3 }], waves: [{ x: 0, z: 0, t: 0.2, dur: 1 }] };
+      g.player.charge = 1;
       const hits = Array.from({ length: 30 }, (_, i) => ({ type: 'hit', kind: 'crawler', x: i % 9, z: 0, dmg: 90, crit: true, source: ['bolt', 'dash', 'rain', 'toll'][i % 4] }));
       let begun = false;
       const r = await A.render(10, (en) => {
@@ -240,8 +259,10 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
         warns[move] = Math.max(...w.slice(40, 48).map((v, i) => v - base[40 + i]));
       }
       const paused = (on) => { let begun; return A.render(5, (en, t) => { if (!begun) { begun = true; en.scene('boss'); } if (t > 1) en.pause(on); }, o); };
+      const lamp = (dark) => { let begun; return A.render(6, (en) => { if (!begun) { begun = true; en.scene('battle'); } en.update({ phase: 'wave', wave: 2, room: { id: 'hold', goal: 20, dark }, player: { x: 0, z: 0, hp: 1, hpMax: 1 }, enemies: Array(8).fill({}) }, 1 / 20); }, o); };
+      const [lit, dark] = [hi(await lamp(false)), hi(await lamp(true))];
       const taking = mid(await A.render(2, (en, t) => en.update({ phase: 'taking', phaseT: t, phaseDur: 2, player: { x: 0, z: 0, hp: 1, hpMax: 1 } }, 1 / 20), { ...o, volumes: { music: 0 } }));
-      return { warns, open: hi(await paused(false)), shut: hi(await paused(true)), taking: [4, 11, 18].map((i) => taking[i]) };
+      return { warns, lit, dark, open: hi(await paused(false)), shut: hi(await paused(true)), taking: [4, 11, 18].map((i) => taking[i]) };
     });
 
     const quarter = (list, i, n) => list.filter((_, k) => k % n === i);
@@ -295,6 +316,7 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
 
     for (const [move, d] of Object.entries(rest.rel.warns)) assert.ok(d > 3, `${move} 預警只比音樂大 ${d} dB`);
     assert.ok(rest.rel.shut < rest.rel.open * 0.4, '暫停要變悶');
+    assert.ok(rest.rel.dark < rest.rel.lit * 0.6, `燈滅音樂要壓暗 ${rest.rel.lit} → ${rest.rel.dark}`);
     const [t1, t2, t3] = rest.rel.taking;
     assert.ok(t1 + 3 < t2 && t2 + 2 < t3, `撕名要漸強 ${rest.rel.taking}`);
 
