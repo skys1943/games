@@ -214,6 +214,13 @@ async function main() {
   }
   const stats = () => ({ kills: g.kills, hit: g.bestHit, wave: g.wave, time: g.t, win: g.phase === 'win' });
 
+  /** 第一局什麼都是新紀錄，不用特別標。 */
+  function finishRun() {
+    const first = save.data.best.runs === 0;
+    const broke = save.finish(stats());
+    return first ? [] : broke;
+  }
+
   function buzz(e) {
     const power = save.data.settings.shake;
     if (!power || input.mode !== 'touch' || !navigator.vibrate) return;
@@ -255,7 +262,7 @@ async function main() {
         endHandled = true;
         const by = events.find((e) => e.type === 'dead')?.by ?? lastBy;
         const report = deathReport(by, { runs: save.data.best.runs, weight: g.player.weight }, KINDS);
-        const broke = save.finish(stats());
+        const broke = finishRun();
         setState('dead');
         ui.screens.show('dead', { report, stats: stats(), broke });
         audio.scene('dead');
@@ -264,7 +271,7 @@ async function main() {
     }
     if (g.phase === 'win' && !endHandled) {
       endHandled = true;
-      const broke = save.finish(stats());
+      const broke = finishRun();
       setState('win');
       ui.screens.show('win', { stats: stats(), broke, corpses: g.corpses });
       audio.scene('win');

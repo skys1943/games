@@ -34,7 +34,7 @@ function atlas() {
       rad(Math.cos(an) * d, Math.sin(an) * d, 14 + r() * 18, a);
     }
   };
-  cell(0, () => cloud(26, 34, 0.34));
+  cell(0, () => cloud(22, 30, 0.15));
   cell(1, () => {
     x.fillStyle = '#fff';
     x.beginPath();
@@ -57,7 +57,7 @@ function atlas() {
     x.ellipse(0, 0, 40, 17, 0, 0, 7);
     x.fill();
   });
-  cell(6, () => cloud(40, 38, 0.2));
+  cell(6, () => cloud(40, 34, 0.12));
   cell(7, () => {
     x.fillStyle = '#fff';
     x.beginPath();

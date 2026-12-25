@@ -32428,6 +32428,22 @@ void main() {
         x.fill();
       }
     });
+    const fissure = (x0, y0, ang, len, wide, n2) => {
+      const top = [], bot2 = [];
+      for (let k = 0; k <= n2; k++) {
+        const t2 = k / n2, w = Math.sin(Math.PI * Math.min(1, t2 * 1.06)) ** 0.7 * wide * (0.45 + r() * 0.75);
+        const off = Math.sin(t2 * 9 + ang * 5) * len * 0.018 + (r() - 0.5) * len * 0.035 * (k % n2 ? 1 : 0);
+        top.push([t2 * len, off - w]);
+        bot2.unshift([t2 * len, off + w * 0.8]);
+      }
+      x.save();
+      x.translate(x0, y0);
+      x.rotate(ang);
+      x.beginPath();
+      for (const [px2, py2] of top.concat(bot2)) x.lineTo(px2, py2);
+      x.fill();
+      x.restore();
+    };
     const crack = (px2, py2, a, l, w, depth) => {
       x.lineWidth = w;
       x.beginPath();
@@ -32452,7 +32468,7 @@ void main() {
     x.lineJoin = "bevel";
     for (let i = 8; i < 12; i++) cell(i, () => {
       const n2 = 6 + i % 3;
-      for (let k = 0; k < n2; k++) crack(0, 0, k / n2 * 6.28 + r() * 0.9, 34 + r() * r() * 92, 6.5, 1);
+      for (let k = 0; k < n2; k++) fissure(0, 0, k / n2 * 6.28 + r() * 0.8, 40 + r() * 78, 7, 8);
       for (let k = 0; k < 7; k++) {
         const a = r() * 6.28, d = 24 + r() * 40;
         crack(Math.cos(a) * d, Math.sin(a) * d, a + 1.5, 26 + r() * 24, 3, 0);
@@ -32462,9 +32478,11 @@ void main() {
       x.fill();
     });
     for (let i = 12; i < 14; i++) cell(i, () => {
-      crack(-118, 0, 0, 236, 8, 1);
-      crack(-60, 12, 0.1, 150, 4, 0);
-      for (let k = 0; k < 6; k++) crack(-90 + k * 34, (r() - 0.5) * 20, (r() < 0.5 ? 1 : -1) * (0.7 + r() * 0.5), 26 + r() * 34, 3, 0);
+      fissure(-122, 0, 0, 244, 11, 17);
+      for (let k = 0; k < 11; k++) {
+        const px2 = -96 + k * 18 + r() * 8, s2 = k % 2 ? 1 : -1;
+        fissure(px2, s2 * 5, s2 * (0.45 + r() * 0.7), 20 + r() * 40, 3.4, 6);
+      }
     });
     const soft = (a) => {
       const g2 = x.createRadialGradient(0, 0, 4, 0, 0, 122);
@@ -33459,7 +33477,7 @@ ${COMMON}`).replace("#include <begin_vertex>", "vec3 transformed = (skinM() * ve
       sh.moveTo(-130, -2);
       let x = -130;
       while (x < 130) {
-        const tower = r() < 0.24 && !(x > gap - 13 && x < gap + 15);
+        const tower = r() < 0.24 && !(x > gap - 26 && x < gap + 20);
         const w = tower ? step2 * 0.7 : step2 * (1 + r());
         const h = base + (tower ? amp * (0.7 + r()) : r() * amp * 0.12);
         if (tower) {
@@ -33580,7 +33598,7 @@ void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
       fragmentShader: `uniform vec3 b; varying vec2 p;
 float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
-void main(){ float y = p.y + 62.0; vec2 s = p - vec2(37.0, -28.0); float d = length(s);
+void main(){ float y = p.y + 62.0; vec2 s = p - vec2(38.0, -40.0); float d = length(s);
  float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
  vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(2.0, 48.0, y + (cl - 0.5) * 30.0 - s.x * 0.10));
  c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(17.4, 16.8, d) * 0.8);
@@ -34466,7 +34484,7 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
         rad(Math.cos(an) * d, Math.sin(an) * d, 14 + r() * 18, a);
       }
     };
-    cell(0, () => cloud(26, 34, 0.34));
+    cell(0, () => cloud(22, 30, 0.15));
     cell(1, () => {
       x.fillStyle = "#fff";
       x.beginPath();
@@ -34497,7 +34515,7 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
       x.ellipse(0, 0, 40, 17, 0, 0, 7);
       x.fill();
     });
-    cell(6, () => cloud(40, 38, 0.2));
+    cell(6, () => cloud(40, 34, 0.12));
     cell(7, () => {
       x.fillStyle = "#fff";
       x.beginPath();
@@ -34973,7 +34991,7 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
       n2 = Math.ceil(n2 * this.budget);
       for (let i = 0; i < n2; i++) {
         const a = Math.random() * 6.28, s2 = sp * rnd(0.4, 1.1), v = dark * rnd(0.75, 1.25);
-        this.p.emit(x + Math.sin(a) * 0.3, rnd(0.1, 0.4), z + Math.cos(a) * 0.3, Math.sin(a) * s2, rnd(0.2, 1) * up, Math.cos(a) * s2, rnd(0.45, 1), size2 * 0.45, size2 * rnd(1.2, 2), CELL.PUFF, v, v * 0.97, v * 0.92, 0.5, 0, 0, 3.2, rnd(-1, 1));
+        this.p.emit(x + Math.sin(a) * 0.3, rnd(0.1, 0.4), z + Math.cos(a) * 0.3, Math.sin(a) * s2, rnd(0.2, 1) * up, Math.cos(a) * s2, rnd(0.45, 1), size2 * 0.45, size2 * rnd(1.2, 2), CELL.PUFF, v * 0.72, v * 0.69, v * 0.64, 0.62, 0, 0, 3.2, rnd(-1, 1));
       }
     }
     shards(x, y, z, a, spread, n2, sp, bone2 = true) {
@@ -35364,11 +35382,11 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
     const trail = new Ribbon(scene, 100, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
  float body = smoothstep(0.0, 0.5, v) * smoothstep(1.0, 0.93, v); float brk = smoothstep(age * 1.25 - 0.25, age * 1.25 + 0.15, s);
  float rim = smoothstep(0.80, 0.93, v) * smoothstep(1.0, 0.95, v);
- a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(2.9, 0.55, 0.05), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
+ a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(1.9, 0.20, 0.012), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
     const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
  a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
-    const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(3.0, 0.62, 0.07); add = 0.72;`, 13);
+    const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(2.0, 0.24, 0.014); add = 0.6;`, 13);
     const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
     const tmpV = new Vector3();
     const tmpV2 = new Vector3();
@@ -35826,7 +35844,7 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
         wasMenu = menu2;
         SUN.copy(menu2 ? SUN_TITLE : SUN_FIELD);
         renderer.toneMappingExposure = menu2 ? 0.84 : 1.06;
-        actors.fig.uni.uFill.value = menu2 ? 0.3 : 0.9;
+        actors.fig.uni.uFill.value = menu2 ? 0.42 : 0.9;
         sun.shadow.normalBias = menu2 ? 0.09 : 0.03;
         histLive = 0;
         if (menu2) {

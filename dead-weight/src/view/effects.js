@@ -44,7 +44,7 @@ export class Effects {
     n = Math.ceil(n * this.budget);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.28, s = sp * rnd(0.4, 1.1), v = dark * rnd(0.75, 1.25);
-      this.p.emit(x + Math.sin(a) * 0.3, rnd(0.1, 0.4), z + Math.cos(a) * 0.3, Math.sin(a) * s, rnd(0.2, 1) * up, Math.cos(a) * s, rnd(0.45, 1.0), size * 0.45, size * rnd(1.2, 2), CELL.PUFF, v, v * 0.97, v * 0.92, 0.5, 0, 0, 3.2, rnd(-1, 1));
+      this.p.emit(x + Math.sin(a) * 0.3, rnd(0.1, 0.4), z + Math.cos(a) * 0.3, Math.sin(a) * s, rnd(0.2, 1) * up, Math.cos(a) * s, rnd(0.45, 1.0), size * 0.45, size * rnd(1.2, 2), CELL.PUFF, v * 0.72, v * 0.69, v * 0.64, 0.62, 0, 0, 3.2, rnd(-1, 1));
     }
   }
 

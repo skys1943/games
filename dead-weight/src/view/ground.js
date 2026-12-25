@@ -129,6 +129,23 @@ function bakeStamps() {
       x.fill();
     }
   });
+  // 砸地的地縫：中段最寬、兩端收尖的鋸齒裂口，旁邊帶短岔縫
+  const fissure = (x0, y0, ang, len, wide, n) => {
+    const top = [], bot = [];
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, w = Math.sin(Math.PI * Math.min(1, t * 1.06)) ** 0.7 * wide * (0.45 + r() * 0.75);
+      const off = Math.sin(t * 9 + ang * 5) * len * 0.018 + (r() - 0.5) * len * 0.035 * (k % n ? 1 : 0);
+      top.push([t * len, off - w]);
+      bot.unshift([t * len, off + w * 0.8]);
+    }
+    x.save();
+    x.translate(x0, y0);
+    x.rotate(ang);
+    x.beginPath();
+    for (const [px, py] of top.concat(bot)) x.lineTo(px, py);
+    x.fill();
+    x.restore();
+  };
   const crack = (px, py, a, l, w, depth) => {
     x.lineWidth = w;
     x.beginPath();
@@ -153,16 +170,18 @@ function bakeStamps() {
   x.lineJoin = 'bevel';
   for (let i = 8; i < 12; i++) cell(i, () => {
     const n = 6 + i % 3;
-    for (let k = 0; k < n; k++) crack(0, 0, (k / n) * 6.28 + r() * 0.9, 34 + r() * r() * 92, 6.5, 1);
+    for (let k = 0; k < n; k++) fissure(0, 0, (k / n) * 6.28 + r() * 0.8, 40 + r() * 78, 7, 8);
     for (let k = 0; k < 7; k++) { const a = r() * 6.28, d = 24 + r() * 40; crack(Math.cos(a) * d, Math.sin(a) * d, a + 1.5, 26 + r() * 24, 3, 0); }
     x.beginPath();
     x.arc(0, 0, 13, 0, 7);
     x.fill();
   });
   for (let i = 12; i < 14; i++) cell(i, () => {
-    crack(-118, 0, 0, 236, 8, 1);
-    crack(-60, 12, 0.1, 150, 4, 0);
-    for (let k = 0; k < 6; k++) crack(-90 + k * 34, (r() - 0.5) * 20, (r() < 0.5 ? 1 : -1) * (0.7 + r() * 0.5), 26 + r() * 34, 3, 0);
+    fissure(-122, 0, 0, 244, 11, 17);
+    for (let k = 0; k < 11; k++) {
+      const px = -96 + k * 18 + r() * 8, s = k % 2 ? 1 : -1;
+      fissure(px, s * 5, s * (0.45 + r() * 0.7), 20 + r() * 40, 3.4, 6);
+    }
   });
   const soft = (a) => {
     const g = x.createRadialGradient(0, 0, 4, 0, 0, 122);

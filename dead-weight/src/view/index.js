@@ -56,11 +56,11 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const trail = new Ribbon(scene, 100, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
  float body = smoothstep(0.0, 0.5, v) * smoothstep(1.0, 0.93, v); float brk = smoothstep(age * 1.25 - 0.25, age * 1.25 + 0.15, s);
  float rim = smoothstep(0.80, 0.93, v) * smoothstep(1.0, 0.95, v);
- a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(2.9, 0.55, 0.05), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
+ a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(1.9, 0.20, 0.012), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
   const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
  a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
-  const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(3.0, 0.62, 0.07); add = 0.72;`, 13);
+  const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(2.0, 0.24, 0.014); add = 0.6;`, 13);
 
   const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
   const tmpV = new THREE.Vector3();
@@ -511,7 +511,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       wasMenu = menu;
       SUN.copy(menu ? SUN_TITLE : SUN_FIELD);
       renderer.toneMappingExposure = menu ? 0.84 : 1.06;
-      actors.fig.uni.uFill.value = menu ? 0.3 : 0.9;
+      actors.fig.uni.uFill.value = menu ? 0.42 : 0.9;
       sun.shadow.normalBias = menu ? 0.09 : 0.03;
       histLive = 0;
       if (menu) {

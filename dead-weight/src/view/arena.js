@@ -127,7 +127,7 @@ function skyline() {
     sh.moveTo(-130, -2);
     let x = -130;
     while (x < 130) {
-      const tower = r() < 0.24 && !(x > gap - 13 && x < gap + 15);
+      const tower = r() < 0.24 && !(x > gap - 26 && x < gap + 20);
       const w = tower ? step * 0.7 : step * (1 + r());
       const h = base + (tower ? amp * (0.7 + r()) : r() * amp * 0.12);
       if (tower) {
@@ -253,7 +253,7 @@ function sky() {
     fragmentShader: `uniform vec3 b; varying vec2 p;
 float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
-void main(){ float y = p.y + 62.0; vec2 s = p - vec2(37.0, -28.0); float d = length(s);
+void main(){ float y = p.y + 62.0; vec2 s = p - vec2(38.0, -40.0); float d = length(s);
  float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
  vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(2.0, 48.0, y + (cl - 0.5) * 30.0 - s.x * 0.10));
  c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(17.4, 16.8, d) * 0.8);
