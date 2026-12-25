@@ -69,8 +69,9 @@ export function stepEnemies(g) {
       const reach = K.range * (e.elite && e.kind !== 'ghoul' && e.kind !== 'caster' ? 1.25 : 1)
       if (e.kind === 'caster') {
         const k = d < 6 ? -1 : d > 9.5 ? 1 : 0
+        // 有谷的房間，追過來時不橫移，免得勾在橋角
         const to = k > 0 && round ? angTo(e, way) : want
-        const s = to !== want || (k > 0 && g.arena.bridges.length) ? 0 : e.side * 0.5 // 有谷的房間，追過來時不橫移，免得勾在橋角; vx = Math.sin(to) * k + Math.cos(want) * s; vz = Math.cos(to) * k - Math.sin(want) * s
+        const s = to !== want || (k > 0 && g.arena.bridges.length) ? 0 : e.side * 0.5; vx = Math.sin(to) * k + Math.cos(want) * s; vz = Math.cos(to) * k - Math.sin(want) * s
         for (const r of g.rains) { const q = dist(e, r); if (q < r.r + 1) { vx += ((e.x - r.x) / (q || 1)) * 2; vz += ((e.z - r.z) / (q || 1)) * 2 } }
         if (Math.abs(e.x) > g.arena.hw - 1.5 || Math.abs(e.z) > g.arena.hh - 1.5) { if (rnd(g) < 0.02) e.side *= -1 }
         if (!calm && e.cool <= 0 && d < reach + 3 && ranged < RULES.ranged) { ranged++; begin(g, e, K, T); continue }
