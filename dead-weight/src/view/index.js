@@ -1,6 +1,6 @@
 // 〈死人很重〉畫面層入口。只讀 g 與事件，不改任何規則狀態。
 import * as THREE from 'three';
-import { SUN, SUN_FIELD, SUN_TITLE, FOG, clamp, angDiff, heatColor, relicType, RELIC_COLOR, lin, smooth } from './palette.js';
+import { SUN, SUN_FIELD, SUN_TITLE, FOG, clamp, angDiff, relicType, RELIC_COLOR, lin } from './palette.js';
 import { Ground } from './ground.js';
 import { Arena, makeForeground } from './arena.js';
 import { Actors } from './actors.js';
@@ -66,7 +66,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const tmpV = new THREE.Vector3();
   const tmpV2 = new THREE.Vector3();
   const pts = new Float32Array(MAXPTS * 3);
-  const heat3 = [0, 0, 0];
   const hist = [];
   for (let i = 0; i < 96; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 });
   const lastArc = { on: false, px: 0, pz: 0, ang: 0, r0: 0, r1: 0, y0: 0, y1: 0, x0: 0, z0: 0, x1: 0, z1: 0 };
@@ -77,7 +76,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   let wasMenu = null;
   let info = { calls: 0, tris: 0 };
   let titleT = 0;
-  let quiet = [];
 
   function applyQuality() {
     const s = SETTINGS[q];
@@ -383,7 +381,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     }
     const A = actors;
     if (events) {
-      // 同一幀的個別數字併進「multi」大數字旁，避免蓋住
       for (const e of events) fx.event(e, g);
     }
     const p = g.player;
@@ -450,14 +447,14 @@ export function createView(canvas, { quality = 'mid' } = {}) {
 
   // 標題：巨人背影拖著一整串死人走進霧裡
   const TITLE = [
-    { kind: 'bone', d: 4.4 }, { kind: 'archer', d: 7.6 }, { kind: 'bloat', d: 11 }, { kind: 'bone', d: 14.4 }, { kind: 'spear', d: 17.6 }, { kind: 'shield', d: 21 },
+    { kind: 'bone', d: 4 }, { kind: 'archer', d: 7 }, { kind: 'bone', d: 10 }, { kind: 'bloat', d: 13.2 }, { kind: 'spear', d: 16.6 }, { kind: 'shield', d: 20 },
   ];
   const titleNodes = [];
   for (let i = 0; i < 24; i++) titleNodes.push({ x: 0, y: 0, z: 0 });
   function titlePoint(d, t) {
-    // 從手往畫面左後方遠去的曲線
+    // 從手往畫面深處蜿蜒；左半邊會被標題字蓋住，所以屍體集中在中間偏右
     const sway = Math.sin(d * 0.55 - t * 0.5) * 0.1;
-    return [2.5 - d * 0.6 - Math.sin(d * 0.17) * 1.2 + sway, 3.4 - d * 0.66 + Math.cos(d * 0.26) * 0.8];
+    return [2.35 - d * 0.36 + Math.sin(d * 0.3 + 0.6) * 0.75 + sway, 4.9 - d * 0.78];
   }
 
   function drawTitleScene(dt) {
@@ -485,15 +482,15 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       const o = TITLE[i];
       const [x, z] = titlePoint(o.d, t), [x0, z0] = titlePoint(o.d - 0.8, t);
       const c = { id: i * 3 + 1, kind: o.kind, a: 0, shield: true, hp: 1, hpMax: 1, relic: null };
-      A.drawCorpse(c, A.titleRecs[i], x0, 0.1, z0, x, 0.1, z, dt, t, { scale: 1.75 });
+      A.drawCorpse(c, A.titleRecs[i], x0, 0.1, z0, x, 0.1, z, dt, t, { scale: 1.6, tint: 2.1 });
     }
     fx.update(dt, gfx);
     camera.up.set(0, 1, 0);
     const wide = camera.aspect > 1.2;
     const dx = Math.sin(t * 0.13) * 0.28, dy = Math.sin(t * 0.17) * 0.1;
     if (wide) {
-      camera.position.set(0.9 + dx, 3.5 + dy, 11.6);
-      tmpV.set(0.55 + dx * 0.4, 2.1, 0);
+      camera.position.set(0.9 + dx, 3.3 + dy, 11.6);
+      tmpV.set(0.6 + dx * 0.4, 2.25, 0);
     } else {
       camera.position.set(3.6 + dx, 1.5 + dy, 15.5);
       tmpV.set(2.4, 3.6, 0);
@@ -513,7 +510,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       wasMenu = menu;
       SUN.copy(menu ? SUN_TITLE : SUN_FIELD);
       renderer.toneMappingExposure = menu ? 0.84 : 1.06;
-      actors.fig.uni.uFill.value = menu ? 0.42 : 0.9;
+      actors.fig.uni.uFill.value = menu ? 0.5 : 0.9;
       sun.shadow.normalBias = menu ? 0.09 : 0.03;
       histLive = 0;
       if (menu) {

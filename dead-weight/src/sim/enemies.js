@@ -13,9 +13,9 @@ export const ATTACKS = {
   bone: { move: 'slash', range: 1.75, keep: 1.3, windup: 0.55, attack: 0.16, recover: 0.6, cd: [0.7, 1.5], dmg: 11, warn: { shape: 'cone', r: 2.1, arc: 110 * DEG }, lunge: 3 },
   spear: { move: 'thrust', range: 3.7, keep: 3.0, windup: 0.6, attack: 0.18, recover: 0.65, cd: [1.0, 2.0], dmg: 14, warn: { shape: 'line', len: 4.4, w: 0.9 }, lunge: 5 },
   shield: { move: 'bash', range: 2.2, keep: 1.7, windup: 0.6, attack: 0.24, recover: 0.8, cd: [1.1, 2.0], dmg: 13, warn: { shape: 'line', len: 3.0, w: 1.4 }, lunge: 7, heavy: true },
-  archer: { move: 'shoot', range: 9.5, keep: 7.2, windup: 0.8, attack: 0.12, recover: 0.7, cd: [1.4, 2.6], dmg: 11, warn: { shape: 'line', len: 9, w: 0.35 } },
+  archer: { move: 'shoot', range: 10.5, keep: 8.2, windup: 0.75, attack: 0.12, recover: 0.5, cd: [1.0, 1.9], dmg: 11, warn: { shape: 'line', len: 9, w: 0.35 } },
   bloat: { move: 'vomit', range: 2.6, keep: 1.8, windup: 0.8, attack: 0.3, recover: 0.9, cd: [1.6, 2.6], dmg: 12, warn: { shape: 'cone', r: 3.2, arc: 70 * DEG } },
-  fire: { move: 'throw', range: 9, keep: 6.5, windup: 0.5, attack: 0.12, recover: 0.8, cd: [1.8, 3.0], dmg: 14, warn: null },
+  fire: { move: 'throw', range: 10, keep: 7.6, windup: 0.5, attack: 0.12, recover: 0.6, cd: [1.3, 2.3], dmg: 14, warn: null },
 }
 /** 菁英沿用同種動作，但範圍大、會用名器 */
 const ELITE_ATTACKS = {

@@ -103,7 +103,7 @@ function swapValue(g, x, z, a) {
     const dx = l.x - x, dz = l.z - z
     const along = dx * Math.sin(a) + dz * Math.cos(a)
     if (along < 0 || along > 4.4 || Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) > 1.1) continue
-    v = Math.max(v, (l.relic ? 2 : 0) + (l.rise ? 1.5 : 0) + (1 - worst) + { spear: 0.7, fire: 0.6, bloat: 0.7, shield: 0.5 }[l.kind] || 0)
+    v = Math.max(v, (l.relic ? 2 : 0) + (l.rise ? 1.5 : 0) + (1 - worst) + ({ spear: 0.7, fire: 0.6, bloat: 0.7, shield: 0.5 }[l.kind] || 0))
   }
   return v
 }

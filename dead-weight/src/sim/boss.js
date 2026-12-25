@@ -99,7 +99,7 @@ function chase(g, e, dt) {
 
 /** 瞄「第一個」後面那一節，砍中就會有人脫鏈；搆不到回傳 null */
 function chainMark(g, e) {
-  if (g.corpses.length < 2 || g.chain.move) return null
+  if (g.corpses.length < 2) return null
   const { nodes } = g.chain
   const mid = nodes[Math.min(nodes.length - 2, 10)]
   const d = Math.hypot(mid.x - e.x, mid.z - e.z)

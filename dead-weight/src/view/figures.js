@@ -113,7 +113,7 @@ vCol = aCol.rgb * fc.a; vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
 if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
 else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
 else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * h * 2.4, h * h * h * 0.42 + max(0.0, h - 0.82) * 1.5, max(0.0, h - 0.86) * 0.9); }
-vEm += fc.rgb * 0.10 * step(0.001, fc.r + fc.g + fc.b);`)
+vEm += fc.rgb * 0.045 * step(0.001, fc.r + fc.g + fc.b);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = (bm * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>

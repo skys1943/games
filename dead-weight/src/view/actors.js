@@ -257,9 +257,8 @@ export class Actors {
     r.flash = Math.max(0, r.flash - dt * 9);
     if (c.hp < r.hp - 0.01) r.flash = 0.55;
     r.hp = c.hp ?? r.hp;
-    this.setFx(r.flash, c.fresh > 0 ? 0.5 : 0, c.fresh > 0 ? 0.9 : 0.25, opt.alpha ?? 1, relic, lerp(1.0, 0.72, hurt));
-    const out = opt.free ? sg : sg;
-    const o = this.drawHuman(c.kind, r, relic, c.kind === 'spear', out);
+    this.setFx(r.flash, c.fresh > 0 ? 0.5 : 0, c.fresh > 0 ? 0.9 : 0.25, opt.alpha ?? 1, relic, lerp(1.0, 0.72, hurt) * (opt.tint || 1));
+    const o = this.drawHuman(c.kind, r, relic, c.kind === 'spear', sg);
     if (o >= 0 && c.kind === 'shield' && !c.shield) this.fig.hideBone(o, B.OFF);
     r.sp = sp;
     r.axx = ax; r.axz = az;

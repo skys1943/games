@@ -6,14 +6,14 @@ import { emit, rand, shuffle } from './util.js'
 
 /**
  * groups 依序進場、組內洗牌：新敵人先單獨露面，再成群出現。
- * max＝同場上限、gap＝進場間隔、hp＝血量倍率（跟著玩家的成長走）
+ * max＝同場上限、gap＝進場間隔、hp＝血量倍率（跟著玩家的成長走）、thin＝骨兵改用的倍率（人多血薄）
  */
 export const WAVES = [
   { groups: [{ bone: 10 }], max: 5, gap: 0.8, hp: 1 },
   { groups: [{ bone: 5 }, { bone: 8, spear: 7 }], max: 7, gap: 0.7, hp: 1.6, elite: true },
-  { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 8, gap: 0.65, hp: 2.2, elite: true },
-  { groups: [{ bone: 5, archer: 2 }, { bloat: 1 }, { bone: 7, spear: 5, shield: 4, archer: 4, bloat: 3, fire: 2 }], max: 11, gap: 0.5, hp: 3, elite: true },
-  { groups: [{ bone: 12 }, { bone: 26, spear: 6, shield: 5, archer: 6, bloat: 4, fire: 6 }], max: 20, gap: 0.28, hp: 3.6 },
+  { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 8, gap: 0.65, hp: 3, thin: 2, elite: true },
+  { groups: [{ bone: 7, archer: 2 }, { bloat: 1 }, { bone: 12, spear: 5, shield: 4, archer: 5, bloat: 3, fire: 2 }], max: 14, gap: 0.4, hp: 5, thin: 2, elite: true },
+  { groups: [{ bone: 16 }, { bone: 30, spear: 6, shield: 6, archer: 7, bloat: 4, fire: 6 }], max: 24, gap: 0.2, hp: 8, thin: 2.6 },
 ]
 const LAP_TIME = 20
 
@@ -65,7 +65,8 @@ export function updateWaves(g, dt) {
     s.elite = null
   }
   if (s.queue.length && s.t <= 0 && g.enemies.length < w.max) {
-    spawnEnemy(g, s.queue.shift(), { hpMul: w.hp })
+    const kind = s.queue.shift()
+    spawnEnemy(g, kind, { hpMul: kind === 'bone' ? w.thin || w.hp : w.hp })
     s.t = w.gap
   }
   if (!s.queue.length && !s.elite && !g.enemies.length && !g.loose.some((l) => l.rise)) {
