@@ -7,11 +7,16 @@ import ghoulB from '../../assets/ghoul.glb'
 import shieldB from '../../assets/shield.glb'
 import casterB from '../../assets/caster.glb'
 import bellB from '../../assets/bellking.glb'
+import scribeB from '../../assets/scribe.glb'
+import inklingB from '../../assets/inkling.glb'
+import binderB from '../../assets/binder.glb'
 import { loadActorTextures, actorMaterial } from './actor-material.js'
 import { parseGlb, makeActor, applyPose, commit, cloth, F, PN } from './actor-rig.js'
 import { CLIPS, basePose, sample } from './actor-moves.js'
 
-const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, shield: shieldB, caster: casterB, bellking: bellB }
+const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, shield: shieldB, caster: casterB, bellking: bellB, scribe: scribeB, inkling: inklingB, binder: binderB }
+// 兩位王：動作照 e.move 挑，倒地不飛
+const BOSS = { bellking: 1, scribe: 1 }
 // D 一個循環走多遠、st 腳著地比例、lift 抬腳、lean 前傾、bob 起伏、arm 擺手、size 模型縮放、rim 邊光、glow 發光
 const K = {
   hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0xc4d4ec, fill: 0xffffff, fillK: 1.15, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
@@ -21,6 +26,9 @@ const K = {
   shield: { D: 1.35, st: 0.6, lift: 0.1, lean: 0.08, bob: 0.035, arm: 0.04, ref: 2.6, size: 1.06, rim: 0x263438, glow: 0xff8a40, glowK: 3, warm: 3 },
   caster: { D: 9, st: 1, lift: 0, lean: 0.2, bob: 0, arm: 0, ref: 3, size: 1.05, rim: 0x3a2848, glow: 0xc27bff, glowK: 3.2, warm: 3 },
   bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
+  scribe: { D: 1.5, st: 0.62, lift: 0.1, lean: 0.1, bob: 0.03, arm: 0.03, ref: 1.2, size: 0.86, rim: 0x4fb8a4, fill: 0xc2e4d8, fillK: 0.62, glow: 0x4dffd8, glowK: 2.6, warm: 0, rep: 1.25 },
+  inkling: { D: 1.6, st: 0.46, lift: 0.16, lean: 0.2, bob: 0.05, arm: 0.22, ref: 4, size: 1, rim: 0x3fc8b0, fill: 0x8fd8d0, fillK: 0.5, glow: 0x5dffdc, glowK: 3, warm: 10 },
+  binder: { D: 1.3, st: 0.62, lift: 0.07, lean: 0.08, bob: 0.02, arm: 0.03, ref: 2.4, size: 1.08, rim: 0x3a6868, fill: 0xbfd0d0, fillK: 0.35, glow: 0xff4a30, glowK: 2.4, warm: 2 },
 }
 // 命中閃光跟著招式色；沒列的用原本的暖白
 const HIT = { orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
@@ -82,7 +90,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const c = cv.getContext('2d'), d = c.createRadialGradient(32, 32, 2, 32, 32, 31); d.addColorStop(0, '#fff'); d.addColorStop(0.45, '#888'); d.addColorStop(1, '#000'); c.fillStyle = d; c.fillRect(0, 0, 64, 64) }
   const blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 90), bm = new THREE.Matrix4(); blob.frustumCulled = false; blob.renderOrder = 2; blob.count = 0; root.add(blob)
   const foot = (x, z, r) => { if (blob.count < 90) blob.setMatrixAt(blob.count++, bm.makeScale(r, 1, r * 0.85).setPosition(x, 0.018, z)) }
-  let tx = null, H = null, lastT = 0, time = 0, q = quality, seen = 0, dead = false
+  let ground = () => 0, tx = null, H = null, lastT = 0, time = 0, q = quality, seen = 0, dead = false
   const ready = loadActorTextures(quality === 'low' ? 256 : 512, quality === 'high' ? 4 : 1).then(async (t) => {
     if (dead) return t.dispose(); tx = t
     for (const k in BYTES) { models[k] = parseGlb(BYTES[k]); if (k === 'bellking') models[k].wpnBig = 1.4; pool[k] = []; await new Promise((r) => setTimeout(r)) }
@@ -91,10 +99,10 @@ export function createActors(scene, { quality = 'high' } = {}) {
     put(make('hero')) // 蛻下的皮用的假人
   })
   function make(kind) {
-    const c = K[kind], mat = actorMaterial(tx, { rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: kind === 'bellking' ? 2.1 : 1 }), A = makeActor(models[kind], mat)
+    const c = K[kind], mat = actorMaterial(tx, { rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat)
     A.u.uFill.value.multiplyScalar(c.fillK || 0); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
     A.mesh.castShadow = q !== 'low'; A.root.visible = false
-    if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
+    if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'inkling') A.elbowOut = 1; if (kind === 'scribe') { A.kneeOut = 0.35; A.elbowOut = 1.3 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
     return A
   }
   function put(A) { A.root.visible = false; if (!A.root.parent) root.add(A.root); (pool[A.kind] ||= []).push(A) }
@@ -125,6 +133,12 @@ export function createActors(scene, { quality = 'high' } = {}) {
     }
     o[F.c] += br * 0.025 * i; o[F.R + 1] += br * 0.012 * i; o[F.L + 1] += br * 0.012 * i; o[F.h + 1] += (br * 0.008 - 0.004) * i; o[F.h] += Math.sin(t * 0.7) * 0.02 * i; o[F.hd + 1] += Math.sin(t * 0.6 + 1) * 0.1 * i
     if (A.kind === 'ghoul') { o[F.hd + 2] += Math.sin(t * 3.1) * 0.12; o[F.c + 2] += Math.sin(t * 2.2) * 0.06 }
+    if (A.kind === 'inkling') { o[F.hd + 2] += Math.sin(t * 2.7) * 0.2; o[F.c + 2] += Math.sin(t * 3.3) * 0.08 }
+    if (A.kind === 'scribe') { // 四隻手各自在空中寫字，永遠沒有停下來的時候
+      const f = A.busy ? 1.9 : 1, q = A.busy ? 1.7 : 1; for (const [k, a, b, s] of [[F.R, 1.7, 0, 1], [F.L, 1.45, 2, 1], [F.R2, 1.2, 4, 0.8], [F.L2, 1.05, 5.4, 0.8]]) { const u = t * a * f + b; o[k] += Math.sin(u) * 0.09 * s * q; o[k + 1] += Math.sin(u * 2 + 0.7) * 0.055 * s * q; o[k + 2] += Math.cos(u * 1.3) * 0.05 * s * q }
+      if (A.busy) { o[F.R + 1] -= 0.2; o[F.L + 1] -= 0.2; o[F.w + 1] = -0.5; o[F.wL + 1] = -0.5; o[F.w + 2] = o[F.wL + 2] = 0.9; o[F.c] += 0.12 }
+      o[F.hd + 1] += Math.sin(t * 0.9) * 0.12; o[F.hd + 2] += Math.sin(t * 0.63) * 0.08
+    }
     if (A.kind === 'bellking') { o[F.b + 1] += Math.sin(m > 0.1 ? ph : t * 1.1) * 0.08; o[F.b] += Math.cos(ph * 2) * 0.05 * m }
   }
   function limb(o, f, u, amp, c, m, A) {
@@ -138,8 +152,9 @@ export function createActors(scene, { quality = 'high' } = {}) {
   function clipOf(A, e) {
     const C = CLIPS[A.kind], a = e.act; if (HOLD.has(a)) return null
     if (A.kind === 'hero') return a === 'dash' && e.__back ? C.dashBack : C[a] || null
-    if (A.kind === 'bellking') { const m = e.move; if (a === 'windup') return C[m] || null; if (a === 'attack') return C[m + 'Hit'] || null; if (a === 'recover') return C[m + 'Rec'] || null; return C[a] || null }
+    if (BOSS[A.kind]) { const m = e.move; if (a === 'windup') return C[m] || C.mine || null; if (a === 'attack') return C[m + 'Hit'] || C.mineHit || null; if (a === 'recover') return C[m + 'Rec'] || null; return C[a] || null }
     if (a === 'windup' && e.move === 'curse' && C.curse) return C.curse
+    if (a === 'windup' && e.move === 'link' && C.link) return C.link
     return C[a] || null
   }
   function pose(A, e, sd, alpha, dt) {
@@ -184,11 +199,12 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
     if (A.big && !iced && A.u.uGlowK.value === A.cfg.glowK) A.big = false // 剛解凍：重設巨屍的顏色
     stitch(A, !!e.giant)
+    A.busy = kind === 'scribe' && (e.move === 'inscribe' || e.inscribe > 0)
     if (!iced) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
     if (A.model.shd >= 0) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
     if (e.act !== 'spawn' && kind !== 'caster') foot(lerp(e.px, e.x, alpha), lerp(e.pz, e.z, alpha), (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
-    finish(A, lerp(e.px, e.x, alpha), e.y || 0, lerp(e.pz, e.z, alpha), A.yaw, e, dt, sd); return A
+    const X = lerp(e.px, e.x, alpha), Z = lerp(e.pz, e.z, alpha); finish(A, X, (e.y || 0) + ground(X, Z), Z, A.yaw, e, dt, sd); return A
   }
   // 巨屍：亡僕的骨架外面套上縫合的身體。A.big 記住現在是不是，回收重用時要換回來
   let sewn = null
@@ -213,7 +229,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     }
   }
   function corpse(c, sd, dt) {
-    let A = live.get(c.id); if (!A || A.kind !== c.kind) A = take(c.kind, c.id, c); const boss = c.kind === 'bellking'
+    let A = live.get(c.id); if (!A || A.kind !== c.kind) A = take(c.kind, c.id, c); const boss = !!BOSS[c.kind]
     if (!A.corpse) { A.corpse = { x0: A.root.position.lengthSq() ? A.root.position.x : c.x, z0: A.root.position.lengthSq() ? A.root.position.z : c.z }; A.from.set(A.out); for (let i = 0; i < 3; i++) A.from[F.r + i] = wrap(A.from[F.r + i]); A.y0 = A.root.position.y; A.to = c.dx || c.dz ? Math.atan2(-c.dx, -c.dz) : A.yaw; A.spin = (A.seed - 0.5) * 1.2; A.scale = (c.scale || A.scaleKeep || 1) * A.cfg.size }
     A.stamp = seen; const t = c.t, pw = clamp(c.power ?? 1, 0.2, 5), D = boss ? 1.8 : 0.62 + pw * 0.08, k = CLIPS[c.kind].die
     sample(k, Math.min(1, t / D), A.out); const s = clamp(t / 0.09, 0, 1); if (s < 1) for (let i = 0; i < PN; i++) A.out[i] = A.from[i] + (A.out[i] - A.from[i]) * s
@@ -221,31 +237,32 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (!boss) { const d = pw * 1.1 * (1 - Math.exp(-4.5 * t)); x += (c.dx || 0) * d; z += (c.dz || 0) * d; const f = clamp(t / (D * 0.72), 0, 1); y = 4 * f * (1 - f) * (0.12 + pw * 0.16) + A.y0 * (1 - f); A.yaw += wrap(A.to + A.spin * f - A.yaw) * (1 - Math.exp(-14 * sd)) }
     const sink = c.dur ? clamp((t - (c.dur - 1.3)) / 1.3, 0, 1) : 0; y -= sink * sink * (boss ? 2.4 : 0.8); A.sp = 0
     A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-1.2 * dt); A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
-    if (boss && sd > 0) bell(A, { act: 'die' }, sd)
+    if (c.kind === 'bellking' && sd > 0) bell(A, { act: 'die' }, sd)
     finish(A, x, y, z, A.yaw, c, dt, sd)
   }
 
   return {
     ready, hero, bossHead,
-    update(g, dt, alpha = 1, { menu = false } = {}) {
+    update(g, dt, alpha = 1, { menu = false, ground: gy } = {}) {
       if (!H) return
+      ground = menu || !gy ? () => 0 : gy
       const sd = clamp(g.t - lastT, 0, 0.1) || (menu ? Math.min(dt, 0.1) : 0); lastT = g.t; blob.count = 0; time += g.freeze > 0 ? 0 : Math.min(dt, 0.1); seen++
       const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
       speed(H, p, sd); const e = menu ? { act: 'menu', actT: 0, actDur: 1, x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a } : p; if (menu) H.sp = 0
       pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
       H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : 1); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 0; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
       H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
-      finish(H, lerp(p.px ?? p.x, p.x, alpha), 0, lerp(p.pz ?? p.z, p.z, alpha), H.yaw, p, dt, sd)
+      const hx = lerp(p.px ?? p.x, p.x, alpha), hz = lerp(p.pz ?? p.z, p.z, alpha); finish(H, hx, ground(hx, hz), hz, H.yaw, p, dt, sd)
       foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }
       let B = null
-      for (const x of g.enemies) { const A = foe(x, x.kind, sd, dt, alpha); if (x.kind === 'bellking') B = A }
+      for (const x of g.enemies) { if (!models[x.kind]) continue; const A = foe(x, x.kind, sd, dt, alpha); if (BOSS[x.kind]) B = A }
       for (const x of g.thralls) foe(x, 'thrall', sd, dt, alpha)
       if (!menu) for (const x of g.decoys || []) { const A = foe({ ...x, act: 'idle', actT: 0, actDur: 0, px: x.x, pz: x.z }, 'hero', sd, dt, alpha); A.u.uRim.value.set(0xb79cff); A.u.uFill.value.set(0xa894d8).multiplyScalar(1.1); A.u.uGlowK.value = 0.2 }
       stepFalls(sd, dt)
-      for (const c of g.corpses) corpse(c, sd, dt)
+      for (const c of g.corpses) if (models[c.kind]) corpse(c, sd, dt)
       blob.instanceMatrix.needsUpdate = true
       for (const [id, A] of live) if (A.stamp !== seen) { live.delete(id); put(A) }
-      if (B) { B.root.updateMatrixWorld(true); B.bones[B.model.bell].getWorldPosition(bossHead.position) }
+      if (B) { B.root.updateMatrixWorld(true); B.bones[B.model.bell >= 0 ? B.model.bell : B.model.id('head')].getWorldPosition(bossHead.position) }
     },
     event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A) A.u.uFlashC.value.setHex(HIT[e.source] || 0xfff1da); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
     setQuality(n) { q = n; const s = n !== 'low'; if (H) H.mesh.castShadow = s; for (const A of live.values()) A.mesh.castShadow = s; for (const k in pool) for (const A of pool[k]) A.mesh.castShadow = s; for (const A of [...live.values(), ...(pool.thrall || [])]) if (A.sew) A.sew.castShadow = s },

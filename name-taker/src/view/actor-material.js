@@ -16,7 +16,9 @@ import woodC from '../../../studio/cc0-textures/wood-color.webp'
 import woodN from '../../../studio/cc0-textures/wood-normal.webp'
 import woodA from '../../../studio/cc0-textures/wood-arm.webp'
 
-// 層：0 布 1 皮革 2 金屬 3 骨 4 鎖甲 5 木 6 皮膚 7 平滑。rep＝每公尺重複、str＝貼圖顏色強度、nrm＝凹凸、rough 加值、metal
+import { paperCanvas } from './paper.js'
+
+// 層：0 布 1 皮革 2 金屬 3 骨 4 鎖甲 5 木 6 皮膚 7 平滑 8 經紙。rep＝每公尺重複、str＝貼圖顏色強度、nrm＝凹凸、rough 加值、metal
 const LAYERS = [
   { t: 'cloth', rep: 3.6, str: 0.8, nrm: 1.7, rough: [0.62, 0.35], metal: 0 },
   { t: 'leather', rep: 2.2, str: 0.7, nrm: 1.2, rough: [0.3, 0.5], metal: 0 },
@@ -26,6 +28,7 @@ const LAYERS = [
   { t: 'wood', rep: 1.6, str: 0.8, nrm: 1.1, rough: [0.4, 0.5], metal: 0 },
   { t: 'ground', rep: 2.6, str: 0.8, nrm: 1.5, rough: [0.3, 0.45], metal: 0 },
   { t: 'flat', rep: 1, str: 0, nrm: 0, rough: [0.22, 0], metal: 0.5 },
+  { t: 'paper', rep: 1.45, str: 1, nrm: 0.5, rough: [0.34, 0.4], metal: 0 },
 ]
 const SRC = { cloth: [clothC, clothN, clothA], leather: [leatherC, leatherN, leatherA], metal: [metalC, metalN, metalA], ground: [groundC, groundN, groundA], wood: [woodC, woodN, woodA] }
 
@@ -60,6 +63,7 @@ export async function loadActorTextures(size, aniso = 4) {
   px.mail = mail(size)
   const fl = (r, g, b) => { const a = new Uint8Array(size * size * 4); for (let i = 0; i < a.length; i += 4) { a[i] = r; a[i + 1] = g; a[i + 2] = b; a[i + 3] = 255 } return a }
   px.flat = [fl(200, 200, 200), fl(127, 127, 255), fl(255, 128, 128)]
+  px.paper = [paperCanvas(size).getContext('2d').getImageData(0, 0, size, size).data, px.cloth[1], fl(255, 150, 0)]
   LAYERS.forEach((l, i) => {
     const p = px[l.t]; for (let k = 0; k < 3; k++) data[k].set(p[k], i * size * size * 4)
     const m = [0, 0, 0]; let c = 0; for (let q = 0; q < p[0].length; q += 4 * 37) { for (let k = 0; k < 3; k++) m[k] += (p[0][q + k] / 255) ** 2.2; c++ } mean.push(new THREE.Vector3(...m.map((v) => Math.max(0.02, v / c))))
@@ -84,7 +88,7 @@ export function actorMaterial(tx, { rep = 1, rim = 0x000000, fill = 0x000000, gl
       .replace('#include <project_vertex>', 'vH=(modelMatrix*vec4(transformed,1.)).y;\n#include <project_vertex>')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
-uniform sampler2DArray uCol,uNrm,uArm;uniform vec3 uMean[8];uniform vec4 uLay[8];uniform vec2 uRgh[8];uniform vec3 uRim,uFill,uGlow,uFlashC;uniform float uGlowK,uFlash,uBurn,uTime,uCap;
+uniform sampler2DArray uCol,uNrm,uArm;uniform vec3 uMean[9];uniform vec4 uLay[9];uniform vec2 uRgh[9];uniform vec3 uRim,uFill,uGlow,uFlashC;uniform float uGlowK,uFlash,uBurn,uTime,uCap;
 flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;varying float vH;
 float aH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float aV(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(aH(i),aH(i+vec2(1.,0.)),f.x),mix(aH(i+vec2(0.,1.)),aH(i+1.),f.x),f.y);}

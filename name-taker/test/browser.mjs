@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'skills', 'aim', 'fight', 'dead', 'boss', 'rooms', 'gear', 'result', 'broken'];
+const PARTS = ['menu', 'skills', 'aim', 'fight', 'dead', 'boss', 'tomb', 'rooms', 'gear', 'result', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -774,6 +774,120 @@ async function play(mode, page, context, errors) {
   await step(4);
   check('下一場一開始第五招就能用', await count('cast', 'name') === 1);
 
+  }
+
+  /* ---------- 第二座墓：水、書架、抄經王、落款 ---------- */
+  if (part('tomb')) {
+  const until = (code, n = 600) => page.evaluate(([c, k]) => { const ok = new Function('g', 'seen', `return ${c}`); for (let i = 0; i < k && !ok(__nt.g, seen); i++) __nt.step(5, {}); return !!ok(__nt.g, seen); }, [code, n]);
+  const strong = () => page.evaluate(() => { __nt.g.player.hp = __nt.g.player.hpMax = 1e6; });
+  const quiet = () => page.evaluate(() => { document.querySelector('#shout').className = ''; });
+  const mark = () => page.evaluate(() => { seen.length = 0; });
+  const second = () => (touch ? press('[data-act=name2]') : page.keyboard.press('KeyF'));
+
+  // 第一座屍潮清光，門牌寫著下一座墓
+  await page.evaluate(() => { __nt.start({ at: 'finale', seed: 3 }); });
+  await strong();
+  await page.evaluate(() => { const { g } = __nt; for (let i = 0; i < 9000 && g.phase === 'finale'; i++) __nt.step(1, { name: i % 20 === 0, bolt: true, dash: i % 60 === 0, rain: i % 90 === 0, tx: g.enemies[0]?.x ?? 0, tz: g.enemies[0]?.z ?? 0 }); });
+  await page.evaluate(() => { __nt.g.player.x = 0; __nt.g.player.z = -6; __nt.step(30, {}); });
+  await quiet();
+  await frames(4);
+  check('清光第一波屍潮後開出通往浸書墓的門', await page.evaluate(() => __nt.g.phase === 'door') && /浸書墓/.test(await page.textContent('#tags')), await page.textContent('#tags'));
+  await tidy('通往第二座墓的門');
+  await shot('40-next-tomb');
+  await page.evaluate(() => { const { g } = __nt; const d = g.doors[0]; g.player.x = d.x; g.player.z = d.z + 0.5; for (let i = 0; i < 60 && g.phase !== 'wave'; i++) __nt.step(5, {}); });
+  check('走進去就是第二座墓', await page.evaluate(() => __nt.g.tomb === 2 && __nt.g.wave === 6 && __nt.g.room.id === 'flood'));
+
+  await page.evaluate(() => { __nt.start({ at: 6, seed: 5 }); });
+  await strong();
+  check('水會漲深', await until('g.water && g.water.deep'));
+  await quiet();
+  await frames(4);
+  check('目標條寫著水深要站上書堆', /書堆/.test(await page.textContent('#goal')), await page.textContent('#goal'));
+  await tidy('漲水');
+  await shot('41-flood');
+  await page.evaluate(() => { __nt.start({ at: 7, room: 'shelves', seed: 5 }); });
+  await strong();
+  await step(240, {});
+  await quiet();
+  await shot('42-shelves');
+  await page.evaluate(() => { const { g } = __nt; const s = g.arena.props.find((o) => o.kind === 'shelf'); g.player.x = s.x + 3; g.player.z = s.z; g.player.cd.dash.t = 0; __nt.step(1, { tx: s.x, tz: s.z, dash: true }); __nt.step(40, {}); });
+  check('斬倒書架', await count('shelfFall') >= 1);
+  await quiet();
+  await shot('43-shelf-down');
+
+  // 抄經王：抄最常用的招，斬行打斷
+  await mark();
+  await page.evaluate(() => { __nt.start({ at: 'boss2', seed: 3, relics: ['fork', 'boots'] }); });
+  await strong();
+  await step(50, {});
+  await holdShout();
+  check('登場大字與血條寫抄經王', (await page.textContent('#shout strong')) === '抄經王' && /抄經王/.test(await page.textContent('#boss h3')));
+  await tidy('抄經王登場');
+  await shot('44-scribe-intro');
+  await page.evaluate(() => { const { g } = __nt; for (let i = 0; i < 900 && !(g.boss.copying > 0.3); i++) { g.boss.hp = g.boss.hpMax; g.player.cd.bolt.n = 3; __nt.step(3, { bolt: i % 6 === 0, tx: g.boss.x, tz: g.boss.z }); } });
+  await quiet();
+  await frames(4);
+  check('抄錄時寫出正在抄鏈雷', /鏈雷/.test(await page.textContent('#boss p')), await page.textContent('#boss p'));
+  await tidy('抄錄');
+  await shot('45-copy');
+  await page.evaluate(() => { const { g } = __nt; Object.assign(g.player, { x: g.boss.x, z: g.boss.z + 4 }); g.player.cd.dash.t = 0; __nt.step(1, { tx: g.boss.x, tz: g.boss.z, dash: true }); __nt.step(12, {}); });
+  check('斬行打斷抄錄', await count('copyBreak') === 1);
+  await until("seen.some((e) => e.type === 'copied')", 2400);
+  check('沒打斷就被抄走', await count('copied') >= 1);
+  await step(20, {});
+  await quiet();
+  await shot('46-mine');
+  await page.evaluate(() => { __nt.g.boss.hp = __nt.g.boss.hpMax * 0.3; });
+  check('第三段會放墨潮', await until('g.tide && g.tide.on', 4000));
+  await quiet();
+  await shot('47-tide');
+  check('會把一招除名', await until('g.player.sealed', 4000));
+  await quiet();
+  await frames(4);
+  check('被除名的招式鈕蓋上封', await page.locator('.slot.sealed').count() === 1);
+  await tidy('除名');
+  await shot('48-erase');
+  await page.evaluate(() => {
+    const { g } = __nt;
+    for (let i = 0; i < 6000 && g.phase === 'boss'; i++) { g.boss.hp = Math.min(g.boss.hp, 60); const c = g.player.cd; c.dash.t = 0; c.bolt.n = c.bolt.max; __nt.step(1, { tx: g.boss.x, tz: g.boss.z, bolt: true, dash: i % 40 === 0 }); }
+    for (let i = 0; i < 400 && ['take', 'taking'].includes(g.phase); i++) { if (g.boss && g.phase === 'take') { g.player.x = g.boss.x + 2.4; g.player.z = g.boss.z + 1; } __nt.step(5, { use: true }); }
+  });
+  check('撕下落款，當下就存檔', await page.evaluate(() => __nt.save.data.names.join()) .then((s) => s.includes('edict')));
+  await frames(4);
+  await holdShout();
+  await tidy('落款到手');
+  await shot('49-edict-taken');
+  await page.evaluate(() => { __nt.step(200, {}); document.querySelector('#shout').className = ''; const c = __nt.g.player.cd.name2; c.t = 0; });
+  await frames(4);
+  await mark();
+  await second();
+  await step(2);
+  await page.evaluate(() => { for (let i = 0; i < 130; i++) __nt.step(1, { mx: Math.cos(i / 20), mz: Math.sin(i / 20) }); });
+  await shot('50-edict-write');
+  await second();
+  await step(12);
+  await shot('51-edict-boom');
+  await step(120, {});
+  check('落款：第一下寫、第二下整條炸', await count('glyph') > 4 && await count('glyphBoom') > 4, { 寫: await count('glyph'), 炸: await count('glyphBoom') });
+  await page.evaluate(() => { const { g } = __nt; for (let i = 0; i < 9000 && __nt.state === 'play'; i++) __nt.step(1, { name: i % 20 === 0, name2: i % 50 === 0, mx: Math.cos(i / 30), mz: Math.sin(i / 30), bolt: true, dash: i % 70 === 0, rain: i % 90 === 0, tx: g.enemies[0]?.x ?? 0, tz: g.enemies[0]?.z ?? 0 }); });
+  check('清光第二波屍潮才算勝利', await state() === 'win', await state());
+  await tidy('兩座墓的勝利');
+  await shot('52-win2');
+  await page.reload();
+  await ready();
+  await take();
+  check('重開後標題刻著兩個名', /喪鐘・落款|落款/.test(await page.textContent('.brand b')));
+  await page.waitForTimeout(700);
+  await tidy('兩個名的標題');
+  await shot('53-title-two');
+  await page.evaluate(() => { __nt.start({ seed: 5 }); });
+  await take();
+  await dummy(3, 0);
+  await frames(4);
+  await tidy('兩個名的招式鈕');
+  await second();
+  await step(4);
+  check('下一場一開始第二個名就能用', await count('cast', 'name2') === 1);
   }
 
   /* ---------- 里程碑 2 ---------- */

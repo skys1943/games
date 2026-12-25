@@ -90,12 +90,12 @@ function battle(w, bar, o, r) {
   const in4 = b % 4;
   const shift = { A: [0, 0, 0, -1], B: [0, -4, -2, -1], C: [5, 5, 0, 0], D: [-4, -2, 0, 1] }[sec][in4];
   GALLOP[sec === 'A' ? 0 : 1].forEach((m, i) => {
-    if (m && o.room !== 'bells' && !(o.room === 'pit' && i % 3)) w(i, 'chop', 'base', m + shift, 0.9, i % 6 === 0 ? 1 : i % 3 === 0 ? 0.85 : 0.6);
+    if (m && o.room !== 'bells' && !((o.room === 'pit' || o.room === 'flood') && i % 3)) w(i, 'chop', 'base', m + shift, 0.9, i % 6 === 0 ? 1 : i % 3 === 0 ? 0.85 : 0.6);
   });
   if (o.room !== 'bells') w(0, 'bass', 'base', 36 + shift, 12.4, 0.42);
   const drum = sec === 'D' ? [[0, 1], [2, 0.6], [3, 0.85], [6, 1], [8, 0.6], [9, 0.9], [11, 0.7]] : sec === 'B' ? [[0, 1], [3, 0.7], [5, 0.6], [6, 0.95], [9, 0.8]] : [[0, 1], [5, 0.55], [6, 0.9], [11, 0.5]];
   // 斷橋把鼓抽空，懸鐘半速，棺列改成慢步的儀式鼓
-  const beat = o.room === 'pit' ? [[0, 1], [6, 0.5]] : o.room === 'bells' ? (b % 2 ? [[6, 0.6]] : [[0, 0.8]]) : o.room === 'crypt' ? [[0, 1], [1, 0.5], [6, 0.9]] : drum;
+  const beat = o.room === 'pit' ? [[0, 1], [6, 0.5]] : o.room === 'bells' ? (b % 2 ? [[6, 0.6]] : [[0, 0.8]]) : o.room === 'shelves' ? [[0, 0.9], [7, 0.6]] : o.room === 'flood' ? [[0, 1], [4.5, 0.4], [9, 0.55]] : o.room === 'crypt' ? [[0, 1], [1, 0.5], [6, 0.9]] : drum;
   for (const [t, v] of beat) w(t, 'drum', 'base', 31, 2, v);
   // 框鼓與骨片
   for (const t of [3, 9]) w(t, 'frame', 'perc', 48, 1, 0.9);
@@ -139,14 +139,15 @@ const ROOM_LAYER = {
   },
   flood(w, b) { // 漲水：水滴落在空的地方，低音像水位一起一伏
     const drip = [[1, 79], [4.5, 75], [7, 84], [10, 78]];
-    drip.forEach(([t, m], i) => { if ((b + i) % 3) w(t, 'bell', 'room', m, 3, 0.3); });
+    drip.forEach(([t, m], i) => { if ((b + i) % 3) w(t, 'farbell', 'room', m, 3, 0.75 - i * 0.1); });
     w(0, 'gale', 'room', 0, 12, b % 2 ? 0.5 : 0.25);
-    w.chord(0, 'flute', 'room', b % 4 < 2 ? [60, 66] : [59, 65], 11.5, 0.5);
+    w.chord(0, 'flute', 'room', b % 4 < 2 ? [60, 66] : [59, 65], 11.5, 0.9);
   },
   shelves(w, b) { // 書牆：到處都是翻頁與筆尖，偶爾有人低聲唸
     for (let i = 0; i < 12; i++) if ((i * 5 + b) % 4) w(i, 'clack', 'room', 0, 0.2, i % 3 ? 0.35 : 0.6);
     [0, 1.5, 3, 7.5, 9].forEach((t, i) => w(t, 'tock', 'room', [67, 66, 63, 72, 66][(i + b) % 5], 0.4, 0.75));
-    if (b % 4 === 3) w.line('chant', 'room', [[0, 48, 2.6], [3, 49, 2.6], [6, 48, 5.5]], 0, 0.8);
+    w.line('chant', 'room', b % 2 ? [[0, 48, 2.6], [3, 49, 2.6], [6, 48, 5.5]] : [[0, 43, 11]], 0, 0.95);
+    w.chord(0, 'strings', 'room', [72, 73], 11, 0.35);
   },
 };
 

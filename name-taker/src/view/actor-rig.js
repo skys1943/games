@@ -17,11 +17,12 @@ export function parseGlb(bytes) {
   const id = (n) => names.indexOf(n), vec = (a) => new V(...a), model = { geo, names, parent, off, pos, inv, id, tris: x.tris, limbs: {}, chains: [], wpn: id('wpn'), shd: id('shd'), bell: id('bell'), clap: id('clap') }
   for (const s of ['L', 'R']) {
     model.limbs['arm' + s] = limb(pos, id('uarm' + s), id('farm' + s), id('hand' + s), new V(s === 'L' ? 0.4 : -0.4, -0.3, -1))
+    if (id('uarm2' + s) >= 0) { model.four = true; model.limbs['arm2' + s] = limb(pos, id('uarm2' + s), id('farm2' + s), id('hand2' + s), new V(s === 'L' ? 0.4 : -0.4, -0.3, -1)) }
     model.limbs['leg' + s] = limb(pos, id('thigh' + s), id('shin' + s), id('foot' + s), new V(0, 0, 1))
     const h = pos[id('hand' + s)], f = pos[id('farm' + s)]; model['grip' + s] = basis(vec(x['grip' + s]), vec(x['palm' + s]).sub(f), new Q()).invert(); model['palm' + s] = vec(x['palm' + s]).sub(h); model['fdir' + s] = vec(x['palm' + s]).sub(f).normalize()
   }
   const roots = {}; names.forEach((n, i) => { const k = /^(\w+)_(\d)$/.exec(n); if (k) (roots[k[1]] ||= [])[+k[2]] = i })
-  for (const k in roots) { const b = roots[k], last = pos[b[b.length - 1]], prev = b.length > 1 ? pos[b[b.length - 2]] : pos[parent[b[0]]]; const end = last.clone().add(last.clone().sub(prev).multiplyScalar(0.85)); model.chains.push({ name: k, b, anchor: parent[b[0]], pts: [...b.map((i) => pos[i]), end], len: b.map((i, j) => (j + 1 < b.length ? pos[b[j + 1]] : end).distanceTo(pos[i])) }) }
+  for (const k in roots) { const b = roots[k], last = pos[b[b.length - 1]], prev = b.length > 1 ? pos[b[b.length - 2]] : pos[parent[b[0]]]; const end = last.clone().add(last.clone().sub(prev).multiplyScalar(0.85)); model.chains.push({ name: k, trunk: /^(hips|spine|chest)$/.test(names[parent[b[0]]]), b, anchor: parent[b[0]], pts: [...b.map((i) => pos[i]), end], len: b.map((i, j) => (j + 1 < b.length ? pos[b[j + 1]] : end).distanceTo(pos[i])) }) }
   return model
 }
 const X = new V(), Y = new V(), Z = new V(), M = new THREE.Matrix4()
@@ -40,9 +41,9 @@ export function makeActor(model, mat) {
 }
 
 // 姿勢欄位（都是人類尺寸的公尺與弧度）
-export const F = { h: 0, hr: 3, s: 6, c: 9, hd: 12, R: 15, L: 18, w: 21, g: 24, fR: 26, fL: 30, sp: 34, r: 35, ry: 38, b: 39, wl: 41, ws: 42 }
-export const FN = { h: 3, hr: 3, s: 3, c: 3, hd: 3, R: 3, L: 3, w: 3, g: 2, fR: 4, fL: 4, sp: 1, r: 3, ry: 1, b: 2, wl: 1, ws: 1 }
-export const PN = 43
+export const F = { h: 0, hr: 3, s: 6, c: 9, hd: 12, R: 15, L: 18, w: 21, g: 24, fR: 26, fL: 30, sp: 34, r: 35, ry: 38, b: 39, wl: 41, ws: 42, R2: 43, L2: 46, wL: 49, wR2: 52, wL2: 55 }
+export const FN = { h: 3, hr: 3, s: 3, c: 3, hd: 3, R: 3, L: 3, w: 3, g: 2, fR: 4, fL: 4, sp: 1, r: 3, ry: 1, b: 2, wl: 1, ws: 1, R2: 3, L2: 3, wL: 3, wR2: 3, wL2: 3 }
+export const PN = 58
 
 const E = new THREE.Euler(), q1 = new Q(), q2 = new Q(), q3 = new Q(), rootQ = new Q(), yawQ = new Q(), v1 = new V(), v2 = new V(), v3 = new V(), v4 = new V(), v5 = new V(), piv = new V(), rootP = new V(), wd = new V()
 const eul = (p, o, out, k = 1) => out.setFromEuler(E.set(p[o] * k, p[o + 1] * k, p[o + 2] * k, 'YXZ'))
@@ -71,6 +72,10 @@ export function applyPose(A, p) {
   arm('R', tgt); const hR = id.handR, dir = v1.copy(m.fdirR).applyQuaternion(wq[id.farmR]); if (p[F.wl] < 0.99) { wq[hR].copy(basis(wd, dir, q1)).multiply(m.gripR); if (p[F.wl] > 0) wq[hR].slerp(wq[id.farmR], p[F.wl]) } else wq[hR].copy(wq[id.farmR])
   place(F.L, tgL); if (p[F.g] > 0) { v2.copy(m.palmR).applyQuaternion(wq[hR]).add(wp[hR]).addScaledVector(wd, p[F.g + 1]); v2.addScaledVector(v1.copy(v2).sub(wp[id.uarmL]).normalize(), -0.08 * (m.wpnBig || 1)); tgL.lerp(v2, p[F.g]) }
   arm('L', tgL); wq[id.handL].copy(wq[id.farmL]); if (p[F.g] > 0) { q2.copy(basis(wd, v1.copy(m.fdirL).applyQuaternion(wq[id.farmL]), q1)).multiply(m.gripL); wq[id.handL].slerp(q2, p[F.g]) }
+  if (m.four) { // 抄經王：左手也有筆，另外還有一對手
+    hand('L', 'handL', 'farmL', F.wL)
+    for (const s of ['R', 'L']) { place(F[s + '2'], tgt); const L = m.limbs['arm2' + s], sx = s === 'L' ? 1 : -1; fk(A, L.a); pole.set(sx * 0.9, -0.55, -0.4).applyQuaternion(wq[ch]); solve(A, L, tgt, pole); hand(s, 'hand2' + s, 'farm2' + s, F['w' + s + '2']) }
+  }
   if (m.wpn >= 0) fk(A, m.wpn); if (m.shd >= 0) fk(A, m.shd, A.shieldQ)
   // 腿
   yawQ.setFromAxisAngle(v1.set(0, 1, 0), p[F.hr + 1] * 0.5)
@@ -79,6 +84,7 @@ export function applyPose(A, p) {
     pole.set(sx * (A.kneeOut ?? 0.22), A.kneeUp || 0, 1).applyQuaternion(yawQ).applyQuaternion(rootQ); solve(A, L, tgt, pole)
     const f = L.c, t = id['toe' + s]; wq[f].copy(rootQ).multiply(yawQ).multiply(q1.setFromEuler(E.set(p[o + 3], sx * 0.12, 0))); fk(A, t); if (p[o + 3] > 0) wq[t].copy(rootQ).multiply(yawQ)
   }
+  function hand(s, h, f, o) { wd.set(p[o], p[o + 1], p[o + 2]); if (wd.lengthSq() < 0.01) { wq[id[h]].copy(wq[id[f]]); return } wd.normalize().applyQuaternion(wq[ch]); wq[id[h]].copy(basis(wd, v1.copy(m['fdir' + s]).applyQuaternion(wq[id[f]]), q1)).multiply(m['grip' + s]) }
   function arm(s, t) {
     const L = m.limbs['arm' + s], c = id['clav' + s], sx = s === 'L' ? 1 : -1; fk(A, c); const up = v1.copy(t).sub(wp[c]).applyQuaternion(q1.copy(wq[ch]).invert()); const lift = THREE.MathUtils.clamp(up.y * 0.75, -0.1, 0.42), fw = THREE.MathUtils.clamp(up.z * 0.45, -0.25, 0.3)
     wq[c].multiply(q1.setFromEuler(E.set(0, -sx * fw, sx * lift))); fk(A, L.a); wq[L.a].copy(wq[c]); pole.set(sx * (A.elbowOut ?? 0.75), -0.75, -0.45).applyQuaternion(wq[ch]); solve(A, L, t, pole)
@@ -103,7 +109,7 @@ export function cloth(A, dt, wind, t) {
       const p = S.p[i], o = S.o[i]; w2.copy(p).sub(o).multiplyScalar(damp); o.copy(p); p.add(w2); p.y -= 9 * d * d * s; p.x += (wx * wind + (A.gust || 0)) * d * d * s; if (A.gust) p.z -= A.gust * 0.25 * d * d; rest(i, w3); p.lerp(w3, 1 - Math.exp(-(front ? 9 : 4.2) * d / (0.6 + i * 0.5)))
       const u = S.p[i - 1]; w2.copy(p).sub(u); const l = w2.length() || 1, L = c.len[i - 1] * s; p.copy(u).addScaledVector(w2, L / l); if (p.y < fl) p.y = fl
       // 不往身體裡穿：在人物座標裡限制前後
-      w2.copy(p).sub(r.position).applyQuaternion(iq); const lim = c.pts[i].z * s; if (A.upright && (front ? w2.z < lim * 0.75 : w2.z > lim * 0.8)) { w2.z = front ? lim * 0.75 : lim * 0.8; p.copy(w2.applyQuaternion(r.quaternion)).add(r.position) }
+      w2.copy(p).sub(r.position).applyQuaternion(iq); const lim = c.pts[i].z * s; if (A.upright && c.trunk && (front ? w2.z < lim * 0.75 : w2.z > lim * 0.8)) { w2.z = front ? lim * 0.75 : lim * 0.8; p.copy(w2.applyQuaternion(r.quaternion)).add(r.position) }
     }
     for (let i = 0; i < c.b.length; i++) {
       const b = c.b[i]; w1.copy(S.p[i + 1]).sub(S.p[i]).applyQuaternion(iq).normalize(); w2.copy(c.pts[i + 1]).sub(c.pts[i]).normalize().applyQuaternion(aQ); aq.setFromUnitVectors(w2, w1); A.wq[b].copy(aq).multiply(aQ)
