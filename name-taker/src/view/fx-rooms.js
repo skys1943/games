@@ -101,7 +101,7 @@ void main(){ vec2 p = (vUv - 0.5) * vec2(4.1, 4.4); float a = 0.0, h = 0.0; for 
     const pits = stage.pits, F = g.tomb === 3 ? LILAC : CYAN; FOGV.value = g.tomb === 3 ? 1 : 0; if (pitKey !== pits) { pitKey = pits; setPits(pits); }
     for (const q of pits) {
       const x0 = Math.max(q.x0, -15), x1 = Math.min(q.x1, 15);
-      if (dt > 0 && R() < dt * 5) X.card(C.WISP, rr(x0, x1), -2.2, rr(q.z0 + 0.4, q.z1 - 0.3), { w: rr(1.6, 2.8), h: rr(2.2, 3.2), c: [0.025, 0.085, 0.13], hot: 0.12, a: 0.6, dur: rr(1.6, 2.6) });
+      if (dt > 0 && R() < dt * 5) X.card(C.WISP, rr(x0, x1), -2.2, rr(q.z0 + 0.4, q.z1 - 0.3), { w: rr(1.6, 2.8), h: rr(2.2, 3.2), c: g.tomb === 3 ? [0.075, 0.055, 0.13] : [0.025, 0.085, 0.13], hot: 0.12, a: 0.6, dur: rr(1.6, 2.6) });
       if (dt > 0 && R() < dt * 7) parts.emit(rr(x0, x1), -2, rr(q.z0, q.z1), rr(-0.2, 0.2), rr(0.8, 1.9), 0, rr(1.6, 2.6), 0.07, 0.02, CELL.GLOW, F[0], F[1], F[2], 0.9, 1, 0, 0.2);
     }
     for (let i = falls.length - 1; i >= 0; i--) { const f = falls[i]; f.t += dt; if (f.t > 0.7) { falls.splice(i, 1); parts.emit(f.x, -2, f.z, 0, 0.6, 0, 0.5, 1.0, 2.2, CELL.GLOW, F[0] * 0.4, F[1] * 0.42, F[2] * 0.47, 0.9, 1, 0, 0); for (let k = 0; k < 6; k++) parts.emit(f.x + rr(-0.5, 0.5), -1.8, f.z + rr(-0.4, 0.4), rr(-0.6, 0.6), rr(2, 4), 0, 0.8, 0.12, 0.02, CELL.GLOW, F[0], F[1], F[2], 1, 1, 0, 0.5); } }
