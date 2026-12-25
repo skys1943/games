@@ -9,7 +9,7 @@ const FLUNG = 14;
 // 鏈上的人套著麻布袋；弓手的帽子、火祭的火籠是招牌，留著
 const SACKED = { bone: 1, spear: 1.04, shield: 1.12, bloat: 1.15 };
 // 輪廓線顏色：主角最亮、鏈尾次之、鏈上其餘只有一條細暖邊、活敵人冷藍
-const LINE = { me: [2.4, 0.5, 0.05], tail: [1.15, 0.62, 0.24], mine: [0.46, 0.19, 0.07], foe: [0.05, 0.20, 0.46] };
+const LINE = { me: [1.5, 0.23, 0.02], tail: [1.15, 0.62, 0.24], mine: [0.46, 0.19, 0.07], foe: [0.05, 0.20, 0.46] };
 
 function newRec() {
   return {
@@ -273,6 +273,12 @@ export class Actors {
       r.vz += (clamp(vz, -28, 28) - r.vz) * k;
       r.lift = (r.lift || 0) + (clamp(vy, -12, 12) - (r.lift || 0)) * k;
     }
+    if (idt) {
+      // 從空中摔下來的那一下交給特效：揚灰、地裂、鏡頭一沉
+      r.top = Math.max((r.top || 0) - dt * 2, y);
+      if (r.top > 1.0 && y < 0.45 && (r.ly ?? y) > y) { this.onLand?.(x, z, c.kind, r.top); r.top = 0; r.sq = 1; }
+      r.sq = Math.max(0, (r.sq || 0) - dt * 4);
+    }
     r.lx = x; r.lz = z; r.ly = y;
     // 身體軸：離心向外，再落後於速度
     const sp = Math.hypot(r.vx, r.vz);
@@ -298,6 +304,7 @@ export class Actors {
     // 骨盆稍偏離中心，讓整個人落在鏈段上
     const off = feet ? -0.12 : 0.2;
     this.lie(x + ax * sg * off, cy + ay * sg * off, z + az * sg * off, ax * sg, ay * sg, az * sg, roll, S);
+    if (r.sq > 0) { const q = 1 - 0.35 * r.sq * r.sq; for (const i of [4, 5, 6]) this.M[i] *= q; }
     const hurt = c.hpMax ? 1 - clamp(c.hp / c.hpMax, 0, 1) : 0;
     r.flash = Math.max(0, r.flash - dt * 9);
     if (c.hp < r.hp - 0.01) r.flash = 0.55;

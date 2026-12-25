@@ -243,6 +243,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   check('D 往右走', x1 - x0 > 2, { x0, x1 });
   await step(90);
   await untilEnemies(page);
+  check('進場後讓出 3D 畫面', await page.evaluate(() => __dw.ui.key.mode) === 'off');
   await dummy(page, -2.4, 0);
   const aim = await page.evaluate(() => { const { g, view } = __dw; return view.project(g.player.x - 3, 0, g.player.z); });
   await page.mouse.move(aim.x, aim.y);

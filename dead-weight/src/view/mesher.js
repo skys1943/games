@@ -148,13 +148,15 @@ export class Mesher {
       g.setAttribute('aSm', new THREE.Float32BufferAttribute(this.merge(this.nor, new Float32Array(this.nor.length), 0, this.pos.length / 3, true), 3));
       g.setAttribute('aBone', new THREE.Float32BufferAttribute(this.bone, 3));
     } else {
-      const rgb = new Float32Array((this.col.length / 4) * 3);
+      const rgb = new Float32Array((this.col.length / 4) * 3), em = new Float32Array(this.col.length / 4);
       for (let i = 0, j = 0; i < this.col.length; i += 4, j += 3) {
         rgb[j] = this.col[i];
         rgb[j + 1] = this.col[i + 1];
         rgb[j + 2] = this.col[i + 2];
+        em[i / 4] = this.col[i + 3];
       }
       g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+      g.setAttribute('aEm', new THREE.BufferAttribute(em, 1));
     }
     return g;
   }

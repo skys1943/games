@@ -1,6 +1,7 @@
 // 骨白色刑場地面＋一張整場不消失的戰痕貼圖（R＝血、G＝裂痕、B＝焦痕）。
 import * as THREE from 'three';
 import { SAFE } from './safe.js';
+import { grime } from './grime.js';
 import { rng } from './palette.js';
 
 const AREA_W = 44;
@@ -189,7 +190,7 @@ export class Ground {
     this.fadeT = 0;
     this.mat = new THREE.MeshLambertMaterial({ map: bakeTile(renderer, quality === 'low' ? 512 : 1024) });
     // 場景樣式：石板花樣、灰土比例、色調、井口挖空、石台邊界
-    this.style = { uPat: { value: 0 }, uSand: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uArea: { value: new THREE.Vector2(AREA_W, AREA_H) }, uPits: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uDeck: { value: new THREE.Vector3() }, uT: { value: 0 }, uMid: { value: new THREE.Vector2() } };
+    this.style = { uPat: { value: 0 }, uSand: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uArea: { value: new THREE.Vector2(AREA_W, AREA_H) }, uPits: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uDeck: { value: new THREE.Vector3() }, uT: { value: 0 }, uGr: { value: grime() }, uHalf: { value: new THREE.Vector2(17, 12) }, uPool: { value: new THREE.Vector4(0, 0, 1, 0) }, uTone: { value: new THREE.Vector3(1, 0.4, 1) }, uWet: { value: 0.3 }, uMid: { value: new THREE.Vector2() } };
     this.scroll = { value: new THREE.Vector3() }; // 標題：地面流動量；戰鬥時為 0
     this.mat.onBeforeCompile = (s) => {
       s.uniforms.uMarks = { value: this.rt.texture };
@@ -200,10 +201,7 @@ export class Ground {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
       s.fragmentShader = SAFE + s.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D uMarks; uniform sampler2D uFresh; uniform float uKeep; varying vec2 vW; uniform vec3 uScroll; uniform float uPat; uniform float uSand; uniform vec3 uTint; uniform vec2 uArea; uniform vec3 uPits[2]; uniform vec3 uDeck; uniform float uT; uniform vec2 uMid; vec3 gEm;
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
- vec4 h = fract(sin(vec4(dot(i,vec2(12.9,78.2)),dot(i+vec2(1,0),vec2(12.9,78.2)),dot(i+vec2(0,1),vec2(12.9,78.2)),dot(i+1.0,vec2(12.9,78.2))))*43758.5);
- return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }`)
+uniform sampler2D uMarks; uniform sampler2D uFresh; uniform float uKeep; varying vec2 vW; uniform vec3 uScroll; uniform float uPat; uniform float uSand; uniform vec3 uTint; uniform vec2 uArea; uniform vec3 uPits[2]; uniform vec3 uDeck; uniform float uT; uniform vec2 uMid; uniform sampler2D uGr; uniform vec2 uHalf; uniform vec4 uPool; uniform vec3 uTone; uniform float uWet; vec3 gEm;`)
         .replace('#include <map_fragment>', `for (int i = 0; i < 2; i++) if (uPits[i].z > 0.0 && distance(vW, uPits[i].xy) < uPits[i].z) discard;
 if (uDeck.z > 0.0 && (abs(vW.x) > uDeck.x || abs(vW.y) > uDeck.y)) discard;
 gEm = vec3(0.0);
@@ -211,23 +209,59 @@ vec2 fW = vW + uScroll.xy;
 vec2 tuv = fW / ${TILE.toFixed(1)};
 vec3 alb = texture2D(map, tuv).rgb;
 float raw = dot(alb, vec3(0.333));
-float sandy = uSand * smoothstep(0.25, 0.6, vn(fW * 0.21 + 4.0) + uSand * 0.35);
-alb = mix(alb, vec3(0.47, 0.455, 0.425) * (0.86 + 0.28 * vn(fW * 2.3)) * (0.96 + 0.08 * sin(fW.x * 5.0 + fW.y * 2.4 + vn(fW * 0.7) * 6.0)), sandy);
-if (uPat > 0.5) {
-  float jt = 1.0; float id = 0.0; vec2 jw = fW + (vn(fW * 3.0) - 0.5) * 0.045;
-  if (uPat < 1.5) { float ro = floor(jw.y / 1.05); vec2 q = vec2(jw.x / 2.3 + mod(ro, 2.0) * 0.5, jw.y / 1.05); vec2 f = abs(fract(q) - 0.5); jt = min((0.5 - f.x) * 2.3, (0.5 - f.y) * 1.05); id = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5); }
-  else if (uPat > 3.5 && uPat < 4.5) { vec2 pc = jw - uMid; float ra = length(pc); float ri = floor(ra / 1.25); float cnt = floor(ri * 4.0 + 6.0); float an = ang(pc) / 6.2832 * cnt + ri * 0.37; jt = min((0.5 - abs(fract(ra / 1.25) - 0.5)) * 1.25, (0.5 - abs(fract(an) - 0.5)) * 6.28 * ra / cnt); id = fract(sin(ri * 12.9 + floor(an) * 78.2) * 43758.5); jt = mix(jt, 1.0, smoothstep(10.0, 13.0, ra)); }
-  else if (uPat > 4.5) { float ro = floor(jw.y / 2.2); vec2 q = vec2(jw.x / 3.4 + mod(ro, 2.0) * 0.5, jw.y / 2.2); vec2 f = abs(fract(q) - 0.5); jt = min((0.5 - f.x) * 3.4, (0.5 - f.y) * 2.2) * 0.8; id = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5); }
-  if (uPat < 1.5 || uPat > 3.5) { alb = mix(alb, vec3(raw * 0.5 + 0.21) * vec3(1.0, 0.975, 0.93), 0.45) * (0.82 + 0.32 * id); alb *= 1.0 - 0.78 * (1.0 - smoothstep(0.02, 0.075, jt)); alb *= 1.0 + 0.16 * fall(0.08, 0.16, jt) * smoothstep(0.05, 0.08, jt); }
-  else if (uPat < 3.5 && uPat > 2.5) { float ck = 1.0 - smoothstep(0.05, 0.17, raw); float zone = smoothstep(0.52, 0.80, vn(fW * 0.19 + 2.0)); gEm = vec3(1.9, 0.20, 0.012) * ck * zone * (0.55 + 0.45 * sin(uT * 1.7 + vn(fW * 0.6) * 9.0)); alb *= mix(1.0, 0.62, smoothstep(0.4, 0.75, vn(fW * 0.33 + 7.0))); }
+vec4 A = texture2D(uGr, fW * 0.021), M = texture2D(uGr, fW * 0.083 + 0.3), F = texture2D(uGr, fW * 0.41 + 0.7);
+float relief = 0.0; // 磚縫與磚面的假受光
+float slab = 0.0;
+if (uPat > 0.5 && (uPat < 1.5 || uPat > 3.5)) {
+  vec2 jw = fW + (M.rg - 0.5) * 0.09 + (F.rg - 0.5) * 0.02; vec2 f; vec2 sz; vec2 cid; float ra = 9.0;
+  if (uPat > 3.5 && uPat < 4.5) { vec2 pc = jw - uMid; ra = length(pc); float ri = floor(ra / 1.25); float cnt = floor(ri * 4.0 + 6.0); float an = ang(pc) / 6.2832 * cnt + ri * 0.37; cid = vec2(ri, floor(an)); sz = vec2(6.28 * max(ra, 0.4) / cnt, 1.25); f = vec2(fract(an), fract(ra / 1.25)) - 0.5; }
+  else {
+    sz = uPat < 1.5 ? vec2(2.3, 1.12) : vec2(3.1, 2.1);
+    float ro = floor(jw.y / sz.y); float sh = fract(sin(ro * 12.9898) * 43758.5); // 每排錯縫量不同、磚寬也不同
+    float qx = jw.x / sz.x + sh * 3.0; qx += sin(qx * 2.1 + ro * 4.0) * 0.16; cid = vec2(floor(qx), ro); f = vec2(fract(qx), fract(jw.y / sz.y)) - 0.5;
+  }
+  vec2 e2 = (0.5 - abs(f)) * sz; float jt = min(e2.x, e2.y);
+  float id = fract(sin(dot(cid, vec2(12.9898, 78.233))) * 43758.5), id2 = fract(id * 57.31), id3 = fract(id * 913.7);
+  float gone = smoothstep(0.86, 0.9, id2); // 少數整塊碎掉、陷下去
+  float gap = 0.028 + 0.03 * M.g + 0.06 * smoothstep(0.6, 0.9, F.r);
+  float joint = 1.0 - ss(gap * 0.5, gap + 0.03, jt);
+  float chip = smoothstep(0.55, 0.8, M.r + 0.25 * F.g) * fall(0.05, 0.30, jt);
+  vec2 bev = vec2(-sign(f.x) * fall(0.06, 0.18, e2.x), -sign(f.y) * fall(0.06, 0.18, e2.y)); // 斜邊：朝光亮、背光暗
+  relief = (bev.x * uPool.x + bev.y * uPool.y) * -0.55 + dot(f, vec2(id3 - 0.5, id2 - 0.5)) * 0.5;
+  float ck = smoothstep(0.55, 0.9, texture2D(uGr, fW * 0.085 + id * 7.0).b) * smoothstep(0.62, 0.72, id) * 0.8; // 裂縫各走各的，不跨磚
+  slab = 0.60 + 0.52 * id + 0.10 * (F.g - 0.5);
+  vec3 st = mix(vec3(0.44, 0.46, 0.50), vec3(0.50, 0.46, 0.40), id3) * slab;
+  st *= 0.78 + 0.34 * M.r + 0.22 * (F.g - 0.5) + 0.22 * (raw - 0.4);
+  st = mix(st, vec3(0.15, 0.145, 0.14) * (0.7 + 0.6 * F.g), max(chip * 0.7, gone * (0.6 + 0.3 * F.r)));
+  st *= 1.0 - 0.72 * ck; st = mix(st, vec3(0.05, 0.05, 0.055), joint * 0.92);
+  alb = mix(st, alb * 0.8, smoothstep(10.0, 13.0, ra) * step(3.5, uPat) * step(uPat, 4.5));
+} else {
+  float ck = smoothstep(0.30, 0.85, M.b) * smoothstep(0.35, 0.6, A.g);
+  alb *= (0.70 + 0.5 * M.r + 0.24 * (F.g - 0.5)); alb *= 1.0 - 0.5 * ck;
+  if (uPat > 2.5) { float k2 = 1.0 - smoothstep(0.05, 0.17, raw); float zone = smoothstep(0.50, 0.72, A.r + 0.15 * M.r - 0.05); gEm = vec3(1.3, 0.13, 0.008) * max(k2, ck * 0.8) * zone * (0.45 + 0.4 * sin(uT * 1.7 + M.r * 9.0)); alb *= mix(1.0, 0.5, smoothstep(0.4, 0.7, M.r)); }
 }
-alb *= uTint;
-if (uPat > 0.5 && uPat < 1.5) { // 籠巷：頭頂鐵柵的影子，約四成濃，不壓過人
-  float b1 = 1.0 - smoothstep(0.10, 0.20, abs(fract(vW.x / 1.9) - 0.5) * 1.9); float b2 = 1.0 - smoothstep(0.13, 0.24, abs(fract(vW.y / 5.2 + 0.2) - 0.5) * 5.2);
-  alb *= 1.0 - 0.30 * max(b1, b2);
+// 積灰：大片骨灰漂在低處，表面有被風吹出的細紋
+float dune = smoothstep(0.62 - uSand * 0.42, 0.86 - uSand * 0.34, A.r * 0.75 + M.r * 0.35);
+vec3 dust = vec3(0.40, 0.41, 0.425) * (0.80 + 0.26 * M.r + 0.20 * (F.g - 0.5)) * (0.93 + 0.10 * sin(fW.x * 4.6 + fW.y * 2.2 + M.r * 11.0));
+alb = mix(alb, dust, dune * (0.35 + 0.6 * uSand)); relief *= 1.0 - dune * 0.8;
+// 水漬與濕地：邊緣一圈鹽垢，中間反天光
+float wetF = texture2D(uGr, fW * 0.034 + 0.55).r + (M.r - 0.5) * 0.18; float wet = ss(0.70 - uWet * 0.22, 0.75 - uWet * 0.22, wetF); float rimW = ss(0.655 - uWet * 0.22, 0.695 - uWet * 0.22, wetF) - wet;
+alb *= 1.0 - 0.52 * wet; alb += vec3(0.05) * max(0.0, rimW); 
+alb *= clamp(1.0 + relief, 0.4, 1.5) * uTint;
+// 大尺度光影：斜進來的幾大片天光，其餘沉在影子裡；越靠場邊越暗
+vec2 ld = nrm2(uPool.xy); float across = dot(vW, vec2(-ld.y, ld.x)) * uPool.z + uPool.w + (A.r - 0.5) * 1.1; float along = dot(vW, ld);
+float shaft = ss(0.06, 0.62, sin(across) * 0.5 + 0.5 + 0.10 * sin(across * 2.3 + 1.0) + 0.06 * sin(along * 0.31));
+float cloud = smoothstep(0.30, 0.72, texture2D(uGr, vW * 0.0125 + vec2(uT * 0.0016, 0.21)).r);
+float lit = mix(uTone.y, uTone.x, shaft * (0.45 + 0.55 * cloud));
+vec2 er = abs(vW) / uHalf; float side = smoothstep(0.62, 1.12, max(er.x, er.y)); lit *= 1.0 - side * 0.55 * uTone.z;
+if (uPat > 0.5 && uPat < 1.5) { // 籠巷：頭頂鐵柵的影子只落在光裡
+  float b1 = 1.0 - smoothstep(0.08, 0.20, abs(fract((vW.x + vW.y * 0.35) / 1.9) - 0.5) * 1.9); float b2 = 1.0 - smoothstep(0.12, 0.24, abs(fract(vW.y / 4.2 + 0.2) - 0.5) * 4.2);
+  lit *= 1.0 - 0.42 * max(b1, b2) * shaft;
 }
-float mac = vn(fW * 0.13) * 0.6 + vn(fW * 0.37 + 9.0) * 0.4;
-alb *= 0.80 + mac * 0.42;
+alb *= lit;
+// 貼地飄的灰：一縷一縷橫過地面
+float wisp = smoothstep(0.60, 0.92, texture2D(uGr, vec2(vW.x * 0.035 - uT * 0.021, vW.y * 0.10 + 0.05 * sin(vW.x * 0.3 + uT * 0.2))).r * 0.6 + texture2D(uGr, vec2(vW.x * 0.08 - uT * 0.05, vW.y * 0.17)).r * 0.5); gEm += vec3(0.045, 0.052, 0.062) * wisp * (0.35 + 0.65 * shaft);
+gEm += vec3(0.035, 0.044, 0.056) * wet * lit * (0.5 + 0.9 * F.r);
 vec2 muv = vec2(vW.x / uArea.x + 0.5, 0.5 - vW.y / uArea.y);
 vec3 mk = vec3(0.0);
 if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
@@ -240,8 +274,6 @@ if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
   alb *= 1.0 + clamp(up - mk.g, -0.6, 0.6) * 0.5;
   alb = mix(alb, vec3(0.02, 0.019, 0.02), smoothstep(0.12, 0.8, mk.g) * 0.7);
 }
-float edge = smoothstep(13.0, 23.0, length(vW * vec2(0.74, 1.0)));
-alb *= 1.0 - edge * 0.22;
 diffuseColor.rgb *= okc(alb);`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += okc(gEm);');
     };
@@ -294,8 +326,12 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
   }
 
   /** 換場景樣式。hw,hh＝場地半寬半高，deck＝高台（場外看得到下面一層） */
-  setStyle({ pattern, sand, tint, hw, hh, pits = [], deck = false, mid = [0, 0] }) {
+  setStyle({ pattern, sand, tint, hw, hh, pits = [], deck = false, mid = [0, 0], pool = [0.6, 0.8, 0.35, 0.5], tone = [1, 0.45, 0.6], wet = 0.3 }) {
     const u = this.style;
+    u.uPool.value.set(...pool);
+    u.uTone.value.set(...tone);
+    u.uWet.value = wet;
+    u.uHalf.value.set(hw, hh);
     u.uPat.value = pattern;
     u.uSand.value = sand;
     u.uTint.value.setRGB(tint[0], tint[1], tint[2]);

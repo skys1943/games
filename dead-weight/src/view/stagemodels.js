@@ -43,35 +43,54 @@ function hangOut() {
   }
   return m;
 }
+const FE = 0.25; // 鐵
+const post = (m, a, R, r, h, y, o = {}) => m.cyl(0, r, r * 1.08, h, 7, { p: [Math.sin(a) * R, y, Math.cos(a) * R], c: IR2, em: FE, rough: 0.004, smooth: true, ...o });
 function cageBars(m, bend) {
-  m.cyl(0, 1.0, 1.05, 0.16, 10, { p: [0, 0.08, 0], c: IR });
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * 6.283;
-    if (bend && i % 3 !== 0) {
-      m.box(0, 0.055, 0.5 + (i % 2) * 0.35, 0.055, { p: [Math.sin(a) * 1.04, 0.3, Math.cos(a) * 1.04], r: [0.55, a, 0], c: IR2, rough: 0 });
-      continue;
-    }
-    m.box(0, 0.06, bend ? 1.5 : 2.2, 0.06, { p: [Math.sin(a) * (bend ? 1.12 : 0.95), bend ? 0.75 : 1.1, Math.cos(a) * (bend ? 1.12 : 0.95)], r: [bend ? 0.24 : 0, a, 0], c: IR2, rough: 0 });
+  // 厚底盤：兩層圓盤加一圈鉚釘，裡面鋪爛草
+  m.cyl(0, 1.06, 1.12, 0.14, 14, { p: [0, 0.07, 0], c: IR, em: FE, rough: 0.008 });
+  m.cyl(0, 0.98, 1.0, 0.1, 14, { p: [0, 0.18, 0], c: IR2, em: FE, rough: 0.008 });
+  m.cyl(0, 0.86, 0.86, 0.03, 12, { p: [0, 0.235, 0], c: 0x3a3024, rough: 0.02 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * 6.283;
+    m.ball(0, 0.035, 0.03, 0.035, { p: [Math.sin(a) * 1.08, 0.12, Math.cos(a) * 1.08], c: ST, em: FE, detail: 0, rough: 0 });
+    if (!bend) { post(m, a, 0.95, 0.044, 2.2, 1.12); continue; }
+    if (i % 3 !== 0) post(m, a, 1.04, 0.044, 0.5 + (i % 2) * 0.35, 0.34, { r: [0.55, a, 0] });
+    else post(m, a, 1.12, 0.044, 1.5, 0.78, { r: [0.24, a, 0] });
   }
 }
+const hoop = (m, y, R, h = 0.11) => { // 有厚度的箍：外、內、上下面
+  m.cyl(0, R + 0.03, R + 0.03, h, 14, { p: [0, y, 0], c: IR, em: FE, open: true, rough: 0.003 });
+  m.cyl(0, R - 0.05, R - 0.05, h, 14, { p: [0, y, 0], c: 0x1c1d21, em: FE, open: true, rough: 0 });
+  for (const s of [1, -1]) m.add(0, new THREE.RingGeometry(R - 0.05, R + 0.03, 14).rotateX(-1.5708 * s), { p: [0, y + s * h / 2, 0], c: IR2, em: FE, rough: 0 });
+};
 function cageWhole() {
   const m = new Mesher();
   cageBars(m, false);
-  m.cyl(0, 0.97, 0.97, 0.1, 10, { p: [0, 1.25, 0], c: IR, open: true, rough: 0 });
-  for (let i = 0; i < 5; i++) m.box(0, 0.05, 0.05, 1.9, { p: [0, 2.24, 0], r: [0, (i * Math.PI) / 5, 0], c: IR2, rough: 0 });
-  m.cyl(0, 0.98, 0.98, 0.1, 10, { p: [0, 2.2, 0], c: IR, open: true, rough: 0 });
-  m.cyl(0, 0.05, 0.2, 0.3, 6, { p: [0, 2.4, 0], c: IR });
-  m.box(0, 0.2, 0.26, 0.12, { p: [0, 1.15, 1.0], c: ST });
+  hoop(m, 1.25, 0.96);
+  hoop(m, 2.2, 0.97, 0.15);
+  // 拱頂
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * 6.283;
+    m.cyl(0, 0.036, 0.042, 1.02, 6, { p: [Math.sin(a) * 0.48, 2.42, Math.cos(a) * 0.48], r: [-1.22, a, 0], c: IR2, em: FE, rough: 0.003, smooth: true });
+  }
+  m.cyl(0, 0.07, 0.19, 0.24, 8, { p: [0, 2.62, 0], c: IR, em: FE });
+  ring(m, 0.11, 0.03, { p: [0, 2.82, 0], c: ST, em: FE, rough: 0 });
+  // 柵門與大鎖
+  for (const x of [-0.3, 0.3]) m.box(0, 0.08, 1.9, 0.09, { p: [x, 1.2, 0.96], c: IR, em: FE, rough: 0.004 });
+  for (const y of [0.55, 1.8]) m.box(0, 0.66, 0.1, 0.09, { p: [0, y, 0.98], c: IR, em: FE, rough: 0.004 });
+  m.box(0, 0.24, 0.26, 0.13, { p: [0.28, 1.2, 1.05], c: ST, em: FE, rough: 0.006 });
+  m.cyl(0, 0.03, 0.03, 0.02, 7, { p: [0.28, 1.2, 1.125], r: [1.57, 0, 0], c: 0x050505, rough: 0 });
   return m;
 }
 function cageBroken() {
   const m = new Mesher();
   cageBars(m, true);
+  m.box(0, 0.08, 1.5, 0.09, { p: [0.75, 0.3, 1.2], r: [1.45, 0.5, 0], c: IR, em: FE, rough: 0.004 });
   return m;
 }
 function bar() {
   const m = new Mesher();
-  m.box(0, 0.07, 1.7, 0.07, { c: IR2, rough: 0.004 });
+  m.cyl(0, 0.04, 0.046, 1.7, 7, { c: IR2, em: 0.25, rough: 0.008, smooth: true });
   return m;
 }
 function plank() {
@@ -83,11 +102,11 @@ function brazier() {
   const m = new Mesher();
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * 6.283 + 0.4;
-    m.box(0, 0.08, 1.25, 0.08, { p: [Math.sin(a) * 0.42, 0.58, Math.cos(a) * 0.42], r: [0.36, a, 0], c: IR, rough: 0 });
+    m.box(0, 0.08, 1.25, 0.08, { p: [Math.sin(a) * 0.42, 0.58, Math.cos(a) * 0.42], r: [0.36, a, 0], c: IR, em: 0.25, rough: 0 });
   }
-  m.cyl(0, 0.72, 0.36, 0.42, 9, { p: [0, 1.12, 0], c: IR, open: true });
-  m.cyl(0, 0.36, 0.3, 0.06, 9, { p: [0, 0.92, 0], c: IR });
-  m.cyl(0, 0.76, 0.76, 0.09, 9, { p: [0, 1.33, 0], c: IR2, open: true, rough: 0 });
+  m.cyl(0, 0.72, 0.36, 0.42, 9, { p: [0, 1.12, 0], c: IR, em: 0.25, open: true });
+  m.cyl(0, 0.36, 0.3, 0.06, 9, { p: [0, 0.92, 0], c: IR, em: 0.25 });
+  m.cyl(0, 0.76, 0.76, 0.09, 9, { p: [0, 1.33, 0], c: IR2, em: 0.25, open: true, rough: 0 });
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4, d = 0.18 * Math.sqrt(i);
     m.ball(0, 0.17, 0.13, 0.17, { p: [Math.sin(a) * d, 1.24, Math.cos(a) * d], c: i % 3 ? 0xff5414 : 0x1a1312, em: i % 3 ? 2 : 0, detail: 0, rough: 0.03 });
@@ -98,15 +117,15 @@ function brazier() {
 function door() {
   const m = new Mesher();
   const dent = { b2: 1, w: (x, y) => Math.max(0, 1 - Math.hypot(x / 1.9, (y - 1.7) / 1.9)) ** 0.8 };
-  m.add(0, new THREE.BoxGeometry(4.3, 4.4, 0.2, 12, 12, 1), { p: [0, 2.2, 0], c: 0x2d2e34, rough: 0.018, ...dent });
-  for (let i = 0; i < 4; i++) m.add(0, new THREE.BoxGeometry(4.36, 0.26, 0.14, 12, 1, 1), { p: [0, 0.5 + i * 1.14, 0.15], c: IR2, rough: 0.01, ...dent });
-  for (const x of [-2.0, -0.12, 0.12, 2.0]) m.add(0, new THREE.BoxGeometry(0.2, 4.4, 0.14, 1, 12, 1), { p: [x, 2.2, 0.14], c: IR2, rough: 0.008, ...dent });
-  for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) m.ball(0, 0.07, 0.07, 0.07, { p: [-1.75 + k * 0.7, 0.5 + i * 1.14, 0.24], c: ST, detail: 0, rough: 0, ...dent });
+  m.add(0, new THREE.BoxGeometry(4.3, 4.4, 0.2, 12, 12, 1), { p: [0, 2.2, 0], c: 0x2d2e34, em: 0.25, rough: 0.018, ...dent });
+  for (let i = 0; i < 4; i++) m.add(0, new THREE.BoxGeometry(4.36, 0.26, 0.14, 12, 1, 1), { p: [0, 0.5 + i * 1.14, 0.15], c: IR2, em: 0.25, rough: 0.01, ...dent });
+  for (const x of [-2.0, -0.12, 0.12, 2.0]) m.add(0, new THREE.BoxGeometry(0.2, 4.4, 0.14, 1, 12, 1), { p: [x, 2.2, 0.14], c: IR2, em: 0.25, rough: 0.008, ...dent });
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) m.ball(0, 0.07, 0.07, 0.07, { p: [-1.75 + k * 0.7, 0.5 + i * 1.14, 0.24], c: ST, em: 0.25, detail: 0, rough: 0, ...dent });
   // 門心：咬著環的骷髏
-  m.ball(0, 0.4, 0.46, 0.3, { p: [0, 2.35, 0.24], c: 0x5d5f67, ...dent });
-  m.box(0, 0.44, 0.3, 0.3, { p: [0, 1.95, 0.32], c: 0x5d5f67, taper: 1.2, ...dent });
+  m.ball(0, 0.4, 0.46, 0.3, { p: [0, 2.35, 0.24], c: 0x5d5f67, em: 0.25, ...dent });
+  m.box(0, 0.44, 0.3, 0.3, { p: [0, 1.95, 0.32], c: 0x5d5f67, em: 0.25, taper: 1.2, ...dent });
   for (const x of [-0.16, 0.16]) m.ball(0, 0.11, 0.12, 0.1, { p: [x, 2.36, 0.5], c: 0x060607, detail: 0, rough: 0, ...dent });
-  m.add(0, new THREE.TorusGeometry(0.38, 0.06, 5, 12), { p: [0, 1.55, 0.5], c: ST, rough: 0, ...dent });
+  m.add(0, new THREE.TorusGeometry(0.38, 0.06, 5, 12), { p: [0, 1.55, 0.5], c: ST, em: 0.25, rough: 0, ...dent });
   return m;
 }
 // 裝備：原點在掛點
@@ -114,40 +133,40 @@ function gearChain() {
   const m = new Mesher();
   for (let i = 0; i < 13; i++) {
     const a = i * 0.95, y = -0.1 - i * 0.045;
-    ring(m, 0.13, 0.034, { p: [Math.sin(a) * 0.17, y, Math.cos(a) * 0.17], r: [i % 2 ? 1.2 : 0.2, a, 0], c: 0x8b8d94, rough: 0 });
+    ring(m, 0.13, 0.034, { p: [Math.sin(a) * 0.17, y, Math.cos(a) * 0.17], r: [i % 2 ? 1.2 : 0.2, a, 0], c: 0x8b8d94, em: 0.25, rough: 0 });
   }
-  for (let i = 0; i < 4; i++) m.add(0, new THREE.TorusGeometry(0.1, 0.03, 5, 8), { p: [0.02, -0.72 - i * 0.15, 0], r: [0, i % 2 ? 1.57 : 0, 0], c: 0x8b8d94, rough: 0 });
+  for (let i = 0; i < 4; i++) m.add(0, new THREE.TorusGeometry(0.1, 0.03, 5, 8), { p: [0.02, -0.72 - i * 0.15, 0], r: [0, i % 2 ? 1.57 : 0, 0], c: 0x8b8d94, em: 0.25, rough: 0 });
   return m;
 }
 function gearHook() {
   const m = new Mesher();
-  ring(m, 0.12, 0.035, { p: [0, -0.1, 0], c: ST, rough: 0 });
-  m.box(0, 0.09, 0.42, 0.09, { p: [0, -0.4, 0], c: ST, rough: 0 });
+  ring(m, 0.12, 0.035, { p: [0, -0.1, 0], c: ST, em: 0.25, rough: 0 });
+  m.box(0, 0.09, 0.42, 0.09, { p: [0, -0.4, 0], c: ST, em: 0.25, rough: 0 });
   for (let i = 0; i < 9; i++) {
     const a = i * 0.42;
-    m.box(0, 0.1 - i * 0.008, 0.2, 0.1 - i * 0.008, { p: [0.28 - Math.cos(a) * 0.28, -0.62 - Math.sin(a) * 0.3, 0], r: [0, 0, a], c: 0xa9abb2, rough: 0 });
+    m.box(0, 0.1 - i * 0.008, 0.2, 0.1 - i * 0.008, { p: [0.28 - Math.cos(a) * 0.28, -0.62 - Math.sin(a) * 0.3, 0], r: [0, 0, a], c: 0xa9abb2, em: 0.25, rough: 0 });
   }
   return m;
 }
 function gearShackle() {
   const m = new Mesher();
   for (const s of [1, -1]) {
-    m.cyl(0, 0.2, 0.2, 0.17, 9, { p: [s * 0.24, -0.55, 0], r: [0, 0, s * 0.25], c: 0x9a9ca3, open: true, rough: 0 });
-    m.cyl(0, 0.155, 0.155, 0.17, 9, { p: [s * 0.24, -0.55, 0], r: [0, 0, s * 0.25], c: 0x3a3b40, open: true, rough: 0 });
-    m.box(0, 0.1, 0.22, 0.12, { p: [s * 0.44, -0.55, 0], c: ST, rough: 0 });
-    for (let i = 0; i < 3; i++) m.add(0, new THREE.TorusGeometry(0.075, 0.025, 4, 8), { p: [s * 0.06 * i, -0.08 - i * 0.11, 0], r: [0, i % 2 ? 1.57 : 0, 0], c: ST, rough: 0 });
+    m.cyl(0, 0.2, 0.2, 0.17, 9, { p: [s * 0.24, -0.55, 0], r: [0, 0, s * 0.25], c: 0x9a9ca3, em: 0.25, open: true, rough: 0 });
+    m.cyl(0, 0.155, 0.155, 0.17, 9, { p: [s * 0.24, -0.55, 0], r: [0, 0, s * 0.25], c: 0x3a3b40, em: 0.25, open: true, rough: 0 });
+    m.box(0, 0.1, 0.22, 0.12, { p: [s * 0.44, -0.55, 0], c: ST, em: 0.25, rough: 0 });
+    for (let i = 0; i < 3; i++) m.add(0, new THREE.TorusGeometry(0.075, 0.025, 4, 8), { p: [s * 0.06 * i, -0.08 - i * 0.11, 0], r: [0, i % 2 ? 1.57 : 0, 0], c: ST, em: 0.25, rough: 0 });
   }
   return m;
 }
 // 掛裝備的小鉤架：原點在地面，掛點 (0.34, 1.62, 0)
 function crook() {
   const m = new Mesher();
-  m.cyl(0, 0.032, 0.045, 1.6, 5, { p: [0, 0.8, 0], c: IR, rough: 0.006 });
+  m.cyl(0, 0.032, 0.045, 1.6, 5, { p: [0, 0.8, 0], c: IR, em: 0.25, rough: 0.006 });
   for (let i = 0; i < 6; i++) {
     const a = i * 0.55;
-    m.box(0, 0.055, 0.14, 0.055, { p: [0.17 - Math.cos(a) * 0.17, 1.62 + Math.sin(a) * 0.17, 0], r: [0, 0, -a], c: IR, rough: 0 });
+    m.box(0, 0.055, 0.14, 0.055, { p: [0.17 - Math.cos(a) * 0.17, 1.62 + Math.sin(a) * 0.17, 0], r: [0, 0, -a], c: IR, em: 0.25, rough: 0 });
   }
-  for (let i = 0; i < 3; i++) m.box(0, 0.06, 0.08, 0.5, { p: [0, 0.04, 0], r: [0, i * 1.05, 0], c: IR, rough: 0 });
+  for (let i = 0; i < 3; i++) m.box(0, 0.06, 0.08, 0.5, { p: [0, 0.04, 0], r: [0, i * 1.05, 0], c: IR, em: 0.25, rough: 0 });
   return m;
 }
 // 烏鴉：翅尖綁第二根骨頭，上下移動就是拍翅

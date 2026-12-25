@@ -102,7 +102,7 @@ export class Figures {
 attribute vec3 aSm; varying vec3 vL;
 void main(){ mat4 m = skinM(); vec4 rim = texelFetch(uBones, ivec2(${BONES * 3 + 2}, int(aRow + 0.5)), 0); vec4 fc = texelFetch(uBones, ivec2(${BONES * 3 + 1}, int(aRow + 0.5)), 0);
  vec4 p = viewMatrix * (m * vec4(position, 1.0)); vec3 n = mat3(viewMatrix) * mat3(m) * aSm; float l = length(n); n = l > 1e-5 ? n / l : vec3(0.0);
- float px = rim.a > 3.5 ? 0.0024 : rim.a > 2.5 ? 0.0023 : rim.a > 1.5 ? 0.0013 : 0.0015; p.xyz += n * px * -p.z; vL = rim.rgb; gl_Position = projectionMatrix * p; }`,
+ float px = rim.a > 3.5 ? 0.0021 : rim.a > 2.5 ? 0.0021 : rim.a > 1.5 ? 0.0013 : 0.0015; p.xyz += n * px * -p.z; vL = rim.rgb; gl_Position = projectionMatrix * p; gl_Position.z += 0.0011 * gl_Position.w; }`,
       fragmentShader: SAFE + `varying vec3 vL; void main(){ gl_FragColor = vec4(okc(vL), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -222,10 +222,10 @@ vO = vec4(position, aCol.a > 0.1 && aCol.a < 0.5 ? 1.0 : 0.0);
 float lum = dot(vCol, vec3(0.34));
 if (vRim.a >= 0.0 && vRim.a <= 1.0) vCol = mix(vCol, vec3(0.115, 0.122, 0.135) * (0.75 + lum * 2.2), vRim.a); // 地上的死人：蒙灰
 else if (vRim.a < 0.0) vCol = mix(vCol, (lum + 0.012) * vec3(0.62, 0.95, 1.55), -vRim.a); // 活敵人：冷藍
-else if (vRim.a < 2.5) vCol = mix(vec3(lum), vCol, 0.55) * 0.55 + vec3(0.004); // 鏈上的人：炭灰
+else if (vRim.a < 2.5) vCol = mix(vec3(lum), vCol, 0.6) * 0.7 + vec3(0.013, 0.014, 0.016); // 鏈上的人：炭灰
 vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
 vLin = 0.0;
-if (aCol.a > 3.5) { float e = aCol.a - 4.0; vLin = 1.0; vEm = vec3(0.55, 0.05, 0.004) * e * e * (0.45 + 0.75 * fx.y); }
+if (aCol.a > 3.5) { float e = aCol.a - 4.0; vLin = 1.0; vEm = vec3(0.34, 0.03, 0.003) * e * e * (0.45 + 0.75 * fx.y); }
 else if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
 else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
 else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * h * 2.4, h * h * h * 0.42 + max(0.0, h - 0.82) * 1.5, max(0.0, h - 0.86) * 0.9); }
@@ -241,7 +241,7 @@ float rust = smoothstep(0.42, 0.68, g1.r * 0.6 + g2.g * 0.4);
 vec3 base = vO.w > 0.5 ? mix(vCol * (0.7 + 0.5 * g2.g), dot(vCol, vec3(0.5)) * vec3(1.25, 0.52, 0.24), rust * 0.72) : vCol * dirt;
 diffuseColor.rgb *= base;
 ${fade ? 'diffuseColor.a = vFx.y;' : ''}`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm; if (vLin > 0.5 && gl_FrontFacing) totalEmissiveRadiance += vec3(0.16, 0.016, 0.002);')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm; if (vLin > 0.5 && gl_FrontFacing) totalEmissiveRadiance += vec3(0.055, 0.007, 0.002);')
         .replace('#include <opaque_fragment>', `outgoingLight += base * uAmb * (0.30 + 0.75 * clamp(normal.z, 0.0, 1.0)) * uFill;
 vec3 vv = nrm(vViewPosition);
 if (vO.w > 0.5) { // 鐵：一道硬反光加上下明暗的假環境

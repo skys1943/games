@@ -324,6 +324,9 @@ export function createHud(root, api) {
     const worn = d && wornOf(g)[d.gear.slot];
     if (changed('plate', d ? `${d.id}${worn?.id}${api.input.mode}` : '')) {
       el.hidden = !d;
+      zoneT = 0;
+      $('#lesson').hidden = true;
+      memo.lesson = null;
       if (d) {
         const p = plateOf(d.gear, worn);
         const mark = (l) => (l.sign > 0 ? '<i class="up">▲</i>' : l.sign < 0 ? '<i class="down">▼</i>' : '');
@@ -462,7 +465,8 @@ export function createHud(root, api) {
     lesson(tutorial, g) {
       const now = tutorial.current;
       const el = $('#lesson');
-      if (g.phase === 'exit' || !now) {
+      // 看裝備說明的時候也先收起來，別跟它搶位置
+      if (g.phase === 'exit' || !now || !$('#plate').hidden) {
         el.hidden = true;
         memo.lesson = null;
         return;

@@ -152,7 +152,7 @@ export class Stage {
         for (let i = 0; i < 9; i++) this.throwBit('bar', p.x + rnd(-0.6, 0.6), rnd(0.6, 2), p.z + rnd(-0.6, 0.6), rnd(0, 6.28), 6, 5, 1);
         fx.sparks(p.x, 1.3, p.z, 0, 3.1, 34, 9);
         fx.dust(p.x, p.z, 10, 3.5, 0.9, 0.4);
-        fx.ring(p.x, p.z, 2.6, 0.35, [0.04, 0.04, 0.045], 1);
+        fx.ring(p.x, p.z, 2.6, 0.35, [0.02, 0.02, 0.025], 1);
         fx.shake(0.35);
         fx.punch = Math.max(fx.punch, 0.35);
       } else if (p.kind === 'gibbet') {
@@ -199,10 +199,9 @@ export class Stage {
       const hid = (o) => o.z < p.z - 0.1 && o.z > p.z - h * 0.95 && Math.abs(o.x - p.x) < w;
       let on = !s.broken && hid(g.player);
       for (let j = 0; j < g.enemies.length && !on && !s.broken; j++) on = hid(g.enemies[j]);
-      s.alpha += ((on ? 0.3 : 1) - s.alpha) * (1 - Math.exp(-9 * dt));
+      s.alpha += ((on ? 0.4 : 1) - s.alpha) * (1 - Math.exp(-9 * dt));
       if (!on && s.alpha > 0.98) s.alpha = 1;
       A.setFx(s.hit > 0.8 ? 0.5 : 0, 0, 1, s.alpha, null, 1);
-      if (p.kind === 'cage') A.fx.ash = 0.72; // 籠子退成灰，跟牆一起當背景
       if (p.kind === 'gibbet') {
         A.stand(p.x, 0, p.z, 0, 1);
         F.object('gibbetPost', A.M, A.fx);
@@ -359,7 +358,7 @@ export class Stage {
       if (gear.tier === 'relic') this.gfx.add(G.GLOW, d.x, d.z, 0, 8, 8, 0, 0, 0.03, 0.02, 0.01, 0.8); // 壓暗周圍，金光才跳得出來
       const pul = 0.85 + Math.sin(t * 2.4 + d.id) * 0.15;
       this.beams.add(d.x, 0, d.z - 0.05, gear.tier === 'relic' ? 2.1 : 1.0, T.h, T.c[0], T.c[1], T.c[2], T.beam * pul * (near ? 1.3 : 1), 0);
-      this.gfx.add(G.AURA, d.x, d.z, 0, 3.2, 3.2, 0, 0, T.c[0], T.c[1], T.c[2], T.ring * 0.8);
+      this.gfx.add(G.AURA, d.x, d.z, 0, 3.2, 3.2, 0, 0, T.c[0], T.c[1], T.c[2], T.ring * 0.32);
       this.gfx.add(G.MARK, d.x, d.z, 0, near ? 2.6 : 1.9, near ? 2.6 : 1.9, 0, 0, T.c[0], T.c[1], T.c[2], near ? 1 : 0.5 * T.ring + 0.15);
       if (gear.tier === 'relic' && Math.random() < dt * 16) this.parts.emit(d.x + rnd(-0.6, 0.6), 0.1, d.z + rnd(-0.4, 0.4), 0, rnd(1, 2.6), 0, rnd(0.9, 1.6), 0.1, 0.03, CELL.GLOW, 3, 1.9, 0.5, 1, 0.55, 0, 0.2);
     }

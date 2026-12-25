@@ -35,7 +35,7 @@
 
 /* ---------- 戰鬥 ---------- */
 #hud, #touch { position: absolute; inset: 0; transition: opacity .2s; }
-body:not([data-screen="play"]) #touch, body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="settings"] #hud, body[data-screen="dead"] #hud, body[data-screen="win"] #hud { opacity: 0; visibility: hidden; }
+body:not([data-screen="play"]) #touch, body[data-screen="title"] #hud, body[data-screen="story"] #hud, body[data-screen="book"] #hud, body[data-screen="how"] #hud, body[data-screen="settings"] #hud, body[data-screen="dead"] #hud, body[data-screen="win"] #hud { opacity: 0; visibility: hidden; }
 #life { position: absolute; left: var(--l); top: var(--t); display: flex; align-items: center; height: 44px; color: #d9d0be; filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 2px rgba(0,0,0,.75)); }
 #life .wrist { width: 44px; margin-right: -6px; } #life .rivet { fill: #6b6255; }
 #life > i { width: 27px; margin-right: -5px; transition: transform .25s, opacity .25s; } #life > i.side { width: 14px; }
@@ -167,11 +167,11 @@ body[data-screen="play"][data-mode="mouse"] #stage { cursor: url("data:image/svg
 .row { display: flex; gap: 20px; align-items: center; margin-top: min(4vh, 26px); } .column { display: grid; justify-items: center; }
 
 [data-screen="title"].on { align-items: flex-start !important; }
-.title-in { position: relative; width: min(50vw, 690px); margin-left: min(5vw, 70px); }
+.title-in { position: relative; width: min(50vw, 95vh); margin-left: min(5vw, 9vh); }
 .title-in h1 { margin: 0; line-height: 0; } .logo { width: 100%; max-height: 50vh; } .logo .bonefill { fill: #e9e1cf; } .logo .weight { transform-origin: 1392px -300px; animation: sway 5s infinite ease-in-out alternate; }
 .logochain { fill: none; stroke: #8b8172; } .logochain ellipse { stroke: #b5aa97; }
 @keyframes sway { from { transform: rotate(-1.4deg); } to { transform: rotate(1.4deg); } }
-.pitch { font-size: clamp(15px, 1.65vw, 21px); line-height: 1.65; letter-spacing: .08em; margin-top: -4.4vh !important; color: #d8cebb; }
+.pitch { font-size: clamp(15px, 2.9vh, 36px); line-height: 1.65; letter-spacing: .08em; margin-top: -4.4vh !important; color: #d8cebb; }
 .menu { width: max-content; display: flex; align-items: center; margin: min(4vh, 34px) 0 6px -12px; } .menu .main { margin-right: 14px; }
 .record { color: #d3c9b7 !important; text-shadow: 0 0 5px #000, 0 0 3px #000; white-space: nowrap; min-height: 1.6em; font-size: 14px; color: var(--ash); }
 
@@ -216,9 +216,10 @@ h2 small { font: 18px/1 var(--serif); letter-spacing: 0; margin-left: .8em; colo
 body.portrait:not([data-screen="title"]):not([data-screen="story"]):not([data-screen="book"]):not([data-screen="how"]):not([data-screen="settings"]) #turn { display: grid; }
 #debug { position: fixed; left: 50%; bottom: 0; translate: -50% 0; z-index: 9; font: 12px/1.4 monospace; color: #9f9; background: #000a; padding: 1px 8px; pointer-events: none; white-space: pre; }
 
+@media (min-height: 900px) and (min-width: 1300px) { .menu, .foot { zoom: 1.4; } }
 @media (max-height: 480px) { .logo { max-height: 43vh; } .foot { min-height: 0; } .record { font-size: 13px; line-height: 1.45; } .menu { margin-top: 8px; } .menu .plain { padding: 0 9px !important; } #worn { top: calc(var(--t) + 50px); } #worn span { width: 34px; height: 38px; padding: 6px 3px; } #worn .gear-icon { width: 28px; } #plate { width: 360px; padding: 13px 20px 11px; gap: 0 12px; } #plate b { font-size: 18px; } #plate .old b { font-size: 16px; } #plate p { font-size: 13px; line-height: 1.35; } #plate footer { margin-top: 3px; } #tags .door b { font-size: 17px; } #exit { font-size: 20px; } body[data-mode="touch"] #exit { left: calc(50% - 40px); padding: 3px 30px 5px 18px; gap: 8px; } .cells { margin: 4px 0; min-height: 84px; gap: 2px; } .cells button { width: 76px; padding: 4px 0 !important; } .cells svg { width: 44px; height: 44px; } .cells b { font-size: 16px; } .about { font-size: 14px; } .tabs button { min-height: 50px; } [data-screen="book"] h2, [data-screen="kit"] h2 { font-size: 32px !important; margin: 0 !important; } .kit { gap: 14px; } .kit .gear-icon { width: 44px; } .kit b { font-size: 20px; } .kit p { font-size: 13px; } .totals { font-size: 13px; margin-top: 6px !important; } .bury h3 { font-size: 22px; margin-bottom: 4px; } .graves button { width: 104px; min-height: 60px; } .graves .emblem { width: 26px; } .graves b { font-size: 15px; } .graves svg.relic { left: 60px; } .epitaph { font-size: 13px; margin-top: 4px !important; } .epitaph b { font-size: 18px; } .split .tally { gap: 18px; } .split .deeds { gap: 2px; flex-direction: column; } .split .tip { font-size: 14px; }
-  #life { height: 34px; } #life > i { width: 21px; margin-right: -4px; } #life > i.side { width: 11px; } #life .wrist { width: 32px; } #life > b { font-size: 25px; } #row { top: calc(var(--t) + 42px); } .slot .emblem { width: 24px; margin-right: 3px; } .slot.tail, .slot.tail svg.corpse { width: 60px; } #chain .who b { font-size: 21px; } #chain .who p { font-size: 14px; } #chain .who { max-width: 11.5em; padding-top: 7px; }
-  #lesson { bottom: max(4px, env(safe-area-inset-bottom)); } #lesson p { font-size: 15px; } #lesson { padding: 4px 34px 6px 22px; } #note { bottom: calc(var(--b) + 60px); font-size: 15px; } #pop, #flow { font-size: 29px !important; } #pop { left: 41%; } #flow { left: 63%; }
+  #life { height: 34px; } #life > i { width: 21px; margin-right: -4px; } #life > i.side { width: 11px; } #life .wrist { width: 32px; } #life > b { font-size: 25px; } #row { top: calc(var(--t) + 42px); } .slot .emblem { width: 24px; margin-right: 3px; } .slot.tail, .slot.tail svg.corpse { width: 60px; } #chain .who b { font-size: 21px; } #chain .who p { font-size: 14px; } #chain .who { max-width: 170px; padding: 7px 14px 3px 9px; }
+  #lesson { bottom: max(4px, env(safe-area-inset-bottom)); } #lesson p { font-size: 15px; } #lesson { padding: 4px 34px 6px 22px; } #note { bottom: calc(var(--b) + 60px); font-size: 15px; } #pop, #flow { font-size: 29px !important; } #pop, #flow { top: 53%; } #pop { left: 40%; } #flow { left: 64%; }
   body[data-mode="touch"] #lesson { left: calc(50% - 30px); white-space: normal; width: max-content; max-width: calc(100vw - 430px); text-align: center; line-height: 1.4; }
   body[data-mode="touch"] #lesson p { line-height: 1.4; }
   #boss b { font-size: 19px; } #boss i { height: 20px; margin-top: -3px; } #boss u, #boss s { inset: 4px 9px 4px 6px; } #wave b { font-size: 20px; } #call span { font-size: 15px; } #call { top: calc(var(--t) + 42px); }
@@ -234,7 +235,7 @@ body.portrait:not([data-screen="title"]):not([data-screen="story"]):not([data-sc
   .how p { font-size: 14px; }
   .pitch { margin-top: -2.5vh !important; }
 }
-@media (max-width: 720px) { #plate { width: 232px; display: block; } #plate .old, #plate .new h4 { display: none; } .sets { grid-template-columns: repeat(2, minmax(260px, 1fr)); gap: 4px 24px; } input[type=range] { width: 150px; } .opts button { min-width: 44px; } }
+@media (max-width: 720px) { #call span { display: none; } #plate { width: 232px; display: block; } #plate .old, #plate .new h4 { display: none; } .sets { grid-template-columns: repeat(2, minmax(260px, 1fr)); gap: 4px 24px; } input[type=range] { width: 150px; } .opts button { min-width: 44px; } }
 @media (prefers-reduced-motion: reduce) { #key * { animation: none !important; } #key .glow { opacity: .3; } #key .ember.b, #key .ash.b { display: none; } .slot.gone { display: none; } .logo .weight, .act.ready, .slot.c3 { animation: none; } }
 #screens section:is([data-screen="dead"], [data-screen="win"]) nav { opacity: .35; transition: opacity .2s; } #screens section.armed nav { opacity: 1 !important; }
 

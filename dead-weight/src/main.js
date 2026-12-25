@@ -186,6 +186,7 @@ async function main() {
     state = next;
     input.setPlaying(next === 'play');
     audio.pause(next === 'pause');
+    api.backdrop();
     acc = 0;
   }
   /** 第一次按開始先放開場三句，之後直接進場。 */
