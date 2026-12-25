@@ -247,6 +247,7 @@ totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035);`);
     shelfW: mk({ map: T.woodC, normalMap: T.woodN, roughness: 0.75 }, { tint: 0xb8967c, sat: 0.8, gain: 1.05, veil: 1 }),
     shelfB: mk({ map: T.leatherC, normalMap: T.leatherN, roughness: 0.62 }, { sat: 0.6, gain: 5, veil: 1 }),
     shelfP: mk({ map: T.page, roughness: 0.75, side: THREE.DoubleSide }, { tint: 0xd8dcc0, sat: 0.7, gain: 0.8, veil: 1 }),
+    marble: mk({ normalMap: T.clothN, roughness: 0.46, normalScale: n(0.12) }, { tint: 0x8d889c, sat: 0.9, gain: 0.42 }),
     spore: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0.25, 1.9, 1.4) }),
     bone: mk({ map: T.slabC, roughness: 0.8 }, { tint: 0xe6dcc6, sat: 0.4, gain: 0.8 }),
     wax: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x5c5140, emissive: 0xff7a28, emissiveIntensity: 0.04, roughness: 0.6 }),

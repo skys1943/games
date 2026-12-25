@@ -53,6 +53,8 @@ export function createTomb3Fx(X) {
       case 'bladeHit': X.flare(x, 1.1, z, RIP, 1.0, 0.1); X.sparks(x, 1.1, z, RIP, 5, 6, 0.08, 0.3); break;
       case 'seized': { const [cell, c] = NAMES[e.id] || NAMES.seize; pull(x, 1.6, z, b || e, 4.0, cell, c, 0.55, 2); for (let i = 0; i < 2; i++) X.wave(x, z, 0.5, 4 + i * 2, 0.4, RED, 1.4, 1, i * 0.07); X.decal(G.CRACK, x, z, { sx: 2.6, c, dur: 2.4, p: 11, ember: 1 }); X.sparks(x, 1.4, z, c, 44, 9, 0.12, 0.7); X.light(x, 2, z, c, 80, 0.6, 14); break; }
       case 'takeBack': { const [cell, c] = NAMES[e.id] || NAMES.seize; pull(x, 3.4, z, p, 1.8, cell, c, 0.45, 2.3); X.flare(x, 2.6, z, c, 5, 0.22); X.wave(x, z, 0.8, 8, 0.5, c, 2); X.wave(x, z, 0.5, 5.4, 0.55, STEEL, 1.2, 1, 0.08); X.decal(G.CRACK, x, z, { sx: 4, c, dur: 3.4, p: 13, ember: 1 }); X.sparks(x, 2.6, z, c, 70, 12, 0.14, 0.9); chips(x, 2.4, z, 12, [0.5, 0.42, 0.6], 6); X.light(x, 3, z, c, 120, 0.7, 18); break; }
+      case 'hit': if (b?.held && e.id === b.id && e.source !== 'dash' && time.value - (event.g || -9) > 0.16) { // 他拿你的名擋著：招打在名牌上濺開
+        event.g = time.value; const [cell, c] = NAMES[b.held] || NAMES.seize, a = Math.atan2(p.x - b.x, p.z - b.z), hx = b.x + Math.sin(a), hz = b.z + Math.cos(a); X.decal(G.SLASH, b.x, b.z, { rot: a, sx: 1.9, c, dur: 0.22, p: 1.9, y: 1.7 }); X.flare(hx, 2.1, hz, c, 1.7, 0.12); X.sparks(hx, 2.1, hz, c, 9, 6, 0.09, 0.3, 11, Math.sin(a) * 0.6, Math.cos(a) * 0.6); pop({ x: hx, z: hz, y: 2, up: 0.15, cell, c, s: 1.5, dur: 0.25 }); } break;
       case 'held': { const [cell, c] = NAMES[e.id] || NAMES.seize; X.decal(G.RUNE, x, z, { sx: 3, c, dur: 1, y: 0.05 }); X.wave(x, z, 0.5, 3, 0.4, c, 1.1); pop({ x, z, y: 4.4, up: 0.6, cell, c, s: 2.4, dur: 0.6 }); break; }
       case 'shades': smoke(x, z, 1.6, 14); X.wave(x, z, 0.6, 7, 0.4, SHADE, 1.3); for (const s of g.shades || []) { X.fly.push({ set: 'streak', x, y: 1.4, z, x2: s.x, z2: s.z, c: SHADE, s: 0.4, t: 0, dur: 0.34 }); smoke(s.x, s.z, 1.1, 9); } break;
       case 'shadeBreak': smoke(x, z, 1.4, 14); chips(x, 1.6, z, 12, [0.3, 0.22, 0.45], 6); X.decal(G.RING, x, z, { sx: 2.4, c: SHADE, dur: 0.35, p: 0.25, grow: 1 }); X.sparks(x, 1.6, z, SHADE, 20, 7, 0.1, 0.5); break;
@@ -77,6 +79,8 @@ export function createTomb3Fx(X) {
         if (m.act === 'dash') for (let i = 0; i < 3; i++) rib.seg(x + Math.sin(p.a) * 2.6 , 0.6 + i * 0.4, z - Math.cos(p.a) * 2.6, x, 0.6 + i * 0.4, z, 0.02, 0.17, SHADE[0], SHADE[1], SHADE[2], 0, 1.3, 0.6);
       }
     }
+    // 塌掉的洞：邊緣一圈暗紅，黑地板上才看得出哪裡不能踩；升回來時轉白
+    for (const k of g.tiles || []) if (k.state !== 'crack') { const up = k.state === 'rise', c = up ? STEEL : RED, a = up ? 0.9 : 0.75 * sm(0, 0.25, k.t); gnd.put(G.LINE, (k.x0 + k.x1) / 2, (k.z0 + k.z1) / 2, 0, (k.x1 - k.x0) / 2 + 0.16, (k.z1 - k.z0) / 2 + 0.16, 0, 0, c[0], c[1], c[2], a, 0.03); }
     for (const e of g.enemies) {
       const x = ix(e), z = iz(e);
       if (e.veiled) { // 蒙面：頭上一個「影」，腳下兩圈虛線，跟倒影同色

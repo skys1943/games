@@ -17,7 +17,7 @@ const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const V1 = new THREE.Vector3();
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
-const FIRE = [2.3, 0.68, 0.13], FIRE0 = FIRE, GOLD0 = [1.9, 1.02, 0.3], FOEF = [1.15, 0.05, 0.05], BOLT = [0.32, 0.85, 1.55], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
+const FIRE = [2.3, 0.68, 0.13], FIRE0 = FIRE, GOLD0 = [1.9, 1.02, 0.3], FOEF = [1.15, 0.05, 0.05], BOLT = [0.32, 0.85, 1.55], BOLT0 = BOLT, VIO = [0.85, 0.5, 1.6], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
 const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT, seize: RIP, blade: RIP };
 
 const INKY = { inkling: [0.006, 0.026, 0.026], scribe: [0.006, 0.022, 0.022], statue: [0.16, 0.16, 0.19], nameless: [0.05, 0.03, 0.09] }; // 墨做的東西流的是墨
@@ -122,8 +122,8 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
         break;
       }
       case 'bolt': {
-        const w = e.source === 'player' ? 0.17 : 0.12;
-        bolts.push({ pts: e.pts.map((v) => ({ ...v })), t: 0, dur: e.source === 'rain' ? 0.32 : 0.27, w, s: R() * 99, sky: e.source === 'rain' }); cap(bolts, 26);
+        const w = e.source === 'player' ? 0.17 : 0.12, BOLT = e.source === 'mirror' ? VIO : BOLT0;
+        bolts.push({ pts: e.pts.map((v) => ({ ...v })), t: 0, dur: e.source === 'rain' ? 0.32 : 0.27, w, s: R() * 99, sky: e.source === 'rain', c: BOLT }); cap(bolts, 26);
         for (let i = 1; i < e.pts.length; i++) { const v = e.pts[i]; flare(v.x, v.y, v.z, BOLT, 0.7, 0.09); sparks(v.x, v.y, v.z, BOLT, 12, 9, 0.07, 0.16, 9); decal(G.GLOW, v.x, v.z, { sx: 1.5, c: BOLT, dur: 0.16, a: 0.7 }); for (let j = 0; j < 5; j++) { const a = R() * TAU, l = rr(0.45, 1.05), y2 = v.y + rr(-0.5, 0.7); fly.push({ set: 'streak', x: v.x, y: Math.max(0.08, y2), z: v.z, x2: v.x + Math.cos(a) * l, z2: v.z + Math.sin(a) * l, c: BOLT, s: 0.05, t: 0, dur: rr(0.09, 0.15) }); } }
         const m = e.pts[e.pts.length >> 1]; light(m.x, 1.7, m.z, BOLT, e.source === 'player' ? 46 : 30, 0.24, 11);
         if (e.source === 'rain') { const l = e.pts[e.pts.length - 1]; decal(G.RING, l.x, l.z, { sx: 1.5, dur: 0.28, c: BOLT, p: 0.3, grow: 1 }); }
@@ -254,7 +254,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, F0 * 2.3, F1 * 2.3, F2 * 2.3, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
-    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.62, 0.74, 0.92, opt.menu ? 0.08 : 0.85);
+    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.62, 0.74, 0.92, opt.menu ? 0.08 : g.tomb === 3 ? 0.4 : 0.85);
     if (!opt.menu) gnd.put(G.RING, px, pz, 0, 0.98, 0.98, 0, 0.09, 1.15, 1.3, 1.6, 0.8 + 0.12 * Math.sin(t * 3), stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03));
 
     // 血跡
@@ -367,7 +367,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
 
     // 雷
     for (let i = bolts.length - 1; i >= 0; i--) {
-      const b = bolts[i]; b.t += dt; if (b.t > b.dur) { bolts.splice(i, 1); continue; }
+      const b = bolts[i], BOLT = b.c || BOLT0; b.t += dt; if (b.t > b.dur) { bolts.splice(i, 1); continue; }
       const k = b.t / b.dur, f = (1 - k * k) * (hash(frame + b.s) > 0.18 ? 1 : 0.45) * 1.5, P = b.pts, w = b.w * (1.25 - k * 0.7);
       for (let j = 1; j < P.length; j++) { const A = P[j - 1], B = P[j]; zag(A.x, A.y, A.z, B.x, B.y, B.z, w, BOLT, f, b.s + frame * 3.7 + j * 13, b.sky ? 0.42 : 0.3); zag(A.x, A.y, A.z, B.x, B.y, B.z, w * 0.45, BOLT, f * 0.65, b.s + frame * 5.1 + j * 29 + 50, 0.5, 0.6); }
     }

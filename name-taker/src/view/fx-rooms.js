@@ -9,6 +9,7 @@ import { grateGeos, REWARD_COLOR, DOOR_X, DOOR_Z } from './stage-rooms.js';
 
 const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>', R = Math.random, TAU = Math.PI * 2;
 const rr = (a, b) => a + R() * (b - a), clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const FOGV = { value: 0 }, CYAN = [0.6, 2.4, 3.6], LILAC = [2.0, 1.5, 3.4]; // 谷霧與墜落的光：第三座墓換成灰紫
 const PIVOT = 5.6, BS = 1.62; // 鐘的吊點高度與大小
 
 function hangBell() {
@@ -40,12 +41,12 @@ export function createRoomFx(X) {
   const layers = [-1.1, -1.9, -2.9, -4.2], fogGeo = new THREE.BufferGeometry(), fogPos = new Float32Array(4 * layers.length * 6 * 3);
   fogGeo.setAttribute('position', new THREE.BufferAttribute(fogPos, 3));
   const fog = new THREE.Mesh(fogGeo, new THREE.ShaderMaterial({
-    uniforms: { time }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { time, vio: FOGV }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float time; varying vec3 vP;${NOISE}
+    fragmentShader: `uniform float time, vio; varying vec3 vP;${NOISE}
 void main(){ float d = clamp((-vP.y - 1.0) / 3.2, 0.0, 1.0); vec2 q = vP.xz * mix(0.55, 0.3, d); float n = fbm(q + vec2(time * mix(0.13, 0.05, d), vP.y * 3.0 + time * 0.04)), m = fbm(q * 2.1 - vec2(time * 0.1, 0.0) + n);
  float a = smoothstep(0.36, 0.78, n * 0.65 + m * 0.5) * mix(0.42, 0.95, d); float vein = smoothstep(0.62, 0.9, fbm(q * 1.4 + vec2(-time * 0.06, 4.0)) + d * 0.22);
- vec3 c = mix(vec3(0.012, 0.03, 0.05), vec3(0.015, 0.25, 0.42), d) * (0.25 + 1.2 * m) + vec3(0.09, 0.75, 1.1) * vein * mix(0.0, 0.8, d); gl_FragColor = vec4(c, a);${TAIL} }`,
+ vec3 c = mix(vec3(0.012, 0.03, 0.05), vec3(0.015, 0.25, 0.42), d) * (0.25 + 1.2 * m) + vec3(0.09, 0.75, 1.1) * vein * mix(0.0, 0.8, d); c = mix(c, vec3(dot(c, vec3(0.3, 0.4, 0.3))) * vec3(0.95, 0.72, 1.5), vio); gl_FragColor = vec4(c, a);${TAIL} }`,
   }));
   fog.frustumCulled = false; fog.renderOrder = 3; fog.visible = false; scene.add(fog);
   let pitKey = null;
@@ -97,13 +98,13 @@ void main(){ vec2 p = (vUv - 0.5) * vec2(4.1, 4.4); float a = 0.0, h = 0.0; for 
   }
   function update(g, dt, opt) {
     const t = time.value, now = (id) => t - (hits.get(id) ?? -99);
-    const pits = stage.pits; if (pitKey !== pits) { pitKey = pits; setPits(pits); }
+    const pits = stage.pits, F = g.tomb === 3 ? LILAC : CYAN; FOGV.value = g.tomb === 3 ? 1 : 0; if (pitKey !== pits) { pitKey = pits; setPits(pits); }
     for (const q of pits) {
       const x0 = Math.max(q.x0, -15), x1 = Math.min(q.x1, 15);
       if (dt > 0 && R() < dt * 5) X.card(C.WISP, rr(x0, x1), -2.2, rr(q.z0 + 0.4, q.z1 - 0.3), { w: rr(1.6, 2.8), h: rr(2.2, 3.2), c: [0.025, 0.085, 0.13], hot: 0.12, a: 0.6, dur: rr(1.6, 2.6) });
-      if (dt > 0 && R() < dt * 7) parts.emit(rr(x0, x1), -2, rr(q.z0, q.z1), rr(-0.2, 0.2), rr(0.8, 1.9), 0, rr(1.6, 2.6), 0.07, 0.02, CELL.GLOW, 0.5, 2.2, 3.4, 0.9, 1, 0, 0.2);
+      if (dt > 0 && R() < dt * 7) parts.emit(rr(x0, x1), -2, rr(q.z0, q.z1), rr(-0.2, 0.2), rr(0.8, 1.9), 0, rr(1.6, 2.6), 0.07, 0.02, CELL.GLOW, F[0], F[1], F[2], 0.9, 1, 0, 0.2);
     }
-    for (let i = falls.length - 1; i >= 0; i--) { const f = falls[i]; f.t += dt; if (f.t > 0.7) { falls.splice(i, 1); parts.emit(f.x, -2, f.z, 0, 0.6, 0, 0.5, 1.0, 2.2, CELL.GLOW, 0.2, 1.0, 1.7, 0.9, 1, 0, 0); for (let k = 0; k < 6; k++) parts.emit(f.x + rr(-0.5, 0.5), -1.8, f.z + rr(-0.4, 0.4), rr(-0.6, 0.6), rr(2, 4), 0, 0.8, 0.12, 0.02, CELL.GLOW, 0.6, 2.4, 3.6, 1, 1, 0, 0.5); } }
+    for (let i = falls.length - 1; i >= 0; i--) { const f = falls[i]; f.t += dt; if (f.t > 0.7) { falls.splice(i, 1); parts.emit(f.x, -2, f.z, 0, 0.6, 0, 0.5, 1.0, 2.2, CELL.GLOW, F[0] * 0.4, F[1] * 0.42, F[2] * 0.47, 0.9, 1, 0, 0); for (let k = 0; k < 6; k++) parts.emit(f.x + rr(-0.5, 0.5), -1.8, f.z + rr(-0.4, 0.4), rr(-0.6, 0.6), rr(2, 4), 0, 0.8, 0.12, 0.02, CELL.GLOW, F[0], F[1], F[2], 1, 1, 0, 0.5); } }
 
     for (const p of [hang, body, lid, broken, crack]) p.begin();
     for (const p of opt.menu ? [] : g.arena.props || []) {
