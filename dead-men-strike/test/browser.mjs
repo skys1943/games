@@ -1275,7 +1275,7 @@ async function run(browser, mode, part) {
     const lesson = (await p.innerText('#tip')).replace(/\s/g, '');
     await perform(first.state, clever(first.state));
     await skip();
-    T('護衛的提示只教一次', lesson.includes('護衛的兵器都指著國王，打倒他們一起捅') && !(await p.innerText('#tip')).includes('護衛的兵器') && await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).taughtGuard, KEY), lesson);
+    T('護衛的提示只教一次', lesson.includes('護衛的兵器都指著國王，打倒他們一起捅') && lesson.includes('下一批護衛要站的格子') && !(await p.innerText('#tip')).includes('護衛的兵器') && await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).taughtGuard, KEY), lesson);
 
     // 護衛不能轉
     const crowd = guardScene((s) => guards(s).length >= 3).state;

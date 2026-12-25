@@ -367,6 +367,11 @@ const WEAPON = {
       g.fillStyle = c.edge;
       g.fill(spine);
       g.globalAlpha = 1;
+      // 刀背上的尖刺朝外，和槍尖、箭頭同一種說法：尖的那邊就是會砍的那格
+      const spike = shape([[62, -6], [47, -13], [49, -6], [47, 1]]);
+      ink(g, spike, 4);
+      g.fillStyle = c.steel;
+      g.fill(spike);
       const guard = limb([[24, -18], [24.5, 4]], [4.5, 4.5]);
       ink(g, guard, 3);
       g.fillStyle = c.metal;

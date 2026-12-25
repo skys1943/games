@@ -269,7 +269,7 @@ export function createUI(on) {
     if (m.lastCount) main = `上一刀連了 <b>${m.lastCount} 具</b>${m.lastDmg ? `，國王 <b>−${m.lastDmg}</b>` : ''}`;
     else if (m.justTurned) main = '轉好了，大家也前進了一步';
     if (state.boss === 2 && !m.data.taughtOrder) return [ORDER_RULE, '<u>緋紅箭頭</u>是轉完的方向'];
-    if (m.rule === 'taughtGuard') return [GUARD_RULE, main];
+    if (m.rule === 'taughtGuard') return [GUARD_RULE, '地上的金框，是下一批護衛要站的格子'];
     let sub = LOOK;
     if (m.rule === 'taughtDoom') sub = `${BOSS[state.boss]}走過底線就輸`;
     else if (m.rule) sub = m.rule === 'taughtBonus' ? `國王來了：${bonusRule(state)}` : DRAIN_RULE;
