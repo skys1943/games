@@ -4,7 +4,7 @@ import { NAMES, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, unsee
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
-  ['bolt', '鏈雷', { mouse: '左鍵按住', touch: '按住', pad: 'RT 按住' }, '跳三個敵人，存三發。盾擋得住。'],
+  ['bolt', '鏈雷', { mouse: '左鍵按住', touch: '按住', pad: 'RT 按住' }, '跳三個敵人，存三發。打在盾上會彈回來。'],
   ['dash', '斬行', { mouse: '右鍵', touch: '點或拖', pad: 'RB' }, '穿過敵人不會受傷，破盾、破鐘罩。殺了人就更快能再斬。'],
   ['rain', '火雨', { mouse: 'Q', touch: '點或拖', pad: 'X' }, '一塊地燒四秒，盾也擋不住。'],
   ['raise', '起屍', { mouse: 'E', touch: '點或拖', pad: 'Y' }, '叫亡僕替你挨打。附近越多新屍體，爬出來越多。'],

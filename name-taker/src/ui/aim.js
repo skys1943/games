@@ -36,7 +36,9 @@ export function autoAim(g, skill, move) {
   }
   // 斬行破得了盾與鐘罩，附近有的話先斬它
   const guard = skill === 'dash' && inside.find((o) => (o.e.kind === 'bellking' ? g.boss?.dome > 0 : o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)));
-  const { e, d } = guard || inside[0];
+  // 雷打在舉著的盾上會彈回自己，有別人可打就先打別人
+  const bare = skill === 'bolt' && inside.find((o) => !(o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)));
+  const { e, d } = guard || bare || inside[0];
   if (skill === 'raise') {
     // 亡僕放在自己和敵人中間，才擋得住
     const k = Math.min(0.6, 2.5 / Math.max(d, 0.1));

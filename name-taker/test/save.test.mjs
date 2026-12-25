@@ -244,3 +244,11 @@ test('自動瞄準：棺列附近沒有一群敵人時先打石棺；牽魂索�
   g.player.cd.raise.again = 3;
   assert.ok(autoAim(g, 'raise').x > 8);
 });
+
+test('自動瞄準：鏈雷有別人可打時不打舉著的盾', async () => {
+  const { autoAim } = await import('../src/ui/aim.js');
+  const g = { player: { x: 0, z: 0, a: 0 }, enemies: [{ kind: 'shield', shieldUp: true, stun: 0, x: 2, z: 0, hp: 9 }, { kind: 'ghoul', stun: 0, x: 0, z: 5, hp: 9 }] };
+  assert.equal(autoAim(g, 'bolt').z, 5);
+  g.enemies.pop();
+  assert.equal(autoAim(g, 'bolt').x, 2);
+});
