@@ -11,8 +11,8 @@ const DEG = Math.PI / 180
 /** 每種敵人的出手方式。range＝開始出手的距離，keep＝平常想站的距離 */
 export const ATTACKS = {
   bone: { move: 'slash', range: 1.75, keep: 1.3, windup: 0.55, attack: 0.16, recover: 0.6, cd: [0.7, 1.5], dmg: 11, warn: { shape: 'cone', r: 2.1, arc: 110 * DEG }, lunge: 3 },
-  spear: { move: 'thrust', range: 3.7, keep: 3.0, windup: 0.6, attack: 0.18, recover: 0.65, cd: [1.0, 2.0], dmg: 14, warn: { shape: 'line', len: 4.4, w: 0.9 }, lunge: 5 },
-  shield: { move: 'bash', range: 2.2, keep: 1.7, windup: 0.6, attack: 0.24, recover: 0.8, cd: [1.1, 2.0], dmg: 13, warn: { shape: 'line', len: 3.0, w: 1.4 }, lunge: 7, heavy: true },
+  spear: { move: 'thrust', range: 3.7, keep: 3.0, windup: 0.75, attack: 0.18, recover: 0.65, cd: [1.0, 2.0], dmg: 14, warn: { shape: 'line', len: 4.4, w: 0.9 }, lunge: 5 },
+  shield: { move: 'bash', range: 2.2, keep: 1.7, windup: 0.75, attack: 0.24, recover: 0.8, cd: [1.1, 2.0], dmg: 13, warn: { shape: 'line', len: 3.0, w: 1.4 }, lunge: 7, heavy: true },
   archer: { move: 'shoot', range: 10.5, keep: 8.2, windup: 0.75, attack: 0.12, recover: 0.5, cd: [1.0, 1.9], dmg: 11, warn: { shape: 'line', len: 9, w: 0.35 } },
   bloat: { move: 'vomit', range: 2.6, keep: 1.8, windup: 0.8, attack: 0.3, recover: 0.9, cd: [1.6, 2.6], dmg: 12, warn: { shape: 'cone', r: 3.2, arc: 70 * DEG } },
   fire: { move: 'throw', range: 10, keep: 7.6, windup: 0.5, attack: 0.12, recover: 0.6, cd: [1.3, 2.3], dmg: 14, warn: null },
@@ -20,7 +20,7 @@ export const ATTACKS = {
 /** 菁英沿用同種動作，但範圍大、會用名器 */
 const ELITE_ATTACKS = {
   guillotine: { ...ATTACKS.bone, move: 'guillotine', range: 2.6, windup: 0.75, recover: 0.9, dmg: 20, warn: { shape: 'circle', r: 2.1, ahead: 1.7 }, lunge: 0, heavy: true },
-  emberspear: { ...ATTACKS.spear, move: 'emberthrust', range: 4.6, windup: 0.7, dmg: 17, warn: { shape: 'line', len: 6, w: 1.1 }, lunge: 6 },
+  emberspear: { ...ATTACKS.spear, move: 'emberthrust', range: 4.6, windup: 0.85, dmg: 17, warn: { shape: 'line', len: 6, w: 1.1 }, lunge: 6 },
   soulsickle: { ...ATTACKS.bone, move: 'reap', range: 2.6, windup: 0.65, dmg: 17, warn: { shape: 'cone', r: 3.1, arc: 200 * DEG }, lunge: 4 },
 }
 export const attackOf = (e) => (e.relic && ELITE_ATTACKS[e.relic]) || ATTACKS[e.kind]
@@ -36,7 +36,7 @@ export function makeEnemy(g, kind, x, z, opts = {}) {
     act: 'walk', actT: 0, actDur: 0, move: null, stun: 0, down: 0, burn: 0, poison: 0, big, flash: 0,
     r: k.r * (relic ? 1.3 : 1), weight: k.weight + (relic ? 1 : 0), speed: k.speed * (opts.speedMul || 1),
     shield: kind === 'shield' && opts.shield !== false, cd: randRange(g, 0.4, 1.2), orbit: rand(g) < 0.5 ? -1 : 1,
-    dmgMul: opts.dmgMul || 1, guard: null, launched: 0, held: null, tick: rand(g) * 0.5, warn: null, struck: false, thrown: 0,
+    dmgMul: opts.dmgMul || 1, guard: null, launched: 0, pinned: 0, held: null, tick: rand(g) * 0.5, warn: null, struck: false, thrown: 0,
   }
 }
 
@@ -214,13 +214,16 @@ function walk(g, e, at, d, face, dt) {
   const opening = e.kind === 'spear' && (p.act === 'sweep' || p.act === 'slam') && p.actT > p.actDur * 0.4
   const ready = e.cd <= 0 || (opening && e.cd < 0.8)
   const facing = Math.abs(wrap(face - e.a)) < 0.5
-  const calm = g.phase === 'dead'
+  const calm = g.phase === 'dead' || e.pinned > 0
   if (!calm && ready && facing && d < at.range && attackers(g) < MAX_ATTACKERS) return startAttack(g, e, at, face)
   const waiting = calm || (attackers(g) >= MAX_ATTACKERS && !ready) || e.cd > 0.9
-  const keep = waiting ? Math.max(at.keep, 3.4 + (e.id % 4) * 0.5) : at.keep
+  // 這一波只剩三個人時，全部主動靠過來，不用到處找
+  const last = g.enemies.length <= 3 && !g.spawn?.queue.length && !g.spawn?.elite
+  const keep = last ? Math.min(at.keep, 4.5) : waiting ? Math.max(at.keep, 3.4 + (e.id % 4) * 0.5) : at.keep
   let sp = e.speed
   if (e.guard) return hideBehind(g, e, at, dt)
   if (e.poison > 0) sp *= 0.55 // 毒雲拖住腳步
+  if (e.pinned > 0) sp *= 0.25 // 被箭雨釘住
   let inward = 0
   // 你一直跑，近戰就分兩翼包抄，不排成一直線追
   if (at.range < 5 && d > 4 && g.enemies.length >= 4) face += e.orbit * Math.min(0.75, (d - 4) * 0.18)
@@ -228,7 +231,7 @@ function walk(g, e, at, d, face, dt) {
   else if (d < keep - 0.6) inward = -0.75
   const side = Math.abs(inward) < 0.5 ? 0.45 : 0.18
   if (d > 7) sp *= 1.15
-  if (g.enemies.length <= 2 && d > 3) sp *= 1.75 // 最後幾個會拼命追，不會拖著不結束
+  if (last && d > 3) sp *= 1.75 // 最後幾個會拼命追，不會拖著不結束
   let vx = Math.sin(face) * inward + Math.cos(face) * e.orbit * side
   let vz = Math.cos(face) * inward - Math.sin(face) * e.orbit * side
   // 繞開柱子

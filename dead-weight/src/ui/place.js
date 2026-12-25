@@ -1,6 +1,6 @@
 // 名牌擺哪裡：夾在畫面內，並從按鈕與血條旁讓開。
-/** x,y 是名牌左上角；zones 是不能壓到的矩形。 */
-export function clampTag(x, y, w, h, zones, area) {
+/** x,y 是名牌左上角；zones 是不能壓到的矩形。strict 時真的沒地方放就回傳 null（寧可不顯示）。 */
+export function clampTag(x, y, w, h, zones, area, strict = false) {
   const cx = (v) => Math.min(area.right - w, Math.max(area.left, v));
   const cy = (v) => Math.min(area.bottom - h, Math.max(area.top, v));
   const hit = (a, b) => zones.find((z) => a < z.right && a + w > z.left && b < z.bottom && b + h > z.top);
@@ -21,5 +21,5 @@ export function clampTag(x, y, w, h, zones, area) {
       }
     }
   }
-  return best ?? { x, y };
+  return best ?? (strict ? null : { x, y });
 }

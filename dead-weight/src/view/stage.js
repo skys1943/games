@@ -198,8 +198,10 @@ export class Stage {
       const hid = (o) => o.z < p.z - 0.1 && o.z > p.z - h * 0.95 && Math.abs(o.x - p.x) < w;
       let on = !s.broken && hid(g.player);
       for (let j = 0; j < g.enemies.length && !on && !s.broken; j++) on = hid(g.enemies[j]);
-      s.alpha += ((on ? 0.38 : 1) - s.alpha) * (1 - Math.exp(-9 * dt));
+      s.alpha += ((on ? 0.3 : 1) - s.alpha) * (1 - Math.exp(-9 * dt));
+      if (!on && s.alpha > 0.98) s.alpha = 1;
       A.setFx(s.hit > 0.8 ? 0.5 : 0, 0, 1, s.alpha, null, 1);
+      if (p.kind === 'cage') A.fx.ash = 0.72; // 籠子退成灰，跟牆一起當背景
       if (p.kind === 'gibbet') {
         A.stand(p.x, 0, p.z, 0, 1);
         F.object('gibbetPost', A.M, A.fx);
@@ -226,8 +228,9 @@ export class Stage {
         if (!s.broken) {
           // 活的會撞欄杆
           const live = p.live ? Math.sin(t * 7 + i) * 0.16 * (Math.sin(t * 1.3 + i) > 0 ? 1 : 0.2) : Math.sin(t * 0.9 + i) * 0.03;
-          A.setFx(0, 0, 1, s.alpha, null, 1);
+          A.setFx(0, 0, p.live ? 1 : 0.2, s.alpha, null, 1);
           if (p.live) A.setRim([0.3, 0.52, 0.85], 1);
+          else A.fx.ash = 0.8;
           this.hang(p.body || 'bone', p.x, 2.3, p.z, live, live * 0.6, (p.a || 0) + 0.4, false, i * 5 + 1, A.fx, 0.86);
         }
       } else {

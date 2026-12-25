@@ -319,16 +319,21 @@ export class Arena {
     // 道具各自淡出：頂點帶編號，著色器用網點溶掉
     this.fades = new Float32Array(32).fill(1);
     this.boxes = [];
-    this.propMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.propMat.onBeforeCompile = (s) => {
-      s.uniforms.uFade = { value: this.fades };
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProp; uniform float uFade[32]; varying float vFade;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = uFade[int(aProp + 0.5)];');
-      s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL).replace('#include <common>', '#include <common>\nvarying float vFade;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) & 1) * 8 + (q.y & 1) * 4 + (((q.x >> 1) ^ (q.y >> 1)) & 1) * 2 + ((q.y >> 1) & 1);
- if ((float(b) + 0.5) / 16.0 > vFade) discard; }`);
+    // 兩份材質：一份只畫沒淡出的，一份把淡出的畫成真半透明（先寫深度，內部不會透出來）
+    const patch = (mat, fade) => {
+      mat.onBeforeCompile = (s) => {
+        s.uniforms.uFade = { value: this.fades };
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProp; uniform float uFade[32]; varying float vFade;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = uFade[int(aProp + 0.5)];');
+        s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL).replace('#include <common>', '#include <common>\nvarying float vFade;')
+          .replace('#include <color_fragment>', `#include <color_fragment>\n${fade ? 'if (vFade >= 0.985) discard; diffuseColor.a = vFade;' : 'if (vFade < 0.985) discard;'}`);
+      };
+      mat.customProgramCacheKey = () => (fade ? 'prop-fade' : 'prop');
+      return mat;
     };
+    this.propMat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false);
+    this.propFade = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true }), true);
+    this.propPre = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), true);
     this.props = null;
   }
 
@@ -378,7 +383,7 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
   setProps(arena, staged) {
     // 會壞的（籠、絞架、火盆）由 stage.js 逐件畫，這裡只合併不會動的
     const list = (arena?.props || []).filter((p) => p.kind !== 'gibbet' && p.kind !== 'brazier' && !(p.kind === 'cage' && (staged || p.hp !== undefined)));
-    for (const o of [this.props, this.propShadow]) if (o) this.scene.remove(o);
+    for (const o of [this.props, this.propShadow, this.propA, this.propB]) if (o) this.scene.remove(o);
     this.props?.geometry.dispose();
     const m = new Mesher();
     const r = rng(17);
@@ -408,21 +413,31 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
     this.propShadow = new THREE.Mesh(this.props.geometry, this.planar);
     this.propShadow.renderOrder = 2;
     this.propShadow.frustumCulled = false;
-    this.scene.add(this.props, this.propShadow);
+    this.propA = new THREE.Mesh(geo, this.propPre);
+    this.propB = new THREE.Mesh(geo, this.propFade);
+    this.propA.renderOrder = 7;
+    this.propB.renderOrder = 8;
+    this.propB.receiveShadow = true;
+    for (const o of [this.propA, this.propB]) o.frustumCulled = o.visible = false;
+    this.scene.add(this.props, this.propShadow, this.propA, this.propB);
   }
 
   // 人站在道具後面（螢幕上被蓋住）時，把那件道具溶成剪影
   occlude(g, dt) {
     const k = 1 - Math.exp(-9 * dt);
     const n = Math.min(31, this.boxes.length);
+    let any = false;
     for (let i = 0; i < n; i++) {
       const b = this.boxes[i];
       const hid = (o, pad) => o.z < b.z + 0.1 && o.z > b.z - b.tall * 0.95 - pad && Math.abs(o.x - b.x) < b.w + pad;
       let on = hid(g.player, 0.35);
       for (let j = 0; j < g.enemies.length && !on; j++) on = hid(g.enemies[j], 0.1);
       for (let j = 0; j < g.corpses.length && !on; j++) on = hid(g.corpses[j], 0);
-      this.fades[i] += ((on ? 0.3 : 1) - this.fades[i]) * k;
+      this.fades[i] += ((on ? 0.26 : 1) - this.fades[i]) * k;
+      if (!on && this.fades[i] > 0.98) this.fades[i] = 1;
+      any ||= this.fades[i] < 0.985;
     }
+    if (this.propA) this.propA.visible = this.propB.visible = any;
   }
 
   flow(x) {
@@ -438,6 +453,7 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
     if (this.props) {
       this.props.visible = !menu;
       this.propShadow.visible = !menu && flat;
+      if (menu) this.propA.visible = this.propB.visible = false;
     }
   }
 }

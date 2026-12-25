@@ -9,9 +9,9 @@ const W = 0x2e2826, W2 = 0x3d3530, ST = 0x9a968d, ST2 = 0x7d7a73, ST3 = 0x55534f
 export const THEMES = {
   field: { sun: 0xfff0da, sunI: 3.5, dir: [-0.66, 0.5, -0.6], sky: 0xb9c2d2, bounce: 0x6e665c, hemi: 1.15, fog: 0xaeaca8, tint: [1, 1, 1], sand: 0, pattern: 0 },
   ash: { sun: 0xfff4e4, sunI: 3.5, dir: [-0.7, 0.44, -0.6], sky: 0xc4cbd6, bounce: 0x7c766c, hemi: 1.2, fog: 0xbab8b3, tint: [1.07, 1.06, 1.05], sand: 0.72, pattern: 2 },
-  cage: { sun: 0xf6efe2, sunI: 3.4, dir: [-0.42, 0.72, -0.5], sky: 0x9fa9ba, bounce: 0x4e4a46, hemi: 0.95, fog: 0x86888c, tint: [0.80, 0.81, 0.84], sand: 0.1, pattern: 1 },
-  gallows: { sun: 0xffeccd, sunI: 3.7, dir: [-0.74, 0.36, -0.56], sky: 0xa9b2c2, bounce: 0x5f584e, hemi: 1.0, fog: 0xa3a19b, tint: [0.96, 0.94, 0.89], sand: 0.5, pattern: 2 },
-  firepit: { sun: 0xd4dcf0, sunI: 2.5, dir: [-0.6, 0.55, -0.58], sky: 0x8d97aa, bounce: 0xe0672c, hemi: 1.15, fog: 0x6b6463, tint: [0.66, 0.63, 0.61], sand: 0.12, pattern: 3 },
+  cage: { shade: 0.72, sun: 0xfaf3e6, sunI: 3.7, dir: [-0.38, 0.86, -0.36], sky: 0xb4bdca, bounce: 0x6a655f, hemi: 1.45, fog: 0x97999c, tint: [1.12, 1.11, 1.10], sand: 0.12, pattern: 1 },
+  gallows: { shade: 0.62, sun: 0xffeccd, sunI: 3.7, dir: [-0.74, 0.36, -0.56], sky: 0xa9b2c2, bounce: 0x5f584e, hemi: 1.3, fog: 0xa3a19b, tint: [1.03, 1.0, 0.95], sand: 0.5, pattern: 2 },
+  firepit: { shade: 0.8, foe: 1.7, sun: 0xdde2ee, sunI: 2.9, dir: [-0.6, 0.55, -0.58], sky: 0x8d97aa, bounce: 0xe0672c, hemi: 1.35, fog: 0x777170, tint: [0.86, 0.82, 0.79], sand: 0.12, pattern: 3 },
   well: { sun: 0xeef0f2, sunI: 2.9, dir: [-0.5, 0.66, -0.56], sky: 0xc3ccd6, bounce: 0x67645f, hemi: 1.4, fog: 0xa4a8ab, tint: [0.92, 0.95, 0.97], sand: 0.2, pattern: 4 },
   block: { sun: 0xffe6c4, sunI: 3.9, dir: [0.68, 0.46, -0.57], sky: 0xaab2c4, bounce: 0x6a5f55, hemi: 1.0, fog: 0x9c9994, tint: [1.02, 0.99, 0.95], sand: 0, pattern: 5 },
 };
@@ -88,7 +88,7 @@ const BUILD = {
     rocks(m, r, 16, -hw - 5, hw + 5, -hh - 5, -hh - 1.5, 0.2, 0.7, [BONE, ST]);
   },
 
-  // 窄巷：上側高牆、扶壁、懸吊鐵籠；頭頂鐵柵的影子鋪滿地
+  // 窄巷：上側高牆、扶壁、懸吊鐵籠；頭頂鐵柵的淡影由地面著色器畫
   cage(m, r, hw, hh, doors, out) {
     const zw = -hh - 1.1;
     for (let x = -hw - 8; x < hw + 8; x += 1.7) {
@@ -106,9 +106,6 @@ const BUILD = {
     }
     for (let x = -hw - 2; x <= hw + 2; x += 1.5) m.box(0, 1.44, 0.62 + r() * 0.2, 0.7, { p: [x, 0.3, hh + 1.0 + jag(r, 0.1)], c: 0x5b5a57, rough: 0.04 });
     for (const s of [1, -1]) for (let z = -hh - 1; z <= hh + 1; z += 1.5) for (let y = 0; y < 3; y++) m.box(0, 1.1, 1.16, 1.46, { p: [s * (hw + 1.1) + jag(r, 0.14), 0.58 + y * 1.2, z + (y % 2) * 0.7], c: 0x5b5a57, rough: 0.04 });
-    const sh = out.shadow;
-    for (let x = -hw - 8; x < hw + 8; x += 1.55) sh.box(0, 0.24, 0.2, hh * 2 + 9, { p: [x, 8.4, -2], c: IR, rough: 0 });
-    for (let z = -hh - 5; z < hh + 4; z += 5) sh.box(0, hw * 2 + 18, 0.2, 0.3, { p: [0, 8.4, z], c: IR, rough: 0 });
   },
 
   // 枯樹與絞架長成一片，枝上全是人
@@ -137,7 +134,7 @@ const BUILD = {
     rocks(m, r, 14, -hw - 4, hw + 4, hh + 0.8, hh + 2.6, 0.15, 0.4, [ST2, W2]);
     // 頭頂看不見的枝條與吊屍，只留影子在地上晃
     const sh = out.shadow;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 5; i++) {
       const x = -hw + 2 + r() * (2 * hw - 4), z = -hh + r() * hh * 1.3, y = 7.5;
       sh.box(0, 3.6, 0.13, 0.13, { p: [x, y, z], r: [0, r() * 3, jag(r, 0.4)], c: W, rough: 0.02 });
       sh.box(0, 2.2, 0.09, 0.09, { p: [x + 1, y + 0.2, z + 0.4], r: [0, r() * 3, 0.5], c: W, rough: 0.02 });

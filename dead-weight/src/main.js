@@ -199,7 +199,7 @@ async function main() {
     bossSound = false;
     deadT = 0;
     ledger = createLedger();
-    tutorial = createTutorial(save.data.tutorial, (n, done) => save.tutorial(n, done));
+    tutorial = createTutorial(save.data.tutorial, (learned, done) => save.tutorial(learned, done));
     ui.hud.reset();
     ui.screens.show(null);
     setState('play');

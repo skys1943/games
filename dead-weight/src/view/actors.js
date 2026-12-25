@@ -27,6 +27,7 @@ export class Actors {
     this.lean = { x: 0, z: 0 };
     this.player = newRec();
     this.intro = null;
+    this.foeGain = 1; // 暗場景把活人的冷光調強
     this.flung = [];
     for (let i = 0; i < FLUNG; i++) this.flung.push({ on: false, rec: newRec(), kind: 'bone', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, a: 0, id: 0, rot: 0 });
     this.nextFlung = 0;
@@ -152,7 +153,9 @@ export class Actors {
     const sp = Math.hypot(p.vx, p.vz);
     r.run += (clamp(sp / 5, 0, 1.1) - r.run) * (1 - Math.exp(-14 * dt));
     r.ph += dt * (3 + sp * 1.75);
-    posePlayer(r.tgt, { act: p.act, k: p.actDur > 0 ? clamp(p.actT / p.actDur, 0, 1) : 1, ph: r.ph, run: p.act === 'idle' || p.act === 'run' ? r.run : 0.4, t: g.t, yaw: chainYaw, side: p.side || 1, tired: clamp(p.tired || 0, 0, 1), charge: p.charge || 0 });
+    // 絕招放開：依尾端借用對應的出力姿勢
+    const act = p.act === 'special' ? { spear: 'yank', bloat: 'slam', butcher: 'slam' }[p.special] || 'sweep' : p.act;
+    posePlayer(r.tgt, { act, k: p.actDur > 0 ? clamp(p.actT / p.actDur, 0, 1) : 1, ph: r.ph, run: p.act === 'idle' || p.act === 'run' ? r.run : 0.4, t: g.t, yaw: chainYaw, side: p.side || 1, tired: clamp(p.tired || 0, 0, 1), charge: p.charge || 0, tail: g.corpses.length ? g.corpses[g.corpses.length - 1].kind : 'bone' });
     this.ease(r, p.act === 'idle' || p.act === 'run' ? 16 : 30, dt);
     const flash = p.act === 'hurt' && p.actT < 0.09 ? 0.75 : 0;
     this.setFx(flash, 0.5 + heat * 0.5, p.act === 'dead' ? 0.25 : 1.25, 1, null, 1.6);
@@ -212,7 +215,7 @@ export class Actors {
     const scale = S * (relic ? 1.16 : 1);
     const burn = e.burn > 0 ? 0.35 + Math.sin(g.t * 30 + e.id) * 0.15 : 0;
     this.setFx(r.flash * 0.85, burn, 1, alpha, relic, e.kind === 'butcher' ? 1.05 : 0.92);
-    this.setRim(FOE, e.kind === 'butcher' ? 0.4 : 0.8);
+    this.setRim(FOE, (e.kind === 'butcher' ? 0.4 : 0.8) * this.foeGain);
     this.fx.ash = -0.62; // 負值＝偏冷
     const jx = e.stun > 0 && !down ? Math.sin(g.t * 70) * 0.03 : 0;
     // 倒地時以身體中心為準

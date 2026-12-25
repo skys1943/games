@@ -47,15 +47,16 @@ void main(){
   else if (vT < 1.5) { d = min((1.0 - abs(vP.x)) * vB.x, (1.0 - abs(vP.y)) * vB.y) * 0.5; fill = step(vP.y * 0.5 + 0.5, k); }
   else { float an = abs(atan(vP.x, vP.y)); d = min((1.0 - r) * vB.x * 0.5, (vB.w - an) * r * vB.x * 0.5); fill = step(r, k); }
   if (d < 0.0) discard;
-  float edge = 1.0 - smoothstep(0.09, 0.15, d); float front = vT < 1.5 && vT > 0.5 ? (k - vP.y * 0.5 - 0.5) * vB.y : (k - r) * vB.x * 0.5;
+  float edge = 1.0 - smoothstep(0.15, 0.21, d); float front = vT < 1.5 && vT > 0.5 ? (k - vP.y * 0.5 - 0.5) * vB.y : (k - r) * vB.x * 0.5;
   front = fill * (1.0 - smoothstep(0.0, 0.5, front));
   float hatch = smoothstep(0.35, 0.6, abs(fract((m.x + m.y) * 1.5) - 0.5) * 2.0);
   float late = smoothstep(0.78, 1.0, k);
-  a = max(edge * 0.95, fill * (0.50 + 0.10 * hatch) + 0.15 + hatch * 0.06 + front * 0.35);
+  a = max(edge * 0.95, fill * (0.72 + 0.08 * hatch) + 0.30 + hatch * 0.08 + front * 0.3);
   a = mix(a, max(a, 0.90), late);
-  if (top > 0.5) a = max((1.0 - smoothstep(0.07, 0.11, d)) * 0.92, max(front * 0.5, fill * (0.10 + 0.32 * late)));
+  if (top > 0.5) a = max((1.0 - smoothstep(0.14, 0.19, d)) * 0.96, max(front * 0.7, fill * (0.24 + 0.36 * late) + 0.05));
   a *= smoothstep(0.0, 0.05, k + 0.02);
   col = mix(vec3(0.50, 0.0, 0.004), vec3(0.95, 0.004, 0.006), max(edge, front)); col = mix(col, vec3(2.4, 0.03, 0.02), late * (0.7 + 0.3 * sin(t * 50.0)));
+  col *= mix(0.12, 1.0, smoothstep(0.02, 0.055, d)); // 最外一圈深色描邊，淺地深地都看得到
  } else if (vT < 3.5) {
   float w = 0.05 + 0.22 * (1.0 - k); float e = 1.0 - k; float an = atan(vP.x, vP.y);
   float rr = r + (n(vec2(an * 6.0, vB.w)) - 0.5) * 0.05;
@@ -66,7 +67,7 @@ void main(){
  } else if (vT < 5.5) {
   float q = n(m * 2.2 + vec2(0.0, -t * 1.6) + vB.w) * 0.6 + n(m * 5.0 + vec2(t * 0.7, -t * 2.6)) * 0.4; float e = 1.0 - smoothstep(0.45, 1.0, r + (q - 0.5) * 0.5);
   a = e * vC.a * 0.95; col = mix(vec3(0.10, 0.012, 0.004), vec3(2.2, 0.55, 0.06), smoothstep(0.38, 0.75, q * e + 0.12)); 
- } else if (vT < 6.5) { a = pow(max(0.0, 1.0 - r), 1.8) * vC.a; add = 0.45; }
+ } else if (vT < 6.5) { a = pow(max(0.0, 1.0 - r), 1.8) * vC.a; add = 0.45 * smoothstep(0.02, 0.2, max(col.r, col.g)); }
  else if (vT < 7.5) { float an = atan(vP.x, vP.y); a = smoothstep(0.80, 0.86, r) * (1.0 - smoothstep(0.93, 0.98, r)) * smoothstep(-0.2, 0.1, sin(an * 3.0 + t * 0.8)) * vC.a + pow(max(0.0, 1.0 - r), 1.2) * 0.16; }
  else if (vT < 8.5) { float an = atan(vP.x, vP.y); float q = n(vec2(an * 3.0 + t, r * 4.0 - t * 1.5)); a = pow(max(0.0, 1.0 - r), 0.8) * (0.25 + 0.75 * q) * vC.a; add = 0.35; }
  else if (vT < 9.5) { float e = 1.0 - k; float core = smoothstep(e * 0.55 + 0.02, 0.0, abs(vP.x)); a = max(core, pow(1.0 - abs(vP.x), 3.0) * 0.4) * smoothstep(1.0, 0.86, vP.y) * smoothstep(-1.0, -0.8, vP.y) * vC.a * e; add = 0.35; }
@@ -225,6 +226,7 @@ void main(){ float x = abs(v.x - 0.5) * 2.0; float a;
 }
 
 const NUMS = 36;
+const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DIGITS = 6;
 
 export class Numbers {
@@ -248,6 +250,9 @@ export class Numbers {
     }
     const tex = new THREE.CanvasTexture(c);
     this.items = [];
+    this.v = new THREE.Vector3();
+    this.w = 844;
+    this.h = 390;
     for (let i = 0; i < NUMS; i++) this.items.push({ on: false, id: 0, src: '', v: 0, t: 0, x: 0, y: 0, z: 0, big: 0, hot: 0, pop: 0, dx: 0 });
     const q = quad();
     this.P = inst(NUMS * DIGITS, 4); this.Q = inst(NUMS * DIGITS, 4); this.C = inst(NUMS * DIGITS, 4);
@@ -269,7 +274,11 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
     this.next = 0;
   }
 
-  resize(w, h) { this.u.px.value.set(2 / w, 2 / h); }
+  resize(w, h) {
+    this.u.px.value.set(2 / w, 2 / h);
+    this.w = w;
+    this.h = h;
+  }
 
   clear() { for (const i of this.items) i.on = false; }
 
@@ -285,16 +294,44 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
     }
     const i = this.items[this.next];
     this.next = (this.next + 1) % NUMS;
-    Object.assign(i, { on: true, id, src, v, t: 0, x, y, z, big, hot, pop: 1, dx: (Math.random() - 0.5) * 26 });
+    Object.assign(i, { on: true, id, src, v, t: 0, x, y, z, big, hot, pop: 1, dx: (Math.random() - 0.5) * 26, slot: undefined, sx: 0, sy: 0, px: -999, py: -999 });
   }
 
-  update(dt, visible) {
+  // 大數字第一次出現時挑一個不撞到別人的高度；所有數字推離左上、右上的介面
+  place(i, camera) {
+    const w = this.w, h = this.h;
+    this.v.set(i.x, i.y, i.z).project(camera);
+    let x = (this.v.x * 0.5 + 0.5) * w, y = (0.5 - this.v.y * 0.5) * h;
+    const half = i.big > 1 ? 62 : 26, x0 = x, y0 = y;
+    const L = Math.min(270, w * 0.33), T = Math.min(150, h * 0.36);
+    if (y - 40 < T && x - half < L) x = L + half;
+    if (y - 40 < T * 0.7 && x + half > w - L * 0.95) x = w - L * 0.95 - half;
+    x = clampN(x, half + 6, w - half - 6);
+    y = clampN(y, (this.boss ? 96 : 66) + (i.big > 1 ? 30 : 0), h - 30);
+    i.sx = x - x0;
+    i.sy = y0 - y;
+    const row = i.big > 1 ? 52 : 25;
+    if (i.slot === undefined) {
+      for (let k = 0; k < 6; k++) {
+        i.slot = k;
+        const yy = y + k * row;
+        if (!this.items.some((o) => o !== i && o.on && o.slot !== undefined && Math.abs(o.px - x) < half + (o.big > 1 ? 62 : 26) && Math.abs(o.py - yy) < (row + (o.big > 1 ? 52 : 25)) / 2 - 3)) break;
+      }
+    }
+    i.sy -= i.slot * row;
+    i.px = x;
+    i.py = y + i.slot * row;
+  }
+
+  update(dt, visible, camera, boss = false) {
+    this.boss = boss;
     let n = 0;
     if (visible) for (const i of this.items) {
       if (!i.on) continue;
       i.t += dt;
       const dur = i.big > 1 ? 1.25 : i.big ? 0.85 : 0.6;
       if (i.t > dur) { i.on = false; continue; }
+      this.place(i, camera);
       const k = i.t / dur;
       const size = [17, 27, 50][i.big] * (1 + Math.max(0, 1 - i.t / 0.13) * 0.8);
       const al = k > 0.62 ? 1 - (k - 0.62) / 0.38 : 1;
@@ -303,7 +340,7 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
       const rise = (1 - Math.pow(1 - k, 3)) * (i.big > 1 ? 46 : 26);
       for (let d = 0; d < str.length; d++) {
         this.P.setXYZW(n, i.x, i.y, i.z, 0);
-        this.Q.setXYZW(n, str.charCodeAt(d) - 48, size, (d - (str.length - 1) / 2) * adv + i.dx * (i.big > 1 ? 0 : 1), rise);
+        this.Q.setXYZW(n, str.charCodeAt(d) - 48, size, (d - (str.length - 1) / 2) * adv + i.dx * (i.big > 1 ? 0 : 0.4) + i.sx, rise + i.sy);
         if (i.hot) this.C.setXYZW(n, 1, 0.5, 0.14, al);
         else this.C.setXYZW(n, 0.97, 0.94, 0.86, al);
         n++;

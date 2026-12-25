@@ -156,11 +156,80 @@ function swapValue(g, x, z, a) {
 
 /** 看盾用扯、看預警躲、弓手用擲；預警出現 0.2 秒後才看得到，不是完美玩家 */
 export function smart(opts = {}) {
-  const think = smartMoves(opts), timed = timedSwing(0.7)
+  const think = smartMoves(opts), timed = timedSwing(0.7), hold = specialUser(opts.special ?? 0.7)
   return (g) => {
     const cmd = think(g)
-    cmd.swing = timed(g, !!cmd.swing)
+    const want = !!cmd.swing
+    if (hold(g, cmd)) return cmd
+    cmd.swing = timed(g, want)
     return cmd
+  }
+}
+
+/** 這個方向的直線上有幾人 */
+const onLine = (g, a, len, w) => g.enemies.filter((e) => {
+  const dx = e.x - g.player.x, dz = e.z - g.player.z
+  const along = dx * Math.sin(a) + dz * Math.cos(a)
+  return along > 0 && along < len && Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) < w + e.r
+}).length
+
+/** 尾端是誰，就看他的絕招現在能打到幾人；回傳 {n, a, ar} */
+function specialAim(g) {
+  const p = g.player, kind = p.tail ?? 'bone', len = 1.7 + 1.05 * g.corpses.length
+  const near = (x, z, r) => g.enemies.filter((e) => Math.hypot(e.x - x, e.z - z) < r + e.r).length
+  let best = { n: 0, a: p.aim, ar: 1 }
+  const boss = g.enemies.find((e) => e.kind === 'butcher')
+  if (kind === 'bone' || kind === 'butcher') best.n = near(p.x, p.z, kind === 'bone' ? len : 30)
+  else if (kind === 'fire') best.n = near(p.x, p.z, 4.6)
+  else for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2
+    if (kind === 'spear') {
+      if (danger(g, p.x + Math.sin(a) * 6.5, p.z + Math.cos(a) * 6.5) > 2) continue
+      const n = onLine(g, a, 7 + len, 0.75)
+      if (n > best.n) best = { n, a, ar: 1 }
+    } else if (kind === 'shield') {
+      const n = g.enemies.filter((e) => range(e, p) < 6 && Math.abs(wrap(angle(e.x - p.x, e.z - p.z) - a)) < 1.2).length
+      if (n > best.n) best = { n, a, ar: 1 }
+    } else for (const ar of [0, 0.3, 0.6, 1]) {
+      const d = kind === 'bloat' ? Math.min(len, 4 + ar * 6) : 4 + ar * 6
+      const n = near(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, kind === 'bloat' ? 4 : 2.6)
+      if (n > best.n) best = { n, a, ar }
+    }
+  }
+  if (boss && range(boss, p) < 6) best.n += boss.act === 'stuck' || boss.act === 'down' ? 3 : 0.5
+  return best
+}
+
+/** 人夠多就按住蓄力；rate＝看準滿蓄那一瞬放開的機率。危險時交給走位去扯開 */
+function specialUser(rate) {
+  const roll = dice(41)
+  let on = 0, wait = 0, cool = 0
+  return (g, cmd) => {
+    const p = g.player
+    cool--
+    if (!on) {
+      if (cool > 0 || cmd.yank || cmd.hurl || p.act === 'yank' || !g.enemies.length) return false
+      const boss = g.enemies.find((e) => e.kind === 'butcher')
+      if (boss && !['stuck', 'down'].includes(boss.act)) return false // 頭目站著時不敢原地蓄力
+      const { n } = specialAim(g)
+      if (n < 3) { cool = 12; return false }
+      on = 1
+      wait = roll() < rate ? 2 + Math.floor(roll() * 8) : 16 + Math.floor(roll() * 12)
+      p.botStart = g.t
+    }
+    if (cmd.yank || p.act === 'hurt' || p.act === 'stagger' || g.t - p.botStart > 3) { on = 0; cool = 90; return false }
+    const aim = specialAim(g)
+    cmd.ax = Math.sin(aim.a)
+    cmd.az = Math.cos(aim.a)
+    cmd.ar = aim.ar
+    cmd.hurl = false
+    cmd.swing = true
+    if (p.act === 'charge' && p.charge >= 1 && --wait <= 0) {
+      cmd.swing = false
+      on = 0
+      cool = 100
+    }
+    return true
   }
 }
 

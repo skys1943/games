@@ -73,6 +73,7 @@ export function posePlayer(out, st) {
   } else if (act === 'charge') {
     // 掄圓：手舉過頭畫圈，身體跟著擰，越滿越低
     const c = st.charge || 0, w = st.yaw;
+    if (st.tail && st.tail !== 'bone' && st.tail !== 'fire') { poseHold(st.tail, c, t); return; }
     s(B.PELVIS, 0.04, Math.sin(w) * 0.2, 0);
     s(B.CHEST, -0.05 - c * 0.12 + Math.cos(w) * 0.12, Math.sin(w) * 0.35, Math.sin(w) * -0.14);
     s(B.HEAD, 0.1, -Math.sin(w) * 0.3, 0);
@@ -148,6 +149,56 @@ function legTo(up, lo, f, y, hip, D, splay) {
 const X = (b) => P[b * 3];
 
 // 標題：身體前傾、小步硬拖。beat＝第幾步（含小數），stride＝步幅（模型尺寸），tug＝鏈子繃緊程度
+// 蓄力時拿著「他」的姿勢
+function poseHold(kind, c, t) {
+  const q = Math.sin(t * 47) * 0.03 * c;
+  if (kind === 'spear') {
+    // 夾在腋下，後腿蹬直，像要起跑
+    s(B.PELVIS, 0.2 + c * 0.16, -0.35, 0);
+    s(B.CHEST, 0.3 + c * 0.2, -0.3 + q, 0);
+    s(B.HEAD, -0.45 - c * 0.25, 0.6, 0);
+    s(B.UAR, -0.15 + c * 0.35, 0, -0.32);
+    s(B.LAR, -1.45);
+    s(B.UAL, -1.0, -0.5, 0);
+    s(B.LAL, -0.85);
+    legs('player', 1.45, 0.55 + c * 0.35, 0.22 + c * 0.14);
+    cape(0.35 + c * 0.5, t, 0.1);
+  } else if (kind === 'shield') {
+    // 雙手撐在身前，壓低重心
+    s(B.PELVIS, 0.22, 0, 0);
+    s(B.CHEST, 0.3 + c * 0.12 + q, 0, 0);
+    s(B.HEAD, -0.15, 0, 0);
+    s(B.UAR, -1.45, 0.22, 0);
+    s(B.LAR, -0.45 + c * 0.25);
+    s(B.UAL, -1.45, -0.22, 0);
+    s(B.LAL, -0.45 + c * 0.25);
+    legs('player', 1.3, 0.6, 0.34 + c * 0.16);
+    cape(0.15, t, 0);
+  } else if (kind === 'archer') {
+    // 右手高舉，左手指著落點
+    s(B.PELVIS, -0.06, -0.2, 0);
+    s(B.CHEST, -0.16 - c * 0.2, -0.3 + q, 0);
+    s(B.HEAD, -0.2, 0.35, 0);
+    s(B.UAR, -2.85, 0.1, -0.1);
+    s(B.LAR, -0.15);
+    s(B.UAL, -1.45, 0.1, 0);
+    s(B.LAL, -0.05);
+    legs('player', 1.2, 0.4, 0.12);
+    cape(0.25, t, 0);
+  } else {
+    // 脹屍、砍鏈人：雙手過頂，被重量壓得發抖
+    s(B.PELVIS, -0.05 + q, 0, q);
+    s(B.CHEST, -0.18 - c * 0.12, 0, q * 1.5);
+    s(B.HEAD, 0.05, 0, 0);
+    s(B.UAR, -2.95 + q, 0.1, 0.12);
+    s(B.LAR, -0.25 - c * 0.2);
+    s(B.UAL, -2.95 - q, -0.1, -0.12);
+    s(B.LAL, -0.25 - c * 0.2);
+    legs('player', Math.PI / 2, 0.42, 0.3 + c * 0.3);
+    cape(0.1, t, 0);
+  }
+}
+
 export function poseTitle(out, t, beat, stride, tug) {
   P = out;
   const D = DIMS.player;

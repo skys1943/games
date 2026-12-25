@@ -5,7 +5,7 @@ const runs = Number(process.argv[2]) || 60, difficulty = Number(process.argv[3])
 const names = (process.argv[4] || 'spam,circle,holdcircle,whirlcircle,smart').split(',')
 const avg = (list, f) => list.reduce((s, o) => s + f(o), 0) / (list.length || 1)
 const count = (list, f) => list.reduce((m, o) => { const k = f(o); m[k] = (m[k] || 0) + 1; return m }, {})
-const limits = { 1: { smart: [0.6, 0.85], other: [0, 0.05] }, 2: { smart: [0.3, 0.6], other: [0, 0.05] }, 3: { smart: [0, 1], other: [0, 0.05] } }[difficulty]
+const limits = { 1: { smart: [0.9, 0.95], other: [0, 0.05] }, 2: { smart: [0.55, 0.7], other: [0, 0.05] }, 3: { smart: [0.25, 0.4], other: [0, 0.05] } }[difficulty]
 for (const name of names) {
   const list = Array.from({ length: runs }, (_, i) => playAct(name, { seed: i + 1, difficulty }))
   const win = list.filter((o) => o.win)
@@ -18,5 +18,9 @@ for (const name of names) {
     const s = list.map((o) => o.stages[id]).filter(Boolean)
     if (s.length) console.log(`   ${id.padEnd(8)} ${String(s.length).padStart(3)} 局 ${avg(s, (o) => o.t).toFixed(0)} 秒  扣血 ${avg(s, (o) => o.lost).toFixed(0)}  裝備倍率 ${avg(s, (o) => o.kit).toFixed(1)}  平均一擊 ${avg(s, (o) => o.dmg / (o.hits || 1)).toFixed(0)}  最高一擊 ${avg(s, (o) => o.peak).toFixed(0)}${id === 'block' ? `  頭目 ${avg(s.filter((o) => o.bossT), (o) => o.bossT).toFixed(0)} 秒（裝備 ${avg(s.filter((o) => o.kitBoss), (o) => o.kitBoss).toFixed(1)}）` : ''}`)
   }
+  const sp = {}
+  for (const o of list) for (const [k, v] of Object.entries(o.g.specials)) { const m = (sp[k] ??= { uses: 0, hits: 0, base: 0 }); for (const f in m) m[f] += v[f] }
+  const line = Object.entries(sp).filter(([, v]) => v.uses).map(([k, v]) => `${k} ${(v.uses / runs).toFixed(1)}次/${(v.hits / v.uses).toFixed(1)}人/威力${(v.base / v.uses).toFixed(0)}`)
+  if (line.length) console.log('   絕招（每局次數／每次人數／每次基礎傷害）', line.join('  '))
   console.log('   死在', count(list.filter((o) => o.died), (o) => o.died), '被', count(list.filter((o) => o.by), (o) => `${o.by}/${o.move}`), '未結束', list.filter((o) => !['dead', 'win'].includes(o.phase)).map((o) => o.route.at(-1) + o.g.phase))
 }

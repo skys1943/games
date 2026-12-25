@@ -2,6 +2,7 @@
 import { DAMAGE, PLAYER } from './data.js'
 import { addZone, burstAt, corpseBurst } from './burst.js'
 import { addStreak, chainPower, damageEnemy, growth, hurtPlayer, shieldBlocks } from './combat.js'
+import { updateRain } from './special.js'
 import { attach, dropLoose } from './corpses.js'
 import { angleOf, clamp, emit, lerp, nextId, segDist, wrap, TAU } from './util.js'
 
@@ -163,7 +164,8 @@ export function updateZones(g, dt) {
   const p = g.player
   g.zones = g.zones.filter((z) => {
     z.t += dt
-    if (z.foe) {
+    if (z.kind === 'arrows') updateRain(g, z)
+    else if (z.foe) {
       if (Math.hypot(p.x - z.x, p.z - z.z) < z.r) hurtPlayer(g, 5, z.kind === 'fire' ? 'fire' : 'bloat', p.x + Math.sin(p.a), p.z + Math.cos(p.a), { sx: z.x, sz: z.z, move: z.kind })
     } else {
       for (const e of g.enemies) {
@@ -196,6 +198,7 @@ export function updateStatus(g, dt) {
     e.burn = Math.max(0, e.burn - dt)
     e.poison = Math.max(0, e.poison - dt)
     e.flash = Math.max(0, e.flash - dt)
+    e.pinned = Math.max(0, e.pinned - dt)
   }
 }
 

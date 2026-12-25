@@ -29,7 +29,8 @@ function logo() {
 
 const HOW = [
   ['移動', { mouse: 'WASD／方向鍵', touch: '左半邊拖曳', pad: '左搖桿' }, '鏈上掛得越多，走得越慢。'],
-  ['掃', { mouse: '左鍵點一下，按住掄圓', touch: '「掃」點＝自動瞄準，按住＝掄圓，拖＝指定方向', pad: 'RT／X，右搖桿瞄準' }, '甩到底再點，順勢更快更痛。第三下砸地，能破盾。'],
+  ['掃', { mouse: '左鍵點一下', touch: '「掃」點一下，拖＝指定方向', pad: 'RT／X，右搖桿瞄準' }, '甩到底再點，順勢更快更痛。第三下砸地，能破盾。'],
+  ['絕招', { mouse: '左鍵按住再放開', touch: '「掃」按住再放開', pad: 'RT 按住再放開' }, '尾端是誰，就出誰的絕招。弓手的箭雨拉越遠，落點越遠。'],
   ['扯', { mouse: '空白鍵', touch: '「扯」往移動方向衝', pad: 'A' }, '鏈子拉直時才是滿扯：死人從背後飛回來，傷害兩倍。'],
   ['擲', { mouse: '右鍵', touch: '「擲」點或拖', pad: 'RB／B' }, '扔掉最尾端那具，落地爆開。死的是誰，爆的就不同。'],
 ];
@@ -198,6 +199,17 @@ export function createScreens(root, api) {
     const relic = c.relic && nameOf(api.data.RELICS, c.relic);
     return relic && !c.name.includes(relic) ? `${c.name}（${relic}）` : c.name;
   };
+  /** 同樣的人合併成一格；名器、帶過的、少見的排前面。 */
+  function groupGraves(list) {
+    const groups = new Map();
+    list.forEach((c, i) => {
+      const key = c.relic || c.trips > 1 ? `#${i}` : c.kind;
+      if (groups.has(key)) groups.get(key).n += 1;
+      else groups.set(key, { c, i, n: 1 });
+    });
+    const rank = ({ c }) => (c.relic ? 8 : 0) + (c.kind === 'butcher' ? 16 : 0) + (c.trips > 1 ? 4 : 0) + (c.kind === 'bone' ? 0 : 1);
+    return [...groups.values()].sort((a, b) => rank(b) - rank(a));
+  }
   function drawGraves(s, grave) {
     const aside = s.querySelector('.bury');
     graves = grave;
@@ -205,7 +217,7 @@ export function createScreens(root, api) {
     aside.hidden = !grave;
     s.classList.toggle('split', !!grave);
     if (!grave) return;
-    aside.querySelector('.graves').innerHTML = grave.list.map((c, i) => `<button data-grave="${i}" class="${c.relic ? 'relic' : ''}">${emblem(c.kind)}<b>${escape(c.name)}</b>${c.relic ? relicIcon(c.relic, nameOf(api.data.RELICS, c.relic)) : ''}</button>`).join('');
+    aside.querySelector('.graves').innerHTML = groupGraves(grave.list).map(({ c, i, n }) => `<button data-grave="${i}" class="${c.relic ? 'relic' : ''}">${emblem(c.kind)}<b>${escape(c.name)}${n > 1 ? ` ×${n}` : ''}</b>${c.relic ? relicIcon(c.relic, nameOf(api.data.RELICS, c.relic)) : ''}</button>`).join('');
     epitaph(aside);
   }
   function epitaph(aside) {
@@ -213,10 +225,10 @@ export function createScreens(root, api) {
     aside.querySelectorAll('[data-grave]').forEach((e) => e.classList.toggle('on', +e.dataset.grave === picked));
     const el = aside.querySelector('.epitaph');
     if (!c) {
-      el.textContent = graves.list.length ? '選一個。下一趟由他掛在最前面，砸不碎。' : '鏈上沒有人可以留。';
+      el.textContent = graves.list.length ? '選一個。下一趟他就是你的「第一個」，砸不碎。' : '鏈上沒有人可以留。';
       return;
     }
-    const lead = picked === null ? '墓窖裡現在是' : '下一趟換他跟你走：';
+    const lead = picked === null ? '墓窖裡現在是' : '下一趟他就是你的「第一個」：';
     el.innerHTML = `${lead}<b>${escape(cryptName(c))}</b><br>${affixText(c.affixes).map(escape).join('　')}`;
   }
 
