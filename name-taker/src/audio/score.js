@@ -89,11 +89,13 @@ function battle(w, bar, o, r) {
   const in4 = b % 4;
   const shift = { A: [0, 0, 0, -1], B: [0, -4, -2, -1], C: [5, 5, 0, 0], D: [-4, -2, 0, 1] }[sec][in4];
   GALLOP[sec === 'A' ? 0 : 1].forEach((m, i) => {
-    if (m) w(i, 'chop', 'base', m + shift, 0.9, i % 6 === 0 ? 1 : i % 3 === 0 ? 0.85 : 0.6);
+    if (m && !(o.room === 'pit' && i % 3)) w(i, 'chop', 'base', m + shift, 0.9, i % 6 === 0 ? 1 : i % 3 === 0 ? 0.85 : 0.6);
   });
   w(0, 'bass', 'base', 36 + shift, 12.4, 0.42);
   const drum = sec === 'D' ? [[0, 1], [2, 0.6], [3, 0.85], [6, 1], [8, 0.6], [9, 0.9], [11, 0.7]] : sec === 'B' ? [[0, 1], [3, 0.7], [5, 0.6], [6, 0.95], [9, 0.8]] : [[0, 1], [5, 0.55], [6, 0.9], [11, 0.5]];
-  for (const [t, v] of drum) w(t, 'drum', 'base', 31, 2, v);
+  // 斷橋把鼓抽空，棺列改成慢步的儀式鼓
+  const beat = o.room === 'pit' ? [[0, 1], [6, 0.5]] : o.room === 'crypt' ? [[0, 1], [1, 0.5], [6, 0.9]] : drum;
+  for (const [t, v] of beat) w(t, 'drum', 'base', 31, 2, v);
   // 框鼓與骨片
   for (const t of [3, 9]) w(t, 'frame', 'perc', 48, 1, 0.9);
   for (let i = 0; i < 12; i++) {
@@ -117,7 +119,7 @@ const ROOM_LAYER = {
     w.line('flute', 'room', [[[0, 67, 5], [6, 66, 5]], [], [[0, 72, 9]], [[3, 63, 7]]][b % 4], 0, 0.5);
   },
   bells(w, b) { // 懸鐘：遠處一串鐘，永遠差半拍
-    [[0, 67], [4, 72], [7, 66], [10, 63]].forEach(([t, m], i) => { if ((b + i) % 4 !== 3) w(t, 'bell', 'room', m + (b % 2 ? 0 : 12), 6, 0.6 - i * 0.08); });
+    [[0, 67], [4, 72], [7, 66], [10, 63]].forEach(([t, m], i) => { if ((b + i) % 4 !== 3) w(t, 'farbell', 'room', m + (b % 2 ? 0 : 12), 6, 1 - i * 0.1); });
   },
   hold(w, b, o) { // 守燈：滴答越來越密，弦一直往上頂
     const n = o.tension > 0.75 ? 12 : o.tension > 0.4 ? 6 : 4;

@@ -158,3 +158,10 @@ test('盾屍正面直接吃鏈雷會彈回一發魂彈；打背面、或雷跳�
   const g = f(-Math.PI / 2); assert.equal(g.shots.length, 1); assert.ok(g.shots[0].vx < 0); const ev = go(g, 60); assert.equal(of(ev, 'hurt').length, 1)
   assert.equal(f(Math.PI / 2).shots.length, 0); assert.equal(f(-Math.PI / 2, true).shots.length, 0)
 })
+
+test('斷橋：站在橋頭角落的敵人不會卡住（種子 3047 的真實卡點）', () => {
+  for (const kind of ['caster', 'crawler', 'shield', 'ghoul']) for (const [x, z, sx] of [[1.2957, 2.3455, -12.7], [3.7, 2.3455, 12.7], [-3.7, -2.3455, -12.7], [-1.3, -2.3455, 12.7]]) {
+    const g = room('pit'); put(g, sx, z > 0 ? 1.8 : -1.8); const e = spawn(g, kind, x, z); e.x = x; e.z = z; const d0 = dist(e, g.player)
+    let near = d0; for (let i = 0; i < 400; i++) { g.player.inv = 1; put(g, sx, z > 0 ? 1.8 : -1.8); go(g, 1); near = Math.min(near, dist(e, g.player)) } assert.ok(near < 10.6, `${kind} ${x},${z} 卡在 ${near.toFixed(1)} 公尺`)
+  }
+})

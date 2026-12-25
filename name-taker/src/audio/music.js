@@ -16,6 +16,7 @@ const VOICES = {
   wind: { s: 'wind', g: 0.3, a: 3, r: 3 },
   gale: { s: 'wind', g: 0.75, a: 1.6, r: 1.6 },
   chant: { s: 'choir', g: 0.62, a: 0.12, r: 0.3 },
+  farbell: { s: 'chime', g: 0.75 },
   tock: { s: 'wood', g: 0.3 },
   chop: { s: 'chop', g: 0.46 },
   drum: { s: 'drum', g: 0.72 },
@@ -66,7 +67,7 @@ export function createMusic(mix) {
     const v = VOICES[n.i];
     const held = v.r !== undefined;
     const base = BASE[v.s];
-    const rate = n.m && base ? hz(n.m) / base : n.i === 'tock' ? 2.2 * 2 ** ((n.m - 60) / 12) : 0.95 + r() * 0.1;
+    const rate = n.m && base ? hz(n.m) / base : n.i === 'gale' ? 1.7 + r() * 0.3 : n.i === 'tock' ? 2.2 * 2 ** ((n.m - 60) / 12) : 0.95 + r() * 0.1;
     const dur = n.d * spb;
     const src = mix.play(v.s, d.layers[n.l], {
       t: t + (held ? 0 : r() * 0.006), rate, pool: 'music',

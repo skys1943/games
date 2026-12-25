@@ -8,6 +8,8 @@ const DOT = new Set(['rain', 'wall', 'web', 'inferno']);
 
 // 各事件的相對音量，依離線量測的響度調整：常響的小聲，重要的大聲
 const TRIM = {
+  beam: 0.36, bellHit: 0.55, coffinBreak: 1.2, lampHit: 0.8, lampOut: 0.8, fall: 0.75, orb: 0.8, echoDash: 0.8,
+  leash: 0.7, heal: 0.7, doors: 0.7, room: 0.75,
   hit: 0.85,
   bolt: 1.13, dashStart: 0.84, dashEnd: 1.19, rainStart: 0.78, fireball: 1.08, inferno: 0.94,
   raise: 0.70, blast: 0.81, tollDrop: 0.55, tollHostile: 0.91, multi: 1.23, block: 1.33, shieldBreak: 0.66,

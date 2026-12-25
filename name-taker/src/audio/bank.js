@@ -298,7 +298,7 @@ const loops = {
 };
 
 /** 有音高音色的原始頻率，供換算播放速度。 */
-export const BASE = { chop: 65, bass: 65, strings: 262, choir: 131, horn: 98, flute: 392, bell: 262, great: 131, drum: 49, frame: 132 };
+export const BASE = { chop: 65, bass: 65, strings: 262, choir: 131, horn: 98, flute: 392, bell: 262, chime: 494, great: 131, drum: 49, frame: 132 };
 export const LOOPS = new Set(Object.keys(loops));
 export const NAMES = [...Object.keys(one), ...Object.keys(loops)];
 /** 分批算的順序：先介面與標題曲，再來是第一場馬上要用的。 */

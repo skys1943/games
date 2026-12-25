@@ -306,6 +306,8 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
     // 兩兩不同：頻譜或響度起伏至少一項差得明顯
     for (let i = 0; i < music.length; i++) for (let j = i + 1; j < music.length; j++) {
       const [p, q] = [music[i], music[j]];
+      // 房型變奏跟「同緊張度的原曲」和彼此比；滿層的戰鬥曲是同一首疊了別的層，不列入
+      if (p.name === 'battle:25' && /^battle:[a-z]/.test(q.name)) continue;
       const spec = p.bands.reduce((s, x, k) => s + Math.abs(x - q.bands[k]), 0);
       const env = p.blocks.reduce((s, x, k) => s + Math.min(20, Math.abs(x - q.blocks[k])), 0) / p.blocks.length;
       assert.ok(spec > 0.15 || env > 2, `${p.name} 與 ${q.name} 太像 ${spec} ${env}`);

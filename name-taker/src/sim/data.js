@@ -77,4 +77,4 @@ export const SHIELD_BACK = 2.6 // 盾被撞開後，幾秒重新舉起
 export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打盾屍只有三成傷害，要換別招收掉
 export const MAX_ALIVE = 64
 export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
-export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [12, 12, 12, 12, 40], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }
