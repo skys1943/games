@@ -23,12 +23,5 @@
 | 屍體上的盾 | https://polyhaven.com/a/kite_shield |
 | 碎石 | https://polyhaven.com/a/namaqualand_stones_01 、 https://polyhaven.com/a/namaqualand_rocks_01 |
 
-| 用途 | 字型 | 來源 | 授權 |
-|---|---|---|---|
-| 標題 | Yuji Boku | https://github.com/google/fonts/tree/main/ofl/yujiboku | SIL OFL 1.1，可商用 |
-| 選單 | Noto Serif TC | https://github.com/google/fonts/tree/main/ofl/notoseriftc | SIL OFL 1.1，可商用 |
-
-若把字型檔打包進遊戲，要一併附上 OFL 授權文字；只用算好的圖或轉成外框則不必附字型檔。
-
 ## 工具（不影響圖片授權）
 Blender 的 Python 模組 bpy 4.5（GPL，產出圖片不受其約束）、Intel Open Image Denoise、OpenCV、NumPy、SciPy、Pillow、OpenEXR。
