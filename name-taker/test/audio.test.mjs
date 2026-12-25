@@ -1,0 +1,309 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createAudio } from '../src/audio/index.js';
+import { NAMES, LOOPS, WARM, sample } from '../src/audio/bank.js';
+import { SONGS, LAYERS, barNotes, battleHeat, layerGain, songFor, tempo } from '../src/audio/score.js';
+import { bedLevels, heartGap } from '../src/audio/beds.js';
+
+const EVENTS = [
+  ...['bolt', 'dash', 'rain', 'raise', 'name'].map((skill) => ({ type: 'cast', skill })), { type: 'noCd', skill: 'rain' },
+  ...['player', 'rod', 'rain', 'web', 'wall'].map((source) => ({ type: 'bolt', source, pts: [{ x: 0, z: 0, y: 1 }, { x: 3, z: 0, y: 1 }] })),
+  { type: 'dashStart' }, { type: 'dashEnd', x0: 0, z0: 0, back: false }, { type: 'dashEnd', x0: 0, z0: 0, back: true },
+  { type: 'rainStart', id: 1 }, { type: 'fireball', r: 3 }, { type: 'inferno', pts: [] }, { type: 'raise', n: 2 }, { type: 'raise', n: 4 },
+  { type: 'thrallDie', id: 1 }, { type: 'blast', r: 2.8 },
+  { type: 'tollDrop', hostile: false }, { type: 'tollDrop', hostile: true },
+  ...[1, 2, 3].map((n) => ({ type: 'toll', n, hostile: false })), ...[1, 2, 3].map((n) => ({ type: 'toll', n, hostile: true })),
+  { type: 'hit', id: 1, kind: 'crawler', dmg: 32, source: 'bolt' }, { type: 'hit', id: 1, kind: 'bellking', dmg: 45, source: 'dash', crit: true }, { type: 'hit', id: 1, kind: 'ghoul', dmg: 7, source: 'rain' },
+  { type: 'multi', n: 4, source: 'toll' }, { type: 'multi', n: 8, source: 'toll' }, { type: 'multi', n: 20, source: 'toll' },
+  { type: 'block', id: 1 }, { type: 'shieldBreak', id: 1 }, { type: 'die', id: 1, kind: 'crawler', power: 1 }, { type: 'die', id: 1, kind: 'shield', elite: true, power: 1 }, { type: 'spawn', id: 1, kind: 'crawler' },
+  { type: 'hurt', dmg: 20, hp: 50 }, { type: 'roll' }, { type: 'shoot' },
+  ...['bite', 'leap', 'smash', 'orbs', 'curse', 'slam', 'sweep', 'rings', 'bells', 'dome', 'knock'].map((move) => ({ type: 'warn', move })),
+  ...['leap', 'smash', 'curse', 'slam', 'sweep', 'bells', 'knock'].map((move) => ({ type: 'land', move, r: 2 })),
+  { type: 'wave', n: 1, max: 3 }, { type: 'clear', n: 1 }, { type: 'drop', relic: 'fork' }, { type: 'relic', id: 'fork' }, { type: 'combo', id: 'boots+fork' },
+  { type: 'boss' }, { type: 'bossPhase', n: 2 }, { type: 'bossPhase', n: 3 }, { type: 'domeBreak' }, { type: 'domeBurst' }, { type: 'bossKneel' },
+  { type: 'take', id: 'toll' }, { type: 'taken', id: 'toll' }, { type: 'finale' }, { type: 'win' }, { type: 'dead', by: 'slam' }, { type: 'click' }, { type: 'hover' },
+].map((e) => ({ x: 2, z: 1, ...e }));
+const SILENT = new Set(['bossMove']); // 招式聲由同時送出的 warn 負責
+const label = (e) => [e.type, e.skill, e.source, e.move, e.n, e.hostile && 'boss', e.back && 'back', e.elite && 'elite'].filter(Boolean).join(':');
+
+const foes = (n) => Array.from({ length: n }, (_, id) => ({ id, kind: 'crawler', x: 3, z: 0 }));
+const game = (over = {}) => ({ phase: 'wave', wave: 1, waveMax: 3, enemies: [], rains: [], walls: [], web: [], player: { x: 0, z: 0, hp: 100, hpMax: 100 }, ...over });
+
+test('契約裡的每個事件都有對應', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const doc = await readFile(new URL('../docs/contract.md', import.meta.url), 'utf8');
+  const part = doc.slice(doc.indexOf('## 事件'), doc.indexOf('## view/index.js'));
+  const names = [...part.matchAll(/`([a-zA-Z]+)`/g)].map((m) => m[1]);
+  assert.ok(names.length > 35, `只讀到 ${names.length} 個`);
+  const have = new Set(EVENTS.map((e) => e.type));
+  assert.deepEqual(names.filter((n) => !have.has(n) && !SILENT.has(n)), []);
+});
+
+test('沒有 AudioContext：所有函式照叫都不出錯', () => {
+  assert.equal(globalThis.AudioContext, undefined);
+  const a = createAudio();
+  for (let round = 0; round < 2; round++) {
+    for (const s of ['title', 'battle', 'boss', 'win', 'dead', '沒這個']) a.scene(s);
+    for (const e of [...EVENTS, null, {}, { type: '沒這個' }, { type: 'constructor' }]) a.event(e, game());
+    a.update(game(), 1 / 60);
+    a.update(undefined, 0);
+    a.setVolumes({ master: 0.5 });
+    a.setVolumes();
+    a.setVolumes(null);
+    for (const b of [true, false]) { a.mute(b); a.pause(b); }
+    a.unlock();
+  }
+  assert.equal(a.status().error, null);
+});
+
+test('AudioContext 一建立就爆炸時，聲音停用但遊戲不受影響', () => {
+  globalThis.AudioContext = class { constructor() { throw new Error('no'); } };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const a = createAudio();
+    a.unlock();
+    a.event(EVENTS[0], game());
+    a.update(game(), 1 / 60);
+    a.scene('boss');
+    assert.ok(a.status().error);
+  } finally {
+    console.warn = warn;
+    delete globalThis.AudioContext;
+  }
+});
+
+test('音色庫：每個音色都有聲音、不破表、無 NaN，循環接點平順', () => {
+  assert.deepEqual([...WARM].sort(), [...NAMES].sort());
+  for (const name of NAMES) {
+    const b = sample(name);
+    let peak = 0, step = 0;
+    for (let i = 0; i < b.length; i++) {
+      if (!Number.isFinite(b[i])) assert.fail(name);
+      peak = Math.max(peak, Math.abs(b[i]));
+      if (i) step = Math.max(step, Math.abs(b[i] - b[i - 1]));
+    }
+    assert.ok(peak > 0.85 && peak <= 0.95, `${name} 峰值 ${peak}`);
+    if (LOOPS.has(name)) assert.ok(Math.abs(b[0] - b.at(-1)) <= step * 1.01, `${name} 接點`);
+    else assert.ok(Math.abs(b.at(-1)) < 0.001, `${name} 尾端`);
+  }
+});
+
+test('樂譜：音符合法；頭目曲逐段加快加厚', () => {
+  for (const [name, song] of Object.entries(SONGS)) {
+    const bars = Array.from({ length: song.form }, (_, b) => barNotes(name, b));
+    for (const n of bars.flat()) {
+      assert.ok(n.t >= 0 && n.t < song.beats && n.d > 0 && n.v > 0 && n.v < 1.3 && LAYERS.includes(n.l) && Number.isFinite(n.m), `${name} ${JSON.stringify(n)}`);
+    }
+    assert.ok(new Set(bars.map((b) => JSON.stringify(b))).size >= Math.min(4, song.form / 2), name);
+  }
+  const count = (phase) => Array.from({ length: 24 }, (_, b) => barNotes('boss', b, { phase }).length).reduce((a, b) => a + b);
+  assert.ok(count(1) < count(2) && count(2) < count(3));
+  assert.ok(tempo('boss', 1) < tempo('boss', 2) && tempo('boss', 2) < tempo('boss', 3));
+});
+
+test('戰鬥音樂：波數與敵人數越高層數越多；撕名、屍潮自動換曲', () => {
+  const layers = (g) => LAYERS.filter((l) => layerGain(l, battleHeat(game(g))) > 0.1).length;
+  assert.equal(layers({ phase: 'relic', wave: 3 }), 1);
+  assert.ok(layers({ wave: 1, enemies: foes(6) }) < layers({ wave: 1, enemies: foes(20) }));
+  assert.ok(layers({ wave: 1, enemies: foes(12) }) < layers({ wave: 3, enemies: foes(12) }));
+  assert.equal(layers({ wave: 3, enemies: foes(25) }), LAYERS.length);
+  assert.equal(songFor('boss', { phase: 'taking' }), 'kneel');
+  assert.equal(songFor('battle', { phase: 'finale' }), 'finale');
+  assert.equal(songFor('title', { phase: 'finale' }), 'title');
+});
+
+test('持續聲：火跟著 g.rains、撕名漸強、鐘罩越滿越響、心跳隨血量', () => {
+  const rain = (t) => bedLevels(game({ rains: [{ x: 0, z: 0, r: 3, t, dur: 4 }] })).gain.fire;
+  assert.equal(bedLevels(game()).gain.fire, 0);
+  assert.ok(rain(2) > 0.3 && rain(3.95) < rain(2) / 2);
+  const tear = (phaseT) => bedLevels(game({ phase: 'taking', phaseT, phaseDur: 2 })).gain.tearing;
+  assert.ok(tear(0.2) < tear(1) && tear(1) < tear(1.9));
+  const dome = (actT) => bedLevels(game({ phase: 'boss', boss: { move: 'dome', act: 'windup', actT, actDur: 4 } })).gain.domehum;
+  assert.ok(dome(1) < dome(3.8));
+  assert.equal(heartGap(80, 100), 0);
+  assert.ok(heartGap(5, 100) < heartGap(28, 100));
+});
+
+// ---- 真瀏覽器：離線算出波形後量測 ----
+async function browser() {
+  const req = createRequire(import.meta.url);
+  for (const name of ['playwright-core', 'playwright', '/opt/node-tools/node_modules/playwright']) {
+    for (const o of [{}, { executablePath: '/opt/pw-browsers/chromium' }]) {
+      try { return await req(name).chromium.launch(o); } catch { /* 試下一個 */ }
+    }
+  }
+  return null;
+}
+
+test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { timeout: 120000 }, async (t) => {
+  const b = await browser();
+  if (!b) return t.skip('這台機器沒有 Chromium');
+  try {
+    const { build } = await import('esbuild');
+    const dir = fileURLToPath(new URL('../src/audio/', import.meta.url));
+    const js = await build({
+      stdin: { contents: "export * from './offline.js'; export { createAudio } from './index.js'", resolveDir: dir },
+      bundle: true, write: false, format: 'iife', globalName: 'A',
+    });
+    const errors = [];
+    const open = async () => {
+      const page = await (await b.newContext()).newPage();
+      page.on('pageerror', (e) => errors.push(String(e)));
+      page.on('console', (m) => { if (['warning', 'error'].includes(m.type())) errors.push(m.text()); });
+      await page.addScriptTag({ content: js.outputFiles[0].text });
+      return page;
+    };
+    const pages = await Promise.all([open(), open(), open(), open()]);
+
+    const effects = async (page, list) => page.evaluate(async (list) => {
+      const out = [];
+      for (const e of list) out.push(A.measure(await A.renderEvents([e], 2.2, { player: { x: 0, z: 0 } }, { rate: 32000 })));
+      return out;
+    }, list);
+    const songPlan = [
+      ['title'], ['battle', { wave: 1, n: 4 }], ['battle', { wave: 3, n: 25 }], ['boss', { phase: 1 }], ['boss', { phase: 2 }], ['boss', { phase: 3 }], ['kneel'], ['finale'], ['win'], ['dead'],
+    ];
+    const songs = async (page, plan) => page.evaluate(async (plan) => {
+      const out = [];
+      for (const [name, o = {}] of plan) {
+        const state = o.n ? () => ({ phase: 'wave', wave: o.wave, player: { x: 0, z: 0, hp: 1, hpMax: 1 }, enemies: Array.from({ length: Math.min(10, o.n) }, () => ({})).concat(Array(Math.max(0, o.n - 10)).fill({})) }) : undefined;
+        let drops = 0;
+        const r = await A.renderScene(name, 16, { state, phase: o.phase, rate: 32000, step: 1 / 20 , spy: (en) => { drops = en.mix.dropped.music; } });
+        const m = A.measure(r);
+        out.push({ ...m, name: [name, o.phase, o.n].filter(Boolean).join(':'), drops, bands: A.bands(r.left, r.rate).map((x) => x.share) });
+      }
+      return out;
+    }, plan);
+
+    // 最糟情況：十秒內每 1/20 秒 30 個命中外加全部事件，同時放頭目曲
+    const storm = async (page) => page.evaluate(async (list) => {
+      let voices = 0;
+      const nodes = [];
+      const g = { phase: 'boss', player: { x: 0, z: 0, hp: 10, hpMax: 100 }, boss: { phase: 3 }, enemies: Array(60).fill({}), rains: Array.from({ length: 6 }, () => ({ x: 0, z: 0, t: 1, dur: 4 })), walls: [], web: [{}, {}] };
+      const hits = Array.from({ length: 30 }, (_, i) => ({ type: 'hit', kind: 'crawler', x: i % 9, z: 0, dmg: 90, crit: true, source: ['bolt', 'dash', 'rain', 'toll'][i % 4] }));
+      let begun = false;
+      const r = await A.render(10, (en) => {
+        if (!begun) { begun = true; en.scene('boss'); }
+        for (const e of [...hits, ...list]) en.event(e, g);
+        en.update(g, 1 / 20);
+        voices = Math.max(voices, en.mix.voices());
+        nodes.push(en.mix.nodes());
+      }, { step: 1 / 20, rate: 32000 });
+      const half = nodes.length >> 1;
+      return { ...A.measure(r), voices, early: Math.max(...nodes.slice(0, half)), late: Math.max(...nodes.slice(half)) };
+    }, EVENTS);
+
+    // 真的 AudioContext：冷啟動解鎖、切場、暫停、丟事件都不報錯；分批合成不佔住主執行緒
+    const live = async (page) => page.evaluate(async (list) => {
+      const a = A.createAudio();
+      for (const e of list) a.event(e);
+      a.scene('title');
+      const t0 = performance.now();
+      a.unlock();
+      const unlock = performance.now() - t0;
+      let gap = 0, last = performance.now();
+      const beat = setInterval(() => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; }, 4);
+      const start = performance.now();
+      while (!a.status().warm && performance.now() - start < 15000) await new Promise((r) => setTimeout(r, 50));
+      clearInterval(beat);
+      const warm = a.status().warm;
+      const g = { phase: 'wave', wave: 2, enemies: [], player: { x: 0, z: 0, hp: 10, hpMax: 100 }, rains: [{ x: 0, z: 0, t: 1, dur: 4 }] };
+      for (const s of ['battle', 'boss', 'win', 'dead', 'title', 'battle']) {
+        a.scene(s);
+        for (const e of list) a.event(e, g);
+        a.update(g, 1 / 60);
+        a.pause(true);
+        await new Promise((r) => setTimeout(r, 60));
+        a.pause(false);
+      }
+      a.update({ ...g, phase: 'finale' }, 1 / 60);
+      const s = a.status();
+      return { warm, unlock, gap, state: s.state, song: s.song, error: s.error && String(s.error) };
+    }, EVENTS);
+
+    // 混音關係：頭目預警要蓋過音樂、暫停變悶、撕名漸強
+    const relations = async (page) => page.evaluate(async () => {
+      const mid = (r) => { const m = A.measure(r); return m.blocks; };
+      const hi = (r) => A.bands(r.left.slice(r.rate * 1.8), r.rate).slice(5).reduce((s, x) => s + x.share, 0);
+      const o = { rate: 32000, step: 1 / 20 };
+      const boss = (event) => { let begun, sent; return A.render(6, (en, t) => {
+        if (!begun) { begun = true; en.scene('boss'); }
+        if (event && !sent && t >= 4) { sent = true; en.event(event); }
+      }, o); };
+      const base = mid(await boss());
+      const warns = {};
+      for (const move of ['slam', 'sweep', 'rings', 'bells', 'dome', 'knock']) {
+        const w = mid(await boss({ type: 'warn', move, x: 0, z: 0 }));
+        warns[move] = Math.max(...w.slice(40, 48).map((v, i) => v - base[40 + i]));
+      }
+      const paused = (on) => { let begun; return A.render(5, (en, t) => { if (!begun) { begun = true; en.scene('boss'); } if (t > 1) en.pause(on); }, o); };
+      const taking = mid(await A.render(2, (en, t) => en.update({ phase: 'taking', phaseT: t, phaseDur: 2, player: { x: 0, z: 0, hp: 1, hpMax: 1 } }, 1 / 20), { ...o, volumes: { music: 0 } }));
+      return { warns, open: hi(await paused(false)), shut: hi(await paused(true)), taking: [4, 11, 18].map((i) => taking[i]) };
+    });
+
+    const quarter = (list, i, n) => list.filter((_, k) => k % n === i);
+    const [fxA, fxB, fxC, rest] = await Promise.all([
+      effects(pages[0], quarter(EVENTS, 0, 3)).then(async (fx) => ({ fx, songs: await songs(pages[0], quarter(songPlan, 0, 3)) })),
+      effects(pages[1], quarter(EVENTS, 1, 3)).then(async (fx) => ({ fx, songs: await songs(pages[1], quarter(songPlan, 1, 3)) })),
+      effects(pages[2], quarter(EVENTS, 2, 3)).then(async (fx) => ({ fx, songs: await songs(pages[2], quarter(songPlan, 2, 3)) })),
+      live(pages[3]).then(async (l) => ({ live: l, storm: await storm(pages[3]), rel: await relations(pages[3]) })),
+    ]);
+    const parts = [fxA, fxB, fxC];
+    const fx = EVENTS.map((e, i) => ({ name: label(e), ...parts[i % 3].fx[Math.floor(i / 3)] }));
+    const music = songPlan.map((_, i) => parts[i % 3].songs[Math.floor(i / 3)]);
+    if (process.env.AUDIO_REPORT) {
+      for (const m of [...fx, { name: 'storm', ...rest.storm }, ...music]) console.log(m.name.padEnd(18), 'peak', m.peak.toFixed(2), 'loud', m.loud.toFixed(1), 'rms', m.rms.toFixed(1), 'cent', Math.round(m.centroid), m.drops ?? '');
+      const { blocks, ...s } = rest.storm;
+      console.log(JSON.stringify({ live: rest.live, s, rel: rest.rel }));
+    }
+
+    for (const m of fx) {
+      assert.equal(m.bad + m.clipped, 0, m.name);
+      assert.ok(m.peak < 0.985 && m.peak > 0.015, `${m.name} 峰值 ${m.peak}`);
+    }
+    const loud = (name) => fx.find((m) => m.name === name).loud;
+    assert.ok(loud('toll:1') + 1 < loud('toll:2') && loud('toll:2') + 1 < loud('toll:3'), `三響要一響比一響大 ${[1, 2, 3].map((n) => loud('toll:' + n))}`);
+    for (const m of fx) if (m.name !== 'toll:3') assert.ok(m.loud < loud('toll:3') - 0.5, `喪鐘第三響要是全遊戲最重，但 ${m.name} ${m.loud}`);
+    assert.ok(loud('multi:toll:4') + 2 < loud('multi:toll:8') && loud('multi:toll:8') + 1 < loud('multi:toll:20'), '殺越多越重');
+    assert.ok(loud('hit:bolt') > loud('hover') + 6);
+
+    assert.equal(rest.storm.bad + rest.storm.clipped, 0);
+    assert.ok(rest.storm.peak < 0.985);
+    assert.ok(rest.storm.voices <= 40, `同時發聲 ${rest.storm.voices}`);
+    assert.ok(rest.storm.late < 420 && rest.storm.late <= rest.storm.early * 1.25, `節點 ${rest.storm.early} → ${rest.storm.late}`);
+
+    for (const m of music) {
+      assert.equal(m.bad + m.clipped, 0, m.name);
+      assert.ok(m.peak < 0.95 && m.loud > -38, `${m.name} ${m.peak} ${m.loud}`);
+      const later = m.blocks.slice(20);
+      assert.ok(later.filter((v) => v < -60).length < later.length * 0.1, `${m.name} 有長段空白`);
+      assert.ok(m.drops < 6, `${m.name} 掉了 ${m.drops} 個音`);
+    }
+    // 兩兩不同：頻譜或響度起伏至少一項差得明顯
+    for (let i = 0; i < music.length; i++) for (let j = i + 1; j < music.length; j++) {
+      const [p, q] = [music[i], music[j]];
+      const spec = p.bands.reduce((s, x, k) => s + Math.abs(x - q.bands[k]), 0);
+      const env = p.blocks.reduce((s, x, k) => s + Math.min(20, Math.abs(x - q.blocks[k])), 0) / p.blocks.length;
+      assert.ok(spec > 0.15 || env > 2, `${p.name} 與 ${q.name} 太像 ${spec} ${env}`);
+    }
+    const song = (name) => music.find((m) => m.name === name);
+    assert.ok(song('battle:25').rms > song('battle:4').rms + 1.5, '敵人多時要更滿');
+    assert.ok(song('boss:1').rms < song('boss:2').rms && song('boss:2').rms < song('boss:3').rms, '頭目逐段加厚');
+
+    for (const [move, d] of Object.entries(rest.rel.warns)) assert.ok(d > 3, `${move} 預警只比音樂大 ${d} dB`);
+    assert.ok(rest.rel.shut < rest.rel.open * 0.4, '暫停要變悶');
+    const [t1, t2, t3] = rest.rel.taking;
+    assert.ok(t1 + 3 < t2 && t2 + 2 < t3, `撕名要漸強 ${rest.rel.taking}`);
+
+    assert.equal(rest.live.error, null);
+    assert.equal(rest.live.warm, true, '音色沒有分批算完');
+    assert.ok(rest.live.unlock < 500, `解鎖佔用 ${rest.live.unlock} 毫秒`);
+    assert.equal(rest.live.song, rest.live.state === 'running' ? 'finale' : 'battle');
+    assert.deepEqual(errors.filter((e) => !/AudioContext was not allowed/.test(e)), []);
+  } finally {
+    await b.close();
+  }
+});

@@ -1,0 +1,127 @@
+// 存檔：設定、教學進度、奪到的名、紀錄、見過的裝備與共鳴。不碰 DOM，storage 由外面給，Node 可直接測。
+// 鍵名不跟著版本走，換了等於清空玩家的進度
+export const KEY = 'name-taker-v1';
+export const BAD_KEY = 'name-taker-v1-bad';
+export const VERSION = 1;
+export const QUALITIES = ['auto', 'high', 'mid', 'low'];
+
+export function defaults() {
+  return {
+    v: VERSION,
+    settings: { master: 0.8, music: 0.7, sfx: 0.9, shake: 1, flash: true, numbers: true, quality: 'auto' },
+    lessons: [], // 已經做到的教學句
+    names: [], // 奪到的名，例如 ['toll']
+    best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0 }, // time＝最快獲勝秒數，0＝還沒贏過
+    seen: { relics: {}, combos: {} }, // id → 撿過幾次
+  };
+}
+
+const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+const number = (v, fallback, min = 0, max = Number.MAX_SAFE_INTEGER) =>
+  (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback);
+const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((o) => typeof o === 'string' && o && o.length < 40))].slice(0, 64) : []);
+
+/** 把任何來源整理成目前版本的格式；看不懂的欄位用預設值，看得懂的都留下。 */
+export function normalize(raw) {
+  const out = defaults();
+  if (!isObject(raw)) return out;
+  const s = isObject(raw.settings) ? raw.settings : {};
+  for (const k of ['master', 'music', 'sfx', 'shake']) out.settings[k] = number(s[k], out.settings[k], 0, 1);
+  for (const k of ['flash', 'numbers']) if (typeof s[k] === 'boolean') out.settings[k] = s[k];
+  if (QUALITIES.includes(s.quality)) out.settings.quality = s.quality;
+  out.lessons = ids(raw.lessons);
+  out.names = ids(raw.names);
+  const b = isObject(raw.best) ? raw.best : {};
+  for (const k in out.best) out.best[k] = number(b[k], 0);
+  const seen = isObject(raw.seen) ? raw.seen : {};
+  for (const group in out.seen) {
+    if (!isObject(seen[group])) continue;
+    for (const [id, n] of Object.entries(seen[group])) {
+      if (id !== '__proto__' && number(n, 0) >= 1) out.seen[group][id] = Math.floor(n);
+    }
+  }
+  return out;
+}
+
+export function createSave(storage) {
+  let data = defaults();
+  let writable = true;
+  let recovered = false; // 讀到壞檔，已另存一份
+
+  let text = null;
+  try { text = storage?.getItem(KEY) ?? null; } catch { writable = false; }
+  if (!storage) writable = false;
+  if (text) {
+    try {
+      const raw = JSON.parse(text);
+      if (!isObject(raw)) throw new Error('存檔不是物件');
+      data = normalize(raw);
+    } catch {
+      recovered = true;
+      try { storage.setItem(BAD_KEY, text); } catch { /* 空間不夠就算了 */ }
+    }
+  }
+
+  function write() {
+    try {
+      storage.setItem(KEY, JSON.stringify(data));
+      writable = true;
+    } catch {
+      writable = false;
+    }
+    return writable;
+  }
+
+  return {
+    get data() { return data; },
+    get writable() { return writable; },
+    get recovered() { return recovered; },
+    write,
+    setting(name, value) {
+      data = normalize({ ...data, settings: { ...data.settings, [name]: value } });
+      write();
+      return data.settings[name];
+    },
+    lesson(id) {
+      if (data.lessons.includes(id)) return;
+      data.lessons.push(id);
+      write();
+    },
+    /** 撕到名字當下就存，之後死了也不會丟。回傳是不是第一次。 */
+    take(id) {
+      const first = !data.names.includes(id);
+      if (first) data.names.push(id);
+      write();
+      return first;
+    },
+    /** 記下撿過的東西，跟著下一次寫入一起存。回傳是不是第一次。 */
+    see(group, id) {
+      if (!id || !data.seen[group]) return false;
+      const n = data.seen[group][id] || 0;
+      data.seen[group][id] = n + 1;
+      return !n;
+    },
+    /** 一場結束，回傳破了哪些紀錄（第一場不算）。 */
+    finish({ wave = 0, kills = 0, time = 0, win = false }) {
+      const b = data.best;
+      const first = b.runs === 0;
+      const broke = [];
+      b.runs += 1;
+      if (win) {
+        b.wins += 1;
+        if (!b.time || time < b.time) {
+          b.time = time;
+          broke.push('time');
+        }
+      }
+      for (const [k, v] of Object.entries({ wave, kills })) {
+        if (v > b[k]) {
+          b[k] = v;
+          broke.push(k);
+        }
+      }
+      write();
+      return first ? [] : broke;
+    },
+  };
+}

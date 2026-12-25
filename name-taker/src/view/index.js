@@ -1,0 +1,110 @@
+// 畫面入口：渲染器、場景、人物、特效、鏡頭、後製。介面見 docs/contract.md。
+import * as THREE from 'three';
+import { createStage } from './stage.js';
+import { createActors } from './actors.js';
+import { createFx } from './fx.js';
+import { createCamera } from './camera.js';
+import { Post } from './post.js';
+
+const SHAKE = { toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3 };
+
+function environment(renderer) {
+  // 給金屬與濕石板反射：上方冷光、後方暖光、其餘近黑
+  const s = new THREE.Scene(), box = new THREE.BoxGeometry(1, 1, 1);
+  const put = (c, k, x, y, z, w, h, d) => { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) })); m.position.set(x, y, z); m.scale.set(w, h, d); s.add(m); };
+  const room = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0c1420), side: THREE.BackSide })); room.scale.setScalar(20); s.add(room);
+  put(0x86b4e6, 3.4, -3, 9, 2, 9, 0.2, 7); put(0xff8a3c, 7, 2, 1.5, -9, 6, 3, 0.2); put(0xff7a2a, 4, 9, 1, 0, 0.2, 2, 4); put(0x5a86b8, 1.6, -9, 3, 3, 0.2, 5, 8); put(0x8fb0d8, 1.1, 0, 3, 9, 8, 3, 0.2);
+  const g = new THREE.PMREMGenerator(renderer), rt = g.fromScene(s, 0.03);
+  g.dispose();
+  return rt.texture;
+}
+
+const MENU = { x: 0.6, z: -1, px: 0.6, pz: -1, a: -0.78, act: 'idle', actT: 0, inv: 0, hp: 1, hpMax: 1 }; // 站在大拱前，側前 3/4 面
+
+export function createView(canvas, { quality = 'high' } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.info.autoReset = false;
+  renderer.setClearColor(0x04060a, 1);
+  const scene = new THREE.Scene();
+  scene.environment = environment(renderer);
+  scene.environmentIntensity = 1.25; // 給人物；場景材質另設較低的反射量，人物才會比地面亮
+  const camera = createCamera(), post = new Post(renderer);
+  const actors = createActors(scene, { quality });
+  let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0;
+  const hero = { x: 0, z: 0 };
+
+  const apply = () => {
+    const cap = q === 'high' ? 2 : q === 'mid' ? 1.35 : 1, r = Math.min(D, cap);
+    renderer.setPixelRatio(r); renderer.setSize(W, H, false);
+    post.size(Math.max(1, Math.floor(W * r)), Math.max(1, Math.floor(H * r)), q);
+    camera.aspect(W / H); fx?.size(H * r, camera.TAN);
+  };
+  const setQuality = (v) => {
+    q = v;
+    if (stage) {
+      const s = v === 'high' ? 2048 : 1024;
+      if (stage.moon.shadow.mapSize.x !== s) { stage.moon.shadow.mapSize.set(s, s); stage.moon.shadow.map?.dispose(); stage.moon.shadow.map = null; }
+      stage.hearth.castShadow = v === 'high';
+      stage.fires.forEach((l, i) => { l.visible = v !== 'low' || i < 4; });
+      fx.setQuality(v);
+    }
+    actors.setQuality?.(v);
+    apply();
+  };
+  const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; for (const k in s.mats) if (k !== 'coal') { s.mats[k].envMap = scene.environment; s.mats[k].envMapIntensity = k === 'bronze' || k === 'iron' ? 0.6 : 0.42; } fx = createFx(scene, s, quality, actors.hero); setQuality(q); }), actors.ready]).then(() => {
+    // 先把所有材質（含還沒出現的特效）編好，第一次放招才不會卡一下
+    if (post.rts) renderer.setRenderTarget(post.rts.main);
+    renderer.compile(scene, camera.cam);
+    renderer.setRenderTarget(null);
+  });
+
+  const v = new THREE.Vector3(), ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), nd = new THREE.Vector2();
+  return {
+    ready, scene, camera: camera.cam, renderer, get stage() { return stage; }, get fx() { return fx; },
+    resize(w, h, dpr = 1) { W = Math.max(1, w); H = Math.max(1, h); D = dpr; apply(); },
+    setQuality,
+    render(g, events = [], dt = 1 / 60, { alpha = 1, menu = false, shake = 1, flash: flashOn = true, numbers = true, skip = false /* 只推進動畫不繪製，預覽頁用 */ } = {}) {
+      if (!stage) return;
+      const same = g === lastG, gt = same ? g.t - lastT : 0; lastT = g.t;
+      dt = Math.min(dt, 0.1); t += dt;
+      const fdt = Math.max(dt, Math.min(gt, 0.4)); // 掉幀時特效跟著規則時間走，不拖慢
+      if (g !== lastG) { fx.clear(); quiet = hurt = flash = ca = 0; }
+      if (g !== lastG || menu !== menuWas) { camera.snap(); menuWas = menu; lastG = g; }
+      // 標題畫面自己擺主角，不管規則層此刻的位置與朝向
+      if (menu) g = { ...g, player: { ...g.player, ...MENU }, enemies: [], thralls: [], corpses: [], drops: [], warns: [], shots: [] };
+      const p = g.player;
+      hero.x = p.px + (p.x - p.px) * alpha; hero.z = p.pz + (p.z - p.pz) * alpha;
+      const opt = { numbers, menu, dim: false };
+      for (const e of events) {
+        fx.event(e, g, opt); actors.event?.(e, g);
+        let k = SHAKE[e.type] || 0;
+        if (e.type === 'toll') k = e.hostile ? 0.3 : 0.6 + e.n * 0.13;
+        if (e.type === 'land' && (e.move === 'leap' || e.move === 'curse')) k = 0.12;
+        if (k) camera.kick(k);
+        if (e.type === 'hurt') hurt = 1;
+        if (e.type === 'toll' && !e.hostile) { ca = 1; flash = Math.max(flash, e.n === 1 ? 0.5 : 0.22); camera.punch(1); }
+        if (e.type === 'taken') { ca = 1; flash = 1; quiet = 0; camera.punch(1); }
+        if (e.type === 'domeBreak' || e.type === 'domeBurst') { ca = 0.8; flash = Math.max(flash, 0.4); }
+      }
+      const want = g.phase === 'taking' ? 1 : g.phase === 'take' ? 0.45 : g.phase === 'dead' ? 0.8 : 0;
+      quiet += (want - quiet) * (1 - Math.exp(-dt * (want > quiet ? 4 : 9)));
+      hurt = Math.max(0, hurt - dt * 2.4); flash = Math.max(0, flash - dt * 4.5); ca = Math.max(0, ca - dt * 2.2);
+      const lowHp = !menu && p.hpMax && p.hp > 0 && p.hp / p.hpMax < 0.3 ? 0.4 + 0.15 * Math.sin(t * 5) : 0;
+      opt.dim = quiet > 0.55;
+      stage.update(g, t, quiet * 0.85, hero, menu);
+      camera.update(g, dt, alpha, { menu, shake });
+      actors.update(g, dt, alpha, { menu });
+      fx.update(g, fdt, alpha, camera.cam, opt);
+      const u = post.fx;
+      u.hurt.value = Math.max(hurt, lowHp); u.flash.value = flashOn ? flash : flash * 0.12; u.quiet.value = quiet; u.ca.value = flashOn ? ca : 0; u.left.value = menu && camera.cam.aspect > 0.8 ? 1 : 0;
+      if (!skip) post.render(scene, camera.cam, dt);
+    },
+    project(x, y, z) { v.set(x, y, z).project(camera.cam); return { x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, visible: v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 }; },
+    pick(x, y) { ray.setFromCamera(nd.set(x / W * 2 - 1, 1 - y / H * 2), camera.cam); const h = ray.ray.intersectPlane(ground, v); return h ? { x: h.x, z: h.z } : { x: hero.x, z: hero.z }; },
+    stats: () => ({ calls: post.calls, tris: post.tris }),
+  };
+}

@@ -1,0 +1,81 @@
+// 〈奪名者〉規則資料。純資料，不碰畫面。
+export const STEP = 1 / 60
+
+export const SKILLS = {
+  bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '瞬發的雷，跳三個敵人。盾牌正面擋得住。', charges: 3, cd: 2, gap: 0.28, range: 12, dmg: 32, jumps: 3, jumpR: 4.5, act: 0.22 },
+  dash: { id: 'dash', name: '斬行', key: '右鍵', desc: '朝準心衝過去，穿過敵人、破盾，殺人退冷卻。', cd: 3, len: 6.5, dmg: 30, act: 0.2, refund: 0.5, refundMax: 1, w: 1.15, backDmg: 16 },
+  rain: { id: 'rain', name: '火雨', key: 'Q', desc: '指定地點落火四秒，盾牌擋不住。', cd: 5.8, r: 3, dur: 4, delay: 0.5, dmg: 7, tick: 0.4, range: 12, act: 0.32 },
+  raise: { id: 'raise', name: '起屍', key: 'E', desc: '地裡爬出亡僕替你挨打，旁邊屍體越多爬出越多。', cd: 8, life: 10, taunt: 6, range: 10, act: 0.36, n: 2, max: 4, hp: 32, dmg: 8 },
+  name: { id: 'name', name: '奪來的名', key: 'R', desc: '王的招。撕下他的名字才有。', cd: 16, act: 0.7 },
+  toll: { id: 'toll', name: '喪鐘', key: 'R', desc: '巨鐘砸下，連響三圈，震碎所有盾。', cd: 16, act: 0.7, delay: 0.35, gap: 0.35, r: [2.5, 4.5, 6.5], dmg: 40 },
+}
+
+export const RELICS = {
+  fork: { id: 'fork', name: '岔舌戒', slot: '戒指', desc: '鏈雷每打中一個，就分岔成兩道。' },
+  cloak: { id: 'cloak', name: '隨行火袍', slot: '披風', desc: '火雨跟著你走，燒得更久。' },
+  boots: { id: 'boots', name: '焦痕長靴', slot: '靴子', desc: '斬行沿路留下四秒火牆。' },
+  rod: { id: 'rod', name: '引雷釘', slot: '護符', desc: '鏈雷能打自己的亡僕，亡僕炸出一圈雷，不會受傷。' },
+  hilt: { id: 'hilt', name: '回身斬柄', slot: '手套', desc: '斬行後 1.2 秒內再按一次，斬回起點。' },
+  mask: { id: 'mask', name: '殉葬面具', slot: '頭盔', desc: '亡僕倒下或時間到，就爆炸。' },
+}
+
+const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })
+export const COMBOS = {
+  'boots+fork': C('boots+fork', '雷火牆', '鏈雷碰到火牆，整道牆放電。'),
+  'boots+hilt': C('boots+hilt', '焚圈', '斬回時，兩道火牆之間整片燒起來。'),
+  'cloak+boots': C('cloak+boots', '拖天火', '火雨期間斬行，終點砸下一顆大火球。'),
+  'fork+rod': C('fork+rod', '雷網', '亡僕之間連著電弧，穿過的敵人被電。'),
+  'cloak+mask': C('cloak+mask', '火葬', '亡僕爆炸的地方留下小火雨。'),
+  'hilt+rod': C('hilt+rod', '換位', '斬行穿過亡僕，亡僕跟著斬一次。'),
+  'mask+rod': C('mask+rod', '連環殉', '鏈雷打中亡僕就引爆，並馬上補一具。'),
+  'cloak+rod': C('cloak+rod', '雷雨', '火雨裡每半秒落一道雷。'),
+}
+export const comboOf = (a, b) => COMBOS[a + '+' + b] || COMBOS[b + '+' + a] || null
+
+export const KINDS = {
+  crawler: { id: 'crawler', name: '爬屍', desc: '血少，成群貼地湧來。', hp: 16, r: 0.45, speed: 5, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1 },
+  ghoul: { id: 'ghoul', name: '啃骨鬼', desc: '蹲下之後會撲過來。', hp: 42, r: 0.5, speed: 6, dmg: 20, windup: 0.55, range: 5, recover: 0.9, turn: 8, power: 1 },
+  shield: { id: 'shield', name: '盾屍', desc: '正面擋雷也擋亡僕。斬行把盾撞開，趁他重新舉起前換別招打死。', hp: 90, r: 0.65, speed: 2.8, dmg: 26, windup: 0.75, range: 2.3, recover: 1, turn: 2.6, power: 0.5 },
+  caster: { id: 'caster', name: '咒祭', desc: '站在遠處放魂彈，或在你腳下畫圈。', hp: 45, r: 0.5, speed: 3.2, dmg: 14, windup: 0.7, range: 10.5, recover: 1.3, turn: 6, power: 0.9 },
+  bellking: { id: 'bellking', name: '喪鐘王', desc: '頭是一口青銅鐘。', hp: 5200, r: 1.5, speed: 2.6, dmg: 24, windup: 0.9, range: 5, recover: 0.7, turn: 3, power: 0 },
+}
+
+export const MOVES = {
+  slam: { id: 'slam', name: '砸鐘', desc: '往你站的地方砸下鐘槌。', windup: 0.95, r: 3.4, dmg: 32 },
+  sweep: { id: 'sweep', name: '掃臂', desc: '前方扇形橫掃。', windup: 0.85, r: 5.4, arc: 2.5, dmg: 28 },
+  rings: { id: 'rings', name: '三鳴', desc: '三圈音波往外擴，翻滾或斬行穿過。', windup: 0.8, dmg: 17 },
+  bells: { id: 'bells', name: '落鐘', desc: '鐘從頭頂落下。', windup: 0.6, r: 1.9, dmg: 24 },
+  dome: { id: 'dome', name: '鐘罩', desc: '罩住自己蓄力，斬行打得破。', windup: 4.2, dmg: 45 },
+  knock: { id: 'knock', name: '叩墓', desc: '敲地叫出爬屍。', windup: 0.9, dmg: 0 },
+}
+
+// 每波的小批。場上剩 next 隻以下就來下一批；過了 wait 秒也會來（一招清不完就會越積越多）。
+// 菁英還站著，死人就會一直從墓裡爬出來（more，每 every 秒一批）。
+export const WAVES = [
+  { name: '爬屍', elite: '啃名者 莫葛', every: 5.5, more: { crawler: 8, ghoul: 2 }, batches: [
+    { at: { crawler: 14 }, next: 4, wait: 5.0 },
+    { at: { crawler: 12, ghoul: 3 }, next: 6, wait: 5.8 },
+    { at: { crawler: 18 }, next: 6, wait: 5.8 },
+    { at: { crawler: 9, ghoul: 6 }, next: 6, wait: 6.5 },
+    { at: { crawler: 18, ghoul: 3 }, next: 7, wait: 6.5 },
+    { at: { crawler: 12, ghoul: 5 }, elite: 'ghoul', next: 0, wait: 99 },
+  ] },
+  { name: '盾列', elite: '不退的 赫敦', every: 6, more: { shield: 1, crawler: 8, ghoul: 3 }, batches: [
+    { at: { shield: 3, crawler: 12 }, next: 6, wait: 5.7 },
+    { at: { shield: 5, ghoul: 8 }, next: 6, wait: 6.3 },
+    { at: { crawler: 15, shield: 4, ghoul: 2 }, next: 7, wait: 6.3 },
+    { at: { shield: 5, ghoul: 7, crawler: 5 }, next: 7, wait: 6.9 },
+    { at: { shield: 5, ghoul: 6, crawler: 12 }, elite: 'shield', next: 0, wait: 99 },
+  ] },
+  { name: '送葬', elite: '念名人 奧榭', every: 6, more: { caster: 2, crawler: 8, ghoul: 2 }, batches: [
+    { at: { caster: 3, crawler: 14 }, next: 7, wait: 5.5 },
+    { at: { shield: 4, caster: 5, ghoul: 8 }, next: 7, wait: 6.1 },
+    { at: { crawler: 20, ghoul: 5, caster: 5 }, next: 9, wait: 5.8 },
+    { at: { shield: 5, caster: 6, crawler: 10, ghoul: 2 }, elite: 'caster', next: 0, wait: 99 },
+  ] },
+]
+export const SHIELD_BACK = 2.6 // 盾被撞開後，幾秒重新舉起
+export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打盾屍只有三成傷害，要換別招收掉
+export const MAX_ALIVE = 64
+export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [15, 15, 50], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }

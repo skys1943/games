@@ -39,7 +39,7 @@ g.web    = [{x1,z1,x2,z2}] // 雷網
 t 沒註明都是「已經過秒數」。敵人死亡立刻離開 g.enemies 進 g.corpses。
 
 ## 事件（每個都有 type,x,z）
-- `cast`{skill} `noCd`{skill} `bolt`{pts:[{x,z,y}],source:'player|rod|rain|web|wall'}（一道折線）`dashStart` `dashEnd`{x0,z0,back} `rainStart`{id} `fireball`{r}（拖天火）`inferno`{pts}（焚圈多邊形）`raise`{n} `thrallDie` `blast`{r}（面具爆炸）
+- `cast`{skill} `noCd`{skill} `bolt`{pts:[{x,z,y}],source:'player|rod|rain|wall'}（一道折線）`dashStart` `dashEnd`{x0,z0,back} `rainStart`{id} `fireball`{r}（拖天火）`inferno`{pts}（焚圈多邊形）`raise`{n} `thrallDie` `blast`{r}（面具爆炸）
 - `tollDrop`{hostile} `toll`{n:1..3,hostile}
 - `hit`{id,kind,dmg,source,crit} `multi`{n,source}（一招≥4 人）`block`{id} `shieldBreak`{id} `die`{id,kind,elite,dx,dz,power,source} `spawn`{id,kind}
 - `hurt`{dmg,hp} `roll` `shoot` `warn`{move} `land`{move,r}（敵人招式落地）

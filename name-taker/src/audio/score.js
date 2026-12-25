@@ -1,0 +1,214 @@
+// 樂譜：純資料與純函式。barNotes(曲, 第幾小節, {phase}) → 這一小節的音符。
+// 音符 = {t(拍), i(樂器), l(層), m(MIDI 音高), d(拍長), v(力度)}
+// 主調 C 小調（降五度的 F# 是墓的顏色）。共用動機「C–G–Ab–F#–G」：往上夠，夠不著，掉回來。
+import { rng } from './dsp.js';
+
+// battle、finale 的一拍是八分音符（12/8），其他是四分音符。bpm 可以隨階段變。
+export const SONGS = {
+  title: { bpm: 52, beats: 4, form: 16, wet: 0.85, gain: 0.9 },
+  battle: { bpm: 318, beats: 12, form: 32, wet: 0.25, gain: 1.15 },
+  boss: { bpm: [126, 140, 156], beats: 4, form: 24, wet: 0.24, gain: 1 },
+  kneel: { bpm: 56, beats: 4, form: 4, wet: 0.8, gain: 1 },
+  finale: { bpm: 366, beats: 12, form: 16, wet: 0.3, gain: 1 },
+  win: { bpm: 63, beats: 4, form: 16, wet: 0.7, gain: 0.9 },
+  dead: { bpm: 48, beats: 4, form: 12, wet: 0.85, gain: 0.9 },
+};
+export function tempo(song, phase = 1) {
+  const { bpm } = SONGS[song];
+  return Array.isArray(bpm) ? bpm[Math.max(0, Math.min(bpm.length, phase) - 1)] : bpm;
+}
+
+/** 戰鬥曲各層在 0..1 緊張度下的音量。base 永遠在。 */
+const GATES = { perc: [0.1, 0.24], strings: [0.3, 0.46], horn: [0.5, 0.66], choir: [0.7, 0.88] };
+export const LAYERS = ['base', ...Object.keys(GATES)];
+export function layerGain(layer, heat) {
+  if (layer === 'base') return 1;
+  const [a, b] = GATES[layer];
+  return Math.max(0, Math.min(1, (heat - a) / (b - a)));
+}
+
+/** 戰況 → 緊張度：第幾波、場上敵人數、菁英。選裝備時退到最低。 */
+export function battleHeat(g) {
+  if (g.phase === 'relic') return 0.04;
+  const n = g.enemies?.length || 0;
+  const wave = [0.08, 0.08, 0.26, 0.4][Math.min(3, g.wave || 0)];
+  const elite = g.enemies?.some?.((e) => e.elite) ? 0.14 : 0;
+  return Math.min(1, wave + Math.min(0.5, n * 0.02) + elite);
+}
+
+/** 遊戲狀態 → 現在該放哪一首。base 是外殼呼叫 scene() 指定的。 */
+export function songFor(base, g) {
+  if ((base !== 'battle' && base !== 'boss') || !g) return base;
+  if (g.phase === 'take' || g.phase === 'taking') return 'kneel';
+  if (g.phase === 'finale' || g.phase === 'win' || g.phase === 'dead') return g.phase;
+  return base;
+}
+
+function writer() {
+  const out = [];
+  const w = (t, i, l, m, d, v) => out.push({ t, i, l, m, d, v });
+  w.out = out;
+  w.chord = (t, i, l, ms, d, v) => ms.forEach((m) => w(t, i, l, m, d, v / Math.sqrt(ms.length)));
+  w.line = (i, l, notes, up, v) => notes.forEach(([t, m, d]) => w(t, i, l, m + up, d, v));
+  return w;
+}
+
+// ---------- 標題：低鳴、風、遠鐘，一支孤單的笛 ----------
+const TITLE_ROOT = [36, 36, 36, 32, 36, 36, 29, 31, 36, 36, 34, 32, 29, 32, 31, 31];
+const TITLE_TUNE = {
+  1: [[0, 60, 1.5], [1.5, 67, 2.5]], 2: [[0, 68, 1], [1, 66, 1], [2, 67, 2]], 5: [[1, 72, 1.5], [2.5, 70, 1.5]], 6: [[0, 68, 3], [3, 67, 1]], 7: [[0, 62, 3.5]],
+  9: [[0, 60, 1.5], [1.5, 67, 2.5]], 10: [[0, 70, 2], [2, 74, 2]], 11: [[0, 72, 3]], 12: [[1, 68, 1], [2, 67, 1], [3, 65, 1]], 13: [[0, 63, 3]], 14: [[0, 62, 2], [2, 59, 2]],
+};
+function title(w, bar) {
+  const b = bar % 16;
+  const root = TITLE_ROOT[b];
+  w(0, 'bass', 'base', root, 4.6, 0.8);
+  if (b % 2 === 0) w(0, 'bass', 'base', 43, 8.6, 0.3);
+  if (b % 4 === 0) w(0, 'wind', 'base', 0, 18, 0.8);
+  w.line('flute', 'base', TITLE_TUNE[b] || [], 0, 0.7);
+  if (b % 4 === 0) w(0, 'toll', 'base', 36, 8, 0.8);
+  if (b % 8 === 3) w(2, 'bell', 'base', 55, 8, 0.32);
+  if (b === 6 || b === 13) w(1, 'bell', 'base', 54, 8, 0.24);
+  if (b >= 8 && b % 2 === 0) w.chord(0, 'choir', 'base', [[48, 51, 55], [46, 50, 53], [44, 48, 53], [43, 47, 50]][(b - 8) >> 1], 8.4, 0.5);
+}
+
+// ---------- 戰鬥：12/8，大鼓像很多人一起走路 ----------
+const GALLOP = [[36, 0, 0, 36, 0, 39, 36, 0, 0, 43, 0, 42], [36, 0, 36, 39, 0, 36, 44, 0, 43, 42, 0, 39]];
+const CALL = [[[0, 48, 6], [6, 55, 6]], [[0, 56, 3], [3, 54, 3], [6, 55, 6]], [[0, 60, 6], [6, 58, 6]], [[0, 56, 6], [6, 54, 3], [9, 55, 3]]];
+function battle(w, bar, _o, r) {
+  const b = bar % 32;
+  const sec = 'AABACCBD'[b >> 2];
+  const in4 = b % 4;
+  const shift = { A: [0, 0, 0, -1], B: [0, -4, -2, -1], C: [5, 5, 0, 0], D: [-4, -2, 0, 1] }[sec][in4];
+  GALLOP[sec === 'A' ? 0 : 1].forEach((m, i) => {
+    if (m) w(i, 'chop', 'base', m + shift, 0.9, i % 6 === 0 ? 1 : i % 3 === 0 ? 0.85 : 0.6);
+  });
+  w(0, 'bass', 'base', 36 + shift, 12.4, 0.42);
+  const drum = sec === 'D' ? [[0, 1], [2, 0.6], [3, 0.85], [6, 1], [8, 0.6], [9, 0.9], [11, 0.7]] : sec === 'B' ? [[0, 1], [3, 0.7], [5, 0.6], [6, 0.95], [9, 0.8]] : [[0, 1], [5, 0.55], [6, 0.9], [11, 0.5]];
+  for (const [t, v] of drum) w(t, 'drum', 'base', 31, 2, v);
+  // 框鼓與骨片
+  for (const t of [3, 9]) w(t, 'frame', 'perc', 48, 1, 0.9);
+  for (let i = 0; i < 12; i++) {
+    if (r() < 0.86) w(i, 'clack', 'perc', 0, 0.3, i % 3 === 2 ? 0.7 : i % 3 ? 0.3 : 0.45);
+    if (i % 3 && r() < 0.3) w(i, 'frame', 'perc', 52, 0.5, 0.34);
+  }
+  if (in4 === 3) [6, 7, 8, 9, 10, 11].forEach((t, i) => w(t, 'frame', 'perc', 53 - i, 0.6, 0.5 + i * 0.09));
+  // 高弦：兩音來回磨
+  for (let i = 0; i < 12; i++) w(i, 'strings', 'strings', 60 + shift + [0, 3, 0, 7, 6, 3, 0, 3, 0, 8, 7, 6][(i + (in4 % 2) * 6) % 12], 0.75, i % 3 === 0 ? 0.62 : 0.4);
+  w.line('horn', 'horn', CALL[in4].map(([t, m, d]) => [t, m - 12, d]), sec === 'C' ? 5 : 0, 0.85);
+  w.line('horn', 'horn', CALL[in4], sec === 'C' ? 5 : 0, 0.45);
+  w.chord(0, 'choir', 'choir', [48 + shift, 55 + shift, 60 + shift, 63 + shift], 12, 1);
+  if (b % 8 === 0) w(0, 'toll', 'base', 36, 12, 0.5);
+}
+
+// ---------- 喪鐘王：4/4，三段越來越快、越來越厚；每四小節他自己的鐘敲一下 ----------
+function boss(w, bar, { phase = 1 }, r) {
+  const b = bar % 24;
+  const sec = 'ABACBD'[b >> 2];
+  const in4 = b % 4;
+  const shift = { A: [0, 0, 1, 0], B: [-4, -4, -2, -1], C: [6, 6, 5, 1], D: [0, 1, 3, 6] }[sec][in4];
+  // 低弦：第一段八分，第二段起十六分
+  const n = phase > 1 ? 16 : 8;
+  const riff = phase > 1 ? [0, 0, 7, 0, 6, 0, 0, 3, 0, 0, 8, 0, 7, 0, 6, 1] : [0, 0, 6, 0, 0, 7, 0, 1];
+  for (let i = 0; i < n; i++) w((i * 4) / n, 'chop', 'base', 36 + shift + riff[i], 0.4, i % (n / 4) === 0 ? 1 : 0.6);
+  if (phase > 2) for (let i = 0; i < 8; i++) w(i / 2, 'chop', 'base', 48 + shift + [0, 1, 0, 6][i % 4], 0.3, 0.55);
+  w(0, 'bass', 'base', 36 + shift, 4.2, 0.5);
+  // 鼓
+  const kit = [[[0, 1], [1.5, 0.8], [2, 0.95], [3.5, 0.6]], [[0, 1], [0.75, 0.6], [1.5, 0.8], [2, 1], [2.75, 0.6], [3.5, 0.7]], [[0, 1], [0.5, 0.6], [1, 0.85], [1.5, 0.65], [2, 1], [2.5, 0.65], [3, 0.9], [3.5, 0.7]]][phase - 1];
+  for (const [t, v] of kit) w(t, 'drum', 'base', 31, 1, v);
+  for (const t of [1, 3]) w(t, 'frame', 'base', 46, 1, 0.95);
+  if (phase > 1) for (let i = 0; i < 8; i++) w(i / 2 + 0.25, 'frame', 'base', 50 + (i % 3) * 2, 0.3, 0.32 + r() * 0.14);
+  for (let i = 0; i < 8; i++) w(i / 2, 'clack', 'base', 0, 0.2, i % 2 ? 0.55 : 0.3);
+  if (in4 === 3) [2, 2.5, 3, 3.25, 3.5, 3.75].forEach((t, i) => w(t, 'frame', 'base', 45 + i, 0.4, 0.55 + i * 0.08));
+  // 號角：小二度相撞
+  const horns = sec === 'A' || sec === 'C' ? [[0, [36, 42, 43], 1.3], [1.5, [36, 43, 44], 2.3]] : [[0, [36, 43, 48], 1.8], [2, [36, 42, 49], 1.8]];
+  for (const [t, c, d] of horns) w.chord(t, 'horn', 'base', c.map((m) => m + shift + (phase > 2 ? 12 : 0)), d, phase > 1 ? 1.05 : 0.8);
+  if (phase > 1) {
+    for (let i = 0; i < 16; i++) w(i / 4, 'strings', 'base', 72 + shift + [0, 1, 0, -1][i % 4], 0.2, i % 4 ? 0.26 : 0.42);
+  } else if (sec !== 'A') w.chord(0, 'strings', 'base', [67 + shift, 68 + shift], 4, 0.34);
+  if (phase > 2) w.line('choir', 'base', CALL[in4].map(([t, m, d]) => [t / 3, m, d / 3]), 12, 1);
+  else if (phase > 1 && in4 % 2 === 0) w.chord(0, 'choir', 'base', [48, 54, 55], 7.8, 0.85);
+  if (in4 === 0) w(0, 'toll', 'base', phase > 2 ? 37 : 36, 8, 0.75);
+}
+
+// ---------- 跪下等你撕名：只剩心跳、風、一個壓著的音 ----------
+function kneel(w, bar) {
+  if (bar % 4 === 0) w(0, 'wind', 'base', 0, 18, 1);
+  w(0, 'bass', 'base', 36, 4.4, 0.7);
+  w(0, 'bass', 'base', bar % 2 ? 42 : 43, 4.4, 0.4);
+  w(0, 'drum', 'base', 26, 1, 0.6);
+  w(0.45, 'drum', 'base', 26, 1, 0.4);
+  w(2, 'drum', 'base', 26, 1, 0.5);
+  w.chord(0, 'strings', 'base', [72, 73], 4.4, 0.2);
+}
+
+// ---------- 屍潮：同一個動機翻成號角與人聲，全開 ----------
+const HYMN = [
+  [[0, 60, 3], [3, 67, 9]], [[0, 68, 3], [3, 66, 3], [6, 67, 6]], [[0, 72, 6], [6, 70, 6]], [[0, 68, 6], [6, 67, 6]],
+  [[0, 63, 3], [3, 70, 9]], [[0, 72, 3], [3, 71, 3], [6, 72, 6]], [[0, 75, 6], [6, 74, 6]], [[0, 71, 12]],
+];
+const HYMN_CH = [[36, [48, 55, 63]], [32, [51, 56, 60]], [29, [53, 56, 60]], [31, [50, 55, 59]], [39, [51, 58, 63]], [32, [51, 56, 60]], [36, [51, 55, 60]], [31, [50, 55, 59]]];
+function finale(w, bar, _o, r) {
+  const b = bar % 8;
+  const second = bar % 16 >= 8;
+  const [root, ch] = HYMN_CH[b];
+  for (let i = 0; i < 12; i++) {
+    w(i, 'chop', 'base', root + (root < 34 ? 12 : 0) + [0, 0, 7, 0, 12, 7][i % 6], 0.8, i % 3 === 0 ? 1 : 0.6);
+    w(i, 'strings', 'base', ch[i % 3] + 12 + (second ? 12 : 0), 0.8, i % 3 === 0 ? 0.55 : 0.36);
+    if (r() < 0.9) w(i, 'clack', 'base', 0, 0.3, i % 3 === 0 ? 0.6 : 0.35);
+  }
+  w(0, 'bass', 'base', root, 12.4, 0.6);
+  for (const [t, v] of [[0, 1], [2, 0.6], [3, 0.85], [6, 1], [8, 0.6], [9, 0.9], [10, 0.5], [11, 0.7]]) w(t, 'drum', 'base', 31, 2, v);
+  for (const t of [3, 9]) w(t, 'frame', 'base', 48, 1, 1);
+  w.line('horn', 'base', HYMN[b], -12, 0.95);
+  w.line('choir', 'base', HYMN[b], 0, 0.95);
+  w.chord(0, 'choir', 'base', ch, 12, 0.7);
+  if (b % 4 === 0) w(0, 'toll', 'base', 36, 12, 0.8);
+}
+
+// ---------- 勝：六小節一句，之後只留餘燼般的底色 ----------
+const WIN = [[36, [48, 55, 63]], [32, [51, 56, 60]], [39, [51, 58, 67]], [29, [53, 56, 60]], [31, [50, 55, 59]], [36, [48, 55, 64]]];
+const WIN_TUNE = [[[0, 60, 1], [1, 67, 3]], [[0, 68, 1], [1, 72, 3]], [[0, 70, 2], [2, 67, 2]], [[0, 68, 2], [2, 65, 2]], [[0, 67, 2], [2, 71, 2]], [[0, 72, 6]]];
+function win(w, bar) {
+  if (bar < 6) {
+    const [root, ch] = WIN[bar];
+    w(0, 'bass', 'base', root, 4.4, 0.9);
+    w.chord(0, 'choir', 'base', ch, 4.4, 1);
+    w.line('horn', 'base', WIN_TUNE[bar], -12, 0.7);
+    w.line('strings', 'base', WIN_TUNE[bar], 0, 0.42);
+    w(0, 'drum', 'base', 31, 2, 0.9);
+    if (bar % 2) w(3, 'drum', 'base', 31, 1, 0.5);
+    if (bar === 0 || bar === 5) w(0, 'toll', 'base', 36, 8, 0.9);
+    return;
+  }
+  const b = (bar - 6) % 4;
+  if (b === 0) w(0, 'wind', 'base', 0, 18, 0.6);
+  w(0, 'bass', 'base', [36, 36, 32, 34][b], 4.5, 0.6);
+  w.chord(0, 'choir', 'base', [[48, 55, 64], [48, 55, 62], [51, 56, 60], [50, 53, 58]][b], 4.5, 0.4);
+  if (b % 2) w(1, 'bell', 'base', b === 1 ? 67 : 65, 8, 0.24);
+}
+
+// ---------- 敗：動機反過來往下掉，剩風 ----------
+const DEAD_TUNE = [[[0, 67, 1], [1, 66, 1], [2, 68, 2]], [[0, 67, 1], [1, 60, 3]], [[0, 63, 2], [2, 62, 2]], [[0, 60, 4]]];
+function dead(w, bar) {
+  if (bar < 4) {
+    w.line('flute', 'base', DEAD_TUNE[bar], -12, 0.75);
+    w(0, 'bass', 'base', [36, 32, 31, 36][bar], 4.5, 0.95);
+    w.chord(0, 'choir', 'base', [[48, 51, 54], [48, 51, 56], [47, 50, 55], [48, 51, 55]][bar], 4.5, 0.55);
+    if (bar % 3 === 0) w(0, 'toll', 'base', 35, 8, 0.8);
+    if (bar === 0) w(0, 'wind', 'base', 0, 18, 0.7);
+    return;
+  }
+  const b = (bar - 4) % 4;
+  if (b === 0) w(0, 'wind', 'base', 0, 18, 1);
+  w(0, 'bass', 'base', b === 3 ? 35 : 36, 4.5, 0.6);
+  if (b === 2) w(0, 'toll', 'base', 35, 8, 0.45);
+}
+
+const WRITERS = { title, battle, boss, kneel, finale, win, dead };
+export function barNotes(song, bar, { phase = 1 } = {}) {
+  const w = writer();
+  const opts = { phase: Math.max(1, Math.min(3, phase)) };
+  WRITERS[song](w, bar, opts, rng(bar * 137 + song.length * 19));
+  return w.out.sort((a, b) => a.t - b.t);
+}

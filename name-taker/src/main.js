@@ -1,0 +1,328 @@
+// 外殼：開機、固定步進迴圈、畫面切換、存檔。規則在 sim/，畫面在 view/，聲音在 audio/。
+import { STEP, createGame, drain, step } from './sim/index.js';
+import { createView } from './view/index.js';
+import { createAudio } from './audio/index.js';
+import { createInput } from './input.js';
+import { createSave } from './save.js';
+import { createUI } from './ui/index.js';
+import { createLessons } from './ui/lessons.js';
+
+const MAX_STEPS = 5;
+const END_WAIT = { dead: 0.6, win: 1.8 }; // 倒下／清光之後多久跳出結算
+const DPR = { high: 2, mid: 1.5, low: 1 };
+const query = new URLSearchParams(location.search);
+
+const canvas = document.getElementById('stage');
+const root = document.getElementById('ui');
+const boot = document.getElementById('boot');
+const nextFrame = () => new Promise((done) => {
+  const id = setTimeout(done, 200); // 分頁在背景時不會有畫面更新，用計時器保底
+  requestAnimationFrame(() => { clearTimeout(id); setTimeout(done, 0); });
+});
+async function progress(p, text) {
+  boot.querySelector('b').style.width = `${p * 100}%`;
+  boot.querySelector('span').textContent = text;
+  await nextFrame();
+}
+function fatal(title, lines) {
+  boot.classList.remove('gone');
+  boot.innerHTML = `<strong>${title}</strong><span>${lines.join('<br>')}</span><button>重新載入</button>`;
+  boot.querySelector('button').onclick = () => location.reload();
+}
+function storage() {
+  try { return window.localStorage; } catch { return undefined; }
+}
+function hasWebGL() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
+}
+/** ?at=boss&relics=boots,fork&names=toll：直接跳到某一段，測試用。 */
+function fromQuery() {
+  const at = query.get('at');
+  if (!at) return null;
+  const list = (k) => (query.get(k) ?? '').split(',').filter(Boolean);
+  const opts = { at: /^\d+$/.test(at) ? Number(at) : at, relics: list('relics') };
+  if (query.has('names')) opts.names = list('names');
+  if (query.has('seed')) opts.seed = Number(query.get('seed')) || 1;
+  return opts;
+}
+
+async function main() {
+  await progress(0.1, '正在挖開沉鐘墓');
+  if (!hasWebGL()) {
+    fatal('畫面開不起來', ['這個瀏覽器沒有啟用 WebGL 2，遊戲畫不出 3D。', '請更新瀏覽器，或在瀏覽器設定裡打開「硬體加速」再試一次。']);
+    return;
+  }
+  const save = createSave(storage());
+  const input = createInput(canvas);
+  const audio = createAudio();
+
+  const idleGame = () => createGame({ seed: 7, names: save.data.names });
+  let g = idleGame();
+  let state = 'title'; // title | play | pause | dead | win
+  let acc = 0;
+  let endT = 0;
+  let killer = null;
+  let inFinale = false;
+  let lessons = null;
+  let pending = []; // 還沒交給畫面的事件
+
+  const api = {
+    save,
+    input,
+    gesture: () => audio.unlock(),
+    sound: (type) => audio.event({ type }, g),
+    start: () => start(),
+    resume,
+    pause: () => pause(),
+    title: toTitle,
+    fullscreen,
+    setting(name, value) {
+      save.setting(name, value);
+      applySettings(name);
+    },
+  };
+
+  await progress(0.25, '磨利斬刀');
+  const ui = createUI(root, api);
+
+  /* ---------- 畫質 ---------- */
+  const auto = { quality: matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', scale: 1, sum: 0, n: 0, slow: 0 };
+  const pickQuality = () => (save.data.settings.quality === 'auto' ? auto.quality : save.data.settings.quality);
+  let quality = pickQuality();
+  let view;
+  await progress(0.4, '點起火盆');
+  try {
+    view = createView(canvas, { quality });
+    let p = 0.4;
+    const creep = setInterval(() => {
+      p += (0.92 - p) * 0.12;
+      boot.querySelector('b').style.width = `${p * 100}%`;
+    }, 250);
+    try { await view.ready; } finally { clearInterval(creep); }
+  } catch (error) {
+    console.warn(error);
+    fatal('畫面開不起來', ['顯示卡沒有回應。', '關掉其他分頁再重新載入，通常就會好。']);
+    return;
+  }
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    pause();
+  });
+  canvas.addEventListener('webglcontextrestored', resize);
+
+  function resize() {
+    const scale = save.data.settings.quality === 'auto' ? auto.scale : 1;
+    view.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, DPR[quality]) * scale);
+  }
+  function applySettings(changed) {
+    const s = save.data.settings;
+    audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx });
+    if (changed === 'quality' && s.quality === 'auto') Object.assign(auto, { scale: 1, slow: 0, sum: 0, n: 0 });
+    const next = pickQuality();
+    if (next !== quality) {
+      quality = next;
+      view.setQuality(next);
+      resize();
+    } else if (changed === 'quality') resize();
+  }
+  /** 連續兩段（各約 2 秒）平均低於 42 fps 就降一級，不自動升回去，免得忽上忽下。 */
+  function watchSpeed(dt) {
+    if (save.data.settings.quality !== 'auto' || state !== 'play' || dt > 0.5) return;
+    auto.sum += dt;
+    auto.n += 1;
+    if (auto.sum < 2) return;
+    auto.slow = auto.sum / auto.n > 1 / 42 ? auto.slow + 1 : 0;
+    auto.sum = auto.n = 0;
+    if (auto.slow < 2) return;
+    auto.slow = 0;
+    if (auto.quality !== 'low') {
+      auto.quality = auto.quality === 'high' ? 'mid' : 'low';
+      applySettings();
+    } else if (auto.scale > 0.6) {
+      auto.scale = 0.6;
+      resize();
+    }
+  }
+
+  /* ---------- 狀態 ---------- */
+  function setState(next) {
+    state = next;
+    input.setPlaying(next === 'play');
+    audio.pause(next === 'pause');
+    acc = 0;
+  }
+  function start(opts = {}) {
+    audio.unlock();
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.names], ...opts });
+    pending = [];
+    endT = 0;
+    killer = null;
+    inFinale = g.phase === 'finale';
+    lessons = createLessons(save.data.lessons, save.lesson);
+    ui.hud.reset();
+    ui.screens.show(null);
+    setState('play');
+    audio.scene(g.boss ? 'boss' : 'battle');
+  }
+  function toTitle() {
+    save.write();
+    g = idleGame();
+    pending = [];
+    ui.hud.reset();
+    setState('title');
+    ui.screens.show('title');
+    audio.scene('title');
+  }
+  function pause() {
+    if (state !== 'play' || g.phase === 'dead' || g.phase === 'win') return;
+    setState('pause');
+    ui.screens.show('pause');
+  }
+  function resume() {
+    if (state !== 'pause') return;
+    ui.screens.show(null);
+    setState('play');
+  }
+  function fullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+      return;
+    }
+    const el = document.documentElement;
+    const ask = el.requestFullscreen ?? el.webkitRequestFullscreen;
+    if (ask) Promise.resolve(ask.call(el)).catch(() => {});
+    else alert('這個瀏覽器不支援全螢幕。iPhone 可以用「加入主畫面」。');
+  }
+  function finish(name) {
+    const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win' });
+    setState(name);
+    ui.screens.show(name, { g, by: killer, broke, finale: inFinale });
+    audio.scene(name);
+  }
+  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60 };
+  function buzz(e) {
+    const power = save.data.settings.shake;
+    if (BUZZ[e.type] && power && input.mode === 'touch') navigator.vibrate?.(BUZZ[e.type] * power);
+  }
+
+  /** 推進一步，並處理這一步發生的事。回傳 false 代表這一格到此為止。 */
+  function advance(cmd) {
+    step(g, cmd);
+    const events = drain(g);
+    for (const e of events) {
+      audio.event(e, g);
+      buzz(e);
+      if (e.type === 'boss') audio.scene('boss');
+      if (e.type === 'relic') save.see('relics', e.id);
+      if (e.type === 'combo') save.see('combos', e.id);
+      if (e.type === 'taken') save.take(e.id);
+      if (e.type === 'finale') inFinale = true;
+      if (e.type === 'dead') killer = e.by;
+    }
+    if (events.length) {
+      pending.push(...events);
+      ui.hud.events(events, g);
+    }
+    const end = END_WAIT[g.phase];
+    if (end === undefined) lessons.update(g, events, STEP);
+    else {
+      endT += STEP;
+      if (endT >= end) {
+        finish(g.phase);
+        return false;
+      }
+    }
+    return true;
+  }
+  const IDLE = { mx: 0, mz: 0, tx: 0, tz: 1, bolt: false, dash: false, rain: false, raise: false, name: false, roll: false, use: false };
+  function run(count, cmd) {
+    for (let i = 0; i < count; i++) {
+      if (state !== 'play') return;
+      if (!advance(cmd ? { ...IDLE, ...cmd } : input.read(g, view))) return;
+    }
+  }
+
+  /* ---------- 迴圈 ---------- */
+  let last = performance.now();
+  let frame = 0;
+  let manual = false; // 測試用：時間只由 __nt.step 推進
+  let still = false; // 測試用：只算鏡頭不繪製，沒有顯示卡的機器才跑得快
+
+  function draw(dt) {
+    const s = save.data.settings;
+    const events = pending;
+    pending = [];
+    view.render(g, events, dt, { alpha: state === 'play' && !manual ? acc / STEP : 1, menu: state === 'title', shake: s.shake, flash: s.flash, numbers: s.numbers, skip: still });
+  }
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
+    last = now;
+    frame += 1;
+    input.poll(now);
+    if (state === 'play' && !manual) {
+      watchSpeed(dt);
+      acc += dt;
+      const steps = Math.min(MAX_STEPS, Math.floor(acc / STEP + 1e-6));
+      run(steps);
+      acc = steps === MAX_STEPS ? 0 : Math.max(0, acc - steps * STEP);
+    }
+    // 暫停時畫面不動，偶爾重畫就好
+    if (state !== 'pause' || frame % 20 === 0) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
+    if (state !== 'title') ui.hud.update(g, view, state !== 'play' ? 0 : manual ? STEP : dt, { lessons, mode: input.mode });
+    audio.update(g, dt);
+  }
+
+  /* ---------- 接線 ---------- */
+  input.on('back', () => (state === 'play' ? pause() : ui.screens.back()));
+  input.on('nav', (x, y) => ui.screens.nav(x, y));
+  input.on('confirm', () => ui.screens.confirm());
+  input.on('again', () => ui.screens.again());
+  input.on('blur', pause);
+  addEventListener('resize', resize);
+  addEventListener('pagehide', () => save.write());
+  document.addEventListener('visibilitychange', () => audio.mute(document.hidden));
+  addEventListener('pointerdown', () => audio.unlock(), { passive: true });
+  addEventListener('keydown', () => audio.unlock());
+
+  window.__nt = {
+    get g() { return g; },
+    get state() { return state; },
+    get quality() { return quality; },
+    get manual() { return manual; },
+    set manual(v) { manual = v; },
+    get still() { return still; },
+    set still(v) { still = v; },
+    get lesson() { return lessons?.current ?? null; },
+    view, audio, save, input,
+    step: run,
+    start,
+  };
+
+  applySettings();
+  resize();
+  const jump = fromQuery();
+  if (jump) start(jump);
+  else ui.screens.show('title');
+  await progress(0.95, '死人醒了');
+  draw(0.016);
+  await Promise.race([document.fonts?.ready, new Promise((done) => setTimeout(done, 1500))]);
+  await progress(1, '死人醒了');
+  if (!jump) audio.scene('title');
+  boot.classList.add('gone');
+  requestAnimationFrame((t) => {
+    last = t;
+    tick(t);
+  });
+}
+
+main().catch((error) => {
+  console.error(error);
+  fatal('開場出了錯', ['重新載入一次。還是不行的話，換個瀏覽器試試。']);
+});

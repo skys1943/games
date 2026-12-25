@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#080b0c">
+<meta name="description" content="殺了王，撕下他的名字，他的招就是你的。黑暗奇幻動作遊戲。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>奪名者</title>
+<!-- 標題與大字：Yuji Boku（Copyright 2021 The Yuji Project Authors），SIL Open Font License 1.1；3D：three.js，MIT License。全文見 licenses/ -->
+<style>
+html,body{margin:0;height:100%;background:#080b0c;overflow:hidden;overscroll-behavior:none}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+#boot{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;gap:18px;background:#080b0c;color:#aaa391;font:16px/1.7 "Noto Serif TC","Songti TC",PMingLiU,serif;letter-spacing:.12em;text-align:center;padding:24px;transition:opacity .5s}
+#boot.gone{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
+#boot svg{width:84px;transform-origin:50% 0;animation:sway 2.4s infinite ease-in-out}
+@keyframes sway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+#boot i{display:block;width:min(60vw,340px);height:8px;border:1px solid #9a7446;padding:2px}
+#boot i b{display:block;height:100%;width:3%;background:#4f8f7d;transition:width .25s}
+#boot strong{color:#e9e1cf;font-size:24px}
+#boot button{font:inherit;color:#e9e1cf;background:#1f4a42;border:1px solid #9a7446;padding:12px 28px;min-height:48px;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="stage" tabindex="-1"></canvas>
+<div id="ui"></div>
+<div id="boot"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#9a7446" d="M24 1v6c-2 0-3 1-3 3-6 2-9 8-9 15v8l-4 5h32l-4-5v-8c0-7-3-13-9-15 0-2-1-3-3-3z"/><path fill="#e9e1cf" d="M20 39h8c0 6-8 6-8 0z"/></svg><span>正在挖開沉鐘墓</span><i><b></b></i></div>
+<noscript>這個遊戲需要 JavaScript。</noscript>
+<script>/*GAME*/</script>
+</body>
+</html>
