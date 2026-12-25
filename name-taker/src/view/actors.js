@@ -14,13 +14,13 @@ import { CLIPS, basePose, sample } from './actor-moves.js'
 const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, shield: shieldB, caster: casterB, bellking: bellB }
 // D 一個循環走多遠、st 腳著地比例、lift 抬腳、lean 前傾、bob 起伏、arm 擺手、size 模型縮放、rim 邊光、glow 發光
 const K = {
-  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0x5a6472, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
-  thrall: { D: 1.7, st: 0.55, lift: 0.14, lean: 0.12, bob: 0.03, arm: 0.12, ref: 3, size: 1, rim: 0x1f6b45, glow: 0x5dffa0, glowK: 3, warm: 4 },
+  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0xc4d4ec, fill: 0xffffff, fillK: 1.15, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
+  thrall: { D: 1.7, st: 0.55, lift: 0.14, lean: 0.12, bob: 0.03, arm: 0.12, ref: 3, size: 1, rim: 0x2fdc84, fill: 0x66ffae, fillK: 0.8, glow: 0x5dffa0, glowK: 3, warm: 4 },
   crawler: { D: 1.5, st: 0.5, lift: 0.14, ref: 4, size: 1, rim: 0x24353a, glow: 0x9dffb0, glowK: 2.4, warm: 14 },
   ghoul: { D: 2.5, st: 0.4, lift: 0.22, lean: 0.12, bob: 0.07, arm: 0.26, ref: 5, size: 1, rim: 0x2b383c, glow: 0xffb040, glowK: 2.6, warm: 5 },
   shield: { D: 1.35, st: 0.6, lift: 0.1, lean: 0.08, bob: 0.035, arm: 0.04, ref: 2.6, size: 1.06, rim: 0x263438, glow: 0xff8a40, glowK: 3, warm: 3 },
   caster: { D: 9, st: 1, lift: 0, lean: 0.2, bob: 0, arm: 0, ref: 3, size: 1.05, rim: 0x3a2848, glow: 0xc27bff, glowK: 3.2, warm: 3 },
-  bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 0.92, rim: 0x3d5650, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
+  bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0x8a7a54, fill: 0xcfe0e8, fillK: 1.1, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
 }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
 const clamp = THREE.MathUtils.clamp, lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => a - TAU * Math.round(a / TAU)
@@ -37,8 +37,8 @@ export function createActors(scene, { quality = 'high' } = {}) {
     for (const k in K) for (let i = 0; i < K[k].warm; i++) if (k !== 'hero') put(make(k))
   })
   function make(kind) {
-    const c = K[kind], mat = actorMaterial(tx, { rim: c.rim, glow: c.glow, glowK: c.glowK, rep: kind === 'bellking' ? 2.1 : 1 }), A = makeActor(models[kind], mat)
-    Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
+    const c = K[kind], mat = actorMaterial(tx, { rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: kind === 'bellking' ? 2.1 : 1 }), A = makeActor(models[kind], mat)
+    A.u.uFill.value.multiplyScalar(c.fillK || 0); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
     A.mesh.castShadow = q !== 'low'; A.root.visible = false
     if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
     return A
@@ -120,7 +120,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     applyPose(A, A.out); cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
   }
-  function flash(A, e, dt) { const f = clamp((e.flash || 0) * 7, 0, 1); A.u.uFlash.value = f * 0.5; const b = e.burn > 0 ? 1 : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
+  function flash(A, e, dt) { const f = clamp((e.flash || 0) * 7, 0, 1); A.u.uFlash.value = f * (e.burn > 0 ? 0.3 : 0.75); const b = e.burn > 0 ? 1 : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
 
   function foe(e, kind, sd, dt, alpha) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)

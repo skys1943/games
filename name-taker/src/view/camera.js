@@ -16,20 +16,24 @@ export function createCamera() {
     update(g, dt, alpha, { menu, shake = 1 }) {
       const p = g.player, a = cam.aspect;
       const px = p.px + (p.x - p.px) * alpha, pz = p.pz + (p.z - p.pz) * alpha;
-      let x, z, y = 0.6, h = 14, pitch = 52, yaw = 0, off = 0, spd = 5;
+      let x, z, y = 0.6, h = 10.6, pitch = 52, yaw = 0, off = 0, spd = 5;
       if (menu) {
         x = px; z = pz; y = 1.2; h = a < 0.8 ? 5.2 : 3.05; pitch = 3; yaw = Math.sin(f.t * 0.12) * 0.035 - 0.1; off = a < 0.8 ? 0 : -0.24 * Math.min(1.25, a / 1.78 + 0.05);
         if (a < 0.8) y = 0.9;
       } else {
-        const ax = (p.tx ?? px) - px, az = (p.tz ?? pz) - pz, l = Math.hypot(ax, az), k = l > 0.01 ? Math.min(1.5, l * 0.16) / l : 0;
+        const ax = (p.tx ?? px) - px, az = (p.tz ?? pz) - pz, l = Math.hypot(ax, az), k = l > 0.01 ? Math.min(1.7, l * 0.2) / l : 0;
         x = px + ax * k; z = pz + az * k;
-        if (g.phase === 'boss' || g.phase === 'bossIntro') { h = 16.5; const b = g.boss; if (b) { const w = g.phase === 'bossIntro' ? 0.75 : 0.26; x += (b.x - x) * w; z += (b.z - z) * w; if (g.phase === 'bossIntro') { h = 11.5; pitch = 40; y = 1.8; spd = 3; } } }
-        if ((g.phase === 'take' || g.phase === 'taking') && g.boss) { const w = g.phase === 'taking' ? 0.55 : 0.3; x += (g.boss.x - x) * w; z += (g.boss.z - z) * w; if (g.phase === 'taking') { h = 8.4; pitch = 38; y = 2; spd = 3.2; } else h = 13; }
+        // 往敵人那側讓出一點畫面；大半都在遠處就稍微拉高，讓人先看到牠們過來
+        let ex = 0, ez = 0, n = 0, far = 0;
+        for (const e of g.enemies) { const dx = e.x - px, dz = e.z - pz, d = Math.hypot(dx, dz); if (d > 14 || d < 0.1) continue; const w = 1 / (2 + d); ex += dx * w; ez += dz * w; n += w; if (d > 6.5) far += 1; }
+        if (n > 0) { const m = Math.hypot(ex, ez) / n, w = Math.min(1.3, m * 0.24) / (m || 1) / n; x += ex * w; z += ez * w; h += Math.min(1, far * 0.12); }
+        if (g.phase === 'boss' || g.phase === 'bossIntro') { h = 13.4; const b = g.boss; if (b) { const w = g.phase === 'bossIntro' ? 0.75 : 0.34; x += (b.x - x) * w; z += (b.z - z) * w; if (g.phase === 'bossIntro') { h = 11.5; pitch = 40; y = 1.8; spd = 3; } } }
+        if ((g.phase === 'take' || g.phase === 'taking') && g.boss) { const w = g.phase === 'taking' ? 0.55 : 0.3; x += (g.boss.x - x) * w; z += (g.boss.z - z) * w; if (g.phase === 'taking') { h = 8.4; pitch = 38; y = 2; spd = 3.2; } else h = 11; }
         if (g.phase === 'dead') { h = 9; spd = 1.5; }
-        // 直向：至少看得到左右各 5.6 公尺；窄高時主角略往上放，避開拇指
-        h = Math.max(h, (g.phase === 'taking' ? 6.5 : 11.2) / a);
+        // 直向：至少看得到左右各 4.4 公尺（頭目 4.8）；窄高時主角略往上放，避開拇指
+        h = Math.max(h, (g.phase === 'taking' ? 6 : g.phase === 'boss' ? 9.6 : 8.8) / a);
         const hw = Math.max(4.5, 19.5 - h * a * 0.5);
-        x = clamp(x, -hw, hw); z = clamp(z, -5, 5.6);
+        x = clamp(x, -hw, hw); { const zl = Math.max(4.6, 14 - h / 1.576); z = clamp(z, -zl, zl + 0.5); }
         if (a < 0.8) z += h * 0.09;
       }
       const s = f.first ? 1 : 1 - Math.exp(-dt * spd), s2 = f.first ? 1 : 1 - Math.exp(-dt * 3);

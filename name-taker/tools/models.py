@@ -2,7 +2,7 @@
 import sys
 from models_lib import *
 
-BONEW = (.66, .61, .52); RAG = (.42, .39, .33); STEEL = (.47, .47, .48); IRON = (.27, .27, .28); HIDE = (.27, .19, .13); BLACK = (.05, .05, .055); BRONZE = (.52, .37, .17); GOLD = (.62, .47, .22)
+BONEW = (.66, .61, .52); RAG = (.42, .39, .33); STEEL = (.47, .47, .48); IRON = (.27, .27, .28); HIDE = (.27, .19, .13); BLACK = (.05, .05, .055); PALE = (.84, .80, .71); BRONZE = (.52, .37, .17); GOLD = (.62, .47, .22)
 
 def mottle(m, amt=.18, f=9, seed=1, warm=None):
     k = noise(m.V, f, seed)[:, None]; m.C = np.clip(m.C * (1 + amt * k), 0, 1)
@@ -150,7 +150,7 @@ def hero():
     def flap(z0, z1, hw0, hw1, y0, y1, ch, seed, col):
         P = [[(x * (hw0 + (hw1 - hw0) * t), y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - .16 * abs(x) ** 2 * (hw0) * np.sign(z0) * 3 * .5 + .012 * math.sin(x * 7 + seed) * t) for x in np.linspace(-1, 1, 11)] for t in np.linspace(0, 1, 13)]
         m = grid(P, layer=CLOTH, color=col, smooth=60); m.t = np.repeat(np.linspace(0, 1, 13), 11); m.a = np.tile(np.linspace(-1, 1, 11), 13); m = tatter(m, .74, seed, 5); return m
-    f1 = flap(.185, .235, .105, .125, 1.0, .42, 'tabF', 2, tuple(np.array(BONEW) * .82)); Mesh_flip_out(f1, np.array([0, .7, 0])); fray(f1); f1.a = f1.a * 0; chain_w(f1, rig, [('tabF', 0)], 'hips'); parts.append(f1)
+    f1 = flap(.185, .235, .105, .125, 1.0, .42, 'tabF', 2, tuple(np.array(BONEW) * 1.12)); Mesh_flip_out(f1, np.array([0, .7, 0])); fray(f1); f1.a = f1.a * 0; chain_w(f1, rig, [('tabF', 0)], 'hips'); parts.append(f1)
     f2 = flap(.172, .215, .15, .175, 1.0, .5, 'tabF', 5, (.20, .10, .09)); Mesh_flip_out(f2, np.array([0, .7, 0])); fray(f2); chain_w(f2, rig, [('tabF', 0)], 'hips'); parts.append(f2)
     # 皮帶、斜背帶、小包
     parts += [belt(1.0, .178, .170, .125, .012, .06), belt(.955, .195, .176, .138, .012, .035, (.20, .13, .09), tilt=.22)]
@@ -173,12 +173,18 @@ def hero():
         el = ball((.05, .05, .04), 10, 6, layer=METAL, color=(.50, .50, .52)).move(f + norm(f - (u + h) / 2) * .028); parts.append(el.weights({'uarm' + s: .5, 'farm' + s: .5}))
         d = a - k; parts.append(plate(k + d * .10, k + d * .86, (sx * .1, 0, 1), [(0, .070), (.1, .072), (.35, .070), (.75, .056), (1, .062)], 105, 11, .006, ridge=.010, color=(.46, .46, .49)).rigid('shin' + s))
         parts.append(plate(k + d * -.08, k + d * .10, (sx * .1, 0, 1), [(0, .055), (.4, .078), (.7, .078), (1, .06)], 95, 9, .007, ridge=.014, color=(.52, .52, .55)).weights({'shin' + s: .55, 'thigh' + s: .45}))
-        parts.append(boot(rig, s, .056, 1.08, color=(.24, .165, .12))); parts.append(plate(k + d * -.0, a + [0, -.01, 0], (0, 0, 1), [(0, .068), (.3, .066), (.7, .052), (1, .050)], 180, 14, 0, layer=LEATHER, color=(.24, .165, .12), rim=0).rigid('shin' + s))
+        parts.append(boot(rig, s, .047, .98, color=(.17, .115, .08))); parts.append(plate(k + d * -.0, a + [0, -.01, 0], (0, 0, 1), [(0, .068), (.3, .066), (.7, .052), (1, .050)], 180, 14, 0, layer=LEATHER, color=(.24, .165, .12), rim=0).rigid('shin' + s))
         parts.append(plate(h - (P['palm' + s] - h) * .1, h + (P['palm' + s] - h) * 1.05, np.cross(P['palm' + s] - h, rig.grip[s]) * (1 if s == 'R' else -1), [(0, .036), (.3, .046), (.7, .048), (1, .040)], 75, 7, .005, color=(.50, .50, .53)).rigid('hand' + s))
         for z, r in ((.30, .072), (.72, .060)): parts.append(plate(k + d * z, k + d * (z + .06), (0, 0, -1), [(0, r), (.5, r + .004), (1, r)], 180, 12, 0, layer=LEATHER, color=(.17, .11, .08)).rigid('shin' + s))
         parts.append(plate(k + d * -.02, k + d * .10, (0, 0, -1), [(0, .074), (.5, .080), (1, .070)], 180, 14, 0, layer=LEATHER, color=(.24, .165, .12)).rigid('shin' + s))
+    # 無名的面具：一張沒有五官的骨白臉，只有兩道細縫，裂痕從額頭劃過左眼
+    fz = hi.V[hi.W['head'] > .5]; zf = fz[:, 2].max() + .004; cy = P['head'][1] + .052; R_ = []
+    for v in np.linspace(0, 1, 31):
+        y = .098 - .182 * v; hw_ = .076 * math.sqrt(max(0, 1 - abs((y - .012) / .112) ** 2.6)) * (1 - .34 * sm(.45, 1, v)) + .004; R_.append([(hw_ * u, cy + y, zf - .062 * abs(u) ** 2.2 - .030 * ((y - .005) / .09) ** 2 + .013 * math.exp(-(hw_ * u / .010) ** 2) * float(sm(.045, .0, y) * sm(-.045, -.028, y)) - .008 * math.exp(-((y - .022) / .012) ** 2) * math.exp(-((abs(hw_ * u) - .032) / .02) ** 2)) for u in np.linspace(-1, 1, 33)])
+    fm = grid(np.array(R_), layer=BONE, color=(.90, .87, .79), smooth=60); Mesh_flip_out(fm, np.array([0, cy, zf - .2])); X_, Y_ = fm.V[:, 0], fm.V[:, 1] - cy; ax_ = np.abs(X_)
+    slit = (np.abs(Y_ - .020 + .16 * (ax_ - .032)) < .0068) & (ax_ > .013) & (ax_ < .052); crk = np.abs(X_ - .030 - .010 * np.sin(Y_ * 90) + .12 * (Y_ - .02)) < .0026; crk &= (Y_ > -.045); fm.C *= (1 - .32 * sm(.6, 1, ax_ / .076) - .25 * sm(-.02, -.08, Y_))[:, None]; fm.C[crk] *= .22; fm.C[slit] = (.03, .035, .04); eye = slit & (np.abs(ax_ - .031) < .011); fm.C[eye] = (.75, .92, 1); fm.G[eye] = 1; parts.append(solid(fm, .006).rigid('head'))
     # 兜帽
-    H = P['head'] + [0, .045, 0]; rings = [(.176, .074, .128, .135, .002), (.186, .090, .150, .150, .006), (.160, .106, .158, .160, .010), (.100, .122, .160, .178, .008), (.03, .130, .154, .19, .002), (-.04, .124, .136, .19, -.008), (-.10, .104, .108, .17, -.024), (-.150, .078, .078, .13, -.050), (-.195, .052, .052, .08, -.085), (-.235, .032, .032, .045, -.130), (-.262, .017, .018, .022, -.180), (-.275, .004, .004, .005, -.225)]; R = []; HC = []; hn = 32
+    H = P['head'] + [0, .045, 0]; rings = [(.166, .092, .120, .130, .000), (.176, .108, .142, .148, .004), (.152, .118, .158, .160, .010), (.100, .122, .160, .178, .008), (.03, .130, .154, .19, .002), (-.04, .124, .136, .19, -.008), (-.10, .104, .108, .17, -.024), (-.150, .078, .078, .13, -.050), (-.195, .052, .052, .08, -.085), (-.235, .032, .032, .045, -.130), (-.262, .017, .018, .022, -.180), (-.275, .004, .004, .005, -.225)]; R = []; HC = []; hn = 32
     for i, (z, rx, ru_, rd, dy) in enumerate(rings):
         row = []
         for a in np.linspace(0, 2 * math.pi, hn, endpoint=False):
@@ -186,21 +192,21 @@ def hero():
             q = 1 + am * fd; row.append((rx * s_ * (1 - .20 * max(0, -c_)) * (1 - .30 * up ** 2) * q, H[1] + dy + (ru_ if c_ > 0 else rd) * c_ * q + .030 * up ** 5 * (1.3 if i < 4 else .7) + .004 * seam, H[2] - .02 + z + (.050 * up ** 4 - .012 * (1 - up) if i < 2 else 0)))
             HC.append((.80 + .34 * fd * min(1, i / 2)) * (1 - .30 * seam) * (.62 if i < 2 else 1))
         R.append(row)
-    ho = grid(np.array(R), True, layer=CLOTH, color=BONEW, smooth=60); ho.C = np.clip(ho.C * np.array(HC)[:, None], 0, 1); Mesh_flip_out(ho, H); nr = len(ho.V); top = np.array(R)[:, 0]; ho = solid(ho, .011); inn = np.arange(len(ho.V)) >= nr; ho.C[inn] = (.055, .048, .046)
+    ho = grid(np.array(R), True, layer=CLOTH, color=PALE, smooth=60); ho.C = np.clip(ho.C * np.array(HC)[:, None], 0, 1); Mesh_flip_out(ho, H); nr = len(ho.V); top = np.array(R)[:, 0]; ho = solid(ho, .011); inn = np.arange(len(ho.V)) >= nr; ho.C[inn] = (.055, .048, .046)
     def hoodw(m): ty = sm(1.50, 1.64, m.V[:, 1]); return m.weights({'head': ty, 'chest': 1 - ty})
-    parts.append(stain(hoodw(ho), .55, 4))
+    parts.append(stain(hoodw(ho), .22, 4))
     st_ = []   # 頂縫的粗線
     for u in np.linspace(.9, 8.6, 17):
         i = int(u); c0 = top[i] + (top[i + 1] - top[i]) * (u - i); tw = .011; st_.append(tube([c0 + [-tw, .001, .004], c0 + [0, .008, 0], c0 + [tw, .001, -.004]], .0022, 3, False, layer=LEATHER, color=(.16, .11, .08)))
     parts.append(hoodw(join(st_)))
-    sc = wrap([(1.625, .088, .098, .095, .045, .2), (1.640, .108, .125, .115, .045, .6), (1.615, .130, .152, .135, .042, 1), (1.575, .142, .160, .142, .038, 1), (1.540, .134, .145, .135, .035, .8), (1.515, .110, .115, .12, .03, .3)], 34, .05, 5, 14, twist=.7, layer=CLOTH, color=tuple(np.array(BONEW) * .9), smooth=70); skin_from(sc, hi, 6, ['chest', 'neck', 'clavL', 'clavR']); parts.append(stain(mottle(sc, .14, 16), .5, 9))
+    sc = wrap([(1.625, .088, .098, .095, .045, .2), (1.640, .108, .125, .115, .045, .6), (1.615, .130, .152, .135, .042, 1), (1.575, .142, .160, .142, .038, 1), (1.540, .134, .145, .135, .035, .8), (1.515, .110, .115, .12, .03, .3)], 34, .05, 5, 14, twist=.7, layer=CLOTH, color=tuple(np.array(PALE) * .86), smooth=70); skin_from(sc, hi, 6, ['chest', 'neck', 'clavL', 'clavR']); parts.append(stain(mottle(sc, .14, 16), .25, 9))
     # 肩披與兩層長斗篷
-    ma = wrap(lerp_rows([(1.615, .085, .11, .08, .03), (1.575, .125, .125, .105, .025, .3), (1.535, .185, .140, .130, .022, .6), (1.48, .235, .155, .15, .02, 1), (1.39, .278, .175, .175, .02, 1.3), (1.27, .305, .195, .20, .02, 1.6)], 12), 52, .030, 8, 4, layer=CLOTH, color=BONEW, smooth=65); ma = tatter(ma, .66, 8, 6); fray(ma, .45); stain(ma, .55, 6); mw = skin_from(ma, hi, 6, ['chest', 'clavL', 'clavR', 'uarmL', 'uarmR', 'neck']); parts.append(mottle(mw, .08, 10))
+    ma = wrap(lerp_rows([(1.615, .085, .11, .08, .03), (1.575, .125, .125, .105, .025, .3), (1.535, .185, .140, .130, .022, .6), (1.48, .235, .155, .15, .02, 1), (1.39, .285, .185, .185, .02, 1.3), (1.20, .325, .212, .225, .02, 1.6)], 13), 60, .038, 8, 4, layer=CLOTH, color=PALE, smooth=65); ma = tatter(ma, .72, 8, 6); fray(ma, .25); stain(ma, .25, 6); mw = skin_from(ma, hi, 6, ['chest', 'clavL', 'clavR', 'uarmL', 'uarmR', 'neck']); parts.append(mottle(mw, .08, 10))
     cols = [('capeC', math.pi - .85), ('capeB', math.pi), ('capeA', math.pi + .85)]
     def cloak(seed, y1, k, col, a, st, n=44, r=18):
         rows = lerp_rows([(1.545, .15, .1, .105, .01), (1.47, .22, .1, .150, .01, .3), (1.30, .245, .1, .185, 0, .8), (1.0, .285, .1, .235, -.01, 1.2), (.65, .335, .1, .30, -.03, 1.6), (y1, .38, .1, .34, -.05, 2)], r); rows[:, 1] += k; rows[:, 3] += k
-        m = wrap(rows, n, .032, 9, seed, arc=(180 - a, 180 + a), layer=CLOTH, color=col, smooth=65); m.C *= (1 - .22 * (np.sin(m.a * 9 + np.random.default_rng(seed).uniform(0, 6, 3)[0]) < -.3))[:, None]; m = tatter(m, st, seed, 6.5, .12); fray(m, .5); mud = sm(.45, 1.02, m.t + .16 * noise(m.V, 5, seed))[:, None] * .75; m.C = m.C * (1 - mud) + np.array((.20, .145, .10)) * mud; stain(m, .6, seed); chain_w(m, rig, cols, 'chest'); return mottle(m, .14, 12)
-    parts += [cloak(11, .20, .012, BONEW, 82, .62), cloak(12, .13, -.014, tuple(np.array(BONEW) * .62), 74, .74, 28, 13)]
+        m = wrap(rows, n, .032, 9, seed, arc=(180 - a, 180 + a), layer=CLOTH, color=col, smooth=65); m.C *= (1 - .22 * (np.sin(m.a * 9 + np.random.default_rng(seed).uniform(0, 6, 3)[0]) < -.3))[:, None]; m = tatter(m, st, seed, 6.5, .05); fray(m, .2); mud = sm(.68, 1.08, m.t + .16 * noise(m.V, 5, seed))[:, None] * .6; m.C = m.C * (1 - mud) + np.array((.20, .145, .10)) * mud; stain(m, .22, seed); chain_w(m, rig, cols, 'chest'); return mottle(m, .12, 12)
+    parts += [cloak(11, .19, .012, PALE, 98, .84, 52), cloak(12, .12, -.014, tuple(np.array(PALE) * .72), 88, .88, 32, 13)]
     bk = []; q0, q1 = np.array([-.20, 1.545, -.215]), np.array([.235, .80, -.345]); d = q1 - q0; Lh = norm(np.cross(d, (0, 0, 1)))
     sb = tube([q0 + d * t for t in (0, .03, .5, .95, 1)], [.034, .040, .036, .028, .012], 8, flat=.42, layer=LEATHER, color=(.20, .125, .085)); bk.append(sb)
     for t in (.02, .20, .62, .95): bk.append(tube([q0 + d * (t - .018), q0 + d * t, q0 + d * (t + .018)], [.043, .046, .043] if t < .9 else [.032, .034, .022], 8, flat=.46, layer=METAL, color=(.50, .40, .24)))
@@ -362,7 +368,7 @@ def bellking():
         elif n[:-1] == 'clav': P[n] = P[n] * [1.42, 1, 1.2]
     for s in 'LR': stretch(b, rig, 'uarm' + s, 1.12, 1.35); stretch(b, rig, 'farm' + s, 1.12, 1.45); h = W_['hand' + s][:, None]; V = b.V; b.V = V + h * (V - P['hand' + s]) * .45; P['palm' + s] = P['hand' + s] + (P['palm' + s] - P['hand' + s]) * 1.45; stretch(b, rig, 'thigh' + s, .96, 1.25); stretch(b, rig, 'shin' + s, .94, 1.35)
     lift = -b.V[:, 1].min(); b.V[:, 1] += lift; [P.__setitem__(n, P[n] + [0, lift, 0]) for n in P]; hi = b
-    b.L[:] = MAIL; b.color((.20, .18, .15)); inflate(b, .015); parts = [headless(b, 1100)]; Y0 = P['chest'][1] - 1.218; D1 = (.185, .19, .21); D2 = (.24, .245, .265); BR = (.40, .33, .24); BZ = (.74, .50, .19)
+    b.L[:] = MAIL; b.color((.20, .18, .15)); inflate(b, .015); parts = [headless(b, 1100)]; Y0 = P['chest'][1] - 1.218; D1 = (.27, .275, .29); D2 = (.36, .36, .375); BR = (.40, .33, .24); BZ = (.74, .50, .19)
     trim = lambda m, c=BR: m
     def rimband(p0, p1, out, r, arc, w=.02, col=BR, n=17): d = norm(np.asarray(p1) - p0); return plate(np.asarray(p0) - d * w, np.asarray(p0) + d * w, out, [(0, r), (.3, r + .010), (.7, r + .010), (1, r)], arc, n, .006, color=col, rim=0)
     # 胸甲與背甲，帶中脊與銅邊
@@ -395,14 +401,18 @@ def bellking():
     # 鐘頭：正面炸開一道裂口，裡面有光與鐘舌
     hx = P['neck'] + [0, .055, .03]; R0 = .50; Hh = .70; prof = [(.04, 1.0), (.18, .992), (.29, .965), (.36, .91), (.385, .82), (.385, .70), (.395, .56), (.43, .42), (.50, .29), (.61, .175), (.76, .08), (.92, .015), (.98, -.03), (.94, -.055)]; pr = []
     for (r0, y0), (r1, y1) in zip(prof[:-1], prof[1:]): pr += [(r0, y0), ((r0 + r1) / 2, (y0 + y1) / 2)]
-    pr.append(prof[-1]); n = 44; be = lathe([(r * R0 * 1.12, y * Hh) for r, y in pr], n, layer=METAL, color=BZ, smooth=45); be.t = np.repeat(np.linspace(0, 1, len(pr)), n); be.a = np.tile(np.linspace(0, 2 * math.pi, n, endpoint=False), len(pr)); Yb = be.V[:, 1] / Hh
+    pr.append(prof[-1]); pr = [pr[0]] + [((1 - k) * a[0] + k * b[0], (1 - k) * a[1] + k * b[1]) for a, b in zip(pr[:-1], pr[1:]) for k in ((1,) if a[1] > .8 else (.5, 1))]; n = 46
+    # 裂口直接長在網格邊緣上：每一列從裂口左緣繞到右緣，邊線才乾淨
+    def half(y): return max(0., float(np.interp(y, [-.05, .1, .3, .5, .66, .78], [.62, .58, .52, .42, .25, .0]))) * (1 + .10 * math.sin(y * 31) + .07 * math.sin(y * 83 + 1))
+    AN = [[half(y) + (2 * math.pi - half(y) - half(y + .02)) * u + (-.05 * math.sin(y * 14)) * (1 - 2 * abs(u - .5)) * 0 for u in np.linspace(0, 1, n)] for r_, y in pr]; be = grid([[(r_ * R0 * 1.12 * math.sin(a), y * Hh, r_ * R0 * 1.12 * math.cos(a)) for a in A] for (r_, y), A in zip(pr, AN)], layer=METAL, color=BZ, smooth=45); Mesh_flip_out(be, np.array([0, .2, 0])); be.t = np.repeat(np.linspace(0, 1, len(pr)), n); be.a = np.array(AN).reshape(-1); Yb = be.V[:, 1] / Hh
     for c0, w, am in ((.86, .020, .014), (.76, .014, .010), (.36, .016, .013), (.30, .012, .009), (.10, .022, .018)): kk = np.exp(-((Yb - c0) / w) ** 2); rr = norm(be.V * [1, 0, 1]); be.V += rr * (kk * am)[:, None]; be.C = np.clip(be.C * (1 + .5 * kk)[:, None], 0, 1)
     fig = (np.sin(be.a * 10) > .2) * np.exp(-((Yb - .5) / .10) ** 2); be.V += norm(be.V * [1, 0, 1]) * (fig * .010)[:, None]; be.C *= (1 - .28 * (np.exp(-((Yb - .5) / .12) ** 2) - fig).clip(0, 1))[:, None]
     ver = sm(.35, 1.1, noise(be.V, 7, 4) + .35 * np.exp(-((Yb - .33) / .06) ** 2))[:, None] * .5; be.C = be.C * (1 - ver) + np.array([.20, .33, .28]) * ver
-    c = be.V[be.F].mean(1); aa = np.arctan2(c[:, 0], c[:, 2]); yy = c[:, 1] / Hh; half = np.interp(yy, [-.05, .1, .3, .5, .66, .78], [.66, .64, .60, .50, .30, .0]) * (1 + .16 * np.sin(yy * 31) + .12 * np.sin(yy * 59 + 1)); gap = (np.abs(aa + .05 * np.sin(yy * 14)) < half) & (yy < .78); cr = np.abs(aa - 1.9 - .2 * np.sin(yy * 9)) < .035 * (yy < .45); be = drop(be, ~(gap | cr)); be.S[:] = math.cos(math.radians(40)); outer = solid(be, .022); k = np.arange(len(outer.V)) >= len(be.V); hin = 1 - outer.V[:, 1] / Hh; outer.G[k] = np.clip(.30 + .6 * (1 - np.abs(outer.V[k, 1] / Hh - .45) * 1.3), .10, .85); outer.C[k] = (.42, .85, .70)
+    lip = np.exp(-((Yb + .01) / .035) ** 2) + .8 * (np.minimum(be.a - half(0) * 0, 2 * math.pi - be.a) < .0); be.C = np.clip(be.C * (1 + .7 * lip)[:, None], 0, 1); jag = np.zeros(len(be.V), bool); jag[np.arange(0, len(be.V), n)] = jag[np.arange(n - 1, len(be.V), n)] = True; be.C[jag & (Yb < .77)] = (.95, .80, .45)
+    be.S[:] = math.cos(math.radians(40)); outer = solid(be, .026); k = np.arange(len(outer.V)) >= len(be.V); yi = outer.V[k, 1] / Hh; outer.G[k] = np.clip(.05 + .42 * np.exp(-((yi - .60) / .22) ** 2), 0, .5); outer.C[k] = (.34, .62, .50)
     cl = join([tube([(0, .62, 0), (0, .14, 0)], [.022, .034], 8, layer=METAL, color=(.45, .33, .18)), ball((.115, .125, .115), 14, 9, layer=METAL, color=(.80, .60, .28)).move((0, .06, 0)).glow(.42), ball((.045, .05, .045), 8, 6, layer=METAL, color=BZ).move((0, -.085, 0))]); rig.add('bell', 'head', hx + [0, .02, 0]); rig.add('clap', 'bell', hx + [0, .62, .0]); crown = [tube([(math.cos(q) * .085, .67, math.sin(q) * .085), (math.cos(q) * .125, .755, math.sin(q) * .125), (math.cos(q) * .10, .84, math.sin(q) * .10), (math.cos(q) * .02, .865, math.sin(q) * .02)], [.028, .030, .028, .026], 6, layer=METAL, color=BZ) for q in np.linspace(0, 6.28, 6, endpoint=False)]; crown.append(lathe([(.045, .93), (.060, .915), (.060, .85), (.045, .835)], 10, (True, True), layer=METAL, color=BZ))
-    parts.append(join([outer] + crown).move(hx).rigid('bell')); parts.append(cl.move(hx).rigid('clap')); parts.append(ball((.075, .085, .075), 10, 8, layer=SMOOTH, color=(.6, 1, .85)).move(hx + [0, .44, .0]).rigid('bell').glow(1))
-    parts.append(tube([P['neck'] + [0, -.12, .0], P['neck'] + [0, .05, .03], P['neck'] + [0, .5, .04]], [.13, .085, .02], 12, layer=MAIL, color=(.12, .11, .10)).weights({'neck': 1}))
+    parts.append(join([outer] + crown).move(hx).rigid('bell')); parts.append(cl.move(hx).rigid('clap')); parts.append(ball((.10, .13, .10), 12, 8, layer=SMOOTH, color=(.6, 1, .85)).move(hx + [0, .40, .02]).rigid('bell').glow(1))
+    parts.append(tube([P['neck'] + [0, -.12, .0], P['neck'] + [0, .03, .02], P['neck'] + [0, .11, .03]], [.13, .10, .03], 12, layer=MAIL, color=(.12, .11, .10)).weights({'neck': 1}))
     # 披風：三層破布與毛領
     for nm, x in (('capeA', -.27), ('capeB', 0), ('capeC', .27)): chain(rig, nm, 'chest', [(x, 1.42 + Y0, -.20 - .05 * (x == 0)), (x * 1.15, 1.05 + Y0, -.29 - .06 * (x == 0)), (x * 1.3, .68 + Y0, -.36 - .06 * (x == 0)), (x * 1.45, .34 + Y0, -.42 - .06 * (x == 0))])
     cols = [('capeC', math.pi - .8), ('capeB', math.pi), ('capeA', math.pi + .8)]
