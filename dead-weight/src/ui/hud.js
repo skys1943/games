@@ -1,21 +1,24 @@
 // 戰鬥中的介面。只讀 g；沒有變的東西不碰 DOM。
-import { EMPTY_HOOK, FULL, PAUSE, SHACKLE, corpseIcon, relicIcon, ringIcon } from './icons.js';
+import { EMPTY_HOOK, FULL, PAUSE, SHACKLE, corpseIcon, emblem, kindOf, relicIcon, ringIcon } from './icons.js';
+import { moveOf, tailOf } from './moves.js';
 import { NUMERAL, escape, keyed, lookup, nameOf } from './names.js';
+import { clampTag } from './place.js';
 
 const RINGS = 10;
-const WAVE_LINE = ['', '白灰底下還埋著人', '持槍的來了', '別從正面打盾', '他們也想把你掛起來', '人越多，鏈越長'];
+const REACH = 5.5; // 多近才提示地上那具可以換
 
 export function createHud(root, api) {
   const box = document.createElement('div');
   box.id = 'hud';
   box.innerHTML = `
-    <div id="life"><span class="wrist">${SHACKLE}</span>${Array.from({ length: RINGS }, (_, i) => `<i class="${i % 2 ? 'side' : ''}">${ringIcon(i)}</i>`).join('')}</div>
-    <div id="chain"></div>
+    <div id="life"><b>命</b><span class="wrist">${SHACKLE}</span>${Array.from({ length: RINGS }, (_, i) => `<i class="${i % 2 ? 'side' : ''}">${ringIcon(i)}</i>`).join('')}</div>
+    <div id="row"><div id="chain"></div><div id="yank"><i></i><span>扯</span></div></div>
     <div id="wave"><b></b><span></span></div>
     <div id="corner"><button data-do="fullscreen" aria-label="全螢幕">${FULL}</button><button data-do="pause" aria-label="暫停">${PAUSE}</button></div>
     <div id="boss" hidden><b></b><i><u></u><s></s></i></div>
     <div id="tags"></div>
-    <div id="yank"><i></i><span>扯</span></div>
+    <div id="beat"></div>
+    <div id="pop"></div>
     <div id="note"></div>
     <div id="lesson" hidden><p></p></div>
     <div id="call"><b></b><span></span></div>
@@ -24,6 +27,7 @@ export function createHud(root, api) {
   const $ = (s) => box.querySelector(s);
   const life = [...box.querySelectorAll('#life > i')];
   const chainEl = $('#chain');
+  const touchSweep = root.querySelector('#touch .sweep');
   const touchYank = root.querySelector('#touch .yank');
   const memo = {};
   const changed = (key, value) => memo[key] !== value && ((memo[key] = value), true);
@@ -31,6 +35,11 @@ export function createHud(root, api) {
   let noteT = 0;
   let callT = 0;
   let painT = 0;
+  let popT = 0;
+  let tailId = null;
+  let tailKind = null;
+  let zones = [];
+  let zoneT = 0;
   let bossSeen = null;
 
   $('#corner').addEventListener('click', (e) => {
@@ -41,7 +50,7 @@ export function createHud(root, api) {
   });
   $('#corner').addEventListener('pointerdown', (e) => e.preventDefault());
 
-  function call(big, small = '', tone = '', seconds = 1.9) {
+  function call(big, small = '', tone = '', seconds = 1.1) {
     const el = $('#call');
     el.className = '';
     void el.offsetWidth; // 重新播放進場動畫
@@ -60,11 +69,11 @@ export function createHud(root, api) {
   }
 
   const on = {
-    wave: (e) => call(`第${NUMERAL[e.n] ?? e.n}波`, WAVE_LINE[e.n] ?? ''),
-    boss: (e) => call(e.name || '砍鏈人', '他要的是你的鏈子', 'boss', 2.6),
-    bossPhase: () => call('他把斧頭丟出來了', '', 'boss small', 1.6),
+    wave: (e) => call(`第${NUMERAL[e.n] ?? e.n}波`),
+    boss: (e) => call(e.name || '砍鏈人', '', 'boss'),
+    bossPhase: () => call('他把斧頭丟出來了', '', 'boss small'),
     bossFall: () => note('他倒了。往死裡打', 'hot'),
-    elite: (e) => call(e.name || nameOf(api.data.RELICS, e.relic), `他手上的是「${nameOf(api.data.RELICS, e.relic)}」`, 'relic', 2.2),
+    elite: (e) => call(e.name || nameOf(api.data.RELICS, e.relic), '', 'relic'),
     clear: () => note('清完了'),
     cut: (e) => note(`鏈子被砍斷，掉了 ${e.n ?? 1} 具。他們會站起來`, 'hot'),
     saved: () => note('掛著的盾兵替你擋了一下'),
@@ -73,37 +82,69 @@ export function createHud(root, api) {
     hook: (e) => {
       if (e.relic) note(`掛上了<b>${escape(nameOf(api.data.RELICS, e.relic))}</b>：${escape(lookup(api.data.RELICS, e.relic).desc ?? '')}`, 'hot');
     },
+    flow: (e) => popup('順'.repeat(Math.min(3, e.n || 1)), `flow f${Math.min(3, e.n || 1)}`),
     hurt: (e) => {
       if (api.save.data.settings.flash) painT = Math.min(0.5, 0.22 + (e.dmg || 0) / 60);
     },
   };
 
+  const crackOf = (c) => {
+    const r = c.hp / c.hpMax;
+    return !Number.isFinite(r) || r > 0.8 ? 0 : r > 0.5 ? 1 : r > 0.25 ? 2 : 3;
+  };
+  const nameFor = (c) => (c.relic ? nameOf(api.data.RELICS, c.relic) : c.forever ? c.name : nameOf(api.data.KINDS, c.kind));
+
+  /** 由手到尾：前面的只留小圖示，尾端那具放大，旁邊寫他是誰、出什麼招。 */
   function drawChain(g) {
-    const p = g.player;
-    const cap = Math.max(p.cap ?? 4, g.corpses.length);
-    const crackOf = (c) => {
-      const r = c.hp / c.hpMax;
-      return !Number.isFinite(r) || r > 0.8 ? 0 : r > 0.5 ? 1 : r > 0.25 ? 2 : 3;
-    };
-    const key = `${cap}|${g.corpses.map((c) => `${c.id}:${crackOf(c)}:${c.fresh > 0 ? 1 : 0}:${c.shield ? 1 : 0}`).join()}`;
-    if (!changed('chain', key)) return;
-    const old = new Set([...chainEl.children].map((e) => e.dataset.id));
-    let html = '';
-    for (let i = 0; i < cap; i++) {
-      const c = g.corpses[i];
-      if (!c) {
-        html += `<div class="slot empty">${EMPTY_HOOK}</div>`;
-        continue;
+    const { kind, corpse: last } = tailOf(g);
+    const cap = Math.max(g.player.cap ?? 4, g.corpses.length);
+    const key = `${cap}|${kind}|${g.corpses.map((c) => `${c.id}:${crackOf(c)}:${c.fresh > 0 ? 1 : 0}`).join()}`;
+    if (changed('chain', key)) {
+      const small = g.corpses.slice(0, -1).map((c) =>
+        `<div class="slot c${crackOf(c)} ${c.relic ? 'relic' : ''}">${emblem(kindOf(c))}</div>`).join('');
+      let tail = '';
+      if (last) {
+        const move = moveOf(api.data.KINDS, kind);
+        tail = `<div class="slot tail c${crackOf(last)} ${last.relic ? 'relic' : ''} ${last.fresh > 0 ? 'fresh' : ''} ${tailId !== last.id ? 'new' : ''}">
+          ${corpseIcon(kindOf(last), crackOf(last))}${last.relic ? relicIcon(last.relic, nameOf(api.data.RELICS, last.relic)) : ''}</div>
+          <div class="who"><b>${escape(nameFor(last))}</b><p>${escape(move.text)}</p><span>${EMPTY_HOOK.repeat(cap - g.corpses.length)}</span></div>`;
       }
-      const crack = crackOf(c);
-      const tail = i === g.corpses.length - 1;
-      const kind = c.kind === 'first' || c.first ? 'first' : c.kind;
-      html += `<div data-id="${c.id}" class="slot c${crack} ${tail ? 'tail' : ''} ${c.relic ? 'relic' : ''} ${c.fresh > 0 ? 'fresh' : ''} ${old.has(String(c.id)) ? '' : 'new'}">
-        ${corpseIcon(kind, crack)}${c.relic ? relicIcon(c.relic, nameOf(api.data.RELICS, c.relic)) : ''}</div>`;
+      chainEl.innerHTML = small + tail;
     }
-    box.style.setProperty('--cap', cap);
-    chainEl.innerHTML = html;
-    chainEl.classList.toggle('full', g.corpses.length >= cap);
+    if (last && tailId !== last.id) {
+      // 換了出招的人：新招式在玩家旁邊浮一下；同一種人不重複講
+      if (tailKind !== null && tailKind !== kind) popup(moveOf(api.data.KINDS, kind).name);
+      tailId = last.id;
+      tailKind = kind;
+    }
+  }
+  /** 順勢的時機：玩家身上與「掃」鈕外圈各一個往內收的環。 */
+  function drawBeat(g, view) {
+    const p = g.player;
+    const open = p.flowT != null && p.act !== 'dead';
+    const tired = !!p.tired;
+    if (changed('beat', open)) {
+      $('#beat').classList.toggle('on', open);
+      touchSweep?.classList.toggle('beat', open);
+    }
+    if (changed('tired', tired)) {
+      touchSweep?.classList.toggle('tired', tired);
+      document.body.classList.toggle('tired', tired);
+    }
+    if (!open) return;
+    const at = view.project(p.x, 1, p.z);
+    const size = 1.55 - 0.55 * Math.min(1, p.flowT);
+    $('#beat').style.transform = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) scale(${size.toFixed(3)})`;
+    touchSweep?.style.setProperty('--beat', size.toFixed(3));
+  }
+  function popup(text, tone = '') {
+    if (!text) return;
+    const el = $('#pop');
+    el.className = '';
+    void el.offsetWidth;
+    el.textContent = text;
+    el.className = `on ${tone}`;
+    popT = 0.9;
   }
 
   function drawLife(p) {
@@ -147,26 +188,68 @@ export function createHud(root, api) {
     }
   }
 
-  function drawTags(g, view) {
+  /** 名牌不能壓到的地方。版面很少變，半秒量一次就好。 */
+  function measure(dt) {
+    zoneT -= dt;
+    if (zoneT > 0) return;
+    zoneT = 0.5;
+    zones = [...root.querySelectorAll('#life, #row, #wave, #corner, #boss, #lesson, #touch .act')]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width);
+  }
+  function tag(id, cls, html) {
+    let t = tags.get(id);
+    if (!t) {
+      const el = document.createElement('div');
+      el.className = cls;
+      el.innerHTML = html;
+      $('#tags').append(el);
+      t = { el, html, w: el.offsetWidth, h: el.offsetHeight };
+      tags.set(id, t);
+    } else if (t.html !== html) {
+      t.el.innerHTML = t.html = html;
+      t.w = t.el.offsetWidth;
+      t.h = t.el.offsetHeight;
+    }
+    return t;
+  }
+  function drawTags(g, view, dt) {
+    measure(dt);
+    const area = { left: 8, top: 8, right: innerWidth - 8, bottom: innerHeight - 8 };
     const live = new Set();
+    const put = (t, x, y, z) => {
+      const at = view.project(x, y, z);
+      const p = clampTag(at.x - t.w / 2, at.y - t.h, t.w, t.h, zones, area);
+      t.el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
+    };
     for (const e of g.enemies) {
       if (!e.relic || e.act === 'spawn') continue;
+      const relic = nameOf(api.data.RELICS, e.relic);
+      const t = tag(e.id, 'elite', `<b>${escape(e.name || relic)}</b><small>${escape(relic)}</small><i><s></s></i>`);
       live.add(e.id);
-      let el = tags.get(e.id);
-      if (!el) {
-        el = document.createElement('div');
-        el.innerHTML = `<b>${escape(e.name || nameOf(api.data.RELICS, e.relic))}</b><i><s></s></i>`;
-        $('#tags').append(el);
-        tags.set(e.id, el);
-      }
-      const at = view.project(e.x, 2.7, e.z);
-      el.style.opacity = at.visible === false ? 0 : 1;
-      el.style.transform = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) translate(-50%,-100%)`;
-      el.querySelector('s').style.transform = `scaleX(${Math.max(0, e.hp / e.hpMax)})`;
+      put(t, e.x, 2.7, e.z);
+      t.el.querySelector('s').style.transform = `scaleX(${Math.max(0, e.hp / e.hpMax)})`;
     }
-    for (const [id, el] of tags) {
+    // 地上最近的一具：說明撿起來會變成什麼
+    let near = null;
+    let far = REACH;
+    for (const l of g.loose) {
+      const d = Math.hypot(l.x - g.player.x, l.z - g.player.z);
+      if (!l.rise && d < far) {
+        far = d;
+        near = l;
+      }
+    }
+    if (near) {
+      const free = g.corpses.length < g.player.cap;
+      const move = moveOf(api.data.KINDS, near.kind).name;
+      const t = tag('loose', 'loose', `${emblem(kindOf(near))}<b>${escape(nameFor(near))}</b><small>${move}　${free ? '走過去掛上' : '扯過去就換'}</small>`);
+      live.add('loose');
+      put(t, near.x, 0.9, near.z);
+    }
+    for (const [id, t] of tags) {
       if (live.has(id)) continue;
-      el.remove();
+      t.el.remove();
       tags.delete(id);
     }
   }
@@ -177,9 +260,11 @@ export function createHud(root, api) {
     reset() {
       for (const k in memo) delete memo[k];
       chainEl.innerHTML = '';
-      tags.forEach((el) => el.remove());
+      tags.forEach((t) => t.el.remove());
       tags.clear();
-      noteT = callT = painT = 0;
+      noteT = callT = painT = popT = zoneT = 0;
+      tailId = tailKind = null;
+      $('#pop').className = '';
       $('#note').className = $('#call').className = '';
       $('#boss').hidden = true;
       $('#pain').style.opacity = 0;
@@ -201,7 +286,14 @@ export function createHud(root, api) {
       drawChain(g);
       drawYank(g.player);
       drawBoss(g);
-      drawTags(g, view);
+      drawBeat(g, view);
+      drawTags(g, view, dt);
+      if (popT > 0) {
+        const at = view.project(g.player.x, 2.3, g.player.z);
+        $('#pop').style.left = `${Math.round(at.x)}px`;
+        $('#pop').style.top = `${Math.round(at.y)}px`;
+        if ((popT -= dt) <= 0) $('#pop').className = '';
+      }
       const lap = g.phase === 'victoryLap';
       const boss = !$('#boss').hidden;
       if (changed('wave', `${g.wave}${lap}${boss}`)) {

@@ -27,6 +27,20 @@ export function corpseIcon(kind, crack = 0) {
   return svg('48 68', HOOK + (CORPSE[kind] ?? CORPSE.bone) + CRACKS[crack], 'corpse');
 }
 
+/* 小圖示：只畫他身上最顯眼的那一樣，縮到 30 像素也分得出來 */
+const EMBLEM = {
+  bone: '<path d="M16 4c-9 0-13 5-12 12 0 4 3 5 4 7l1 6h14l1-6c1-2 4-3 4-7C29 9 25 4 16 4z"/><path class="hole" d="M8 14l6 1-1 5-5-1zM24 14l-6 1 1 5 5-1zM16 20l2 4h-4zM12 26h2v4h-2zM18 26h2v4h-2z"/>',
+  spear: '<path d="M2 30L19 13l-3-3L31 1l-9 15-3-3L6 33z"/>',
+  shield: '<path d="M3 5l13-4 13 4c1 13-3 21-13 27C6 26 2 18 3 5z"/><path class="hole" d="M14.5 7h3v7h7v3h-7v10h-3V17h-7v-3h7z"/>',
+  archer: '<path d="M8 1c18 5 18 25 0 30l-1-3c12-5 12-19 0-24z"/><path d="M8 2v28" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M1 14.5h22v-4l8 5.5-8 5.5v-4H1z"/>',
+  bloat: '<path d="M12 1h8l1 6c8 2 11 8 10 14-1 8-8 11-15 11S2 29 1 21C0 15 3 9 11 7z"/><path class="hole" d="M7 17c5 4 13 4 18 0-3 9-15 9-18 0zM11 24l3 0-1 5zM18 24l3 0-1 5z"/>',
+  fire: '<path d="M15 32C4 31 2 21 8 14c0 4 1 5 3 6C11 12 15 9 16 0c7 6 7 11 7 16 2-1 3-3 3-5 6 10 1 21-11 21z"/><path class="hole" d="M15 30c-5-1-5-6-1-10 0 3 1 4 3 5 1-2 1-3 1-5 5 5 2 10-3 10z"/>',
+  butcher: '<path d="M13 32V11C8 15 4 15 1 13 3 9 3 5 1 1c5 2 9 2 12 1V0h5v2c3 1 7 1 12-1-2 4-2 8 0 12-3 2-7 2-12-2v21z"/>',
+  first: '<path d="M16 2a8 8 0 0 1 5 14l8 5-2 11H5L3 21l8-5a8 8 0 0 1 5-14z"/><path class="hole" d="M8 8l17 3v3L8 11zM5 22l22 4v3L5 25z"/>',
+};
+export const emblem = (kind) => svg('32 33', EMBLEM[kind] ?? EMBLEM.bone, 'emblem');
+export const kindOf = (c) => (c.forever && c.kind === 'bone' ? 'first' : c.kind);
+
 const RELIC = {
   gate: '<path d="M6 4h20v3l-2 0v10l-16 7V7H6z"/>',
   spear: '<path d="M4 27L20 11l-2-3 10-5-5 10-3-2L6 29z"/>',

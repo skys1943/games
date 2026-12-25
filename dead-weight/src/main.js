@@ -6,6 +6,7 @@ import { createInput } from './input.js';
 import { createSave } from './save.js';
 import { createUI } from './ui/index.js';
 import { createTutorial } from './ui/tutorial.js';
+import { createLedger } from './ui/ledger.js';
 import { deathReport } from './ui/tips.js';
 
 const MAX_STEPS = 5;
@@ -62,6 +63,7 @@ async function main() {
   let quality = 'high';
   let acc = 0;
   let deadT = 0;
+  let ledger = createLedger();
   let endHandled = false;
   let bossSound = false;
   let pending = []; // 還沒交給畫面的事件
@@ -171,6 +173,7 @@ async function main() {
     endHandled = false;
     bossSound = false;
     deadT = 0;
+    ledger = createLedger();
     tutorial = createTutorial(save.data.tutorial, (n, done) => save.tutorial(n, done));
     ui.hud.reset();
     ui.screens.show(null);
@@ -234,8 +237,11 @@ async function main() {
 
   /** 推進一步，並處理這一步發生的事。回傳 false 代表這一格到此為止。 */
   function advance(cmd) {
+    view.snapshot(g);
+    ledger.before(g);
     step(g, cmd);
     const events = drain(g);
+    ledger.after(g, events);
     for (const e of events) {
       audio.event(e, g);
       buzz(e);
@@ -260,11 +266,11 @@ async function main() {
       deadT += STEP;
       if (deadT >= DEATH_WAIT && !endHandled) {
         endHandled = true;
-        const by = events.find((e) => e.type === 'dead')?.by ?? lastBy;
-        const report = deathReport(by, { runs: save.data.best.runs, weight: g.player.weight }, KINDS);
+        const log = ledger.summary();
+        const report = deathReport(log.killer.by, { runs: save.data.best.runs, doing: log.doing }, KINDS);
         const broke = finishRun();
         setState('dead');
-        ui.screens.show('dead', { report, stats: stats(), broke });
+        ui.screens.show('dead', { report, stats: stats(), broke, ledger: log });
         audio.scene('dead');
         return false;
       }
@@ -273,15 +279,12 @@ async function main() {
       endHandled = true;
       const broke = finishRun();
       setState('win');
-      ui.screens.show('win', { stats: stats(), broke, corpses: g.corpses });
+      ui.screens.show('win', { stats: stats(), broke, corpses: g.corpses, ledger: ledger.summary() });
       audio.scene('win');
       return false;
     }
-    const dead = events.find((e) => e.type === 'dead');
-    if (dead) lastBy = dead.by;
     return true;
   }
-  let lastBy = '';
 
   function run(count) {
     for (let i = 0; i < count; i++) {
@@ -314,6 +317,7 @@ async function main() {
     last = now;
     frame += 1;
     input.poll(now);
+    ui.screens.tick();
     if (state === 'play') {
       watchSpeed(dt);
       acc += dt;

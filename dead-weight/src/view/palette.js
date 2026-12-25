@@ -37,6 +37,17 @@ export function heatColor(h, out) {
   return out;
 }
 
+// 尾端招牌色（線性 RGB）：只當邊光、腳圈與招式主色
+export const TAIL_COLOR = {
+  bone: [0.95, 0.90, 0.78], spear: [0.86, 0.95, 1.1], shield: [0.55, 0.66, 0.82], archer: [0.95, 0.80, 0.52],
+  bloat: [0.50, 0.72, 0.10], fire: [1.9, 0.42, 0.03], butcher: [1.25, 0.34, 0.05],
+};
+export function tailKind(g, e) {
+  const t = e?.tail ?? g.player.tail ?? g.corpses[g.corpses.length - 1]?.kind;
+  const k = t && typeof t === 'object' ? t.kind : t;
+  return TAIL_COLOR[k] ? k : 'bone';
+}
+
 export function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => {

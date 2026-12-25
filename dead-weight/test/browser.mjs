@@ -62,7 +62,7 @@ async function open(name, options, play) {
 
 /** 看得到的按鈕與資訊互不重疊、不出界。 */
 const overlap = (page) => page.evaluate(() => {
-  const list = [...document.querySelectorAll('.act, #corner button, #life, #chain, #wave, #boss, #lesson, #yank, section.on button, section.on input, section.on h2, section.on .tip, section.on .tally')]
+  const list = [...document.querySelectorAll('.act, #corner button, #life, #chain, #wave, #boss, #lesson, #yank, #tags > div, section.on button, section.on input, section.on h2, section.on .tip, section.on .tally')]
     .filter((e) => e.offsetParent && getComputedStyle(e).visibility !== 'hidden')
     .map((e) => ({ name: e.id || e.dataset.act || e.dataset.do || e.dataset.set || e.dataset.pick || e.className || e.tagName, round: e.matches('.act'), r: e.getBoundingClientRect() }))
     .filter((o) => o.r.width);
@@ -80,6 +80,8 @@ const overlap = (page) => page.evaluate(() => {
 });
 const small = (page, sel, min) => page.evaluate(([s, m]) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()).filter((r) => r.width < m - 1 || r.height < m - 1).length, [sel, min]);
 
+/** 等戰鬥跳出來的畫面開始收按鍵（手放開夠久）。 */
+const armed = (page) => page.waitForFunction(() => document.querySelector('section.on.armed'));
 /** 放一個不會動手的靶子在玩家旁邊；other 清場，免得測試中途被打死。 */
 const dummy = (page, dx, dz) => page.evaluate(([x, z]) => {
   const { g } = __dw;
@@ -191,12 +193,27 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
     return __dw.state;
   });
   check('三選一剛跳出時不會誤選', guard === 'choose', guard);
-  await page.waitForTimeout(700);
+  // 還在連按掃的人：左鍵按個不停、又踩到空白鍵與數字，都不能選到
+  await page.mouse.move(640, 420);
+  for (let i = 0; i < 9; i++) {
+    await page.mouse.down();
+    await page.waitForTimeout(90);
+    await page.mouse.up();
+    await page.keyboard.press(i % 2 ? 'Space' : 'Digit3');
+    await page.waitForTimeout(40);
+  }
+  check('連按時不會誤選', await state() === 'choose', await state());
+  await page.keyboard.down('Digit2');
+  await page.waitForTimeout(900);
+  check('一直按著也不算', await state() === 'choose' && !await page.locator('section.armed').count());
+  await page.keyboard.up('Digit2');
+  await armed(page);
   await shot('choose');
   check('三選一不重疊', !(await overlap(page)).length, await overlap(page));
   const want = await page.evaluate(() => __dw.g.offer[1]);
   await page.keyboard.press('Digit2');
-  check('按 2 裝上第二件', await state() === 'play' && await page.evaluate((id) => __dw.g.player.gear.includes(id), want), want);
+  await page.waitForFunction(() => __dw.state === 'play');
+  check('按 2 裝上第二件', await page.evaluate((id) => __dw.g.player.gear.includes(id), want), want);
 
   await page.mouse.move(aim.x + 200, aim.y);
   await page.mouse.down();
@@ -211,13 +228,18 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   await shot('dead');
   check('死亡畫面寫出誰殺的', (await page.textContent('[data-screen=dead] .by')).length > 5, await page.textContent('[data-screen=dead] .by'));
   check('死亡畫面不重疊', !(await overlap(page)).length, await overlap(page));
-  await page.waitForTimeout(500);
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(100);
+  }
+  check('狂按空白不會跳過死亡畫面', await state() === 'dead', await state());
+  await armed(page);
   await page.keyboard.press('Space');
   check('空白鍵再來', await state() === 'play' && await page.evaluate(() => __dw.g.kills === 0 && __dw.g.player.hp > 0));
   check('紀錄有存', await page.evaluate(() => JSON.parse(localStorage['dead-weight-v1']).best.runs) === 1);
 
   // 教學做完就不再出現
-  await page.evaluate(() => { __dw.save.tutorial(5, true); __dw.start(); });
+  await page.evaluate(() => { __dw.save.tutorial(6, true); __dw.start(); });
   await page.waitForFunction(() => document.querySelector('#lesson').hidden);
   check('學過之後不再提示', true);
 });
@@ -293,11 +315,27 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
     g.phase = 'choose';
     __dw.step(1);
   });
-  await page.waitForTimeout(700);
+  // 手機最容易出事的一種：跳出來的瞬間還在連點「掃」
+  for (let i = 0; i < 8; i++) {
+    await touch('touchStart', [[...sweep, 20 + i]]);
+    await page.waitForTimeout(80);
+    await touch('touchEnd', []);
+    await page.waitForTimeout(50);
+  }
+  check('連點掃不會誤選', await state() === 'choose', await state());
+  await armed(page);
   await shot('choose');
+  check('牌不在戰鬥按鈕的位置', await page.evaluate(() => {
+    const acts = [...document.querySelectorAll('.act')].map((e) => e.getBoundingClientRect());
+    return [...document.querySelectorAll('.card')].every((c) => {
+      const q = c.getBoundingClientRect();
+      return acts.every((p) => p.right <= q.left || p.left >= q.right || p.bottom <= q.top || p.top >= q.bottom);
+    });
+  }));
   check('三選一不重疊', !(await overlap(page)).length, await overlap(page));
   await page.tap('[data-pick="2"]');
-  check('點選第三件', await state() === 'play' && await page.evaluate(() => __dw.g.player.gear.length) === 1);
+  await page.waitForFunction(() => __dw.state === 'play');
+  check('點選第三件', await page.evaluate(() => __dw.g.player.gear.length) === 1);
 
   await page.evaluate(() => { __dw.start({ bossOnly: true }); __dw.step(120); });
   await page.waitForFunction(() => !document.querySelector('#boss').hidden);
@@ -325,10 +363,33 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
   await page.setViewportSize({ width, height });
   await page.waitForFunction(() => !document.body.classList.contains('portrait'));
 
+  // 菁英名牌：人站在畫面外或按鈕底下，名牌也要留在看得到的地方
+  await page.evaluate(() => __dw.start());
+  await untilEnemies(page);
+  const lost = await page.evaluate(async () => {
+    const { g } = __dw;
+    const out = [];
+    const frames = (n) => new Promise((done) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : done()); f(); });
+    for (const [x, z] of [[12, 9], [-14, -10], [6, 5], [14, 0]]) {
+      g.player.hp = g.player.hpMax = 1e6;
+      Object.assign(g.enemies[0], { relic: 'guillotine', name: '監斬官 烏剌', hp: 5000, hpMax: 5000, stun: 1e6, x: g.player.x + x, z: g.player.z + z });
+      await frames(4);
+      const e = document.querySelector('#tags .elite')?.getBoundingClientRect();
+      if (!e || e.left < 0 || e.top < 0 || e.right > innerWidth || e.bottom > innerHeight) { out.push([x, z, '出界']); continue; }
+      for (const b of document.querySelectorAll('.act, #corner button')) {
+        const q = b.getBoundingClientRect();
+        if (e.left < q.right && e.right > q.left && e.top < q.bottom && e.bottom > q.top) out.push([x, z, b.dataset.act || b.dataset.do]);
+      }
+    }
+    return out;
+  });
+  check('菁英名牌留在安全區', !lost.length, lost);
+  await shot('elite');
+
   await page.evaluate(() => __dw.start());
   await untilEnemies(page);
   check('手機死亡', await kill(page) === 'dead');
-  await page.waitForTimeout(700);
+  await armed(page);
   await shot('dead');
   check('死亡畫面不重疊', !(await overlap(page)).length, await overlap(page));
   await page.tap('section.on [data-do=restart]');

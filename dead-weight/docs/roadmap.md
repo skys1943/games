@@ -28,4 +28,4 @@
 - 鏈上掛誰、掛幾具從不影響選擇
 
 ## 目前進度與下一步
-- 規格 `spec.md`，模組介面 `contract.md`
+- 規格 `spec.md`、模組介面 `contract.md`、下一個里程碑 `m1.md`

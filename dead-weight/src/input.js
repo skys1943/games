@@ -21,8 +21,16 @@ export function createInput(canvas, root) {
   // 點一下可能比一格還短：先記著，讀走才清掉
   const tapped = { swing: false, yank: false, hurl: false };
   let tapAim = null;
+  let swinging = false; // 上一步有沒有按著掃
   let padButtons = [];
   let padNav = 0;
+  // 現在實際按著的東西（不管在哪個畫面）；三選一要等全部放開
+  const held = new Set();
+  let quietAt = 0;
+  const press = (id) => held.add(id);
+  const lift = (id) => {
+    if (held.delete(id)) quietAt = performance.now();
+  };
 
   /* ---------- 觸控元件 ---------- */
   const box = document.createElement('div');
@@ -60,6 +68,12 @@ export function createInput(canvas, root) {
     delete hold[name];
     el.classList.remove('down', 'aim');
   }
+
+  addEventListener('pointerdown', (e) => press(`p${e.pointerId}`), true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => lift(`p${e.pointerId}`), true);
+  addEventListener('keydown', (e) => press(e.code), true);
+  addEventListener('keyup', (e) => lift(e.code), true);
+  addEventListener('blur', () => held.clear());
 
   function reset() {
     keys.clear();
@@ -216,6 +230,8 @@ export function createInput(canvas, root) {
     const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected);
     if (!pad) return null;
     const down = pad.buttons.map((b) => b.pressed || b.value > 0.4);
+    if (down.some(Boolean)) press('pad');
+    else lift('pad');
     const edge = (i) => down[i] && !padButtons[i];
     const axis = (i) => (Math.abs(pad.axes[i] ?? 0) > DEAD ? pad.axes[i] : 0);
     const out = { lx: axis(0), ly: axis(1), rx: axis(2), ry: axis(3), down, edge: down.map((_, i) => edge(i)) };
@@ -293,7 +309,10 @@ export function createInput(canvas, root) {
       aim = at && unit(at.x - g.player.x, at.z - g.player.z);
     } else if (mode === 'touch') {
       const h = hold.swing;
-      if (h && (h.aim || performance.now() - h.at > HOLD)) {
+      // 正在揮的時候不等拖曳：順勢的時機看的是按下那一刻
+      const mid = g.player.act === 'sweep' || g.player.act === 'slam' || g.player.flowT != null;
+      if (h && (h.aim || mid || performance.now() - h.at > HOLD)) {
+        if (!h.fired) tapped.swing = true;
         h.fired = swing = true;
         aim = h.aim;
       }
@@ -305,14 +324,23 @@ export function createInput(canvas, root) {
     }
     aim ??= (mode !== 'mouse' && nearest(g)) || unit(mx, mz) || facing;
 
+    // 放開又馬上按下、中間沒有任何一步讀到：補一步「放開」，規則才看得出是重新按
+    const again = tapped.swing && swinging;
+    if (again) swing = false;
+    swinging = swing;
     const cmd = { mx, mz, ax: aim[0], az: aim[1], swing, yank: tapped.yank, hurl: tapped.hurl };
-    tapped.swing = tapped.yank = tapped.hurl = false;
-    tapAim = null;
+    tapped.yank = tapped.hurl = false;
+    if (!again) {
+      tapped.swing = false;
+      tapAim = null;
+    }
     return cmd;
   }
 
   return {
     get mode() { return mode; },
+    /** 手完全放開多久了（毫秒）；還按著就是 0。 */
+    get quiet() { return held.size ? 0 : performance.now() - quietAt; },
     read,
     poll,
     reset,

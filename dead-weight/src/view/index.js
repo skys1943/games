@@ -1,14 +1,15 @@
 // 〈死人很重〉畫面層入口。只讀 g 與事件，不改任何規則狀態。
 import * as THREE from 'three';
-import { SUN, SUN_FIELD, SUN_TITLE, FOG, clamp, angDiff, relicType, RELIC_COLOR, lin } from './palette.js';
+import { TAIL_COLOR, tailKind, SUN, SUN_FIELD, SUN_TITLE, FOG, clamp, angDiff, relicType, RELIC_COLOR, lin, smooth } from './palette.js';
 import { Ground } from './ground.js';
 import { Arena, makeForeground } from './arena.js';
 import { Actors } from './actors.js';
 import { Links } from './links.js';
-import { Particles, makeAsh } from './particles.js';
+import { Particles, makeAsh, CELL } from './particles.js';
 import { GroundFx, Ribbon, Numbers, G } from './overlay.js';
 import { Effects } from './effects.js';
 import { Post } from './post.js';
+import { Interp } from './interp.js';
 
 const SETTINGS = {
   high: { dpr: 2, shadow: 2048, bloom: true, ash: 340, budget: 1 },
@@ -48,6 +49,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const parts = new Particles(scene, 900);
   const ash = makeAsh(scene, SETTINGS.high.ash);
   const gfx = new GroundFx(scene, 150);
+  const warnTop = new GroundFx(scene, 40, true);
   const numbers = new Numbers(scene);
   const fx = new Effects(parts, ground, numbers, actors);
   const post = new Post(renderer);
@@ -56,10 +58,19 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const trail = new Ribbon(scene, 100, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
  float body = smoothstep(0.0, 0.5, v) * smoothstep(1.0, 0.93, v); float brk = smoothstep(age * 1.25 - 0.25, age * 1.25 + 0.15, s);
  float rim = smoothstep(0.80, 0.93, v) * smoothstep(1.0, 0.95, v);
- a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(1.9, 0.20, 0.012), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
+ // mode：0 墨筆、1 細白線（槍）、2 厚帶（盾）、3 滿火（火祭／砍鏈人）、4 膿（脹屍）、5 斷續（弓）
+ float full = mode > 2.5 && mode < 3.5 ? 1.0 : 0.0; float thick = mode > 1.5 && mode < 2.5 ? 1.0 : 0.0;
+ if (mode > 0.5 && mode < 1.5) { rim = smoothstep(0.90, 0.96, v) * smoothstep(1.0, 0.975, v); body *= smoothstep(0.55, 1.0, v) * 0.7; }
+ if (mode > 3.5 && mode < 4.5) { brk *= smoothstep(0.35, 0.7, n1(v * 14.0 + vD.x) * 0.6 + 0.35); }
+ if (mode > 4.5 && mode < 5.5) { brk *= step(0.45, fract(v * 9.0)); }
+ if (mode > 5.5) { rim = smoothstep(0.62, 0.92, v) * smoothstep(1.0, 0.96, v); thick = 1.6; }
+ a = body * brk * vD.z * (0.40 + rim * 0.55 + full * 0.35 + thick * 0.3) * k; col = mix(mix(vec3(0.022, 0.018, 0.02), tint * 0.45, max(full, mode > 5.5 ? 0.0 : thick * 0.6)), tint, max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
+  // 盾的拍擊：沿掃的外緣立起來的一堵氣牆
+  const wall = new Ribbon(scene, 100, `float s = n1(vD.x * 2.0) * 0.5 + n1(vD.x * 6.0 + vD.y * 3.0) * 0.5; a = pow(1.0 - vD.y, 0.7) * vD.z * (0.45 + 0.55 * s) * smoothstep(1.0, 0.7, vD.y + (1.0 - vD.z) * 0.5); col = mix(vec3(0.62, 0.66, 0.72), vec3(1.5), smoothstep(0.12, 0.0, vD.y)); `, 15);
   const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
- a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.2, 0.18, 0.015), 0.72);`, 5);
+ float mid = 1.0 - smoothstep(0.05, 0.09, abs(vD.y - 0.5)); float run = smoothstep(0.25, 0.95, fract(vD.x * 0.55 - t * 2.1));
+ a = (ed * 0.22 + chev * 0.16 + mid * run * 0.95 + 0.03) * vD.z; col = vec3(1.1, 0.15, 0.012);`, 5);
   const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(2.0, 0.24, 0.014); add = 0.6;`, 13);
 
   const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
@@ -76,6 +87,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   let wasMenu = null;
   let info = { calls: 0, tris: 0 };
   let titleT = 0;
+  let titleStep = 0;
+  const interp = new Interp();
 
   function applyQuality() {
     const s = SETTINGS[q];
@@ -224,7 +237,12 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     heat += (clamp(want, 0, 1) - heat) * (1 - Math.exp(-(want > heat ? 20 : 2.6) * dt));
     const h = actors.hand;
     const n = curve(c.nodes, h.x, h.y, h.z);
-    links.add(pts, n, 0.12 + heat * 0.5, 0.10 + heat * 0.95);
+    // 順勢窗口：鏈子由紅轉白，外加一圈收攏的白環，收到腳邊前按下去
+    const win = p.flowT ?? null;
+    const white = win === null ? 0 : 0.35 + 0.65 * (1 - clamp(win, 0, 1));
+    if (win !== null) gfx.add(G.MARK, p.x, p.z, 0, 1.9 + (1 - clamp(win, 0, 1)) * 1.7, 1.9 + (1 - clamp(win, 0, 1)) * 1.7, 0, 0, 3, 2.9, 2.6, 1);
+    const cool = 1 - 0.75 * clamp(p.tired || 0, 0, 1); // 累了，鏈子就暗下去
+    links.add(pts, n, (0.12 + heat * 0.5) * cool, (0.10 + heat * 0.95) * cool, 1, white);
     if (heat > 0.08) glowAlong(n, 0.24 + heat * 0.22, heat * 0.3, heat * 0.62);
     // 地上的熱光
     const N = c.nodes.length;
@@ -245,7 +263,19 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     return n;
   }
 
+  // 尾端是誰，弧光就長什麼樣。tip＝超出尾端多遠，inner＝內緣比例
+  const TRAILS = {
+    bone: { mode: 0, tip: 0.5, inner: 1, dur: 0.26, c: [1.9, 0.2, 0.012] },
+    spear: { mode: 1, tip: 2.0, inner: 1, dur: 0.24, c: [1.7, 1.75, 1.8] },
+    shield: { mode: 2, tip: 0.8, inner: 0.75, dur: 0.34, c: [0.75, 0.78, 0.84] },
+    archer: { mode: 5, tip: 0.5, inner: 0.9, dur: 0.24, c: [1.0, 0.62, 0.25] },
+    bloat: { mode: 4, tip: 0.7, inner: 0.8, dur: 0.42, c: [0.40, 0.52, 0.04] },
+    fire: { mode: 3, tip: 0.8, inner: 0.7, dur: 0.42, c: [2.6, 0.42, 0.02] },
+    butcher: { mode: 6, tip: 1.6, inner: 0.35, dur: 0.44, c: [2.2, 0.36, 0.02] },
+  };
+
   function drawTrail(g, dt) {
+    const p0 = g.player;
     const c = g.chain, N = c.nodes.length;
     for (const s of hist) s.t += dt;
     const act = g.player.act;
@@ -255,9 +285,11 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       const p = g.player;
       const e = c.nodes[N - 1], m = c.nodes[Math.max(1, Math.floor(N * 0.58))];
       const dx = e.x - p.x, dz = e.z - p.z;
-      const r1 = Math.hypot(dx, dz) + 0.5, r0 = Math.hypot(m.x - p.x, m.z - p.z);
+      const T = TRAILS[tailKind(g)];
+      const tip = T.tip + clamp(p.flow || 0, 0, 3) * 0.22; // 順勢越高，弧光越寬
+      const r1 = Math.hypot(dx, dz) + tip, r0 = Math.hypot(m.x - p.x, m.z - p.z) * T.inner;
       const ang = Math.atan2(dx, dz);
-      const k1 = 1 + 0.5 / Math.max(0.3, r1);
+      const k1 = r1 / Math.max(0.3, r1 - tip);
       const now = { x0: m.x, z0: m.z, x1: p.x + dx * k1, z1: p.z + dz * k1, y0: Math.max(0.1, m.y), y1: Math.max(0.12, e.y) };
       let d = L.on ? angDiff(ang, L.ang) : 0;
       // 掃的方向固定，掉幀跳過半圈時也不會繞錯邊
@@ -287,11 +319,20 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       L.on = false;
       if (histLive && hist[(histHead + hist.length - 1) % hist.length].t > 0.3) histLive = 0;
     }
-    const DUR = 0.26;
+    const T = TRAILS[tailKind(g)];
+    const fl = clamp((p0.flow || 0) / 3, 0, 1);
+    const DUR = T.dur + fl * 0.08;
+    trail.u.mode.value = T.mode;
+    trail.u.tint.value.set(T.c[0] + (2.6 - T.c[0]) * fl * 0.75, T.c[1] + (2.4 - T.c[1]) * fl * 0.75, T.c[2] + (2.0 - T.c[2]) * fl * 0.75);
     for (let i = 0; i < histLive; i++) {
       const s = hist[(histHead - histLive + i + hist.length * 2) % hist.length];
       if (s.t > DUR) continue;
       trail.push(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, i * 0.2, 1 - s.t / DUR);
+      if (T.mode === 2) {
+        const k = 1 - s.t / DUR, out = 1 + (1 - k) * 0.18;
+        const wx = p0.x + (s.x1 - p0.x) * out, wz = p0.z + (s.z1 - p0.z) * out;
+        wall.push(wx, 0.05, wz, wx, 1.9 * (0.5 + 0.5 * k), wz, i * 0.2, k * 0.85);
+      }
     }
   }
 
@@ -310,18 +351,21 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       if (i) u += Math.hypot(c.x - P[Math.max(0, i - stepI)].x, c.z - P[Math.max(0, i - stepI)].z);
       const k = i / (P.length - 1);
       const f = Math.min(1, k * 5, (1 - k) * 5 + 0.2);
-      path.push(c.x - dz * w, 0.055, c.z + dx * w, c.x + dz * w, 0.055, c.z - dx * w, u, f * 0.8);
+      path.push(c.x - dz * w, 0.055, c.z + dx * w, c.x + dz * w, 0.055, c.z - dx * w, u, f * (0.5 + 0.5 * k));
     }
+    const e = P[P.length - 1], b = P[Math.max(0, P.length - 3)];
+    gfx.add(G.GHOST, e.x, e.z, Math.atan2(e.x - b.x, e.z - b.z), 2.0, 2.3, 0, 0, 1.6, 0.24, 0.015, 0.75 + Math.sin(cur.t * 7) * 0.2);
   }
 
+  const WARN_LAYERS = [gfx, warnTop];
   function drawGround(g, dt) {
-    for (const w of g.warns) {
+    for (const layer of WARN_LAYERS) for (const w of g.warns) {
       const k = w.dur > 0 ? clamp(w.t / w.dur, 0, 1) : 1;
       if (w.shape === 'line') {
         const L = w.len || 4;
-        gfx.add(G.LINE, w.x + Math.sin(w.a) * L * 0.5, w.z + Math.cos(w.a) * L * 0.5, w.a, w.w || 1, L, k, 0);
-      } else if (w.shape === 'cone') gfx.add(G.CONE, w.x, w.z, w.a, w.r * 2, w.r * 2, k, (w.arc || 1) * 0.5);
-      else gfx.add(G.CIRCLE, w.x, w.z, 0, w.r * 2, w.r * 2, k, 0);
+        layer.add(G.LINE, w.x + Math.sin(w.a) * L * 0.5, w.z + Math.cos(w.a) * L * 0.5, w.a, w.w || 1, L, k, 0);
+      } else if (w.shape === 'cone') layer.add(G.CONE, w.x, w.z, w.a, w.r * 2, w.r * 2, k, (w.arc || 1) * 0.5);
+      else layer.add(G.CIRCLE, w.x, w.z, 0, w.r * 2, w.r * 2, k, 0);
     }
     for (const z of g.zones) {
       const left = z.dur - z.t;
@@ -342,7 +386,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     for (const c of g.corpses) aura(c, 3.4);
     for (const c of g.loose) {
       aura(c, 3.4);
-      if (c.dur - c.t > 0) gfx.add(G.MARK, c.x, c.z, 0, 1.9, 1.9, 0, 0, 0.75, 0.16, 0.02, 0.55 * clamp((c.dur - c.t) / 3, 0.25, 1));
+      if (c.dur - c.t > 0) gfx.add(G.MARK, c.x, c.z, 0, 1.9, 1.9, 0, 0, 0.35, 0.10, 0.03, 0.4 * clamp((c.dur - c.t) / 3, 0.25, 1));
     }
     const p = g.player;
     if (p.act !== 'dead') gfx.add(G.MARK, p.x, p.z, 0, 1.75, 1.75, 0, 0, 1.5, 0.36, 0.04, 0.85);
@@ -365,9 +409,26 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     r.sz = c.z;
   }
 
-  function drawGame(g, events, dt, opt) {
-    if (g !== game) {
-      game = g;
+  const TAIL_OPT = { tail: true }, ASH_OPT = { ash: true }, NO_OPT = {};
+
+  // 尾端腳下的招牌色光暈，加上滴膿、火焰
+  function tailMark(c, dt) {
+    const k = TAIL_COLOR[c.kind] ? c.kind : 'bone';
+    const col = TAIL_COLOR[k], w = k === 'butcher' ? 6 : 3;
+    gfx.add(G.AURA, c.x, c.z, 0, w, w, 0, 0, col[0], col[1], col[2], 0.42);
+    const jit = () => (Math.random() - 0.5) * 0.9;
+    if (k === 'fire') {
+      if (Math.random() < dt * 34) parts.emit(c.x + jit(), c.y + 0.25, c.z + jit(), 0, 1.6 + Math.random(), 0, 0.4, 0.75, 0.15, CELL.FLAME, 2.4, 0.42, 0.02, 0.95, 0.35);
+    } else if (k === 'bloat') {
+      if (Math.random() < dt * 14) parts.emit(c.x + jit(), c.y + 0.6, c.z + jit(), 0, 0.4, 0, 0.6, 0.18, 0.1, CELL.DROP, 0.26, 0.38, 0.03, 0.95, 0, 9, 0.5, 0, 0.2);
+      if (Math.random() < dt * 2.5) ground.dirt(c.x, c.z, 0.8, 0.16);
+    }
+  }
+
+  // real＝規則層的 g（只用來認「是不是新的一局」），g＝內插後的狀態
+  function drawGame(real, g, events, dt, opt) {
+    if (real !== game) {
+      game = real;
       actors.reset();
       fx.reset();
       parts.clear();
@@ -393,18 +454,20 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     for (const c of g.corpses) {
       const r = A.rec(c.id);
       if (r.fresh) { r.sx = c.x; r.sz = c.z; }
-      A.drawCorpse(c, r, px, py, pz, c.x, c.y, c.z, dt, g.t);
+      const last = c === g.corpses[g.corpses.length - 1];
+      A.drawCorpse(c, r, px, py, pz, c.x, c.y, c.z, dt, g.t, last ? TAIL_OPT : NO_OPT);
+      if (last) tailMark(c, dt);
       dragMarks(c, r, c.kind === 'butcher' ? 2.2 : c.kind === 'bloat' ? 1.4 : 0.85);
       px = c.x; py = c.y; pz = c.z;
     }
     for (const c of g.loose) {
       const r = A.rec(c.id);
       const a = c.a || 0;
-      A.drawCorpse(c, r, c.x - Math.sin(a), 0, c.z - Math.cos(a), c.x, Math.max(0.05, c.y || 0), c.z, dt, g.t, { free: true });
+      A.drawCorpse(c, r, c.x - Math.sin(a), 0, c.z - Math.cos(a), c.x, Math.max(0.05, c.y || 0), c.z, dt, g.t, ASH_OPT);
     }
     for (const c of g.thrown) {
       const r = A.rec(c.id);
-      A.drawCorpse(c, r, c.x - Math.sin(c.a), c.y, c.z - Math.cos(c.a), c.x, c.y, c.z, dt, g.t, { free: true });
+      A.drawCorpse(c, r, c.x - Math.sin(c.a), c.y, c.z - Math.cos(c.a), c.x, c.y, c.z, dt, g.t, TAIL_OPT);
     }
     for (const e of g.enemies) A.drawEnemy(e, g, dt);
     A.sweepRecs();
@@ -414,6 +477,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       const k = s.kind === 'pot' ? 'pot' : s.kind === 'axe' ? 'axe' : 'arrow';
       A.stand(s.x, s.y ?? 1, s.z, s.a || 0, k === 'axe' ? 2.3 : 1.25);
       if (k === 'axe') mulTR(A, g.t * 17);
+      A.fx.flash = s.mine ? 0.75 : 0;
+      A.setRim(TAIL_COLOR.archer, s.mine ? 1.5 : 0);
       A.fig.object(k, A.M, A.fx);
       if (k === 'arrow' && Math.random() < dt * 30) parts.emit(s.x, s.y ?? 1, s.z, 0, 0, 0, 0.25, 0.16, 0.3, 0, 0.1, 0.1, 0.1, 0.35);
     }
@@ -430,10 +495,15 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       }
       if (!glow.n) glowAlong(n, 0.32 * fx.yank, fx.yank * 0.9, fx.yank * 0.9);
     }
+    drawn[0] = p.x;
+    drawn[2] = N[N.length - 1].x;
+    drawn[3] = g.corpses.length ? g.corpses[g.corpses.length - 1].x : 0;
     fx.ambient(g, dt, N);
+    fx.drawArrows(dt, A);
     arena.occlude(g, dt);
     fx.update(dt, gfx);
     gameCamera(g, dt, opt.shake ?? 1);
+    drawn[1] = camera.position.x;
   }
 
   // 飛斧平放旋轉
@@ -449,6 +519,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const TITLE = [
     { kind: 'bone', d: 4 }, { kind: 'archer', d: 7 }, { kind: 'bone', d: 10 }, { kind: 'bloat', d: 13.2 }, { kind: 'spear', d: 16.6 }, { kind: 'shield', d: 20 },
   ];
+  TITLE.forEach((o, i) => Object.assign(o, { id: i * 3 + 1, a: 0, shield: true, hp: 1, hpMax: 1, relic: null }));
+  const TITLE_OPT = { scale: 1.6, tint: 2.1 };
   const titleNodes = [];
   for (let i = 0; i < 24; i++) titleNodes.push({ x: 0, y: 0, z: 0 });
   function titlePoint(d, t) {
@@ -457,37 +529,63 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     return [2.35 - d * 0.36 + Math.sin(d * 0.3 + 0.6) * 0.75 + sway, 4.9 - d * 0.78];
   }
 
+  // 一步 1.9 秒：先繃住、再把身體硬拖出去。回傳「實際進度 − 平均進度」，平均為零，可無限循環
+  const STRIDE_T = 1.9, STRIDE = 1.35;
+  const surge = (x) => {
+    const u = x - Math.floor(x);
+    return smooth(0.12, 0.78, u) - u;
+  };
+
   function drawTitleScene(dt) {
     titleT += dt;
     const t = titleT;
     const A = actors;
     const S = 2.25;
-    A.drawTitle(t, dt, { x: 4.3, z: 2.2 }, S, 0.75);
+    const beat = t / STRIDE_T;
+    const u = beat - Math.floor(beat);
+    const tug = smooth(0.1, 0.3, u) * (1 - smooth(0.42, 0.95, u)); // 鏈子吃力的那一瞬
+    const yaw = 0.75, wx = Math.sin(yaw), wz = Math.cos(yaw);
+    const lead = surge(beat) * STRIDE;
+    A.drawTitle(t, dt, { x: 4.3 + wx * lead, z: 2.2 + wz * lead }, S, yaw, beat, STRIDE / S, tug);
+    // 鏡頭等速跟著走 → 地面與樁牆往左後方流
+    const dist = beat * STRIDE;
+    ground.scroll.value.set(dist * wx, dist * wz, 1);
+    arena.flow(dist * wx);
+    if (Math.floor(beat) !== titleStep) {
+      titleStep = Math.floor(beat);
+      const f = titleStep % 2 ? 1 : -1;
+      fx.dust(4.3 + wx * 0.6 + f * 0.25, 2.2 + wz * 0.6, 7, 0.9, 0.55, 0.3, 0.5);
+    }
     const h = A.hand;
     for (let i = 1; i < titleNodes.length; i++) {
       const d = i * 1.0;
-      const [x, z] = titlePoint(d, t);
+      // 拉力沿鏈往後傳，越遠越晚動
+      const [x, z] = titlePoint(d - surge(beat - 0.03 - d * 0.012) * STRIDE, t);
       const n = titleNodes[i];
       const k = Math.min(1, d / 2.6);
-      n.x = h.x + (x - h.x) * k;
+      const hum = tug * Math.sin(t * 38 + d * 2) * 0.03 * (1 - k);
+      n.x = h.x + (x - h.x) * k + hum;
       n.z = h.z + (z - h.z) * k;
-      n.y = h.y * Math.pow(1 - k, 1.6) + 0.12;
+      n.y = h.y * Math.pow(1 - k, 1.9 - tug * 0.75) + 0.12 + hum;
     }
     const n = curve(titleNodes, h.x, h.y, h.z);
-    const beat = 0.62 + Math.sin(t * 1.4) * 0.1;
-    links.add(pts, n, beat + 0.18, beat * 0.5, 1.45);
-    glowAlong(n, 0.4, 0.42, 0.12);
-    for (let i = 1; i < titleNodes.length; i += 2) gfx.add(G.GLOW, titleNodes[i].x, titleNodes[i].z, 0, 3.4, 3.4, 0, 0, 1.6, 0.34, 0.04, 0.34 * (1 - i / 34));
+    const hot = 0.52 + tug * 0.26;
+    links.add(pts, n, hot + 0.18, hot * 0.5, 1.45);
+    glowAlong(n, 0.4, 0.3 + tug * 0.22, 0.1);
+    for (let i = 1; i < titleNodes.length; i += 2) gfx.add(G.GLOW, titleNodes[i].x, titleNodes[i].z, 0, 3.4, 3.4, 0, 0, 1.6, 0.34, 0.04, (0.26 + tug * 0.14) * (1 - i / 34));
     for (let i = 0; i < TITLE.length; i++) {
       const o = TITLE[i];
-      const [x, z] = titlePoint(o.d, t), [x0, z0] = titlePoint(o.d - 0.8, t);
-      const c = { id: i * 3 + 1, kind: o.kind, a: 0, shield: true, hp: 1, hpMax: 1, relic: null };
-      A.drawCorpse(c, A.titleRecs[i], x0, 0.1, z0, x, 0.1, z, dt, t, { scale: 1.6, tint: 2.1 });
+      const late = beat - 0.05 - o.d * 0.014;
+      const d = o.d - surge(late) * STRIDE;
+      const lu = late - Math.floor(late);
+      const hop = smooth(0.12, 0.26, lu) * (1 - smooth(0.26, 0.5, lu)) * 0.09; // 被扯動時頓一下
+      const [x, z] = titlePoint(d, t), [x0, z0] = titlePoint(d - 0.8, t);
+      A.drawCorpse(o, A.titleRecs[i], x0, 0.1 + hop * 2.5, z0, x, 0.1 + hop, z, dt, t, TITLE_OPT);
     }
     fx.update(dt, gfx);
     camera.up.set(0, 1, 0);
     const wide = camera.aspect > 1.2;
-    const dx = Math.sin(t * 0.13) * 0.28, dy = Math.sin(t * 0.17) * 0.1;
+    const dx = Math.sin(t * 0.13) * 0.28, dy = Math.sin(t * 0.17) * 0.1 - tug * 0.025;
     if (wide) {
       camera.position.set(0.9 + dx, 3.3 + dy, 11.6);
       tmpV.set(0.6 + dx * 0.4, 2.25, 0);
@@ -508,6 +606,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     if (menu !== wasMenu) {
       cur.ready = false;
       wasMenu = menu;
+      ground.scroll.value.set(0, 0, 0);
+      ground.keep.value = menu ? 0.8 : 0.36;
       SUN.copy(menu ? SUN_TITLE : SUN_FIELD);
       renderer.toneMappingExposure = menu ? 0.84 : 1.06;
       actors.fig.uni.uFill.value = menu ? 0.5 : 0.9;
@@ -516,7 +616,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       if (menu) {
         game = null;
         ground.clear();
-        ground.history();
         for (let d = 2; d < 22; d += 0.4) {
           const [x, z] = titlePoint(d, 0), [x1, z1] = titlePoint(d + 0.4, 0);
           ground.smear(x, z, Math.atan2(x1 - x, z1 - z), 1.6, 1.3, 0.62);
@@ -532,16 +631,20 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     gfx.begin();
     trail.begin();
     path.begin();
+    wall.begin();
+    warnTop.begin();
     glow.begin();
     const frozen = g && g.freeze > 0 ? dt * 0.25 : dt;
     if (menu) drawTitleScene(dt);
-    else drawGame(g, events, frozen, opt);
+    else drawGame(g, interp.view(g, opt.alpha ?? 1), events, frozen, opt);
     const flat = !SETTINGS[q].shadow;
     actors.fig.end();
     links.end(flat);
     gfx.end(cur.t);
     trail.end(cur.t, 1);
     path.end(cur.t);
+    wall.end(cur.t);
+    warnTop.end(cur.t);
     glow.end(cur.t);
     parts.update(frozen);
     numbers.update(dt, !menu && opt.numbers !== false);
@@ -552,9 +655,10 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     ash.u.c.value.set(camera.position.x, 4, camera.position.z - (menu ? 8 : 10));
 
     renderer.info.reset();
-    ground.flush();
+    ground.flush(menu ? 0 : dt);
     post.hurt = opt.flash === false ? fx.hurt * 0.35 : fx.hurt * 0.8;
     if (g && !menu && g.player.hp < g.player.hpMax * 0.3) post.hurt = Math.max(post.hurt, 0.25 + Math.sin(cur.t * 5) * 0.08);
+    post.vig.uniforms.from.value.set(fx.fromX, fx.fromY);
     post.flash = opt.flash === false ? 0 : fx.flash;
     post.render(scene, camera, menu ? 1 : 0);
     info = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
@@ -573,8 +677,12 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     return { x: camera.position.x + tmpV.x * t, z: camera.position.z + tmpV.z * t };
   }
 
+  // 測試用：上一次實際畫出的位置（玩家、鏡頭、鏈尾、最後一具屍體的 x）
+  const drawn = [0, 0, 0, 0];
+  const debugPose = () => drawn.slice();
+
   applyQuality();
   resize(canvas.clientWidth || 844, canvas.clientHeight || 390, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
 
-  return { resize, setQuality, render, project, pick, stats: () => info, dispose: () => renderer.dispose() };
+  return { resize, setQuality, snapshot: (g) => interp.snapshot(g), render, project, pick, stats: () => info, debugPose, dispose: () => renderer.dispose() };
 }

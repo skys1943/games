@@ -110,7 +110,7 @@ test('所有招式：節點與屍體都不瞬移、不暴衝', () => {
 
 test('掃：時間隨重量變長，左右交替，第三下是砸地', () => {
   const g = arena()
-  assert.ok(Math.abs(sweepTiming(g).dur - (0.34 + 0.035)) < 1e-9)
+  assert.ok(Math.abs(sweepTiming(g).dur - (0.34 + 0.035) * 0.76) < 1e-9) // 骨兵當尾端：快約四分之一
   const events = run(g, 150, { swing: true, ...DOWN })
   const seq = events.filter((e) => e.type === 'sweep' || e.type === 'slam')
   assert.deepEqual(seq.slice(0, 4).map((e) => e.type), ['sweep', 'sweep', 'slam', 'sweep'])
@@ -311,7 +311,7 @@ test('有空位自動鉤上死人；滿了留在地上 12 秒', () => {
   assert.equal(f.loose.length, 0)
 })
 
-test('扯過地上的死人：換掉最破的那具，「第一個」不會被換掉', () => {
+test('扯過地上的死人：他成為新尾端，最破的那具碎掉，「第一個」不會被換掉', () => {
   const g = arena(['bone', 'archer', 'bone'])
   g.corpses[2].hp = 1
   const worst = g.corpses[2].id
@@ -321,7 +321,8 @@ test('扯過地上的死人：換掉最破的那具，「第一個」不會被�
   assert.equal(g.corpses.length, 4)
   assert.equal(g.corpses.at(-1).kind, 'bloat')
   assert.ok(!g.corpses.some((c) => c.id === worst))
-  assert.ok(g.loose.some((l) => l.id === worst))
+  assert.equal(of(events, 'crumble')[0].id, worst)
+  assert.equal(g.player.tail, 'bloat')
   assert.equal(g.corpses[0].name, '第一個')
 })
 
@@ -348,6 +349,249 @@ test('槍兵在鏈尾多刺 1.4 公尺', () => {
   }
   assert.equal(at('bone'), 0)
   assert.equal(at('spear'), 1)
+})
+
+// ── 尾端那個人，決定你的招 ──
+
+const sweepHit = (kinds, kind, dz, opts = {}) => {
+  const g = arena(kinds)
+  const e = dummy(g, kind, 0, dz, { hp: 1e6, ...opts })
+  const events = run(g, 60, tap('swing'))
+  return { g, e, events }
+}
+
+test('尾端：掛上、擲掉、換屍都會立刻改變 tail，中間的人不影響招式', () => {
+  const g = arena(['fire', 'spear'])
+  assert.equal(g.player.tail, 'spear')
+  run(g, 5, tap('hurl'))
+  assert.equal(g.player.tail, 'fire')
+  killEnemy(g, dummy(g, 'archer', 0, 3))
+  assert.equal(g.player.tail, 'archer')
+  for (const k of Object.values(KINDS)) assert.ok(k.move && [...k.move].length <= 12, k.id)
+  const f = arena(['fire', 'bone'])
+  const e = dummy(f, 'bone', 0, 3.2, { hp: 1e6 })
+  run(f, 40, tap('swing'))
+  assert.equal(e.burn, 0)
+})
+
+test('尾端骨兵：同重量下掃得比別人快約四分之一', () => {
+  const bone = sweepTiming(arena(['bone'])), spear = sweepTiming(arena(['spear']))
+  assert.ok(bone.dur < spear.dur * 0.8 && bone.windup < spear.windup * 0.8)
+})
+
+test('尾端槍兵：砸地變成 1.6 倍長刺，貫穿、破盾、很窄', () => {
+  const g = arena(['bone', 'spear'])
+  const len = chainLength(g) * 1.6
+  const line = [2, 4, 6, len - 0.3].map((z) => dummy(g, 'shield', 0, z, { hp: 1e6, a: Math.PI }))
+  const side = dummy(g, 'bone', 1.4, 4, { hp: 1e6 })
+  const events = slamNow(g)
+  const slam = of(events, 'slam')[0]
+  assert.equal(slam.tail, 'spear')
+  assert.ok(Math.abs(slam.len - len) < 1e-9)
+  for (const e of line) assert.ok(!e.shield && e.hp < e.hpMax)
+  assert.equal(side.hp, side.hpMax)
+  // 刺完要縮回原長，不留拉長的鏈子
+  const tail = g.chain.nodes.at(-1)
+  assert.ok(Math.hypot(tail.x - g.player.x, tail.z - g.player.z) < chainLength(g) + 0.1)
+})
+
+test('尾端盾兵：不會被盾彈回，拍飛約 3 倍遠，撞場邊受重傷倒地', () => {
+  const blocked = sweepHit(['bone', 'shield'], 'shield', 3.6, { a: Math.PI })
+  assert.equal(of(blocked.events, 'block').length, 0)
+  assert.ok(blocked.e.hp < blocked.e.hpMax)
+  const far = (kinds) => { const { g, e } = sweepHit(kinds, 'bone', 3.6); return Math.hypot(e.x - g.player.x, e.z - g.player.z - 3.6) }
+  assert.ok(far(['bone', 'shield']) > far(['bone', 'bone']) * 2)
+  const g = arena(['bone', 'shield'])
+  g.player.z = g.arena.hh - 4.6
+  run(g, 40)
+  const e = dummy(g, 'bone', 0, 3.4, { hp: 1e6 })
+  const events = run(g, 60, tap('swing'))
+  assert.ok(of(events, 'hit').some((h) => h.id === e.id && h.source === 'wall'))
+})
+
+test('尾端弓手：掃一次灑出 5～7 支自己的箭，打遠處敵人、不傷自己', () => {
+  const g = arena(['bone', 'archer'])
+  const far = [-0.75, -0.25, 0.25, 0.75].map((a) => dummy(g, 'bone', Math.sin(a) * 8.5, Math.cos(a) * 8.5, { hp: 1e6 }))
+  const seen = new Set()
+  run(g, 60, (i, s) => { for (const o of s.shots) if (o.mine) seen.add(o.id); return { ...DOWN, swing: i === 0 } })
+  assert.ok(seen.size >= 5 && seen.size <= 7, `${seen.size} 支`)
+  assert.ok(far.some((e) => e.hp < e.hpMax))
+  assert.equal(g.player.hp, 100)
+})
+
+test('尾端脹屍：掃得慢但很痛，砸地半徑 3 公尺加毒池', () => {
+  assert.ok(sweepTiming(arena(['bloat'])).dur > sweepTiming(arena(['spear'])).dur * 1.35)
+  const g = arena(['bone', 'bloat'])
+  const e = dummy(g, 'bone', 2.8, chainLength(g), { hp: 1e6 })
+  const events = slamNow(g)
+  assert.equal(of(events, 'slam')[0].r, 3)
+  assert.ok(e.hp < e.hpMax)
+  assert.ok(g.zones.some((z) => z.kind === 'poison' && z.r === 3 && !z.foe))
+})
+
+test('尾端火祭：掃過全部點燃，砸地爆炸 2.6 公尺、多耗耐久', () => {
+  const s = sweepHit(['bone', 'fire'], 'bone', 2.3)
+  assert.ok(s.e.burn > 0)
+  const g = arena(['bone', 'fire'])
+  const hp = g.corpses.at(-1).hp
+  const e = dummy(g, 'bone', 2.3, chainLength(g), { hp: 1e6 })
+  const events = slamNow(g)
+  assert.equal(of(events, 'burst')[0].r, 2.6)
+  assert.ok(e.hp < e.hpMax && g.corpses.at(-1).hp <= hp - 2)
+})
+
+test('尾端砍鏈人：掃 300 度，砸地全場都震到', () => {
+  const g = arena(['bone', 'butcher'])
+  const a = (130 * Math.PI) / 180
+  const e = dummy(g, 'bone', -Math.sin(a) * 3.8, Math.cos(a) * 3.8, { hp: 1e6 }), f = dummy(g, 'bone', Math.sin(a) * 3.8, Math.cos(a) * 3.8, { hp: 1e6 })
+  run(g, 90, tap('swing'))
+  assert.ok(e.hp < e.hpMax && f.hp < f.hpMax)
+  const q = arena(['bone', 'butcher'])
+  const far = dummy(q, 'bone', 12, 5, { hp: 1e6 })
+  slamNow(q)
+  assert.ok(far.hp < far.hpMax)
+  assert.equal(far.act, 'down')
+})
+
+test('砸下去之後就能用扯取消；砸地途中按的扯不會被吃掉', () => {
+  const g = arena(['bone'])
+  g.player.step = 2
+  g.player.comboT = 1
+  run(g, 4, tap('swing'))
+  assert.equal(g.player.act, 'slam')
+  const events = run(g, 26, tap('yank'))
+  assert.equal(of(events, 'slam').length, 1)
+  assert.equal(of(events, 'yank').length, 1)
+  assert.ok(events.findIndex((e) => e.type === 'yank') > events.findIndex((e) => e.type === 'slam'))
+})
+
+test('連續不落空越打越痛，落空會掉', () => {
+  const g = arena(['bone'])
+  const e = dummy(g, 'bone', 0, 3.2, { hp: 1e7 })
+  const pin = (i) => { e.x = g.player.x; e.z = g.player.z + 3.2; e.stun = 0; return { swing: i % 8 < 3, ...DOWN } }
+  const hits = of(run(g, 400, pin), 'hit').filter((h) => h.source === 'sweep')
+  assert.ok(hits.at(-1).dmg > hits[0].dmg * 1.8)
+  const streak = g.player.streak
+  g.enemies = []
+  run(g, 60, { swing: true, ...DOWN })
+  assert.ok(g.player.streak < streak)
+})
+
+test('順勢：收招窗內重新按下，下一招更快更痛，最多三層', () => {
+  const g = arena(['spear'])
+  const e = dummy(g, 'bone', 0, 3.2, { hp: 1e7 })
+  let last = false
+  const events = run(g, 260, (i, s) => {
+    e.x = s.player.x; e.z = s.player.z + 3.2; e.stun = 0
+    last = !last && (s.player.flowT !== null || (s.player.act === 'idle' && i < 5))
+    return { ...DOWN, swing: last }
+  })
+  const flows = of(events, 'flow').map((f) => f.n)
+  assert.deepEqual(flows.slice(0, 5), [1, 2, 3, 3, 3])
+  assert.equal(g.player.tired, 0)
+  const base = sweepTiming(arena(['spear'])).dur
+  assert.ok(Math.abs(sweepTiming(g).dur / base - 0.8) < 1e-9)
+  g.player.inv = 0
+  hurtPlayer(g, 5, 'bone', 0, 0)
+  assert.equal(g.player.flow, 0)
+})
+
+test('順勢：按太早或按住都不算；空窗超過 0.5 秒歸零', () => {
+  const early = arena(['spear'])
+  const ev = run(early, 40, (i) => ({ ...DOWN, swing: i === 0 || i === 6 || i === 17 }))
+  assert.equal(of(ev, 'flow').length, 0)
+  const hold = arena(['spear'])
+  assert.equal(of(run(hold, 200, { ...DOWN, swing: true }), 'flow').length, 0)
+  const gap = arena()
+  gap.player.flow = 2
+  gap.player.gapT = 0
+  run(gap, 28)
+  assert.equal(gap.player.flow, 2)
+  run(gap, 5)
+  assert.equal(gap.player.flow, 0)
+})
+
+test('滿扯落地後按掃也算順勢，扯不會洗掉層數', () => {
+  const g = arena(['spear'])
+  g.player.flow = 1
+  g.player.gapT = 0
+  const ev = run(g, 40, (i, s) => ({ ...DOWN, yank: i === 0, swing: s.player.flowT !== null && i % 2 === 0 }))
+  assert.equal(of(ev, 'yank')[0].full, true)
+  assert.equal(of(ev, 'flow')[0].n, 2)
+})
+
+test('按住不放：第 4 下起越來越慢，最多慢四成，放開 0.4 秒恢復', () => {
+  const g = arena(['spear'])
+  const base = sweepTiming(g).dur
+  run(g, 60, { ...DOWN, swing: true })
+  assert.equal(g.player.tired, 0)
+  run(g, 360, { ...DOWN, swing: true })
+  assert.equal(g.player.tired, 1)
+  assert.ok(Math.abs(sweepTiming(g).dur / base - 1.4) < 1e-9)
+  run(g, 27)
+  assert.equal(g.player.tired, 0)
+})
+
+test('最高一擊記的是同一招合計', () => {
+  const g = arena(['bone', 'bone'])
+  for (let i = 0; i < 4; i++) dummy(g, 'bone', (i - 1.5) * 1.05, 2.8, { hp: 1e6 })
+  const ev = run(g, 60, tap('swing'))
+  const total = of(ev, 'hit').filter((h) => h.source === 'sweep').reduce((s, h) => s + h.dmg, 0)
+  assert.equal(g.bestHit, total)
+})
+
+test('第二波有一面盾護著兩名槍兵的小隊', () => {
+  const g = createGame({ seed: 4, wave: 2 })
+  let squad = null
+  for (let i = 0; i < 6000 && !squad; i++) {
+    g.player.hp = 100
+    step(g, DOWN)
+    const guards = g.enemies.filter((e) => e.guard)
+    if (guards.length === 2) squad = guards
+    else for (const e of g.enemies.slice()) if (e.kind !== 'shield') killEnemy(g, e)
+  }
+  assert.ok(squad)
+  assert.equal(squad[0].guard, squad[1].guard)
+  const s = g.enemies.find((e) => e.id === squad[0].guard)
+  g.enemies = [s, ...squad]
+  run(g, 100, () => { g.player.hp = 100; return DOWN })
+  for (const e of squad) assert.ok(Math.hypot(e.x - g.player.x, e.z - g.player.z) > Math.hypot(s.x - g.player.x, s.z - g.player.z) - 0.2, '槍兵要在盾後')
+})
+
+test('瞄鏈縱劈：預警標記 chain；離開就砍空卡斧；尾端盾屍替鏈子擋下', () => {
+  const setup = (kinds) => {
+    const { g, e } = bossFight(kinds)
+    g.player.x = -5
+    g.player.z = 3
+    g.chain.nodes.forEach((n, i) => { n.x = -5 + nodeDist(i); n.z = 3; n.vx = n.vz = 0 })
+    Object.assign(e, { x: -1.5, z: -1.5, a: 0, cd: 0, chainT: 0 })
+    return { g, e }
+  }
+  const stay = setup(['bone', 'spear', 'bone'])
+  let ev = run(stay.g, 90, DOWN)
+  const w = of(ev, 'warn')[0]
+  assert.ok(w.chain && w.move === 'chop')
+  assert.equal(of(ev, 'cut').length, 1)
+  // 收鏈的兩種辦法：扯、出招把鏈子甩離那條線
+  for (const key of ['yank', 'swing']) {
+    const move = setup(['bone', 'spear', 'bone'])
+    ev = run(move.g, 76, (i) => ({ ax: -1, az: 0, mx: key === 'yank' ? -1 : 0, [key]: i === 54 }))
+    assert.equal(of(ev, 'cut').length, 0, key)
+    assert.equal(move.e.act, 'stuck', key)
+  }
+  const guard = setup(['bone', 'bone', 'shield'])
+  ev = run(guard.g, 75, DOWN)
+  assert.equal(of(ev, 'cut').length, 0)
+  assert.equal(of(ev, 'saved').length, 1)
+  assert.equal(guard.e.act, 'stuck')
+})
+
+test('擲重屍或火祭砸中舉斧的頭目會打斷他', () => {
+  const { g, e } = bossFight(['bone', 'fire'])
+  Object.assign(e, { x: 0, z: g.player.z + 6, cd: 0, chainT: 1e9 })
+  const events = run(g, 60, (i, s) => ({ ...DOWN, hurl: e.act === 'windup' && s.corpses.length === 3 }))
+  assert.equal(of(events, 'interrupt').length, 1)
+  assert.equal(e.act, 'stuck')
 })
 
 test('盾屍從背後擋一次，之後掉盾；正面不擋', () => {
@@ -603,7 +847,7 @@ test('每種敵人都會預警再出手，站著不動會受傷', () => {
   }
 })
 
-function bossFight(kinds = ['bone', 'spear', 'shield']) {
+function bossFight(kinds = ['bone', 'shield', 'spear']) {
   const g = arena(kinds)
   const e = makeEnemy(g, 'butcher', 0, 0)
   g.enemies.push(e)
@@ -628,9 +872,8 @@ test('砍鏈人：縱劈砍斷鏈子，2 秒後那些屍體站起來', () => {
   assert.ok(g.corpses.length >= 1)
   assert.equal(e.act === 'attack' || e.act === 'stuck', true)
   events = run(g, 15)
-  assert.equal(e.act, 'stuck')
+  assert.equal(e.act, 'recover') // 砍中就不會卡斧；砍空才會，見「瞄鏈縱劈」
   e.cd = 1e9
-  assert.ok(Math.abs(e.actDur - 1.6) < 1e-9)
   events = run(g, 125)
   assert.equal(of(events, 'rise').length, cut.n)
   assert.ok(of(events, 'rise').every((x) => x.cut))

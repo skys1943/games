@@ -50,12 +50,13 @@ function frame(steps = 1, dt = steps / 60) {
     n++;
     if (g.phase === 'choose') chooseGear(g, 0);
     if (P.has('god')) g.player.hp = g.player.hpMax;
+    if (!menu) view.snapshot(g);
     if (!menu && !P.has('still')) step(g, window.__cmd ? window.__cmd(g, n) : bot());
   }
   if (P.has('still')) g.t += dt;
   view.render(g, menu ? [] : drain(g), dt, opt);
 }
-window.__v = { g, view, frame, opt };
+window.__v = { g, view, frame, opt, step: (cmd) => { view.snapshot(g); step(g, cmd || bot()); }, draw: (dt, alpha) => view.render(g, drain(g), dt, { ...opt, alpha }) };
 if (!P.has('manual')) {
   let last = performance.now();
   const loop = (t) => {

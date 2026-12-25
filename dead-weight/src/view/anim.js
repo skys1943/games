@@ -46,10 +46,11 @@ export function posePlayer(out, st) {
   const { act, k, ph, run, t, side } = st;
   const amt = 0.12 + run * 0.72;
   legs('player', ph, run < 0.05 ? 0.02 : amt, 0.12 + run * 0.12);
-  const breathe = Math.sin(t * 2.2) * 0.03;
+  const tired = st.tired || 0;
+  const breathe = Math.sin(t * (2.2 + tired * 4)) * (0.03 + tired * 0.09) + tired * 0.2;
   s(B.PELVIS, 0.05 + run * 0.12, 0, Math.sin(ph) * 0.05 * run);
   s(B.CHEST, 0.2 + run * 0.26 + breathe, -st.yaw * 0.1, 0);
-  s(B.HEAD, -0.12 - run * 0.16, st.yaw * 0.08, 0);
+  s(B.HEAD, -0.12 - run * 0.16 + tired * 0.3, st.yaw * 0.08, 0);
   // 右臂永遠被鏈子拉著
   s(B.UAR, -0.85, st.yaw, 0);
   s(B.LAR, -0.18);
@@ -122,21 +123,46 @@ export function posePlayer(out, st) {
   }
 }
 
-export function poseTitle(out, t) {
+// 兩節腿的反解：腳掌釘在地上，膝蓋往前彎。f＝腳在骨盆前方多遠，y＝離地高度
+function legTo(up, lo, f, y, hip, D, splay) {
+  const h = hip - y - 0.04;
+  const l1 = D.leg1, l2 = D.leg2;
+  const d = Math.min(Math.hypot(f, h), l1 + l2 - 0.002);
+  const a = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+  const k = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+  s(up, -(Math.atan2(f, h) + a) - X(B.PELVIS), 0, splay);
+  s(lo, k);
+}
+const X = (b) => P[b * 3];
+
+// 標題：身體前傾、小步硬拖。beat＝第幾步（含小數），stride＝步幅（模型尺寸），tug＝鏈子繃緊程度
+export function poseTitle(out, t, beat, stride, tug) {
   P = out;
-  // 標題：背著身拖鏈往前，重心壓低
-  legs('player', 0.9, 0.52, 0.16);
-  const b = Math.sin(t * 1.1) * 0.035;
-  s(B.PELVIS, 0.2, 0.1, 0);
-  s(B.CHEST, 0.36 + b, -0.32, -0.05);
-  s(B.HEAD, 0.02 - b, 0.42, 0.05);
-  s(B.UAR, 0.75 + b, 0.1, -0.34);
-  s(B.LAR, -0.12);
-  s(B.UAL, -0.25, 0.1, 0.3);
-  s(B.LAL, -0.75);
-  s(B.CAPE, 0.16 + Math.sin(t * 1.3) * 0.05, -0.1, 0.12 + Math.sin(t * 0.8) * 0.06);
-  s(B.CAPE2, 0.22 + Math.sin(t * 1.9 - 1) * 0.11, 0, 0.12 + Math.sin(t * 1.5) * 0.08);
-  s(B.SKIRT, 0.12 + Math.sin(t * 1.7) * 0.05, 0, 0.05);
+  const D = DIMS.player;
+  const n = Math.floor(beat), u = beat - n;
+  const go = smooth(0.12, 0.78, u); // 身體前移
+  const swing = smooth(0.04, 0.66, u); // 後腳跨出
+  const lift = Math.sin(Math.PI * swing) * 0.13;
+  const lead = 0.13; // 重心壓在腳前
+  const hip = 0.93 - tug * 0.05 + Math.sin(Math.PI * go) * 0.03;
+  const plant = (0.5 - go) * stride - lead;
+  const step = (-0.5 - go + swing * 2) * stride - lead;
+  s(B.PELVIS, 0.12, 0, (n % 2 ? 1 : -1) * Math.sin(Math.PI * go) * 0.05);
+  root(0, hip, 0);
+  const left = n % 2 === 0;
+  legTo(B.ULL, B.LLL, left ? step : plant, left ? lift : 0, hip, D, 0.05);
+  legTo(B.ULR, B.LLR, left ? plant : step, left ? 0 : lift, hip, D, -0.05);
+  const b = Math.sin(t * 1.1) * 0.02;
+  s(B.CHEST, 0.42 + tug * 0.17 + b, -0.3 - tug * 0.12, -0.05);
+  s(B.HEAD, 0.05 + tug * 0.1 - b, 0.42, 0.05);
+  s(B.UAR, 0.62 + tug * 0.32, 0.1, -0.34);
+  s(B.LAR, -0.2 + tug * 0.16);
+  s(B.UAL, -0.3 - tug * 0.35 + (left ? -1 : 1) * (go - 0.5) * 0.25, 0.1, 0.3);
+  s(B.LAL, -0.75 - tug * 0.25);
+  const lag = Math.sin((u - 0.25) * Math.PI * 2);
+  s(B.CAPE, 0.12 + lag * 0.05 + Math.sin(t * 1.3) * 0.03, -0.1, 0.1 + Math.sin(t * 0.8) * 0.05);
+  s(B.CAPE2, 0.2 + Math.sin((u - 0.45) * Math.PI * 2) * 0.1 + Math.sin(t * 1.9) * 0.05, 0, 0.1 + Math.sin(t * 1.5) * 0.07);
+  s(B.SKIRT, 0.1 + lag * 0.06, 0, 0.05);
 }
 
 export function poseEnemy(out, kind, st) {

@@ -2,10 +2,11 @@
 import { Figures, POSE_LEN, mulTR } from './figures.js';
 import { DIMS, B } from './bodies.js';
 import { posePlayer, poseTitle, poseEnemy, poseLimp } from './anim.js';
-import { clamp, angDiff, relicType, RELIC_COLOR, lin, lerp, smooth } from './palette.js';
+import { TAIL_COLOR, clamp, angDiff, relicType, RELIC_COLOR, lin, lerp, smooth } from './palette.js';
 
 const RELIC_LIN = Object.fromEntries(Object.entries(RELIC_COLOR).map(([k, v]) => [k, lin(v)]));
 const FLUNG = 14;
+const COLD = [0.30, 0.52, 0.85];
 
 function newRec() {
   return {
@@ -20,7 +21,7 @@ export class Actors {
     this.recs = new Map();
     this.free = [];
     this.stampId = 0;
-    this.fx = { flash: 0, heat: 0, life: 1, alpha: 1, r: 0, g: 0, b: 0, tint: 1 };
+    this.fx = { flash: 0, heat: 0, life: 1, alpha: 1, r: 0, g: 0, b: 0, tint: 1, rr: 0, rg: 0, rb: 0, ash: 0 };
     this.M = new Float32Array(12);
     this.M2 = new Float32Array(12);
     this.hand = { x: 0, y: 1, z: 0 };
@@ -79,9 +80,16 @@ export class Actors {
 
   setFx(flash, heat, life, alpha, relic, tint) {
     const f = this.fx;
+    f.rr = f.rg = f.rb = f.ash = 0;
     f.flash = flash; f.heat = heat; f.life = life; f.alpha = alpha; f.tint = tint;
     const c = relic ? RELIC_LIN[relic] : null;
     f.r = c ? c[0] : 0; f.g = c ? c[1] : 0; f.b = c ? c[2] : 0;
+  }
+
+  setRim(c, k) {
+    this.fx.rr = c[0] * k;
+    this.fx.rg = c[1] * k;
+    this.fx.rb = c[2] * k;
   }
 
   ease(r, rate, dt) {
@@ -144,7 +152,7 @@ export class Actors {
     const sp = Math.hypot(p.vx, p.vz);
     r.run += (clamp(sp / 5, 0, 1.1) - r.run) * (1 - Math.exp(-14 * dt));
     r.ph += dt * (3 + sp * 1.75);
-    posePlayer(r.tgt, { act: p.act, k: p.actDur > 0 ? clamp(p.actT / p.actDur, 0, 1) : 1, ph: r.ph, run: p.act === 'idle' || p.act === 'run' ? r.run : 0.4, t: g.t, yaw: chainYaw, side: p.side || 1 });
+    posePlayer(r.tgt, { act: p.act, k: p.actDur > 0 ? clamp(p.actT / p.actDur, 0, 1) : 1, ph: r.ph, run: p.act === 'idle' || p.act === 'run' ? r.run : 0.4, t: g.t, yaw: chainYaw, side: p.side || 1, tired: clamp(p.tired || 0, 0, 1) });
     this.ease(r, p.act === 'idle' || p.act === 'run' ? 16 : 30, dt);
     const flash = p.act === 'hurt' && p.actT < 0.09 ? 0.75 : 0;
     this.setFx(flash, 0.5 + heat * 0.5, p.act === 'dead' ? 0.25 : 1.25, 1, null, 1.25);
@@ -194,7 +202,8 @@ export class Actors {
     const relic = relicType(e.relic);
     const scale = S * (relic ? 1.16 : 1);
     const burn = e.burn > 0 ? 0.35 + Math.sin(g.t * 30 + e.id) * 0.15 : 0;
-    this.setFx(r.flash * 0.85, burn, 1, alpha, relic, e.kind === 'butcher' ? 1.05 : 1);
+    this.setFx(r.flash * 0.85, burn, 1, alpha, relic, e.kind === 'butcher' ? 1.05 : 0.92);
+    this.setRim(COLD, e.kind === 'butcher' ? 0.5 : 0.8); // 活人才有冷色邊光
     const jx = e.stun > 0 && !down ? Math.sin(g.t * 70) * 0.03 : 0;
     // 倒地時以身體中心為準
     const back = r.fallen * 0.95 * scale;
@@ -208,7 +217,7 @@ export class Actors {
     const D = DIMS[c.kind];
     const big = c.kind === 'butcher';
     const relic = relicType(c.relic);
-    const S = (opt.scale || 1) * D.scale * (big ? 0.86 : 0.94) * (relic ? 1.1 : 1);
+    const S = (opt.scale || 1) * D.scale * (big ? 0.86 : 0.94) * (relic ? 1.1 : 1) * (opt.tail ? 1.14 + (c.kind === 'bloat' ? 0.1 + Math.sin(t * 5) * 0.04 : 0) : 1);
     const seed = c.id % 101;
     const feet = !big && c.kind !== 'bloat' && seed % 5 > 2;
     let dx = x - px, dy = (y - py) * 0.7, dz = z - pz;
@@ -258,10 +267,46 @@ export class Actors {
     if (c.hp < r.hp - 0.01) r.flash = 0.55;
     r.hp = c.hp ?? r.hp;
     this.setFx(r.flash, c.fresh > 0 ? 0.5 : 0, c.fresh > 0 ? 0.9 : 0.25, opt.alpha ?? 1, relic, lerp(1.0, 0.72, hurt) * (opt.tint || 1));
+    if (opt.tail) {
+      this.setRim(TAIL_COLOR[c.kind] || TAIL_COLOR.bone, c.kind === 'fire' || c.kind === 'butcher' ? 0.9 : 1.7);
+      this.fx.tint *= c.kind === 'bone' ? 1.7 : 1.4;
+      if (c.kind === 'fire') this.fx.life = 1.5;
+    } else if (opt.ash) {
+      // 地上的死人：壓平、蒙上一層灰
+      this.fx.ash = relic ? 0.3 : 0.86;
+      this.fx.life = 0;
+      const M = this.M;
+      M[4] *= 0.62; M[5] *= 0.62; M[6] *= 0.62;
+      M[7] = 0.09 * S;
+    }
     const o = this.drawHuman(c.kind, r, relic, c.kind === 'spear', sg);
-    if (o >= 0 && c.kind === 'shield' && !c.shield) this.fig.hideBone(o, B.OFF);
+    if (o >= 0 && opt.tail && !relic) this.signature(c, o, sg);
+    if (o >= 0 && c.kind === 'shield' && !c.shield && !opt.tail) this.fig.hideBone(o, B.OFF);
     r.sp = sp;
     r.axx = ax; r.axz = az;
+  }
+
+  // 尾端的招牌：長槍直指外側、大盾朝外、箭袋散開
+  signature(c, o, sg) {
+    const d = this.fig.data, M = this.M, N = this.M2;
+    if (c.kind === 'spear') mulTR(d, o + B.WEAPON * 12, M, 0, 0.04, sg * 0.75, 0.1, sg > 0 ? 0 : Math.PI, 0, 0);
+    else if (c.kind === 'shield') {
+      mulTR(N, 0, M, 0, 0, sg * 0.75, 0.1, (-sg * Math.PI) / 2, 0, 0);
+      const k = c.shield === false ? 0.8 : 1.2;
+      for (let i = 0; i < 12; i++) d[o + B.OFF * 12 + i] = N[i] * (i % 4 === 3 ? 1 : k);
+    } else if (c.kind === 'archer') {
+      for (let i = 0; i < 6; i++) {
+        const a = (i - 2.5) * 0.24;
+        mulTR(N, 0, M, 0, Math.sin(a) * 0.35, sg * (0.35 + Math.cos(a) * 0.35), 0.1, (-sg * Math.PI) / 2, 0, 0);
+        // 箭身（局部 z）往兩側攤開成扇形
+        for (let q = 0; q < 12; q += 4) {
+          const x = N[q], z = N[q + 2];
+          N[q] = x * Math.cos(a) - z * Math.sin(a);
+          N[q + 2] = z * Math.cos(a) + x * Math.sin(a);
+        }
+        this.fig.object('arrow', N, this.fx);
+      }
+    }
   }
 
   drawFlung(dt, t, ground) {
@@ -289,10 +334,10 @@ export class Actors {
     }
   }
 
-  drawTitle(t, dt, at, scale, yaw) {
+  drawTitle(t, dt, at, scale, yaw, beat, stride, tug) {
     const r = this.player;
-    poseTitle(r.tgt, t);
-    this.ease(r, 10, dt);
+    poseTitle(r.tgt, t, beat, stride, tug);
+    r.cur.set(r.tgt);
     this.setFx(0, 0.72 + Math.sin(t * 1.4) * 0.12, 1.1, 1, null, 1.15);
     this.stand(at.x, 0, at.z, yaw, scale);
     this.readHand(this.fig.human('player', this.M, r.cur, this.fx));

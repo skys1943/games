@@ -9,6 +9,14 @@ export const STEPS = [
     text: { mouse: '按住 **左鍵**，拿他掃過去。第三下會砸地', touch: '按住 **掃**，拿他掃過去。第三下會砸地', pad: '按住 **RT**，拿他掃過去。第三下會砸地' },
   },
   {
+    id: 'flow',
+    text: {
+      mouse: '甩到底的瞬間再按一次 **左鍵**，順勢更快更痛。按著不放會累',
+      touch: '甩到底的瞬間再按一次 **掃**，順勢更快更痛。按著不放會累',
+      pad: '甩到底的瞬間再按一次 **RT**，順勢更快更痛。按著不放會累',
+    },
+  },
+  {
     id: 'hook',
     text: { mouse: '殺一個人。鉤子會把他也掛上來', touch: '殺一個人。鉤子會把他也掛上來', pad: '殺一個人。鉤子會把他也掛上來' },
   },
@@ -22,7 +30,7 @@ export const STEPS = [
   },
   {
     id: 'hurl',
-    text: { mouse: '**右鍵** 擲：把最尾端那具扔出去，落地就爆', touch: '按 **擲**：把最尾端那具扔出去，落地就爆', pad: '**RB** 擲：把最尾端那具扔出去，落地就爆' },
+    text: { mouse: '尾端那個人，決定你的招。**右鍵** 擲掉他，就換下一個', touch: '尾端那個人，決定你的招。**擲** 掉他，就換下一個', pad: '尾端那個人，決定你的招。**RB** 擲掉他，就換下一個' },
   },
 ];
 
@@ -41,6 +49,8 @@ export function createTutorial(saved, onChange) {
   const check = {
     move: () => walked >= WALK,
     sweep: (g, has) => has('sweep') || has('slam'),
+    // 規則還沒有順勢時直接跳過
+    flow: (g, has) => g.player.flow === undefined || g.player.flow > 0 || has('flow'),
     hook: (g, has) => has('hook') || g.corpses.length >= 2,
     yank: (g, has, events) => events.some((e) => e.type === 'yank' && e.full),
     hurl: (g, has) => has('hurl'),

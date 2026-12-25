@@ -1,8 +1,9 @@
 // 傷害結算：鏈子打人、敵人受傷與死亡、玩家受傷。
-import { CHAIN, DAMAGE, GROWTH, PLAYER } from './data.js'
-import { bounceChain, chainLength, nodeDist } from './chain.js'
+import { CHAIN, DAMAGE, FLOW, GROWTH, PLAYER } from './data.js'
+import { bounceChain, chainLength, nodeDist, tailMove } from './chain.js'
 import { claimBody, crumbleBroken, wearCorpse } from './corpses.js'
-import { addZone } from './burst.js'
+import { addZone, breakShields } from './burst.js'
+import { shootMine } from './hazards.js'
 import { angleOf, clamp, emit, hasGear, rand, segDist, wrap } from './util.js'
 
 export const isBoss = (e) => e.kind === 'butcher'
@@ -79,13 +80,14 @@ export function updateStreak(g, dt) {
   p.power = growth(g)
 }
 
-/** 連擊與殺人數的成長倍率，所有傷害都吃 */
-export const growth = (g) => (1 + GROWTH.perStreak * g.player.streak) * (1 + GROWTH.perKill * g.kills)
+/** 連擊、殺人數與順勢的倍率，所有傷害都吃 */
+export const growth = (g) => (1 + GROWTH.perStreak * g.player.streak) * (1 + GROWTH.perKill * g.kills) * FLOW.mul[g.player.flow]
 
 export function finishStrike(g, strike) {
   if (!strike || strike.done) return
   strike.done = true
-  addStreak(g, strike.n)
+  g.bestHit = Math.max(g.bestHit, Math.round(strike.dmg)) // 同一招合計，和畫面大字一致
+  if (!strike.byHold || strike.n === 0) addStreak(g, strike.n) // 按住不放不累積連擊
   if (strike.n >= 3) emit(g, 'multi', g.player.x, g.player.z, { n: strike.n, dmg: Math.round(strike.dmg), source: strike.type })
 }
 
@@ -111,6 +113,7 @@ export function executes(g, e) {
 export function strikeChain(g, strike) {
   const p = g.player, { nodes } = g.chain
   const yank = strike.type === 'yank'
+  const tail = yank ? {} : tailMove(g)
   const redhot = hasGear(g, 'redhot')
   for (const e of g.enemies.slice()) {
     if (strike.hit.has(e.id) || e.hp <= 0 || e.y < -0.8) continue
@@ -130,30 +133,30 @@ export function strikeChain(g, strike) {
       dirZ = mid.vz / v
     } else continue
     strike.hit.add(e.id)
-    // 槍尖穿盾：盾兵擋得住屍體，擋不住掛在鏈尾的槍
-    const pierce = body && body.c.kind === 'spear' && body.i === g.corpses.length - 1
-    if (!yank && !pierce && shieldBlocks(g, e)) {
+    if (!yank && !tail.noBounce && shieldBlocks(g, e)) {
       emit(g, 'block', e.x, e.z, { id: e.id })
       strike.blocked = true
       continue
     }
     const out = angleOf(e.x - p.x, e.z - p.z)
-    const knock = (yank ? 6 : 8.5) * (body ? clamp(0.75 + 0.25 * body.c.weight, 0.9, 1.6) : 0.7)
+    const knock = (yank ? 6 : 8.5) * (body ? clamp(0.75 + 0.25 * body.c.weight, 0.9, 1.6) : 0.7) * (tail.knock ?? 1)
     const heavy = body && body.c.weight >= 2 && !yank
-    const burn = redhot || (body && body.c.kind === 'fire') ? 2.5 : 0
-    const alive = damageEnemy(g, e, dmg, {
+    const burn = redhot || tail.ignite ? 2.5 : 0
+    const limp = yank ? 0 : p.tired // 累了：打得到，但壓不住人
+    const alive = damageEnemy(g, e, dmg * (tail.dmg ?? 1) * (1 - 0.3 * limp), {
       source: strike.type, burn, crit: yank || (body && body.c.fresh > 0), n: strike.n + 1,
-      kx: (dirX * 0.65 + Math.sin(out) * 0.5) * knock, kz: (dirZ * 0.65 + Math.cos(out) * 0.5) * knock,
-      stun: 0.42, down: yank ? 0.9 : heavy ? 0.7 : 0,
+      kx: (dirX * 0.65 + Math.sin(out) * 0.5) * knock * (1 - 0.6 * limp), kz: (dirZ * 0.65 + Math.cos(out) * 0.5) * knock * (1 - 0.6 * limp),
+      stun: 0.42 * (1 - limp), down: yank ? 0.9 : heavy ? 0.7 : 0,
     })
     countHit(g, strike, alive)
+    if (tail.knock && !isBoss(e)) { e.launched = 0.6; if (e.big) { e.stun = 0.5; e.act = 'hurt'; e.actT = 0; e.actDur = 0.5; removeWarns(g, e.id) } }
     if (body) wearCorpse(g, body.c)
     if (e.hp <= 0) continue
     if (yank && !isBoss(e) && body) hold(e, body.c, 0.3, true)
     else if (!yank && body && hasGear(g, 'barbs') && !e.big && rand(g) < 0.45) hold(e, body.c, 1.2, false)
     if (yank && isBoss(e)) e.toppled = true
   }
-  if (strike.type === 'sweep') leaveTrail(g, strike)
+  if (strike.type === 'sweep') { leaveTrail(g, strike); if (tail.arrows) scatterArrows(g, strike, tail.arrows) }
   crumbleBroken(g)
   if (strike.blocked) staggerPlayer(g)
 }
@@ -201,6 +204,22 @@ function touchingChain(g, e, limit) {
   return false
 }
 
+/** 弓手當尾端：沿弧線每隔一段往外射一支 */
+function scatterArrows(g, strike, count) {
+  const p = g.player, m = g.chain.move, c = g.corpses.at(-1)
+  if (!m || m.type !== 'sweep') return
+  strike.arrows ??= 0
+  const rel = m.side * wrap(angleOf(c.x - p.x, c.z - p.z) - m.a) // 由 +半弧 掃到 −半弧
+  if (m.t < m.windup) return
+  while (strike.arrows < count) {
+    const at = m.arc / 2 - (m.arc * (strike.arrows + 0.5)) / count
+    if (rel > at) return
+    const a = m.a + m.side * at
+    shootMine(g, p.x + Math.sin(a) * chainLength(g) * 0.8, p.z + Math.cos(a) * chainLength(g) * 0.8, a, DAMAGE.sweep * 0.8 * chainPower(g, c))
+    strike.arrows++
+  }
+}
+
 /** 燃燼長槍：弧線留火 */
 function leaveTrail(g, strike) {
   for (const c of g.corpses) {
@@ -212,36 +231,44 @@ function leaveTrail(g, strike) {
   }
 }
 
-/** 砸地：一次結算前方長條；斷頭閘讓尾端多一個大圓 */
+/** 砸地：前方長條，加上尾端那具與名器給的圓形範圍 */
 export function slamImpact(g, strike, a) {
-  const p = g.player
-  const len = chainLength(g) + (g.corpses.at(-1)?.kind === 'spear' ? 1.4 : 0)
-  const w = DAMAGE.slamHalfWidth
+  const p = g.player, tail = tailMove(g)
+  const len = chainLength(g) * (tail.thrust ?? 1)
+  const w = tail.slamW ?? DAMAGE.slamHalfWidth
   const bx = p.x + Math.sin(a) * len, bz = p.z + Math.cos(a) * len
   const blade = g.corpses.find((c) => c.relic === 'guillotine')
-  emit(g, 'slam', bx, bz, { a, len, w: w * 2, weight: p.weight })
+  const r = Math.max(tail.slamR ?? 0, blade ? 2.4 : 0) * (blade && tail.slamR ? 1.35 : 1)
+  emit(g, 'slam', bx, bz, { a, len, w: w * 2, weight: p.weight, tail: p.tail, r })
+  if (r) breakShields(g, bx, bz, r)
   for (const e of g.enemies.slice()) {
-    if (strike.hit.has(e.id) || e.y < -0.8) continue
+    if (strike.hit.has(e.id) || e.y < -0.8 || e.hp <= 0) continue
     const { d, t } = segDist(e.x, e.z, p.x, p.z, bx, bz)
-    const atTail = blade && Math.hypot(e.x - bx, e.z - bz) < 2.4 + e.r
-    if (d > w + e.r && !atTail) continue
+    const direct = d < w + e.r || (r > 0 && Math.hypot(e.x - bx, e.z - bz) < r + e.r)
+    if (!direct && !tail.quake) continue
     strike.hit.add(e.id)
-    const i = clamp(Math.floor((t * len - CHAIN.base) / CHAIN.per), 0, g.corpses.length - 1)
+    const i = clamp(Math.floor(((t * len) / (tail.thrust ?? 1) - CHAIN.base) / CHAIN.per), 0, g.corpses.length - 1)
     const c = g.corpses[i] || null
-    if (e.shield) {
+    if (direct && e.shield) {
       e.shield = false
       emit(g, 'shieldBreak', e.x, e.z, { id: e.id })
     }
-    const kill = blade && executes(g, e)
-    const dmg = kill ? e.hp : DAMAGE.slam * chainPower(g, c) * (0.7 + 0.5 * t)
+    const dmg = DAMAGE.slam * chainPower(g, c) * (0.7 + 0.5 * t) * (tail.slamMul ?? 1) * (direct ? 1 : tail.quake)
     const out = angleOf(e.x - p.x, e.z - p.z)
-    const done = damageEnemy(g, e, dmg, {
-      source: 'slam', crit: !!kill, n: strike.n + 1, kx: Math.sin(out) * 6, kz: Math.cos(out) * 6, down: 1.1,
-      burn: hasGear(g, 'redhot') || c?.kind === 'fire' ? 2.5 : 0,
+    const kill = blade && direct && executes(g, e)
+    const done = damageEnemy(g, e, kill ? e.hp : dmg, {
+      source: 'slam', crit: !!kill, n: strike.n + 1, kx: Math.sin(out) * 6, kz: Math.cos(out) * 6, down: direct ? 1.1 : 0.6,
+      burn: hasGear(g, 'redhot') || tail.ignite ? 2.5 : 0,
     })
     countHit(g, strike, done)
-    if (c) wearCorpse(g, c, 1.5)
-    if (blade && executes(g, e)) damageEnemy(g, e, e.hp, { source: 'slam', crit: true })
+    if (c && direct) wearCorpse(g, c, 1.5)
+    if (blade && direct && executes(g, e)) damageEnemy(g, e, e.hp, { source: 'slam', crit: true })
+  }
+  const last = g.corpses.at(-1)
+  if (tail.slamPool) addZone(g, 'poison', bx, bz, r, 4)
+  if (tail.slamWear) {
+    emit(g, 'burst', bx, bz, { kind: 'fire', relic: null, r })
+    wearCorpse(g, last, tail.slamWear)
   }
   crumbleBroken(g)
 }
@@ -264,7 +291,8 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false } = {}) {
   const p = g.player
   if (p.inv > 0 || p.hp <= 0 || g.phase === 'dead' || g.phase === 'win') return false
   const behind = Math.abs(wrap(angleOf(x - p.x, z - p.z) - p.a)) > Math.PI / 3
-  const guard = behind && g.corpses.find((c) => c.shield)
+  const last = g.corpses.at(-1)
+  const guard = behind && last?.shield ? last : null
   if (guard) {
     guard.shield = false
     p.inv = PLAYER.hurtInv
@@ -277,6 +305,7 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false } = {}) {
   p.hp = Math.max(0, p.hp - dmg)
   p.inv = PLAYER.hurtInv
   p.streak = Math.floor(p.streak * 0.7)
+  p.flow = 0
   emit(g, 'hurt', p.x, p.z, { dmg, hp: p.hp })
   if (p.hp <= 0) {
     p.act = 'dead'

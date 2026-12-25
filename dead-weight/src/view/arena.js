@@ -118,6 +118,32 @@ function outskirts(hw, hh) {
   return m;
 }
 
+// 標題專用的背景樁牆：可左右接續循環，鏡頭跟著人走時往左流
+const LOOP = 38.44;
+function titleRow() {
+  const m = new Mesher();
+  const r = rng(31);
+  for (let x = 0; x < LOOP - 0.1; x += 0.62) {
+    if (r() < 0.13) continue;
+    const h = 1.3 + r() * 1.3, z = -13.3 + (r() - 0.5) * 0.5;
+    m.cyl(0, 0.02, 0.13 + r() * 0.06, h, 5, { p: [x, h / 2, z], r: [(r() - 0.5) * 0.35, 0, (r() - 0.5) * 0.35], c: r() < 0.5 ? W : W2, rough: 0.02 });
+    if (r() < 0.09) m.ball(0, 0.13, 0.15, 0.15, { p: [x, h + 0.02, z], c: BONE });
+  }
+  for (let i = 0; i < 22; i++) {
+    const s = 0.3 + r() * 0.8;
+    m.box(0, s * 1.7, s, s * 1.2, { p: [r() * LOOP, s * 0.3, -14.1 - r() * 4], r: [r() * 0.5, r() * 6, r() * 0.5], c: r() < 0.5 ? ST : ST2, rough: 0.09 });
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = 3 + i * 6.4 + r() * 1.6, z = -18.5 - r() * 6;
+    if (i % 3 === 1) {
+      m.cyl(0, 0.08, 0.12, 6.4, 5, { p: [x, 3.2, z], c: W, rough: 0.02 });
+      m.cyl(0, 1.0, 1.0, 0.12, 12, { p: [x, 6.4, z], c: W, open: true, rough: 0 });
+      hanged(m, x + 0.8, 6.3, z, r() * 6, 0.95);
+    } else PROPS.gallows(m, { x, z, a: 0 }, r);
+  }
+  return m;
+}
+
 // 遠景城牆：平塗剪影，兩層，越遠越淡
 function skyline() {
   const g = new THREE.Group();
@@ -277,6 +303,15 @@ export class Arena {
     this.out.castShadow = true;
     this.out.receiveShadow = true;
     scene.add(this.out, skyline(), sky());
+    const row = titleRow().build(false);
+    this.rows = [0, 1, 2].map(() => {
+      const o = new THREE.Mesh(row, this.mat);
+      o.castShadow = true;
+      o.frustumCulled = false;
+      o.visible = false;
+      scene.add(o);
+      return o;
+    });
     this.key = '';
     // 道具各自淡出：頂點帶編號，著色器用網點溶掉
     this.fades = new Float32Array(16).fill(1);
@@ -341,7 +376,14 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
     }
   }
 
+  flow(x) {
+    const s = ((x % LOOP) + LOOP) % LOOP;
+    this.rows.forEach((o, i) => { o.position.x = -36 - s + i * LOOP; });
+  }
+
   update(menu, flat) {
+    this.out.visible = !menu;
+    for (const o of this.rows) o.visible = menu;
     if (this.props) {
       this.props.visible = !menu;
       this.propShadow.visible = !menu && flat;

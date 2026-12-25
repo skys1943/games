@@ -38,7 +38,7 @@ export class Links {
   begin() { this.n = 0; }
 
   // pts：Float32Array 每點 (x,y,z)；heat(s 0..1) 給熱度
-  add(pts, count, h0, h1, scale = 1) {
+  add(pts, count, h0, h1, scale = 1, white = 0) {
     let left = 0;
     const m = this.mesh.instanceMatrix.array;
     let total = 0;
@@ -68,6 +68,7 @@ export class Links {
         m[o + 12] = px; m[o + 13] = Math.max(0.05, py); m[o + 14] = pz; m[o + 15] = 1;
         const k = (run + left) / (total || 1);
         heatColor(h0 + (h1 - h0) * k + (flip ? 0.03 : -0.02), this.col);
+        for (let q = 0; q < 3; q++) this.col[q] += white * (2.6 - q * 0.25);
         this.heat.array.set(this.col, this.n * 3);
         this.n++;
         left += gap;

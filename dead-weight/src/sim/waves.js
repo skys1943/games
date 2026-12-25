@@ -1,7 +1,7 @@
 // 波次、頭目登場、三選一、勝利後的二十秒。
 import { ARENA, GEAR, PLAYER, RELICS } from './data.js'
 import { applyCap } from './corpses.js'
-import { makeEnemy, spawnEnemy } from './enemies.js'
+import { makeEnemy, spawnEnemy, spawnSquad } from './enemies.js'
 import { emit, rand, shuffle } from './util.js'
 
 /**
@@ -10,10 +10,10 @@ import { emit, rand, shuffle } from './util.js'
  */
 export const WAVES = [
   { groups: [{ bone: 10 }], max: 5, gap: 0.8, hp: 1 },
-  { groups: [{ bone: 5 }, { bone: 8, spear: 7 }], max: 7, gap: 0.7, hp: 1.6, elite: true },
-  { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 8, gap: 0.65, hp: 3, thin: 2, elite: true },
-  { groups: [{ bone: 7, archer: 2 }, { bloat: 1 }, { bone: 12, spear: 5, shield: 4, archer: 5, bloat: 3, fire: 2 }], max: 14, gap: 0.4, hp: 5, thin: 2, dmg: 1.2, pack: 4, elite: true },
-  { groups: [{ bone: 16 }, { bone: 30, spear: 6, shield: 6, archer: 7, bloat: 4, fire: 6 }], max: 24, gap: 0.2, hp: 8, thin: 2.6, dmg: 1.45, pack: 5 },
+  { groups: [{ bone: 4 }, { bone: 3, spear: 2 }, { squad: 1 }, { bone: 4, spear: 2 }, { squad: 1 }], max: 7, gap: 0.65, hp: 1.8, dmg: 1.1, elite: true },
+  { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 9, gap: 0.6, hp: 3.4, thin: 2.2, dmg: 1.2, elite: true },
+  { groups: [{ bone: 7, archer: 2 }, { bloat: 1 }, { bone: 12, spear: 3, shield: 3, squad: 2, archer: 5, bloat: 3, fire: 2 }], max: 16, gap: 0.35, hp: 7, thin: 3, dmg: 1.6, pack: 5, elite: true },
+  { groups: [{ bone: 18 }, { bone: 36, spear: 4, shield: 4, squad: 3, archer: 7, bloat: 4, fire: 6 }], max: 28, gap: 0.18, hp: 13, thin: 4, dmg: 2, pack: 6 },
 ]
 const LAP_TIME = 20
 
@@ -67,6 +67,7 @@ export function updateWaves(g, dt) {
   if (s.queue.length && s.t <= 0 && g.enemies.length < w.max) {
     const kind = s.queue.shift()
     const opts = { hpMul: kind === 'bone' ? w.thin || w.hp : w.hp, dmgMul: w.dmg || 1 }
+    if (kind === 'squad') { spawnSquad(g, opts); s.t = w.gap * 3; return }
     const first = spawnEnemy(g, kind, opts)
     // 後期骨兵成群湧入，讓長鏈一次掃到一整排
     for (let i = 1; i < (w.pack || 1) && kind === 'bone' && first.act === 'spawn' && s.queue[0] === 'bone'; i++) {

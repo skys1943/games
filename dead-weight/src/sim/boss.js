@@ -10,10 +10,10 @@ import { angleOf, collideWorld, dist, emit, rand, turnTo } from './util.js'
 const CHAIN_WINDUP = 1.05 // 瞄鏈子時舉得比較久，讓你來得及收鏈
 const DEG = Math.PI / 180
 const MOVES = {
-  cleave: { windup: 0.7, attack: 0.2, recover: 0.7, dmg: 20, warn: { shape: 'cone', r: 4.0, arc: 160 * DEG } },
-  chop: { windup: 0.85, attack: 0.14, recover: 0.7, dmg: 28, warn: { shape: 'line', len: 7.5, w: 1.6 } },
-  charge: { windup: 0.7, attack: 0.75, recover: 0.6, dmg: 18, warn: { shape: 'line', len: 10.5, w: 2.2 } },
-  axe: { windup: 0.75, attack: 1.7, recover: 0.5, dmg: 18, warn: { shape: 'line', len: 9.5, w: 2.4 } },
+  cleave: { windup: 0.78, attack: 0.2, recover: 0.7, dmg: 26, warn: { shape: 'cone', r: 4.0, arc: 160 * DEG } },
+  chop: { windup: 0.92, attack: 0.14, recover: 0.7, dmg: 34, warn: { shape: 'line', len: 7.5, w: 1.6 } },
+  charge: { windup: 0.85, attack: 0.75, recover: 0.6, dmg: 26, warn: { shape: 'line', len: 10.5, w: 2.2 } },
+  axe: { windup: 0.9, attack: 1.7, recover: 0.5, dmg: 24, warn: { shape: 'line', len: 9.5, w: 2.4 } },
 }
 const CHAIN_CHOP = [6, 8] // 每隔幾秒瞄一次鏈子
 const STUCK = 1.6, TOPPLE = 1.6, TOPPLE_CD = 6
@@ -34,16 +34,16 @@ export function updateBoss(g, e, dt) {
   // 殘兵持續進場，讓你有新的屍體可以掛
   if (e.minionT <= 0 && g.phase === 'play') {
     e.minionT = e.phase === 2 ? 11 : 13
-    const list = e.phase === 2 ? ['bone', 'bone', 'fire', 'bloat'] : ['bone', 'bone', 'shield', 'spear']
-    if (g.enemies.length < 6) for (const k of list) spawnEnemy(g, k, { fromEdge: rand(g) < 0.5, hpMul: k === 'bone' ? 3 : 5, dmgMul: 1.4 })
+    const list = e.phase === 2 ? ['bone', 'bone', 'fire', 'bloat'] : ['bone', 'bone', 'shield', 'fire']
+    if (g.enemies.length < 6) for (const k of list) spawnEnemy(g, k, { fromEdge: rand(g) < 0.5, hpMul: k === 'bone' ? 4 : 8, dmgMul: 1.8 })
   }
   e.joltCd = Math.max(0, (e.joltCd || 0) - dt)
   if (e.jolted) {
     e.jolted = false
     if (e.act === 'windup' && e.joltCd <= 0) {
-      e.joltCd = 3.5
+      e.joltCd = 2.5
       removeWarns(g, e.id)
-      setAct(e, 'recover', 1.0)
+      setAct(e, 'stuck', 1.2)
       emit(g, 'interrupt', e.x, e.z, { id: e.id })
       return
     }
@@ -149,8 +149,8 @@ function chop(g, e, m) {
   const node = chainCrossing(g, e.x, e.z, bx, bz, m.warn.w / 2)
   // 扯的時候鏈子繃緊在飛，砍不到；看準時機可以保住鏈
   if (node < 0 || g.chain.move?.type === 'yank') return
-  // 盾屍會替整條鏈吃下這一斧：掉盾、鏈子不斷，斧頭照樣卡住
-  const guard = g.corpses.find((c) => c.shield)
+  // 尾端是盾屍時，會替整條鏈吃下這一斧：掉盾、鏈子不斷，斧頭照樣卡住
+  const guard = g.corpses.at(-1)?.shield ? g.corpses.at(-1) : null
   if (guard) {
     guard.shield = false
     emit(g, 'saved', guard.x, guard.z, { id: guard.id })

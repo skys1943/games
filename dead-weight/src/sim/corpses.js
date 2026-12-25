@@ -22,7 +22,9 @@ export function makeCorpse(g, kind, opts = {}) {
 
 /** 接到鏈尾。silent＝開局配置，不發事件 */
 export function attach(g, corpse, { silent = false } = {}) {
-  g.corpses.push(corpse)
+  // 勝利後砍鏈人固定當尾端，讓你一路甩著他
+  if (g.phase === 'victoryLap' && g.corpses.at(-1)?.kind === 'butcher') g.corpses.splice(-1, 0, corpse)
+  else g.corpses.push(corpse)
   corpse.flying = true
   if (hasGear(g, 'freshhook') && !silent) corpse.fresh = 3
   resizeChain(g)
@@ -105,15 +107,17 @@ export function claimBody(g, e) {
 /** 最破的那具；「第一個」只有在他是唯一一具時才能換掉（空棺） */
 export function weakestIndex(g) {
   let best = -1, worst = Infinity
+  const plain = g.corpses.some((c) => !c.relic && !c.forever && c.kind !== 'butcher')
   g.corpses.forEach((c, i) => {
     if (c.kind === 'butcher' || (c.forever && g.corpses.length > 1)) return
+    if (plain && c.relic) return // 還有普通屍體時，不會拿名器去換
     const v = c.hp / c.hpMax
     if (v < worst) { worst = v; best = i }
   })
   return best
 }
 
-/** 扯過地上的屍體：有空位就鉤上，滿了就換掉最破的 */
+/** 扯過地上的屍體：有空位就鉤上，滿了就接成新尾端，最破的那具碎掉 */
 export function grabAlong(g, ax, az, bx, bz) {
   const p = g.player
   for (let i = g.loose.length - 1; i >= 0; i--) {
@@ -128,12 +132,9 @@ export function grabAlong(g, ax, az, bx, bz) {
     if (w < 0) continue
     g.loose.splice(i, 1)
     const old = detach(g, w)
-    g.grabbed.add(old.id)
     g.grabbed.add(l.id)
-    old.x = l.x
-    old.z = l.z
-    dropLoose(g, old)
-    attach(g, fromLoose(g, l))
+    attach(g, fromLoose(g, l)) // 他成為新的尾端
+    crumble(g, old, 1)
     emit(g, 'swap', l.x, l.z, { id: l.id, kind: l.kind })
     return // 一次扯最多換一具，不會連續換亂
   }

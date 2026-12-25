@@ -1,7 +1,7 @@
 // 小兵與菁英的行為。頭目在 boss.js。
-import { ARENA, DAMAGE, KINDS, MAX_ATTACKERS, PLAYER, RELICS } from './data.js'
+import { ARENA, DAMAGE, KINDS, MAX_ATTACKERS, PLAYER, RELICS, WALL } from './data.js'
 import { addZone } from './burst.js'
-import { damageEnemy, growth, hurtPlayer, isBoss, removeWarns } from './combat.js'
+import { damageEnemy, chainPower, growth, hurtPlayer, isBoss, removeWarns } from './combat.js'
 import { addWarn, shootArrow, shootPot } from './hazards.js'
 import { angleOf, clamp, collideWorld, dist, emit, nextId, rand, randRange, segDist, turnTo, wrap } from './util.js'
 import { updateBoss } from './boss.js'
@@ -36,7 +36,7 @@ export function makeEnemy(g, kind, x, z, opts = {}) {
     act: 'walk', actT: 0, actDur: 0, move: null, stun: 0, down: 0, burn: 0, poison: 0, big, flash: 0,
     r: k.r * (relic ? 1.3 : 1), weight: k.weight + (relic ? 1 : 0), speed: k.speed * (opts.speedMul || 1),
     shield: kind === 'shield' && opts.shield !== false, cd: randRange(g, 0.4, 1.2), orbit: rand(g) < 0.5 ? -1 : 1,
-    dmgMul: opts.dmgMul || 1, held: null, tick: rand(g) * 0.5, warn: null, struck: false, thrown: 0,
+    dmgMul: opts.dmgMul || 1, guard: null, launched: 0, held: null, tick: rand(g) * 0.5, warn: null, struck: false, thrown: 0,
   }
 }
 
@@ -111,7 +111,12 @@ export function updateEnemies(g, dt) {
     else if (e.stun > 0) updateStunned(g, e, dt)
     else think(g, e, dt)
     if (!e.held) { e.x += e.vx * dt; e.z += e.vz * dt }
-    if (e.act !== 'spawn' && !e.held) collideWorld(g, e, e.r, 0.3)
+    if (e.act !== 'spawn' && !e.held) {
+      const speed = Math.hypot(e.vx, e.vz)
+      const bumped = collideWorld(g, e, e.r, e.launched > 0 ? 0.6 : 0.3)
+      if (bumped && e.launched > 0 && speed > WALL.speed) crash(g, e)
+    }
+    e.launched = Math.max(0, e.launched - dt)
   }
   separate(g)
 }
@@ -152,12 +157,21 @@ function updateStunned(g, e, dt) {
   if (e.stun <= 0) { e.stun = 0; e.down = 0; e.y = Math.min(0, e.y); e.move = null; setAct(e, 'walk', 0); e.cd = Math.max(e.cd, 0.25) }
 }
 
+/** 被拍飛後撞上東西：重傷倒地 */
+function crash(g, e) {
+  e.launched = 0
+  e.vx *= -0.2
+  e.vz *= -0.2
+  damageEnemy(g, e, WALL.dmg * chainPower(g, null) * 2, { source: 'wall', kx: e.vx, kz: e.vz, down: 1.3 })
+}
+
 /** 被打飛的人撞倒其他人 */
 function bowl(g, e, speed) {
   for (const o of g.enemies.slice()) {
     if (o === e || o.stun > 0 || o.held || isBoss(o) || o.act === 'spawn' || o.y < -0.5) continue
     if (dist(e, o) > e.r + o.r + 0.12) continue
     damageEnemy(g, o, DAMAGE.crush * growth(g), { source: 'crush', kx: e.vx * 0.55, kz: e.vz * 0.55, down: speed > 6.5 ? 0.7 : 0, stun: 0.4 })
+    if (e.launched > 0) return crash(g, e)
     e.vx *= 0.7
     e.vz *= 0.7
   }
@@ -196,13 +210,15 @@ function walk(g, e, at, d, face, dt) {
   e.a = turnTo(e.a, face, (e.kind === 'shield' ? 2.2 : 7) * dt)
   // 槍兵看準你收招的空檔
   const opening = e.kind === 'spear' && (p.act === 'sweep' || p.act === 'slam') && p.actT > p.actDur * 0.4
-  const ready = e.cd <= 0 || (opening && e.cd < 0.8)
+  // 你按到手軟的時候，他們會一起壓上來
+  const ready = e.cd <= 0 || (opening && e.cd < 0.8) || (p.tired > 0.2 && e.cd < 1.5)
   const facing = Math.abs(wrap(face - e.a)) < 0.5
   const calm = g.phase === 'dead'
   if (!calm && ready && facing && d < at.range && attackers(g) < MAX_ATTACKERS) return startAttack(g, e, at, face)
   const waiting = calm || (attackers(g) >= MAX_ATTACKERS && !ready) || e.cd > 0.9
   const keep = waiting ? Math.max(at.keep, 3.4 + (e.id % 4) * 0.5) : at.keep
   let sp = e.speed
+  if (e.guard) return hideBehind(g, e, at, dt)
   if (e.poison > 0) sp *= 0.55 // 毒雲拖住腳步
   let inward = 0
   // 你一直跑，近戰就分兩翼包抄，不排成一直線追
@@ -225,6 +241,29 @@ function walk(g, e, at, d, face, dt) {
   // 貼到場邊就換方向繞
   if (Math.abs(e.x) > ARENA.hw - 1 || Math.abs(e.z) > ARENA.hh - 1) { if (rand(g) < 0.02) e.orbit = -e.orbit }
   steer(e, vx * sp, vz * sp, 18, dt)
+}
+
+/** 躲在盾兵背後走；盾沒了就各自行動 */
+function hideBehind(g, e, at, dt) {
+  const p = g.player, s = g.enemies.find((o) => o.id === e.guard)
+  if (!s || !s.shield) { e.guard = null; return }
+  const a = angleOf(s.x - p.x, s.z - p.z)
+  const tx = s.x + Math.sin(a) * 1.35 + Math.cos(a) * 0.65 * e.orbit
+  const tz = s.z + Math.cos(a) * 1.35 - Math.sin(a) * 0.65 * e.orbit
+  const d = Math.hypot(tx - e.x, tz - e.z)
+  const sp = Math.min(e.speed * 1.3, d * 5)
+  steer(e, ((tx - e.x) / (d || 1)) * sp, ((tz - e.z) / (d || 1)) * sp, 25, dt)
+}
+
+/** 小隊：一面盾護著兩名槍兵，從同一側進場 */
+export function spawnSquad(g, opts) {
+  const s = spawnEnemy(g, 'shield', { ...opts, fromEdge: true })
+  const wide = Math.abs(s.x) > ARENA.hw
+  for (const k of [-1, 1]) {
+    const e = spawnEnemy(g, 'spear', { ...opts, fromEdge: true, at: { x: s.x + (wide ? 0 : k), z: s.z + (wide ? k : 0) } })
+    e.guard = s.id
+    e.orbit = k
+  }
 }
 
 function startAttack(g, e, at, face) {

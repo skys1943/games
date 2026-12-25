@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSave, normalize, defaults, KEY, BAD_KEY } from '../src/save.js';
+import { createLedger } from '../src/ui/ledger.js';
+import { clampTag } from '../src/ui/place.js';
+import { deathReport } from '../src/ui/tips.js';
 import { createTutorial, STEPS } from '../src/ui/tutorial.js';
 
 const memory = (init = {}) => {
@@ -87,7 +90,7 @@ test('存不進去（無痕模式、空間滿）不當機', () => {
   assert.equal(createSave(undefined).setting('sfx', 0.3), 0.3);
 });
 
-const world = (x = 0, corpses = 1) => ({ player: { x, z: 0 }, corpses: Array(corpses).fill({}) });
+const world = (x = 0, corpses = 1) => ({ player: { x, z: 0, flow: 0 }, corpses: Array(corpses).fill({}) });
 
 test('教學依序走，做到才換下一句', () => {
   const log = [];
@@ -104,6 +107,10 @@ test('教學依序走，做到才換下一句', () => {
     t.update(world(4, corpses), [], 2);
   };
   act([{ type: 'sweep' }]);
+  assert.equal(t.current.id, 'flow');
+  act([{ type: 'sweep' }]);
+  assert.equal(t.current.id, 'flow', '亂按不算順勢');
+  act([{ type: 'flow', n: 1 }]);
   assert.equal(t.current.id, 'hook');
   act([], 1);
   assert.equal(t.current.id, 'hook');
@@ -120,6 +127,47 @@ test('教學依序走，做到才換下一句', () => {
 
 test('教學做完就不再出現，做一半會接著', () => {
   assert.equal(createTutorial({ step: 0, done: true }, () => {}).current, null);
-  assert.equal(createTutorial({ step: 3, done: false }, () => {}).current.id, 'yank');
+  assert.equal(createTutorial({ step: 4, done: false }, () => {}).current.id, 'yank');
   assert.equal(createTutorial({ step: 99, done: false }, () => {}).current, null);
+});
+
+const fight = (over = {}) => ({ t: 1, phase: 'play', player: { x: 0, z: 0, act: 'idle', weight: 1 }, corpses: [{ id: 1, kind: 'bone', name: '第一個', forever: true }], ...over });
+
+test('帳本：掛過誰最多、最大一擊用誰打、致命那一招', () => {
+  const l = createLedger();
+  const g = fight();
+  l.before(g);
+  g.corpses.push({ id: 2, kind: 'spear' }, { id: 3, kind: 'spear' }, { id: 4, kind: 'fire' });
+  l.after(g, [{ type: 'hit', dmg: 20, source: 'sweep' }]);
+  assert.deepEqual(l.summary().best, { dmg: 20, kind: 'bone', name: '第一個' });
+  l.before(g);
+  g.corpses.pop(); // 打完就碎了，還是要算他打的
+  l.after(g, [{ type: 'hit', dmg: 50, source: 'slam' }, { type: 'warn', kind: 'spear', move: 'thrust' }]);
+  l.after(g, [{ type: 'burst', kind: 'bloat' }, { type: 'hit', dmg: 90, source: 'burst' }, { type: 'dead', by: 'spear' }]);
+  const s = l.summary();
+  assert.deepEqual(s.most, { kind: 'spear', n: 2 });
+  assert.equal(s.best.kind, 'bloat');
+  assert.deepEqual(s.killer, { by: 'spear', move: 'thrust' });
+});
+
+test('死因建議只講玩家真的做過的事', () => {
+  for (let runs = 0; runs < 6; runs++) {
+    assert.doesNotMatch(deathReport('spear', { runs, doing: {} }).tip, /掃完/);
+    assert.doesNotMatch(deathReport('bone', { runs, doing: { still: true } }).tip, /掃完|累|太重/);
+  }
+  assert.match(deathReport('spear', { doing: { swing: true } }).tip, /掃完/);
+  assert.match(deathReport('bone', { runs: 1, doing: { swing: true, tired: true } }).tip, /累/);
+  assert.equal(deathReport('poison').kind, 'bloat');
+});
+
+test('名牌夾在畫面內，也不壓到按鈕', () => {
+  const area = { left: 8, top: 8, right: 836, bottom: 382 };
+  const button = { left: 700, top: 260, right: 830, bottom: 380 };
+  assert.deepEqual(clampTag(-300, 900, 100, 40, [], area), { x: 8, y: 342 });
+  assert.deepEqual(clampTag(300, 100, 100, 40, [button], area), { x: 300, y: 100 });
+  for (const [x, y] of [[720, 300], [900, 500], [650, 350], [780, 240]]) {
+    const p = clampTag(x, y, 100, 40, [button], area);
+    assert.ok(p.x >= 8 && p.x + 100 <= 836 && p.y >= 8 && p.y + 40 <= 382);
+    assert.ok(p.x + 100 <= button.left || p.x >= button.right || p.y + 40 <= button.top || p.y >= button.bottom, JSON.stringify(p));
+  }
 });

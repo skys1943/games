@@ -1,7 +1,7 @@
 // 事件 → 粒子、戰痕、衝擊環、數字、鏡頭。這裡決定每一下打起來有多重。
 import { CELL } from './particles.js';
 import { G } from './overlay.js';
-import { clamp, relicType } from './palette.js';
+import { clamp, relicType, tailKind } from './palette.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const RINGS = 24;
@@ -25,10 +25,22 @@ export class Effects {
     this.yank = 0;
     this.slow = 0;
     this.budget = 1;
+    this.fromX = 0;
+    this.fromY = 0;
+    // 弓手尾端砸地時從天上落下、插在地上的箭
+    this.arrows = [];
+    for (let i = 0; i < 44; i++) this.arrows.push({ t: 9, x: 0, z: 0, d: 0, a: 0, hit: true });
+    this.na = 0;
+    this.later = [];
+    for (let i = 0; i < 12; i++) this.later.push({ t: -1, x: 0, z: 0, r: 0, dur: 0, c: null, a: 0 });
+    this.owed = 0; // 停頓結束後要補的順勢火星
   }
 
   reset() {
     for (const r of this.rings) r.t = r.dur;
+    for (const l of this.later) l.t = -1;
+    for (const a of this.arrows) a.t = 9;
+    this.owed = this.fromX = this.fromY = 0;
     this.trauma = this.punch = this.dip = this.hurt = this.flash = this.yank = 0;
   }
 
@@ -38,6 +50,135 @@ export class Effects {
     const o = this.rings[this.nr];
     this.nr = (this.nr + 1) % RINGS;
     o.t = 0; o.dur = dur; o.x = x; o.z = z; o.r = r; o.c = c; o.a = a; o.type = type;
+  }
+
+  // 延遲的衝擊環（一圈接一圈）
+  ringLater(delay, x, z, r, dur, c, a) {
+    const o = this.later.find((l) => l.t < 0);
+    if (o) Object.assign(o, { t: delay, x, z, r, dur, c, a });
+  }
+
+  // 朝 a 方向的扇形波或直線光
+  wave(type, x, z, a, w, len, dur, arc, c, al) {
+    const o = this.rings[this.nr];
+    this.nr = (this.nr + 1) % RINGS;
+    Object.assign(o, { t: 0, dur, x, z, r: w / 2, c, a: al, type, len, rot: a, arc });
+  }
+
+  rain(x, z, r, n) {
+    for (let i = 0; i < n; i++) {
+      const o = this.arrows[this.na];
+      this.na = (this.na + 1) % this.arrows.length;
+      const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r;
+      Object.assign(o, { t: 0, x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, d: Math.random() * 0.22, a: rnd(-0.3, 0.3), hit: false });
+    }
+  }
+
+  drawArrows(dt, A) {
+    for (const o of this.arrows) {
+      if (o.t > 1.9) continue;
+      o.t += dt;
+      if (o.t < o.d) continue;
+      const f = clamp((o.t - o.d) / 0.16, 0, 1), h = (1 - f) * 7;
+      if (f >= 1 && !o.hit) {
+        o.hit = true;
+        this.dust(o.x, o.z, 1, 1.2, 0.5, 0.42);
+      }
+      A.setFx(f < 1 ? 0.9 : 0, 0, 1, clamp((1.9 - o.t) * 3, 0, 1), null, 1);
+      A.stand(o.x + h * 0.25, 0.42 + h, o.z - h * 0.2, o.a, 1.25, 1.35);
+      A.fig.object('arrow', A.M, A.fx);
+    }
+  }
+
+  // 受擊方向：事件有來源（sx,sz）就用，沒有就找正在出手的敵人或最近的敵方投射物
+  hurtFrom(e, g) {
+    const p = g.player;
+    let sx = e.sx, sz = e.sz;
+    if (sx === undefined) {
+      let best = 1e9;
+      const see = (o, w) => {
+        const d = Math.hypot(o.x - p.x, o.z - p.z) * w;
+        if (d < best) { best = d; sx = o.x; sz = o.z; }
+      };
+      for (const s of g.shots) if (!s.mine) see(s, 0.6);
+      for (const n of g.enemies) see(n, n.act === 'attack' ? 0.4 : n.act === 'recover' ? 0.8 : 3);
+    }
+    const dx = (sx ?? p.x) - p.x, dy = -((sz ?? p.z) - p.z), l = Math.hypot(dx, dy);
+    this.fromX = l > 0.05 ? dx / l : 0;
+    this.fromY = l > 0.05 ? dy / l : 0;
+  }
+
+  // 尾端決定招式：掃
+  tailSweep(e, g, x, z) {
+    const k = tailKind(g, e), a = e.a || 0, R = e.reach || 4;
+    if (k === 'spear') this.wave(G.WAVE, x, z, a, (R + 1.6) * 2, (R + 1.6) * 2, 0.26, 1.45, [1.5, 1.55, 1.6], 0.55);
+    else if (k === 'shield') {
+      this.wave(G.WAVE, x, z, a, (R + 1.5) * 2, (R + 1.5) * 2, 0.5, 1.45, [0.55, 0.52, 0.47], 1);
+      this.shake(0.16);
+    } else if (k === 'butcher') {
+      this.shake(0.55);
+      this.punch = Math.max(this.punch, 0.6);
+      this.ring(x, z, R + 3, 0.55, [0.03, 0.02, 0.02], 1);
+      this.ringLater(0.12, x, z, R + 5, 0.6, [1.5, 0.28, 0.03], 0.7);
+      this.dust(x, z, 14, 6, 1.4, 0.4, 1.6);
+    } else if (k === 'bloat') this.shake(0.1);
+  }
+
+  // 尾端決定招式：砸（x,z＝落點，ox,oz＝手，L＝手到落點）
+  tailSlam(e, g, x, z, ox, oz, L) {
+    const k = tailKind(g, e), a = e.a || 0, sx = Math.sin(a), cz = Math.cos(a);
+    if (k === 'spear') {
+      // 一條貫穿到底的白線
+      const T = L + 4.2;
+      this.wave(G.STREAK, ox + sx * T * 0.5, oz + cz * T * 0.5, a, 1.5, T, 0.34, 0, [2.6, 2.7, 2.9], 1);
+      this.gr.crackLine(ox + sx * T * 0.55, oz + cz * T * 0.55, a, T, 0.8, 1);
+      for (let i = 0; i < 16; i++) {
+        const q = T * (0.35 + i * 0.04);
+        this.p.emit(ox + sx * q, rnd(0.2, 1), oz + cz * q, sx * rnd(8, 18), rnd(0, 2), cz * rnd(8, 18), rnd(0.15, 0.32), 0.14, 0.04, CELL.SPARK, 2.4, 2.5, 2.7, 1, 0.5, 2, 2, 0, 0.5);
+      }
+    } else if (k === 'shield') {
+      // 地板被整塊拍起來
+      this.wave(G.WAVE, x - sx * 1.2, z - cz * 1.2, a, 11, 11, 0.55, 1.1, [0.5, 0.47, 0.43], 1);
+      this.wave(G.WAVE, x - sx * 1.2, z - cz * 1.2, a, 8, 8, 0.35, 1.0, [1.3, 1.3, 1.35], 0.8);
+      for (let i = 0; i < 24; i++) {
+        const b = a + rnd(-1, 1), d = rnd(0.4, 2.2), s = rnd(4, 9);
+        this.p.emit(x + Math.sin(b) * d, 0.2, z + Math.cos(b) * d, Math.sin(b) * s, rnd(3, 8), Math.cos(b) * s, rnd(0.7, 1.2), rnd(0.35, 0.8), 0.3, CELL.RAG, 0.33, 0.32, 0.29, 1, 0, 17, 0.8, rnd(-9, 9));
+      }
+      this.dust(x + sx, z + cz, 16, 7, 1.5, 0.4, 2.2);
+      this.shake(0.25);
+    } else if (k === 'archer') this.rain(x, z, 2.6, 26);
+    else if (k === 'bloat') {
+      const c = [0.16, 0.20, 0.02];
+      this.ring(x, z, 3, 0.45, c, 1);
+      this.ringLater(0.11, x, z, 4.6, 0.5, c, 0.9);
+      this.ringLater(0.22, x, z, 6.2, 0.55, c, 0.75);
+      this.poisonPuff(x, z, 2.4, 22);
+      this.gr.dirt(x, z, 5, 0.4);
+      this.shake(0.3);
+      for (let i = 0; i < 20; i++) this.p.emit(x, 0.4, z, rnd(-6, 6), rnd(3, 7), rnd(-6, 6), rnd(0.5, 0.9), rnd(0.16, 0.34), 0.08, CELL.DROP, 0.27, 0.40, 0.03, 1, 0, 14, 0.6, 0, 0.2);
+    } else if (k === 'fire') {
+      this.blast(x, 0.5, z, 1.5, true);
+      this.gr.scorch(x, z, 5, 0.8);
+      this.ring(x, z, 4, 0.4, [2.6, 0.4, 0.03], 1);
+      for (let i = 0; i < 26; i++) {
+        const b = (i / 26) * 6.28;
+        this.p.emit(x + Math.sin(b), 0.3, z + Math.cos(b), Math.sin(b) * 6, rnd(0.8, 2), Math.cos(b) * 6, rnd(0.35, 0.65), 1.2, 0.3, CELL.FLAME, 2.4, rnd(0.3, 0.6), 0.02, 1, 0.35, 0, 3);
+      }
+    } else if (k === 'butcher') {
+      this.shake(1);
+      this.punch = 1;
+      this.dip = 1.4;
+      this.flash = Math.max(this.flash, 0.25);
+      this.ring(x, z, 7, 0.5, [0.03, 0.025, 0.025], 1);
+      this.ringLater(0.1, x, z, 12, 0.7, [0.03, 0.025, 0.025], 1);
+      this.ringLater(0.2, x, z, 17, 0.9, [1.2, 0.22, 0.02], 0.6);
+      for (let i = 0; i < 7; i++) {
+        const b = (i / 7) * 6.28 + rnd(-0.2, 0.2);
+        this.gr.crackLine(x + Math.sin(b) * 3.2, z + Math.cos(b) * 3.2, b, 7, 1.6, 1);
+        this.dust(x + Math.sin(b) * 3, z + Math.cos(b) * 3, 4, 6, 1.7, 0.36, 2.4);
+      }
+      this.shards(x, 0.3, z, 0, 3.1, 30, 10);
+    }
   }
 
   dust(x, z, n, sp, size, dark = 0.3, up = 0.9) {
@@ -79,7 +220,7 @@ export class Effects {
       if (hot) this.p.emit(x, y + rnd(0, 0.5), z, Math.sin(a) * s, rnd(0.5, 3.4), Math.cos(a) * s, rnd(0.25, 0.55), r * 0.35, r * rnd(0.7, 1.1), CELL.SMOKE, 2.6, rnd(0.25, 0.7), 0.03, 0.95, 0.35, -1, 4, rnd(-2, 2));
       this.p.emit(x, y, z, Math.sin(a) * s * 0.8, rnd(0.6, 2.4), Math.cos(a) * s * 0.8, rnd(0.7, 1.4), r * 0.3, r * rnd(0.8, 1.3), CELL.SMOKE, 0.04, 0.036, 0.036, 0.7, 0, -0.8, 2.6, rnd(-1, 1));
     }
-    if (hot) this.p.emit(x, y + 0.5, z, 0, 0, 0, 0.14, r * 2.4, r * 3.2, CELL.GLOW, 4, 1.9, 0.6, 1, 0.8);
+    if (hot) this.p.emit(x, y + 0.5, z, 0, 0, 0, 0.11, r * 1.7, r * 2.4, CELL.GLOW, 3, 1.1, 0.2, 0.75, 0.6);
   }
 
   event(e, g) {
@@ -89,6 +230,7 @@ export class Effects {
         const w = clamp((e.weight || 1) / 6, 0.15, 1);
         this.shake(0.05 + w * 0.08);
         this.dust(x, z, 3 + w * 4, 3, 0.5, 0.42);
+        this.tailSweep(e, g, x, z);
         break;
       }
       case 'slam': {
@@ -97,17 +239,19 @@ export class Effects {
         this.shake(0.42 + w * 0.3);
         this.dip = 0.5 + w * 0.5;
         this.punch = Math.max(this.punch, 0.5 + w * 0.4);
-        this.gr.crackLine(x + sx * L * 0.55, z + cz * L * 0.55, a, L * 1.15, 2.3 + w, 0.95);
-        this.gr.crack(x + sx * L * 0.9, z + cz * L * 0.9, 3.0 + w * 2.6, 1);
-        this.gr.dirt(x + sx * L * 0.8, z + cz * L * 0.8, 2.6 + w * 1.6, 0.22);
-        this.ring(x + sx * L * 0.85, z + cz * L * 0.85, 3.4 + w * 2, 0.5, [0.03, 0.028, 0.028], 0.9);
-        this.ring(x + sx * L * 0.85, z + cz * L * 0.85, 2.4 + w, 0.3, [2.4, 0.5, 0.06], 0.9);
+        const ox = x - sx * L, oz = z - cz * L; // 事件座標是落點，往回推到手
+        this.gr.crackLine(ox + sx * L * 0.55, oz + cz * L * 0.55, a, L * 1.15, 2.3 + w, 0.95);
+        this.gr.crack(x, z, 3.0 + w * 2.6, 1);
+        this.gr.dirt(x, z, 2.6 + w * 1.6, 0.22);
+        this.ring(x, z, 3.4 + w * 2, 0.5, [0.03, 0.028, 0.028], 0.9);
+        if (tailKind(g, e) === 'bone') this.ring(x, z, 2.4 + w, 0.3, [2.4, 0.4, 0.03], 0.9);
+        this.tailSlam(e, g, x, z, ox, oz, L);
         for (let i = 1; i <= 5; i++) {
           const q = (L * i) / 5;
-          this.dust(x + sx * q, z + cz * q, 4 + i, 2.6 + w * 2.4, 0.75 + w * 0.4, 0.4, 2);
-          this.shards(x + sx * q, 0.1, z + cz * q, a, 3.1, 3, 3.4, i % 2 === 0);
+          this.dust(ox + sx * q, oz + cz * q, 2 + i * 0.6, 2.6 + w * 2.4, 0.75 + w * 0.4, 0.4, 2);
+          this.shards(ox + sx * q, 0.1, oz + cz * q, a, 3.1, 3, 3.4, i % 2 === 0);
         }
-        this.sparks(x + sx * L * 0.85, 0.2, z + cz * L * 0.85, a, 3.1, 14, 7);
+        this.sparks(x, 0.2, z, a, 3.1, 14, 7);
         break;
       }
       case 'yank':
@@ -130,6 +274,15 @@ export class Effects {
         const dot = src === 'fire' || src === 'poison';
         if (e.id != null) this.act.hit(e.id);
         const big = e.kind === 'butcher';
+        if (src === 'wall') {
+          // 被拍去撞牆：塵爆、碎石、地裂
+          this.dust(x, z, 18, 6, 1.5, 0.4, 2.4);
+          this.shards(x, 1, z, 0, 3.1, 16, 7);
+          this.ring(x, z, 3, 0.4, [0.05, 0.047, 0.043], 1);
+          this.gr.crack(x, z, 3, 1);
+          this.shake(0.3);
+          this.punch = Math.max(this.punch, 0.5);
+        }
         const a = e.a ?? Math.atan2(x - g.player.x, z - g.player.z);
         if (!dot) {
           this.shards(x, big ? 2 : 1.1, z, a, 0.8, src === 'slam' ? 7 : 4, 5.5, e.kind !== 'bloat');
@@ -139,7 +292,7 @@ export class Effects {
           this.shake(0.05);
         }
         const hot = src === 'fire' || src === 'yank' || !!e.crit;
-        const lvl = dot ? 0 : e.crit || src === 'slam' || e.dmg >= 60 ? 1 : 0;
+        const lvl = dot ? 0 : e.crit || src === 'wall' || src === 'slam' || e.dmg >= 60 ? 1 : 0;
         this.num.add(e.id ?? -1, src, e.dmg || 0, x, big ? 4.2 : 2.1, z, lvl, hot ? 1 : 0);
         break;
       }
@@ -219,6 +372,7 @@ export class Effects {
         break;
       case 'hurt':
         this.hurt = 1;
+        this.hurtFrom(e, g);
         this.shake(0.4);
         this.blood(x, 1.1, z, Math.random() * 6.28, 3.1, 10, 5);
         this.gr.splat(x, z, Math.random() * 6.28, 1.6, 0.7);
@@ -251,7 +405,8 @@ export class Effects {
         this.hurt = 1;
         this.gr.splat(x, z, 0, 3.4, 1);
         break;
-      case 'warn':
+      case 'flow':
+        this.owed = Math.max(this.owed, clamp(e.n || 1, 1, 3));
         break;
       default:
     }
@@ -282,6 +437,21 @@ export class Effects {
       if (e.kind === 'fire' && Math.random() < dt * 9) this.p.emit(e.x, 2.1, e.z, 0, rnd(0.7, 1.5), 0, 0.5, 0.42, 0.1, CELL.FLAME, 1.9, 0.34, 0.02, 0.8, 0.35);
       if (e.act === 'attack' && e.move === 'charge') this.dust(e.x, e.z, dt * 40, 2.5, 1, 0.42, 1.4);
     }
+    if (this.owed && !(g.freeze > 0)) {
+      // 順勢接上：停頓一放開，鏈尾噴出白熱火星
+      const n = nodes[nodes.length - 1];
+      for (let i = 0; i < 10 * this.owed; i++) {
+        const b = rnd(0, 6.28), s = rnd(3, 6 + this.owed * 3);
+        this.p.emit(n.x, Math.max(0.3, n.y), n.z, Math.sin(b) * s, rnd(1, 6), Math.cos(b) * s, rnd(0.2, 0.5), rnd(0.1, 0.2), 0.04, CELL.SPARK, 3, 2.4, 1.5, 1, 0.55, 10, 1.4, 0, 0.5);
+      }
+      this.p.emit(n.x, Math.max(0.4, n.y), n.z, 0, 0, 0, 0.14, 1.5 + this.owed * 0.5, 0.5, CELL.GLOW, 3, 2.8, 2.3, 0.9, 0.6);
+      this.owed = 0;
+    }
+    const tired = g.player.tired || 0;
+    if (tired > 0.35 && g.player.act !== 'dead' && Math.random() < dt * 5 * tired) {
+      const p = g.player; // 喘
+      this.p.emit(p.x + Math.sin(p.a) * 0.4, 1.95, p.z + Math.cos(p.a) * 0.4, Math.sin(p.a) * 0.9, 0.3, Math.cos(p.a) * 0.9, 0.7, 0.2, 0.75, CELL.PUFF, 0.75, 0.77, 0.8, 0.5, 0, 0, 2);
+    }
     const sp = g.chain.speed || 0;
     if (sp > 7 && nodes.length > 1) {
       const n = nodes[nodes.length - 1];
@@ -294,7 +464,13 @@ export class Effects {
     for (const r of this.rings) {
       if (r.t >= r.dur) continue;
       r.t += dt;
-      gfx.add(r.type, r.x, r.z, 0, r.r * 2, r.r * 2, Math.min(1, r.t / r.dur), r.x * 3, r.c[0], r.c[1], r.c[2], r.a);
+      const flat = r.type === G.RING;
+      gfx.add(r.type, r.x, r.z, flat ? 0 : r.rot, r.r * 2, flat ? r.r * 2 : r.len, Math.min(1, r.t / r.dur), flat ? r.x * 3 : r.arc, r.c[0], r.c[1], r.c[2], r.a);
+    }
+    for (const l of this.later) {
+      if (l.t < 0) continue;
+      l.t -= dt;
+      if (l.t < 0) this.ring(l.x, l.z, l.r, l.dur, l.c, l.a);
     }
     const f = (v, k) => Math.max(0, v - dt * k);
     this.trauma = f(this.trauma, 1.9);

@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { MODELS, DIMS, B, BONES } from './bodies.js';
 
 export const POSE_LEN = 54; // 16 骨 × 3 角度 + 位移 3 + 傾倒 3
-const TEXW = BONES * 3 + 2;
-const ROWS = 224;
-const CAP = { player: 2, butcher: 3, arrow: 40, pot: 16, axe: 2, hook: 8, guillotine: 8, emberspear: 8, soulscythe: 8 };
+const TEXW = BONES * 3 + 3;
+const ROWS = 320;
+const CAP = { player: 2, butcher: 3, arrow: 130, pot: 16, axe: 2, hook: 8, guillotine: 8, emberspear: 8, soulscythe: 8 };
 
 const COMMON = /* glsl */ `
 attribute vec4 aCol; attribute vec3 aBone; attribute float aRow;
@@ -104,12 +104,14 @@ export class Figures {
       Object.assign(s.uniforms, this.uni);
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${COMMON}
-varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying float vLife;`)
+varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim;`)
         .replace('#include <beginnormal_vertex>', `mat4 bm = skinM();
 vec3 objectNormal = normalize(mat3(bm) * normal);
 vec4 fx = texelFetch(uBones, ivec2(${BONES * 3}, int(aRow + 0.5)), 0);
 vec4 fc = texelFetch(uBones, ivec2(${BONES * 3 + 1}, int(aRow + 0.5)), 0);
-vCol = aCol.rgb * fc.a; vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
+vRim = texelFetch(uBones, ivec2(${BONES * 3 + 2}, int(aRow + 0.5)), 0);
+vCol = aCol.rgb * fc.a;
+vCol = mix(vCol, vec3(0.30, 0.292, 0.28) * (0.55 + dot(vCol, vec3(1.1))), vRim.a); vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
 if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
 else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
 else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * h * 2.4, h * h * h * 0.42 + max(0.0, h - 0.82) * 1.5, max(0.0, h - 0.86) * 0.9); }
@@ -117,7 +119,7 @@ vEm += fc.rgb * 0.045 * step(0.001, fc.r + fc.g + fc.b);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = (bm * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx;`)
+uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim;`)
         .replace('#include <color_fragment>', `diffuseColor.rgb *= vCol;
 if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm;')
@@ -126,6 +128,7 @@ float ink = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.6);
 outgoingLight *= 1.0 - 0.8 * ink * smoothstep(0.08, 0.3, vCol.r); // 淺色零件壓一圈墨邊，才不會跟骨白地面混在一起
 float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
 outgoingLight += uRim * fr * (0.15 + 0.85 * clamp(normal.y * 0.7 + 0.3, 0.0, 1.0)) * 0.55;
+outgoingLight += vRim.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.3) * (0.35 + 0.65 * clamp(normal.y + 0.4, 0.0, 1.0));
 outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
 #include <opaque_fragment>`);
     };
@@ -166,6 +169,7 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
     const q = o + BONES * 12;
     d[q] = fx.flash; d[q + 1] = fx.heat; d[q + 2] = fx.life; d[q + 3] = fx.alpha;
     d[q + 4] = fx.r; d[q + 5] = fx.g; d[q + 6] = fx.b; d[q + 7] = fx.tint;
+    d[q + 8] = fx.rr; d[q + 9] = fx.rg; d[q + 10] = fx.rb; d[q + 11] = fx.ash;
   }
 
   // 根矩陣（骨盆位置）M 由呼叫端給；寫完回傳資料位移，讓外面讀手的位置

@@ -1,7 +1,7 @@
 // 飛行物、地面效果、預警的更新。
 import { DAMAGE, PLAYER } from './data.js'
 import { addZone, burstAt, corpseBurst } from './burst.js'
-import { addStreak, chainPower, damageEnemy, growth, hurtPlayer } from './combat.js'
+import { addStreak, chainPower, damageEnemy, growth, hurtPlayer, shieldBlocks } from './combat.js'
 import { attach, dropLoose } from './corpses.js'
 import { angleOf, clamp, emit, lerp, nextId, segDist, wrap, TAU } from './util.js'
 
@@ -22,7 +22,7 @@ export function throwCorpse(g, c, a, returning) {
   const tz = clamp(p.z + Math.cos(a) * range, -g.arena.hh + 0.5, g.arena.hh - 0.5)
   g.thrown.push({
     id: c.id, kind: c.kind, relic: c.relic, x: c.x, y: c.y, z: c.z, a, roll: c.roll,
-    corpse: c, returning, back: false, t: 0, dur: PLAYER.hurlFlight, sx: c.x, sy: c.y, sz: c.z, tx, tz, hit: new Set(),
+    corpse: c, returning, back: false, t: 0, dur: clamp(0.2 + 0.024 * range, 0.24, PLAYER.hurlFlight), sx: c.x, sy: c.y, sz: c.z, tx, tz, hit: new Set(),
     power: chainPower(g, c) / (0.55 + 0.45 * c.weight), weak: returning && c.relic !== 'soulsickle',
   })
 }
@@ -74,6 +74,20 @@ export function shootArrow(g, e, a) {
   emit(g, 'shoot', e.x, e.z, { kind: 'arrow' })
 }
 
+/** 弓手屍體灑出的箭：只打敵人 */
+export function shootMine(g, x, z, a, dmg) {
+  g.shots.push({ id: nextId(g), kind: 'arrow', mine: true, x, y: 0.9, z, a, t: 0, dur: 0.55, speed: 24, dmg })
+  if (g.shots.length > 80) g.shots.shift()
+}
+
+function mineHit(g, s, ox, oz) {
+  const e = g.enemies.find((o) => o.y > -0.8 && segDist(o.x, o.z, ox, oz, s.x, s.z).d < o.r + 0.2)
+  if (!e) return false
+  if (shieldBlocks(g, e)) emit(g, 'block', e.x, e.z, { id: e.id })
+  else damageEnemy(g, e, s.dmg, { source: 'sweep', kx: Math.sin(s.a) * 5, kz: Math.cos(s.a) * 5, stun: 0.35 })
+  return true
+}
+
 export function shootPot(g, e, tx, tz) {
   g.shots.push({ id: nextId(g), kind: 'pot', x: e.x, y: 1.4, z: e.z, a: angleOf(tx - e.x, tz - e.z), t: 0, dur: 0.9, sx: e.x, sz: e.z, tx, tz, dmg: 14 * e.dmgMul })
   addWarn(g, null, { shape: 'circle', x: tx, z: tz, r: 1.7, dur: 0.9 })
@@ -81,7 +95,7 @@ export function shootPot(g, e, tx, tz) {
 }
 
 export function shootAxe(g, e, a) {
-  g.shots.push({ id: nextId(g), kind: 'axe', owner: e.id, x: e.x, y: 1.0, z: e.z, a, dir: a, t: 0, dur: 1.7, sx: e.x, sz: e.z, dmg: 18 })
+  g.shots.push({ id: nextId(g), kind: 'axe', owner: e.id, x: e.x, y: 1.0, z: e.z, a, dir: a, t: 0, dur: 1.7, sx: e.x, sz: e.z, dmg: 24 })
   emit(g, 'shoot', e.x, e.z, { kind: 'axe' })
 }
 
@@ -93,7 +107,7 @@ export function updateShots(g, dt) {
     if (s.kind === 'arrow') {
       s.x += Math.sin(s.a) * s.speed * dt
       s.z += Math.cos(s.a) * s.speed * dt
-      if (segDist(p.x, p.z, ox, oz, s.x, s.z).d < PLAYER.r + 0.18 && p.inv <= 0) { hurtPlayer(g, s.dmg, 'archer', ox, oz); return false }
+      if (s.mine) { if (mineHit(g, s, ox, oz)) return false } else if (segDist(p.x, p.z, ox, oz, s.x, s.z).d < PLAYER.r + 0.18 && p.inv <= 0) { hurtPlayer(g, s.dmg, 'archer', ox, oz); return false }
       if (g.arena.props.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < o.r)) return false
       return s.t < s.dur && Math.abs(s.x) < g.arena.hw && Math.abs(s.z) < g.arena.hh
     }
@@ -139,12 +153,13 @@ export function updateZones(g, dt) {
     return z.t < z.dur
   })
   // 脹屍一路滴毒
-  for (const c of g.corpses) {
-    if (c.kind !== 'bloat') continue
+  const c = g.corpses.at(-1)
+  if (c?.kind === 'bloat') {
     c.drip += c.speed * dt
-    if (c.drip < 1.6 || c.y > 0.9) continue
-    c.drip = 0
-    addZone(g, 'poison', c.x, c.z, 0.8, 2.5)
+    if (c.drip >= 1.6 && c.y < 0.9) {
+      c.drip = 0
+      addZone(g, 'poison', c.x, c.z, 0.8, 2.5)
+    }
   }
 }
 

@@ -9,6 +9,7 @@ export function burstAt(g, x, z, r, dmg, { source = 'burst', knock = 8, down = 0
     const a = angleOf(e.x - x, e.z - z)
     total += damageEnemy(g, e, dmg, { source, kx: Math.sin(a) * knock, kz: Math.cos(a) * knock, down, stun, burn, n: hits.length })
   }
+  g.bestHit = Math.max(g.bestHit, Math.round(total))
   if (hits.length >= 3) emit(g, 'multi', x, z, { n: hits.length, dmg: Math.round(total), source })
   return hits.length
 }
@@ -26,7 +27,7 @@ function joltBoss(g, x, z, r) {
   }
 }
 
-function breakShields(g, x, z, r) {
+export function breakShields(g, x, z, r) {
   for (const e of g.enemies) {
     if (!e.shield || Math.hypot(e.x - x, e.z - z) > r + e.r) continue
     e.shield = false

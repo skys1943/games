@@ -1,5 +1,5 @@
 // 鏈子：平常是貼地拖行的繩子；出招時改走算好的軌跡，結束後把速度交還給繩子。
-import { CHAIN, PLAYER } from './data.js'
+import { CHAIN, PLAYER, TAIL } from './data.js'
 import { clamp, collideWorld, hasGear, lerp, segDist, smooth, wrap, TAU } from './util.js'
 
 const MAX_ROPE_SPEED = 13
@@ -24,11 +24,15 @@ export function createChain(player) {
   return { nodes, taut: 1, speed: 0, move: null }
 }
 
-/** 重算總重與上限 */
+/** 尾端那具的招式設定；空鏈回傳空物件 */
+export const tailMove = (g) => TAIL[g.player.tail] || {}
+
+/** 重算總重、上限與尾端 */
 export function refreshLoad(g) {
   const p = g.player
   p.cap = hasGear(g, 'coffin') ? 1 : PLAYER.baseCap + (hasGear(g, 'long') ? 2 : 0)
   const k = hasGear(g, 'light') ? 0.5 : 1
+  p.tail = g.corpses.at(-1)?.kind ?? null
   p.weight = g.corpses.reduce((sum, c) => sum + c.weight * k, 0)
 }
 
@@ -77,7 +81,7 @@ export function startMove(g, opts) {
   })
   if (opts.type === 'sweep') {
     // 用「掃向」座標：+半弧是起點，−半弧是終點。沿鏈展開角度，避免相鄰節點往不同邊繞。
-    const half = PLAYER.sweepArc / 2
+    const half = opts.arc / 2
     const last = start.length - 1
     let rel = opts.side * wrap(start[last].ang - opts.a)
     if (rel < half - Math.PI) rel += TAU
@@ -99,14 +103,14 @@ export function bounceChain(g) {
 }
 
 function poseSweep(m, i, s, len) {
-  const st = m.start[i], half = PLAYER.sweepArc / 2
+  const st = m.start[i], half = m.arc / 2
   const lagMax = m.active * 0.24
   const lag = (s / len) * lagMax
   const cock = smooth(m.t / m.windup)
   // 揮出和起手後段重疊，鏈子繞過側面時不會停頓；結束時間不變
   const from = m.windup * 0.55
   const v = smooth((m.t - from - lag) / (m.windup + m.active - from - lagMax))
-  const rel = lerp(st.rel, half, cock) - PLAYER.sweepArc * v
+  const rel = lerp(st.rel, half, cock) - m.arc * v
   const ang = m.a + m.side * rel
   const r = lerp(st.r, s, smooth(m.t / (m.windup * 1.5)))
   return { x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: lerp(st.y, lerp(CHAIN.handY, 0.65, s / len), cock) }
@@ -130,6 +134,21 @@ function poseSlam(m, i, s, len) {
   return overhead(m.start[i], m.a, s, Math.pow(q, 1.35))
 }
 
+/** 槍兵長刺：先收到身前，再筆直刺出去；刺到底時鏈子繃長，收招時縮回原長 */
+function poseThrust(m, i, s) {
+  const st = m.start[i]
+  const q = clamp(m.t / m.windup, 0, 1)
+  const back = 1 - smooth(q / 0.7)
+  const out = smooth((q - 0.3) / 0.7)
+  const relax = smooth((m.t - m.windup - m.backTime) / (m.dur - m.windup - m.backTime))
+  if (m.back && m.t > m.windup) return poseSlam(m, i, s * lerp(m.stretch, 1, smooth((m.t - m.windup) / m.backTime)), s)
+  const r = s * out * lerp(m.stretch, 1, relax)
+  return {
+    x: st.dx * back + Math.sin(m.a) * r, z: st.dz * back + Math.cos(m.a) * r,
+    y: lerp(lerp(st.y, 0.95, smooth(q)), restY(s), relax),
+  }
+}
+
 function poseYank(m, i, s, len) {
   const st = m.start[i]
   const lagMax = m.dur * 0.12
@@ -143,7 +162,7 @@ function poseYank(m, i, s, len) {
   }
 }
 
-const POSES = { sweep: poseSweep, slam: poseSlam, yank: poseYank }
+const POSES = { sweep: poseSweep, slam: poseSlam, thrust: poseThrust, yank: poseYank }
 
 export function updateChain(g, dt) {
   const { nodes, move } = g.chain

@@ -170,17 +170,17 @@ function bakeStamps() {
   x.lineJoin = 'bevel';
   for (let i = 8; i < 12; i++) cell(i, () => {
     const n = 6 + i % 3;
-    for (let k = 0; k < n; k++) fissure(0, 0, (k / n) * 6.28 + r() * 0.8, 34 + r() * r() * 92, 4.2, 9);
+    for (let k = 0; k < n; k++) fissure(0, 0, (k / n) * 6.28 + r() * 0.8, 30 + r() * r() * 80, 2.4, 9);
     for (let k = 0; k < 7; k++) { const a = r() * 6.28, d = 24 + r() * 40; crack(Math.cos(a) * d, Math.sin(a) * d, a + 1.5, 26 + r() * 24, 3, 0); }
     x.beginPath();
     x.arc(0, 0, 13, 0, 7);
     x.fill();
   });
   for (let i = 12; i < 14; i++) cell(i, () => {
-    fissure(-122, 0, 0, 244, 11, 17);
+    fissure(-122, 0, 0, 244, 6, 17);
     for (let k = 0; k < 11; k++) {
       const px = -96 + k * 18 + r() * 8, s = k % 2 ? 1 : -1;
-      fissure(px, s * 5, s * (0.45 + r() * 0.7), 20 + r() * 40, 3.4, 6);
+      fissure(px, s * 5, s * (0.45 + r() * 0.7), 14 + r() * 26, 1.8, 6);
     }
   });
   const soft = (a) => {
@@ -216,33 +216,41 @@ export class Ground {
     this.renderer = renderer;
     this.rt = new THREE.WebGLRenderTarget(quality === 'low' ? 1024 : 2048, quality === 'low' ? 768 : 1536, { depthBuffer: false });
     this.rt.texture.generateMipmaps = false;
+    // 新鮮的痕跡：約 11 秒內退掉，只剩底下那層淡淡的戰鬥軌跡
+    this.fresh = new THREE.WebGLRenderTarget(1024, 768, { depthBuffer: false });
+    this.fresh.texture.generateMipmaps = false;
+    this.keep = { value: 0.36 };
+    this.fadeT = 0;
     this.mat = new THREE.MeshLambertMaterial({ map: bakeTile(quality === 'low' ? 512 : 1024) });
-    this.heat = { value: new THREE.Vector4(0, -99, 0, 0) };
+    this.scroll = { value: new THREE.Vector3() }; // 標題：地面流動量；戰鬥時為 0
     this.mat.onBeforeCompile = (s) => {
       s.uniforms.uMarks = { value: this.rt.texture };
-      s.uniforms.uHeat = this.heat;
+      s.uniforms.uScroll = this.scroll;
+      s.uniforms.uFresh = { value: this.fresh.texture };
+      s.uniforms.uKeep = this.keep;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D uMarks; varying vec2 vW; uniform vec4 uHeat;
+uniform sampler2D uMarks; uniform sampler2D uFresh; uniform float uKeep; varying vec2 vW; uniform vec3 uScroll;
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
  vec4 h = fract(sin(vec4(dot(i,vec2(12.9,78.2)),dot(i+vec2(1,0),vec2(12.9,78.2)),dot(i+vec2(0,1),vec2(12.9,78.2)),dot(i+1.0,vec2(12.9,78.2))))*43758.5);
  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }`)
-        .replace('#include <map_fragment>', `vec2 tuv = vW / ${TILE.toFixed(1)};
+        .replace('#include <map_fragment>', `vec2 fW = vW + uScroll.xy;
+vec2 tuv = fW / ${TILE.toFixed(1)};
 vec3 alb = texture2D(map, tuv).rgb;
-float mac = vn(vW * 0.13) * 0.6 + vn(vW * 0.37 + 9.0) * 0.4;
+float mac = vn(fW * 0.13) * 0.6 + vn(fW * 0.37 + 9.0) * 0.4;
 alb *= 0.80 + mac * 0.42;
 vec2 muv = vec2(vW.x / ${AREA_W.toFixed(1)} + 0.5, 0.5 - vW.y / ${AREA_H.toFixed(1)});
 vec3 mk = vec3(0.0);
 if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
-  mk = texture2D(uMarks, muv).rgb;
-  float up = texture2D(uMarks, muv + vec2(-0.00055, 0.0007)).g;
+  mk = max(texture2D(uMarks, muv).rgb * uKeep, texture2D(uFresh, muv).rgb);
+  vec2 muu = muv + vec2(-0.00055, 0.0007); float up = max(texture2D(uMarks, muu).g * uKeep, texture2D(uFresh, muu).g);
   float blood = smoothstep(0.02, 0.85, mk.r) * 0.92;
   vec3 bc = mix(vec3(0.15, 0.028, 0.02), vec3(0.052, 0.012, 0.011), smoothstep(0.3, 0.95, mk.r));
   alb = mix(alb, bc * (0.75 + alb * 0.6), blood);
   alb = mix(alb, vec3(0.028), smoothstep(0.03, 0.9, mk.b) * 0.86);
   alb *= 1.0 + clamp(up - mk.g, -0.6, 0.6) * 0.5;
-  alb = mix(alb, vec3(0.02, 0.019, 0.02), smoothstep(0.15, 0.7, mk.g) * 0.93);
+  alb = mix(alb, vec3(0.02, 0.019, 0.02), smoothstep(0.12, 0.8, mk.g) * 0.7);
 }
 float edge = smoothstep(13.0, 23.0, length(vW * vec2(0.74, 1.0)));
 alb *= 1.0 - edge * 0.22;
@@ -280,6 +288,15 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
     this.sMesh = new THREE.Mesh(q, this.sMat);
     this.sMesh.frustumCulled = false;
     this.sScene.add(this.sMesh);
+    this.fadeScene = new THREE.Scene();
+    const fq = new THREE.Mesh(new THREE.PlaneGeometry(AREA_W, AREA_H), new THREE.ShaderMaterial({
+      uniforms: { k: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false,
+      vertexShader: 'void main(){ gl_Position = projectionMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(vec3(k), 0.0); }',
+      blending: THREE.CustomBlending, blendEquation: THREE.ReverseSubtractEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    }));
+    this.fadeScene.add(fq);
+    this.fadeMat = fq.material;
     this.n = 0;
     this.rand = rng(5);
     this.needClear = true;
@@ -314,8 +331,10 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
     for (let i = 0; i < 12; i++) this.smear((r() - 0.5) * 30, (r() - 0.5) * 20, r() * 6.28, 3 + r() * 3, 0.9, 0.35);
   }
 
-  flush() {
-    if (!this.n && !this.needClear) return;
+  flush(dt = 0) {
+    this.fadeT += dt;
+    const fade = this.fadeT > 0.3;
+    if (!this.n && !this.needClear && !fade) return;
     const R = this.renderer;
     const prev = R.getRenderTarget();
     const auto = R.autoClear;
@@ -326,13 +345,24 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
     if (this.needClear) {
       R.setClearColor(0x000000, 1);
       R.clear(true, false, false);
+      R.setRenderTarget(this.fresh);
+      R.clear(true, false, false);
+      R.setRenderTarget(this.rt);
       this.needClear = false;
     }
     if (this.n) {
       this.a.needsUpdate = this.b.needsUpdate = this.cc.needsUpdate = true;
       this.sMesh.geometry.instanceCount = this.n;
       R.render(this.sScene, this.sCam);
+      R.setRenderTarget(this.fresh);
+      R.render(this.sScene, this.sCam);
       this.n = 0;
+    }
+    if (fade) {
+      this.fadeMat.uniforms.k.value = this.fadeT / 11;
+      this.fadeT = 0;
+      R.setRenderTarget(this.fresh);
+      R.render(this.fadeScene, this.sCam);
     }
     R.setRenderTarget(prev);
     R.autoClear = auto;

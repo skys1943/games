@@ -1,13 +1,13 @@
 // 所有名稱、說明與可調數值。數值集中在這裡，方便平衡。
 
 export const KINDS = {
-  bone: { id: 'bone', name: '骨兵', hp: 34, weight: 1, r: 0.42, speed: 3.0, wear: 13, desc: '隨手可得的一具。甩起來剛剛好。' },
-  spear: { id: 'spear', name: '槍兵', hp: 40, weight: 1, r: 0.42, speed: 3.1, wear: 11, desc: '掛在鏈尾時，多刺出 1.4 公尺。' },
-  shield: { id: 'shield', name: '盾兵', hp: 60, weight: 1.6, r: 0.5, speed: 2.1, wear: 18, desc: '掛著時，從背後替你擋一次。' },
-  archer: { id: 'archer', name: '弓手', hp: 26, weight: 0.8, r: 0.4, speed: 2.9, wear: 9, desc: '很輕。擲出去時，箭袋會炸開。' },
-  bloat: { id: 'bloat', name: '脹屍', hp: 90, weight: 2.4, r: 0.7, speed: 1.5, wear: 20, desc: '很重，沿路滴毒。擲出去是一大片毒雲。' },
-  fire: { id: 'fire', name: '火祭', hp: 30, weight: 0.8, r: 0.4, speed: 2.7, wear: 6, desc: '掃到誰，誰就著火。擲出去大爆炸，但很脆。' },
-  butcher: { id: 'butcher', name: '砍鏈人', hp: 26000, weight: 5, r: 1.15, speed: 2.5, wear: 999, desc: '他砍過很多條鏈子。現在輪到他被拖著走。' },
+  bone: { id: 'bone', name: '骨兵', hp: 34, weight: 1, r: 0.42, speed: 3.0, wear: 13, move: '快掃', desc: '掛在尾端：掃得特別快。' },
+  spear: { id: 'spear', name: '槍兵', hp: 40, weight: 1, r: 0.42, speed: 3.1, wear: 11, move: '掃更遠，砸地變長刺', desc: '掛在尾端：掃得更遠，砸地變成貫穿整排的長刺，能破盾。' },
+  shield: { id: 'shield', name: '盾兵', hp: 60, weight: 1.6, r: 0.5, speed: 2.1, wear: 18, move: '掃到就拍飛', desc: '掛在尾端：把人拍飛去撞牆，盾牌彈不開你，還會從背後替你擋一次。' },
+  archer: { id: 'archer', name: '弓手', hp: 26, weight: 0.8, r: 0.4, speed: 2.9, wear: 9, move: '掃出一排箭', desc: '掛在尾端：掃的時候往外灑箭。擲出去時，箭袋會射向遠處的敵人。' },
+  bloat: { id: 'bloat', name: '脹屍', hp: 90, weight: 2.4, r: 0.7, speed: 1.5, wear: 20, move: '慢掃，砸地成毒池', desc: '掛在尾端：掃得慢但很痛，砸地震出毒池。擲出去是一大片毒雲。' },
+  fire: { id: 'fire', name: '火祭', hp: 30, weight: 0.8, r: 0.4, speed: 2.7, wear: 6, move: '掃過點燃，砸地爆炸', desc: '掛在尾端：掃到誰，誰就著火；砸地會爆炸。很脆。' },
+  butcher: { id: 'butcher', name: '砍鏈人', hp: 44000, weight: 5, r: 1.15, speed: 2.5, wear: 999, move: '三百度橫掃，全場震', desc: '他砍過很多條鏈子。現在輪到他被拖著走。' },
 }
 
 export const RELICS = {
@@ -47,7 +47,22 @@ export const DAMAGE = {
   slamHalfWidth: 1.0, hookRange: 6.5, looseTime: 12, burn: 7, poison: 6, stuckMul: 1.5,
 }
 
+/** 尾端那個人決定你的招。掃：時間／傷害／弧度／擊退倍率；砸地：形狀 */
+export const TAIL = {
+  bone: { windup: 0.7, time: 0.76 },
+  spear: { tip: 1.4, thrust: 1.6, slamW: 0.6, slamMul: 1.25 },
+  shield: { knock: 3, noBounce: true },
+  archer: { arrows: 6 },
+  bloat: { windup: 1.35, time: 1.4, dmg: 1.8, slamR: 3, slamMul: 1.3, slamPool: true },
+  fire: { ignite: true, slamR: 2.6, slamMul: 1.4, slamWear: 2 },
+  butcher: { arc: (300 * Math.PI) / 180, quake: 0.4 },
+}
+export const WALL = { dmg: 30, speed: 7 }
+
 /** 一局內的成長：連續不落空、殺人數、鏈重，三者相乘 */
 export const GROWTH = { perStreak: 0.11, streakMax: 30, hold: 3.5, perKill: 0.006, perWeight: 0.2 }
+
+/** 順勢：收招窗內重新按下。mul 依層數；按住不放則會累 */
+export const FLOW = { mul: [1, 1.35, 1.7, 2.2], early: 0.13, len: 0.18, yankAt: 0.2, yankLen: 0.2, speed: 0.8, gap: 0.5, tiredSlow: 0.4, rest: 0.4 }
 
 export const MAX_ATTACKERS = 3

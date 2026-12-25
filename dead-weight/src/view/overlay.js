@@ -1,7 +1,7 @@
 // 貼地特效（預警、衝擊環、毒、火、熱光、玩家腳圈）與動態帶狀網格、傷害數字。
 import * as THREE from 'three';
 
-export const G = { CIRCLE: 0, LINE: 1, CONE: 2, RING: 3, POISON: 4, FIRE: 5, GLOW: 6, MARK: 7, AURA: 8, STREAK: 9 };
+export const G = { CIRCLE: 0, LINE: 1, CONE: 2, RING: 3, POISON: 4, FIRE: 5, GLOW: 6, MARK: 7, AURA: 8, STREAK: 9, WAVE: 10, GHOST: 11 };
 
 const quad = () => {
   const q = new THREE.InstancedBufferGeometry();
@@ -16,7 +16,8 @@ const inst = (n, k) => {
 };
 
 export class GroundFx {
-  constructor(scene, max = 128) {
+  // top＝只畫預警的邊線與倒數，永遠蓋在人、鏈子、披風之上
+  constructor(scene, max = 128, top = false) {
     this.max = max;
     this.n = 0;
     const q = quad();
@@ -25,16 +26,16 @@ export class GroundFx {
     q.setAttribute('aB', this.B);
     q.setAttribute('aC', this.C);
     this.geo = q;
-    this.u = { t: { value: 0 } };
+    this.u = { t: { value: 0 }, top: { value: top ? 1 : 0 } };
     const mat = new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: this.u, transparent: true, depthWrite: false, depthTest: !top, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
       vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; varying vec2 vP; varying vec4 vB; varying vec4 vC; varying float vT;
 void main(){ float c = cos(aA.z), s = sin(aA.z); vec2 q = position.xy * aB.xy; vT = aA.w; vP = position.xy * 2.0; vB = aB; vC = aC;
  float y = vT == 6.0 ? 0.06 : vT < 2.5 ? 0.05 : 0.035;
  vec3 w = vec3(aA.x + q.x*c + q.y*s, y, aA.y - q.x*s + q.y*c); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-      fragmentShader: `uniform float t; varying vec2 vP; varying vec4 vB; varying vec4 vC; varying float vT;
+      fragmentShader: `uniform float t; uniform float top; varying vec2 vP; varying vec4 vB; varying vec4 vC; varying float vT;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
 void main(){
@@ -52,11 +53,12 @@ void main(){
   float late = smoothstep(0.78, 1.0, k);
   a = max(edge * 0.95, fill * (0.50 + 0.10 * hatch) + 0.15 + hatch * 0.06 + front * 0.35);
   a = mix(a, max(a, 0.90), late);
+  if (top > 0.5) a = max((1.0 - smoothstep(0.07, 0.11, d)) * 0.92, max(front * 0.5, fill * (0.10 + 0.32 * late)));
   a *= smoothstep(0.0, 0.05, k + 0.02);
   col = mix(vec3(0.50, 0.0, 0.004), vec3(0.95, 0.004, 0.006), max(edge, front)); col = mix(col, vec3(2.4, 0.03, 0.02), late * (0.7 + 0.3 * sin(t * 50.0)));
  } else if (vT < 3.5) {
   float w = 0.05 + 0.22 * (1.0 - k); float e = 1.0 - k; float an = atan(vP.x, vP.y);
-  float rr = r + (n(vec2(an * 6.0, vB.w)) - 0.5) * 0.12;
+  float rr = r + (n(vec2(an * 6.0, vB.w)) - 0.5) * 0.05;
   a = smoothstep(e * 0.0 + (0.96 * (1.0 - pow(1.0 - k, 3.0))) - w, 0.96 * (1.0 - pow(1.0 - k, 3.0)), rr) * (1.0 - smoothstep(0.96 * (1.0 - pow(1.0 - k, 3.0)), 0.98 * (1.0 - pow(1.0 - k, 3.0)) + 0.02, rr)) * e * vC.a;
  } else if (vT < 4.5) {
   float q = n(m * 1.4 + vec2(t * 0.25, -t * 0.2) + vB.w) * 0.6 + n(m * 3.1 - t * 0.3) * 0.4; float e = 1.0 - smoothstep(0.62, 1.0, r + (q - 0.5) * 0.42);
@@ -67,7 +69,16 @@ void main(){
  } else if (vT < 6.5) { a = pow(max(0.0, 1.0 - r), 1.8) * vC.a; add = 0.45; }
  else if (vT < 7.5) { float an = atan(vP.x, vP.y); a = smoothstep(0.80, 0.86, r) * (1.0 - smoothstep(0.93, 0.98, r)) * smoothstep(-0.2, 0.1, sin(an * 3.0 + t * 0.8)) * vC.a + pow(max(0.0, 1.0 - r), 1.2) * 0.16; }
  else if (vT < 8.5) { float an = atan(vP.x, vP.y); float q = n(vec2(an * 3.0 + t, r * 4.0 - t * 1.5)); a = pow(max(0.0, 1.0 - r), 0.8) * (0.25 + 0.75 * q) * vC.a; add = 0.35; }
- else { a = (1.0 - abs(vP.x)) * smoothstep(1.0, 0.3, abs(vP.y)) * vC.a * (1.0 - k); }
+ else if (vT < 9.5) { float e = 1.0 - k; float core = smoothstep(e * 0.55 + 0.02, 0.0, abs(vP.x)); a = max(core, pow(1.0 - abs(vP.x), 3.0) * 0.4) * smoothstep(1.0, 0.86, vP.y) * smoothstep(-1.0, -0.8, vP.y) * vC.a * e; add = 0.35; }
+ else if (vT < 10.5) { float an = atan(vP.x, vP.y); float w = smoothstep(vB.w, vB.w * 0.7, abs(an)); float f = 1.0 - pow(1.0 - k, 2.6);
+  float rr = r + (n(vec2(an * 7.0, 3.0)) - 0.5) * 0.10; a = w * smoothstep(f - 0.42, f, rr) * (1.0 - smoothstep(f, f + 0.03, rr)) * (1.0 - k) * vC.a; }
+ else {
+  // 屍體會落在這裡：趴著的人影
+  vec2 q = vec2(abs(vP.x), vP.y); float d = length(vP - vec2(0.0, 0.74)) - 0.15;
+  #define CAP(A, B, R) { vec2 pa = q - A, ba = B - A; d = min(d, length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - R); }
+  CAP(vec2(0.0, 0.42), vec2(0.0, 0.0), 0.24) CAP(vec2(0.25, 0.46), vec2(0.62, 0.62), 0.085) CAP(vec2(0.12, -0.05), vec2(0.27, -0.82), 0.11)
+  a = (1.0 - smoothstep(-0.02, 0.03, d)) * 0.55 + (1.0 - smoothstep(0.015, 0.06, abs(d))) * 0.85; a *= vC.a; col = mix(vec3(0.02), vC.rgb, 1.0 - smoothstep(0.015, 0.06, abs(d)));
+ }
  if (a < 0.004) discard;
  gl_FragColor = vec4(col, 1.0);
 #include <tonemapping_fragment>
@@ -76,7 +87,7 @@ void main(){
     });
     this.mesh = new THREE.Mesh(q, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 6;
+    this.mesh.renderOrder = top ? 40 : 6;
     scene.add(this.mesh);
   }
 
@@ -112,12 +123,12 @@ export class Ribbon {
     this.geo.setAttribute('position', this.pos);
     this.geo.setAttribute('aD', this.dat);
     this.geo.setIndex(idx);
-    this.u = { t: { value: 0 }, k: { value: 1 } };
+    this.u = { t: { value: 0 }, k: { value: 1 }, tint: { value: new THREE.Vector3(1.9, 0.2, 0.012) }, mode: { value: 0 } };
     this.mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'attribute vec3 aD; varying vec3 vD; void main(){ vD = aD; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float t; uniform float k; varying vec3 vD;
+      fragmentShader: `uniform float t; uniform float k; uniform vec3 tint; uniform float mode; varying vec3 vD;
 float h(float p){ return fract(sin(p * 127.1) * 43758.5); }
 float n1(float p){ float i = floor(p), f = fract(p); return mix(h(i), h(i + 1.0), f*f*(3.0-2.0*f)); }
 void main(){ vec3 col = vec3(1.0); float a = 1.0; float add = 0.0; ${fragment}

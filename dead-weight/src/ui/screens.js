@@ -1,6 +1,7 @@
 // 戰鬥以外的畫面：標題、操作、設定、三選一、暫停、死亡、勝利。
 import { GLYPH } from './title-glyphs.js';
-import { gearIcon, corpseIcon, FULL, TURN } from './icons.js';
+import { gearIcon, corpseIcon, emblem, FULL, TURN } from './icons.js';
+import { deadlyMove } from './moves.js';
 import { SLOT, clock, escape, lookup, nameOf, textOf } from './names.js';
 
 /** 標題字：「重」比別人大、比別人沉，用鐵鏈吊著。 */
@@ -40,7 +41,9 @@ const SETTINGS = [
   ['quality', '畫質', 'choice', [['auto', '自動'], ['high', '高'], ['mid', '中'], ['low', '低']]],
 ];
 
-const GUARD = { choose: 400, dead: 450, win: 600 };
+const GUARD = { choose: 700, dead: 900, win: 900 };
+const QUIET = 280; // 戰鬥直接跳出來的畫面：手要完全放開這麼久才算停手，連按的人才不會誤選
+const FLASH = 250; // 選中後亮起多久才收
 
 export function createScreens(root, api) {
   const box = document.createElement('div');
@@ -94,6 +97,7 @@ export function createScreens(root, api) {
       <h2 class="fell">你倒下了</h2>
       <p class="by"></p>
       <dl class="tally"></dl>
+      <p class="deeds"></p>
       <p class="tip"></p>
       <nav class="row"><button class="brush main" data-do="restart" data-first>再來</button><button class="plain" data-do="title">回標題</button></nav>
     </section>
@@ -101,6 +105,7 @@ export function createScreens(root, api) {
       <h2 class="won">刑場清空了</h2>
       <p class="by">砍鏈人現在也掛在你的鏈上。</p>
       <dl class="tally"></dl>
+      <p class="deeds"></p>
       <div class="haul"></div>
       <nav class="row"><button class="brush main" data-do="restart" data-first>再來</button><button class="plain" data-do="title">回標題</button></nav>
     </section>
@@ -115,7 +120,9 @@ export function createScreens(root, api) {
   let pressedInside = false;
   let quiet = false;
 
-  const guarded = () => performance.now() - openedAt < (GUARD[current] ?? 0);
+  let armed = false; // 戰鬥直接跳出來的畫面，手放開夠久才收按鍵
+  let chosen = false;
+  const guarded = () => performance.now() - openedAt < (GUARD[current] ?? 0) || (current in GUARD && (!armed || chosen));
   const items = () => [...(section(current)?.querySelectorAll('button, input') ?? [])].filter((e) => e.offsetParent);
 
   function refreshSettings() {
@@ -135,7 +142,8 @@ export function createScreens(root, api) {
     if ((name === 'settings' || name === 'how') && current !== name) previous = current;
     current = name;
     openedAt = performance.now();
-    pressedInside = false;
+    pressedInside = armed = chosen = false;
+    box.querySelectorAll('.armed').forEach((e) => e.classList.remove('armed'));
     box.querySelectorAll('section').forEach((e) => e.classList.toggle('on', e.dataset.screen === name));
     document.body.dataset.screen = name ?? 'play';
     if (!name) {
@@ -152,6 +160,14 @@ export function createScreens(root, api) {
     el.innerHTML = list.map(([k, v, best]) => `<div class="${best ? 'best' : ''}"><dt>${k}</dt><dd>${v}</dd>${best ? '<i>新紀錄</i>' : ''}</div>`).join('');
   };
 
+  const who = (kind, name) => `<span class="who">${emblem(kind)}<b>${escape(name || nameOf(api.data.KINDS, kind))}</b></span>`;
+  function deeds(el, { most, best }) {
+    const parts = [];
+    if (most) parts.push(`掛過最多的是${who(most.kind)}${most.n} 具`);
+    if (best.kind) parts.push(`最大一擊用的是${who(best.kind, best.name)}`);
+    el.innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
+  }
+
   const fill = {
     title() {
       const b = api.save.data.best;
@@ -166,15 +182,18 @@ export function createScreens(root, api) {
     choose({ offer }) {
       $('.cards').innerHTML = offer.map((id, i) => {
         const gear = lookup(api.data.GEAR, id);
-        return `<button class="card" data-pick="${i}" ${i ? '' : 'data-first'} style="--n:${i + 1};--paper:var(--paper${i + 1})">
+        return `<button class="card" data-pick="${i}" style="--n:${i + 1};--paper:var(--paper${i + 1})">
           <span class="hang"></span>${gearIcon(id, gear.name, gear.slot)}
           <b>${escape(gear.name ?? id)}</b><p>${escape(textOf(api.data.GEAR, id))}</p>
           <small>${SLOT[gear.slot] ?? ''}</small><kbd>${i + 1}</kbd></button>`;
       }).join('');
     },
-    dead({ report, stats, broke }) {
+    dead({ report, stats, broke, ledger }) {
       const s = section('dead');
-      s.querySelector('.by').innerHTML = report.name ? `殺你的是<b>${escape(report.name)}</b>` : '';
+      const { by, move } = ledger.killer;
+      const how = deadlyMove(move, by);
+      s.querySelector('.by').innerHTML = report.name ? `殺你的是${who(report.kind, report.name)}${how ? `的<b>${escape(how)}</b>` : ''}` : '';
+      deeds(s.querySelector('.deeds'), ledger);
       tally(s.querySelector('.tally'), [
         ['殺了', `${stats.kills} 人`, broke.includes('kills')],
         ['最大一擊', Math.round(stats.hit), broke.includes('hit')],
@@ -182,8 +201,9 @@ export function createScreens(root, api) {
       ]);
       s.querySelector('.tip').textContent = report.tip;
     },
-    win({ stats, broke, corpses }) {
+    win({ stats, broke, corpses, ledger }) {
       const s = section('win');
+      deeds(s.querySelector('.deeds'), ledger);
       tally(s.querySelector('.tally'), [
         ['用時', clock(stats.time), broke.includes('time')],
         ['殺了', `${stats.kills} 人`, broke.includes('kills')],
@@ -203,8 +223,10 @@ export function createScreens(root, api) {
     if (current !== 'choose' || guarded()) return;
     const card = $(`[data-pick="${i}"]`);
     if (!card) return;
+    chosen = true;
     api.sound('click');
-    api.pick(i);
+    card.classList.add('chosen');
+    setTimeout(() => api.pick(i), FLASH);
   }
 
   function back() {
@@ -247,6 +269,13 @@ export function createScreens(root, api) {
     show,
     pick,
     back,
+    /** 每格呼叫：手放開夠久了，畫面才收按鍵。 */
+    tick() {
+      if (!(current in GUARD) || armed) return;
+      if (performance.now() - openedAt < GUARD[current] || api.input.quiet < QUIET) return;
+      armed = true;
+      section(current).classList.add('armed');
+    },
     nav(dx, dy) {
       const list = items();
       const now = document.activeElement;
@@ -284,6 +313,10 @@ export function createScreens(root, api) {
       api.gesture();
       if (!current || guarded()) return;
       const list = items();
+      if (current === 'choose' && !list.includes(document.activeElement)) {
+        list[0]?.focus(); // 沒指定哪張就先停在第一張，不直接選
+        return;
+      }
       const now = list.includes(document.activeElement) ? document.activeElement : section(current).querySelector('[data-first]');
       if (now?.type !== 'range') now?.click();
     },

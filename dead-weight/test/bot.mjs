@@ -16,17 +16,45 @@ function nearest(g) {
   return { e: best, d: bd }
 }
 
-/** 朝最近的人亂按掃；站著不走位、不扯 */
-export function spam() {
-  return (g) => {
-    const { e } = nearest(g)
-    const [ax, az] = e ? toward(g.player, e) : [0, 1]
-    return { mx: 0, mz: 0, ax, az, swing: !!e, yank: false, hurl: false }
+/** 機器人自己的固定亂數，和規則的亂數分開 */
+function dice(seed = 1) { let r = seed; return () => (r = (r * 16807) % 2147483647) / 2147483647 }
+
+/** 連點：每 7 步按一下，不看時機 */
+const mash = (want, tick) => want && tick % 7 < 3
+
+/** 看著收招窗重新按下，rate 是按準的機率；沒按準就等收完再按 */
+function timedSwing(rate) {
+  const roll = dice(77)
+  let wait = -1, last = false
+  return (g, want) => {
+    const p = g.player
+    let press = false
+    if (last || !want) press = false
+    else if (p.act === 'sweep' || p.act === 'slam' || p.flowT !== null) {
+      if (p.flowT === null) wait = -1
+      else {
+        if (wait === -1) wait = roll() < rate ? 1 + Math.floor(roll() * 4) : 99
+        if (wait-- === 0) press = true
+      }
+    } else if (p.act !== 'yank') press = true
+    last = press
+    return press
   }
 }
 
-/** 一直繞圈加掃 */
-export function circle() {
+/** 朝最近的人連點掃；站著不走位、不扯 */
+export function spam() {
+  let tick = 0
+  return (g) => {
+    const { e } = nearest(g)
+    const [ax, az] = e ? toward(g.player, e) : [0, 1]
+    return { mx: 0, mz: 0, ax, az, swing: mash(!!e, tick++), yank: false, hurl: false }
+  }
+}
+
+/** 一直繞圈加掃；circle 用連點，holdcircle 按住不放 */
+export function circle({ hold = false } = {}) {
+  let tick = 0
   return (g) => {
     const { e } = nearest(g)
     const [ax, az] = e ? toward(g.player, e) : [0, 1]
@@ -34,9 +62,11 @@ export function circle() {
     const [ox, oz] = unit(p.x, p.z)
     const pull = (Math.hypot(p.x, p.z) - 5.5) * 0.5
     const [mx, mz] = unit(-oz - ox * pull, ox - oz * pull)
-    return { mx, mz, ax, az, swing: !!e && range(e, p) < 7, yank: false, hurl: false }
+    return { mx, mz, ax, az, swing: hold ? !!e : mash(!!e && range(e, p) < 7, tick++), yank: false, hurl: false }
   }
 }
+
+export const holdcircle = () => circle({ hold: true })
 
 function inWarn(w, x, z, pad) {
   const dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz)
@@ -72,44 +102,62 @@ function chainRisk(g, w, dx, dz) {
   return Math.min(v, 3)
 }
 
-/** 鏈尾這具最適合砸誰；不划算就回傳 null */
+/** 眼前這個局面，尾端掛誰的招最好用 */
+function tailNeed(g, kind) {
+  const p = g.player
+  const boss = g.enemies.some((e) => e.kind === 'butcher')
+  const shields = g.enemies.filter((e) => e.shield && range(e, p) < 8).length
+  const ranged = g.enemies.filter((e) => (e.kind === 'archer' || e.kind === 'fire') && range(e, p) > 5).length
+  const crowd = g.enemies.filter((e) => range(e, p) < 6).length
+  if (boss) return { bone: 0.8, spear: 1.8, shield: 1.6, archer: 0.8, bloat: 1.4, fire: 1.2 }[kind] || 0
+  return {
+    bone: 0.6, spear: 0.8 + shields * 0.4 + ranged * 0.15, shield: 0.4 + shields * 1.1 + crowd * 0.1,
+    archer: 0.3 + ranged * 0.5 + crowd * 0.12, bloat: crowd * 0.22, fire: 0.3 + crowd * 0.2,
+  }[kind] || 0
+}
+
+/** 該不該把尾端擲出去、擲誰：炸得值，或是底下那具更合用 */
 function hurlTarget(g) {
-  const p = g.player, tail = g.corpses.at(-1)
+  const p = g.player, tail = g.corpses.at(-1), next = g.corpses.at(-2)
   if (tail.kind === 'butcher' || (tail.relic && tail.relic !== 'soulsickle')) return null
-  const reach = 1.7 + 1.05 * g.corpses.length
   const near = (o, r) => g.enemies.filter((e) => range(e, o) < r).length
+  const reveal = tailNeed(g, next.kind) - tailNeed(g, tail.kind)
+  const worn = tail.hp < tail.hpMax * 0.35 ? 0.8 : 0
   let best = null, score = 0
   for (const o of g.enemies) {
     const d = range(o, p)
     if (d < 2.5 || d > 10) continue
-    const ranged = o.kind === 'archer' || o.kind === 'fire'
-    let v = ranged && d > reach ? 1.5 : 0
-    if (tail.kind === 'fire') v += near(o, 3.3) * 0.5 + (o.shield ? 1 : 0)
-    else if (tail.kind === 'bloat') v += near(o, 3.4) * 0.45
-    else if (tail.kind === 'archer') v += g.enemies.filter((e) => e.kind === 'archer' || e.kind === 'fire').length * 0.8
-    else if (tail.kind === 'spear') v -= 0.6 // 留在鏈尾比較有用
-    else v += near(o, 2) * 0.35
-    if (tail.hp < tail.hpMax * 0.35) v += 0.5
+    let v = { fire: near(o, 3.3) * 0.45, bloat: near(o, 3.4) * 0.4, archer: g.enemies.filter((e) => e.kind === 'archer' || e.kind === 'fire').length * 0.6 }[tail.kind] ?? near(o, 2) * 0.3
+    if ((o.kind === 'archer' || o.kind === 'fire') && d > 5.5) v += 0.7
     if (v > score) { score = v; best = o }
   }
-  return score >= 1.4 ? best : null
+  return score + worn + reveal * 0.6 >= 2 ? best : null
 }
 
-/** 扯這個方向能不能順路換到更好的屍體 */
+/** 扯這個方向能不能順路換到更合用的尾端 */
 function swapValue(g, x, z, a) {
-  const worst = Math.min(...g.corpses.filter((c) => !c.forever).map((c) => c.hp / c.hpMax), 1)
+  const now = tailNeed(g, g.player.tail)
   let v = 0
   for (const l of g.loose) {
     const dx = l.x - x, dz = l.z - z
     const along = dx * Math.sin(a) + dz * Math.cos(a)
     if (along < 0 || along > 4.4 || Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) > 1.1) continue
-    v = Math.max(v, (l.relic ? 2 : 0) + (l.rise ? 1.5 : 0) + (1 - worst) + ({ spear: 0.7, fire: 0.6, bloat: 0.7, shield: g.boss ? 1.2 : 0.5 }[l.kind] || 0))
+    v = Math.max(v, (l.relic ? 2 : 0) + (l.rise ? 1.5 : 0) + (tailNeed(g, l.kind) - now) * 1.5)
   }
   return v
 }
 
 /** 看盾用扯、看預警躲、弓手用擲；預警出現 0.2 秒後才看得到，不是完美玩家 */
-export function smart({ react = 11, picky = true } = {}) {
+export function smart(opts = {}) {
+  const think = smartMoves(opts), timed = timedSwing(0.7)
+  return (g) => {
+    const cmd = think(g)
+    cmd.swing = timed(g, !!cmd.swing)
+    return cmd
+  }
+}
+
+function smartMoves({ react = 11, picky = true } = {}) {
   let hold = 0, plan = { mx: 0, mz: 0 }, tick = 0
   return (g) => {
     const p = g.player, { e, d } = nearest(g)
@@ -119,7 +167,9 @@ export function smart({ react = 11, picky = true } = {}) {
       return { mx, mz, ax: 0, az: 1 }
     }
     let target = e
-    const reach = 1.7 + 1.05 * g.corpses.length
+    // 認得尾端是誰的人，會照他的招站位
+    const extra = picky ? { spear: 1.4, archer: 3 }[p.tail] || 0 : 0
+    const reach = 1.7 + 1.05 * g.corpses.length + extra
     const boss = g.enemies.find((o) => o.kind === 'butcher')
     if (boss && d > 3) target = boss
     let [ax, az] = toward(p, target)
@@ -128,7 +178,7 @@ export function smart({ react = 11, picky = true } = {}) {
     // 走位：每隔幾步挑一個方向，兼顧安全與距離
     if (--hold <= 0) {
       hold = react
-      const want = boss && target === boss ? (boss.act === 'stuck' || boss.act === 'down' ? 2.6 : Math.max(4.4, reach * 0.85)) : Math.max(2.1, reach * 0.62)
+      const want = boss && target === boss ? (boss.act === 'stuck' || boss.act === 'down' ? 2.6 : Math.min(7, Math.max(4.4, reach * 0.85))) : Math.max(2.1, reach * 0.62)
       let best = Infinity
       for (let i = -1; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2, k = i < 0 ? 0 : 1
@@ -182,7 +232,7 @@ export function smart({ react = 11, picky = true } = {}) {
       }
     }
     const heavy = ['fire', 'bloat', 'shield'].includes(g.corpses.at(-1)?.kind)
-    if (picky && boss && heavy && boss.act === 'windup' && boss.actT > 0.2 && range(boss, p) < 9.5 && g.corpses.length >= 2) {
+    if (picky && boss && heavy && boss.act === 'windup' && boss.actT > 0.18 && range(boss, p) < 9.5 && g.corpses.length >= 2) {
       ;[cmd.ax, cmd.az] = toward(p, boss)
       cmd.hurl = true
       return cmd
@@ -193,7 +243,7 @@ export function smart({ react = 11, picky = true } = {}) {
       cmd.hurl = true
       return cmd
     }
-    cmd.swing = td < reach + 0.6 && here < 3 && !(frontShield && p.step !== 2 && p.yankCd < 0.3)
+    cmd.swing = td < reach + 0.6 && here < 3 && !(frontShield && !(picky && p.tail === 'shield') && p.step !== 2 && p.yankCd < 0.3)
     return cmd
   }
 }
@@ -221,13 +271,13 @@ export function kite() {
   }
 }
 
-export const BOTS = { spam, circle, kite, lazy, smart }
+export const BOTS = { spam, circle, holdcircle, kite, lazy, smart }
 
 /** 跑完一局，回傳統計 */
 export function playRun(botName, { seed = 1, limit = 600, ...opts } = {}) {
   const g = createGame({ seed, ...opts })
   const bot = BOTS[botName]()
-  const out = { win: false, lost3: 0, deadWave: 0, by: null, kills: 0, t: 0, hurt: {}, cleared: 0, big: 0, chops: 0, cuts: 0, peak: {} }
+  const out = { win: false, lost3: 0, deadWave: 0, by: null, kills: 0, t: 0, hurt: {}, cleared: 0, big: 0, chops: 0, cuts: 0, flow: 0, flow3: 0, peak: {} }
   const maxSteps = limit / STEP
   for (let i = 0; i < maxSteps; i++) {
     if (g.phase === 'choose') chooseGear(g, seed % 3)
@@ -239,6 +289,7 @@ export function playRun(botName, { seed = 1, limit = 600, ...opts } = {}) {
       }
       if (e.type === 'multi' && e.n >= 5) out.big++
       if (e.type === 'warn' && e.chain) out.chops++
+      if (e.type === 'flow') { out.flow++; if (e.n === 3) out.flow3++ }
       if (e.type === 'cut') out.cuts++
       if (e.type === 'hit' && g.phase === 'play') { const k = g.boss ? '頭目' : g.wave; out.peak[k] = Math.max(out.peak[k] || 0, e.dmg) }
       if (e.type === 'dead') out.by = e.by
