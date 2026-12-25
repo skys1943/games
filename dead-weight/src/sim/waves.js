@@ -12,8 +12,8 @@ export const WAVES = [
   { groups: [{ bone: 10 }], max: 5, gap: 0.8, hp: 1 },
   { groups: [{ bone: 5 }, { bone: 8, spear: 7 }], max: 7, gap: 0.7, hp: 1.6, elite: true },
   { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 8, gap: 0.65, hp: 3, thin: 2, elite: true },
-  { groups: [{ bone: 7, archer: 2 }, { bloat: 1 }, { bone: 12, spear: 5, shield: 4, archer: 5, bloat: 3, fire: 2 }], max: 14, gap: 0.4, hp: 5, thin: 2, elite: true },
-  { groups: [{ bone: 16 }, { bone: 30, spear: 6, shield: 6, archer: 7, bloat: 4, fire: 6 }], max: 24, gap: 0.2, hp: 8, thin: 2.6 },
+  { groups: [{ bone: 7, archer: 2 }, { bloat: 1 }, { bone: 12, spear: 5, shield: 4, archer: 5, bloat: 3, fire: 2 }], max: 14, gap: 0.4, hp: 5, thin: 2, dmg: 1.2, pack: 4, elite: true },
+  { groups: [{ bone: 16 }, { bone: 30, spear: 6, shield: 6, archer: 7, bloat: 4, fire: 6 }], max: 24, gap: 0.2, hp: 8, thin: 2.6, dmg: 1.45, pack: 5 },
 ]
 const LAP_TIME = 20
 
@@ -61,12 +61,20 @@ export function updateWaves(g, dt) {
   const s = g.spawn, w = WAVES[g.wave - 1]
   s.t -= dt
   if (s.elite && s.queue.length <= s.half) {
-    spawnEnemy(g, RELICS[s.elite].kind, { relic: s.elite, fromEdge: true, hpMul: w.hp })
+    spawnEnemy(g, RELICS[s.elite].kind, { relic: s.elite, fromEdge: true, hpMul: w.hp, dmgMul: w.dmg || 1 })
     s.elite = null
   }
   if (s.queue.length && s.t <= 0 && g.enemies.length < w.max) {
     const kind = s.queue.shift()
-    spawnEnemy(g, kind, { hpMul: kind === 'bone' ? w.thin || w.hp : w.hp })
+    const opts = { hpMul: kind === 'bone' ? w.thin || w.hp : w.hp, dmgMul: w.dmg || 1 }
+    const first = spawnEnemy(g, kind, opts)
+    // 後期骨兵成群湧入，讓長鏈一次掃到一整排
+    for (let i = 1; i < (w.pack || 1) && kind === 'bone' && first.act === 'spawn' && s.queue[0] === 'bone'; i++) {
+      s.queue.shift()
+      const side = Math.abs(first.x) > ARENA.hw ? { x: 0, z: 1 } : { x: 1, z: 0 }
+      const k = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.95
+      spawnEnemy(g, 'bone', { ...opts, fromEdge: true, at: { x: first.x + side.x * k, z: first.z + side.z * k } })
+    }
     s.t = w.gap
   }
   if (!s.queue.length && !s.elite && !g.enemies.length && !g.loose.some((l) => l.rise)) {

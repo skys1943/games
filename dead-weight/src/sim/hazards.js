@@ -70,12 +70,12 @@ function pierce(g, o, ox, oz) {
 // ── 敵人的飛行物 ─────────────────────────────
 
 export function shootArrow(g, e, a) {
-  g.shots.push({ id: nextId(g), kind: 'arrow', x: e.x + Math.sin(a) * 0.5, y: 1.1, z: e.z + Math.cos(a) * 0.5, a, t: 0, dur: 1.6, speed: 13, dmg: 11 })
+  g.shots.push({ id: nextId(g), kind: 'arrow', x: e.x + Math.sin(a) * 0.5, y: 1.1, z: e.z + Math.cos(a) * 0.5, a, t: 0, dur: 1.6, speed: 13, dmg: 11 * e.dmgMul })
   emit(g, 'shoot', e.x, e.z, { kind: 'arrow' })
 }
 
 export function shootPot(g, e, tx, tz) {
-  g.shots.push({ id: nextId(g), kind: 'pot', x: e.x, y: 1.4, z: e.z, a: angleOf(tx - e.x, tz - e.z), t: 0, dur: 0.9, sx: e.x, sz: e.z, tx, tz, dmg: 14 })
+  g.shots.push({ id: nextId(g), kind: 'pot', x: e.x, y: 1.4, z: e.z, a: angleOf(tx - e.x, tz - e.z), t: 0, dur: 0.9, sx: e.x, sz: e.z, tx, tz, dmg: 14 * e.dmgMul })
   addWarn(g, null, { shape: 'circle', x: tx, z: tz, r: 1.7, dur: 0.9 })
   emit(g, 'shoot', e.x, e.z, { kind: 'pot' })
 }

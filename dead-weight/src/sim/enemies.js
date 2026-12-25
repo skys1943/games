@@ -36,7 +36,7 @@ export function makeEnemy(g, kind, x, z, opts = {}) {
     act: 'walk', actT: 0, actDur: 0, move: null, stun: 0, down: 0, burn: 0, poison: 0, big, flash: 0,
     r: k.r * (relic ? 1.3 : 1), weight: k.weight + (relic ? 1 : 0), speed: k.speed * (opts.speedMul || 1),
     shield: kind === 'shield' && opts.shield !== false, cd: randRange(g, 0.4, 1.2), orbit: rand(g) < 0.5 ? -1 : 1,
-    held: null, tick: rand(g) * 0.5, warn: null, struck: false, thrown: 0,
+    dmgMul: opts.dmgMul || 1, held: null, tick: rand(g) * 0.5, warn: null, struck: false, thrown: 0,
   }
 }
 
@@ -60,8 +60,8 @@ export function spawnEnemy(g, kind, opts = {}) {
     }
   }
   if (!e) {
-    let best = null
-    for (let i = 0; i < 6; i++) {
+    let best = opts.at || null
+    for (let i = 0; i < 6 && !opts.at; i++) {
       const t = rand(g)
       const at = [
         { x: -hw - 1.2, z: (t * 2 - 1) * (hh - 2) },
@@ -206,11 +206,12 @@ function walk(g, e, at, d, face, dt) {
   if (e.poison > 0) sp *= 0.55 // 毒雲拖住腳步
   let inward = 0
   // 你一直跑，近戰就分兩翼包抄，不排成一直線追
-  if (at.range < 5 && d > 4) face += e.orbit * Math.min(0.75, (d - 4) * 0.18)
+  if (at.range < 5 && d > 4 && g.enemies.length >= 4) face += e.orbit * Math.min(0.75, (d - 4) * 0.18)
   if (d > keep + 0.3) inward = 1
   else if (d < keep - 0.6) inward = -0.75
   const side = Math.abs(inward) < 0.5 ? 0.45 : 0.18
   if (d > 7) sp *= 1.15
+  if (g.enemies.length <= 2 && d > 3) sp *= 1.75 // 最後幾個會拼命追，不會拖著不結束
   let vx = Math.sin(face) * inward + Math.cos(face) * e.orbit * side
   let vz = Math.cos(face) * inward - Math.sin(face) * e.orbit * side
   // 繞開柱子
@@ -281,7 +282,7 @@ function attack(g, e, at, dt) {
   const p = g.player
   if (at.warn && e.kind !== 'archer' && !e.struck && inShape(e.warn, p.x, p.z, PLAYER.r * 0.6)) {
     e.struck = true
-    hurtPlayer(g, at.dmg, e.kind, e.x, e.z, { heavy: !!at.heavy })
+    hurtPlayer(g, at.dmg * e.dmgMul, e.kind, e.x, e.z, { heavy: !!at.heavy })
   }
   if (e.actT < e.actDur) return
   steer(e, 0, 0, 200, dt)
