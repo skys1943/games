@@ -3,6 +3,7 @@
 export const KEY = 'name-taker-v1';
 export const BAD_KEY = 'name-taker-v1-bad';
 export const VERSION = 1;
+const RUNS = 4; // 記最近幾場的裝備
 export const QUALITIES = ['auto', 'high', 'mid', 'low'];
 
 export function defaults() {
@@ -13,7 +14,7 @@ export function defaults() {
     names: [], // 奪到的名，例如 ['toll']
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0 }, // time＝最快獲勝秒數，0＝還沒贏過
     seen: { relics: {}, combos: {} }, // id → 撿過幾次
-    last: [], // 上一場拿過的裝備，下一場少掉這幾件
+    last: [], // 最近四場各拿過哪些裝備，舊的在前：[[id, …], …]；下一場少掉這些
   };
 }
 
@@ -21,6 +22,13 @@ const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const number = (v, fallback, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback);
 const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((o) => typeof o === 'string' && o && o.length < 40))].slice(0, 64) : []);
+
+/** 一場一個陣列；只記一場的舊寫法（直接放 id）當成一場。 */
+const loadouts = (v) => {
+  if (!Array.isArray(v)) return [];
+  const runs = v.some((o) => typeof o === 'string') ? [v] : v;
+  return runs.map(ids).filter((o) => o.length).slice(-RUNS);
+};
 
 /** 把任何來源整理成目前版本的格式；看不懂的欄位用預設值，看得懂的都留下。 */
 export function normalize(raw) {
@@ -32,7 +40,7 @@ export function normalize(raw) {
   if (QUALITIES.includes(s.quality)) out.settings.quality = s.quality;
   out.lessons = ids(raw.lessons);
   out.names = ids(raw.names);
-  out.last = ids(raw.last);
+  out.last = loadouts(raw.last);
   const b = isObject(raw.best) ? raw.best : {};
   for (const k in out.best) out.best[k] = number(b[k], 0);
   const seen = isObject(raw.seen) ? raw.seen : {};
@@ -48,6 +56,7 @@ export function normalize(raw) {
 export function createSave(storage) {
   let data = defaults();
   let writable = true;
+  let carrying = false; // 這一場已經佔了 last 的最後一格
   let recovered = false; // 讀到壞檔，已另存一份
 
   let text = null;
@@ -103,9 +112,14 @@ export function createSave(storage) {
       data.seen[group][id] = n + 1;
       return !n;
     },
+    /** 開新的一場：之後的 carry 另起一格。 */
+    begin() { carrying = false; },
+    /** 最近幾場拿過的裝備攤成一列，重複的留著，給 createGame 的 last。 */
+    recent: () => data.last.flat(),
     /** 這場目前拿了哪幾件。撿的當下就寫，中途關掉也算數。 */
     carry(relics) {
-      data.last = ids(relics);
+      data.last = loadouts([...(carrying ? data.last.slice(0, -1) : data.last), relics]);
+      carrying = true;
       write();
     },
     /** 一場結束，回傳破了哪些紀錄（第一場不算）。 */

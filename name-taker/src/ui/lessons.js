@@ -22,6 +22,11 @@ const LESSONS = [
   { id: 'roll', when: hostileRing, done: (events, g, me) => hostileRing(g) && events.some((e) => e.type === 'roll' || e.type === 'dashStart') && (me.rolled = true) },
   { id: 'leash', when: (g) => g.player.cd.raise?.again > 0, done: saw('leash') },
   { id: 'door', when: (g) => g.phase === 'door' && g.doors?.length, done: saw('enter') },
+  { id: 'coffin', when: (g, me) => me.left > 0, done: (events, g, me, dt) => {
+    const hit = events.some((e) => e.type === 'block' && g.arena?.props?.some((o) => o.kind === 'coffin' && o.id === e.id));
+    me.left = hit ? READ : Math.max(0, (me.left ?? 0) - dt);
+    return events.some((e) => e.type === 'coffinHit');
+  } },
   // 每種新房第一次進去教一句
   { id: 'pit', when: inRoom('pit'), done: (events, g) => inRoom('pit')(g) && events.some((e) => e.type === 'fall' || e.type === 'dashStart') },
   { id: 'bells', when: inRoom('bells'), done: saw('bellHit') },

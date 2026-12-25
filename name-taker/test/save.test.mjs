@@ -77,10 +77,26 @@ test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；�
   assert.equal(a.recovered, false);
   assert.deepEqual(a.data, { ...old, last: [] });
   a.carry(['orb', 'beam', 'orb', 3]);
-  assert.deepEqual(createSave(s).data.last, ['orb', 'beam']);
-  a.carry(['frost']);
-  assert.deepEqual(createSave(s).data.last, ['frost']);
+  assert.deepEqual(createSave(s).recent(), ['orb', 'beam']);
   assert.deepEqual(normalize({ last: 'fork' }).last, []);
+  assert.deepEqual(normalize({ last: ['fork', 'rod'] }).last, [['fork', 'rod']]);
+  assert.deepEqual(normalize({ last: [['fork'], 3, null, []] }).last, [['fork']]);
+});
+
+test('記最近四場的裝備：同一場只佔一格，重複的保留，第五場擠掉最舊的', () => {
+  const s = box();
+  const a = createSave(s);
+  a.carry(['fork']);
+  a.carry(['fork', 'rod']);
+  a.begin();
+  a.begin(); // 什麼都沒撿就重來，不佔格
+  a.carry(['fork']);
+  assert.deepEqual(a.recent(), ['fork', 'rod', 'fork']);
+  for (const id of ['orb', 'hook', 'mask']) { a.begin(); a.carry([id]); }
+  assert.deepEqual(a.recent(), ['fork', 'orb', 'hook', 'mask']);
+  const b = createSave(s); // 重開後另起一格
+  b.carry(['wave']);
+  assert.deepEqual(b.recent(), ['orb', 'hook', 'mask', 'wave']);
 });
 
 test('數得出還有幾件裝備、幾種共鳴沒拿過', async () => {
@@ -171,6 +187,18 @@ test('教學句：啃骨鬼在近處蹲下就插隊教翻滾，字留得夠久�
   g.enemies[0].act = 'windup';
   run(1);
   assert.equal(l.current, 'move');
+});
+
+test('教學句：雷打到石棺才教雷打不動，打盾不算', () => {
+  const learned = [];
+  const l = createLessons(['move', 'crypt'], (id) => learned.push(id));
+  const g = world({ room: { id: 'crypt', t: 0 }, arena: { props: [{ id: 5, kind: 'coffin' }] } });
+  l.update(g, [{ type: 'block', id: 9 }], 1 / 60);
+  assert.equal(l.current, null);
+  l.update(g, [{ type: 'block', id: 5 }], 1 / 60);
+  assert.equal(l.current, 'coffin');
+  l.update(g, [{ type: 'coffinHit', id: 5 }], 1 / 60);
+  assert.deepEqual(learned, ['coffin']);
 });
 
 test('教學句：學過的不再出現', () => {

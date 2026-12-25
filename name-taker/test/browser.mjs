@@ -249,7 +249,9 @@ async function play(mode, page, context, errors) {
         check('棺列：剩餘棺數', /剩 4 具/.test(await page.textContent('#goal')) && await page.locator('#goal span i.off').count() === 2, await page.textContent('#goal'));
         await tidy('棺列目標條');
         await shot('33-crypt');
-        await step(1, {});
+        await page.evaluate(() => { const { g } = __nt; const o = g.arena.props.find((q) => !q.dead); g.events.push({ type: 'block', x: o.x, z: o.z, id: o.id }); __nt.step(1, {}); });
+        await nextHud();
+        check('雷打石棺時教一句', /雷打不動.*斬行或火雨/.test(await page.textContent('#lesson')), await page.textContent('#lesson'));
         await page.evaluate(() => { const { g } = __nt; g.player.x = -4; g.player.z = 0; g.arena.props.forEach((o) => { o.dead = o.x !== -6 || o.z > 0; }); });
         check('自動瞄準斬得到石棺', touch ? await page.evaluate(async () => { document.querySelector('[data-act=dash]').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch' })); document.querySelector('[data-act=dash]').dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'touch' })); __nt.step(1); const { player: p } = __nt.g; return p.tx < p.x && p.tz < -3; }) : true);
       }
@@ -272,6 +274,15 @@ async function play(mode, page, context, errors) {
     await step(3);
     check('滾過就記住', await page.evaluate(() => __nt.save.data.lessons.includes('ghoul')));
     await page.evaluate(() => { __nt.save.data.lessons = ['move', 'rain', 'dash', 'raise', 'roll', 'relic']; });
+
+    /* 最後一道門：只有一扇，沒有獎賞 */
+    await enter({ at: 5 }, "Object.assign(g, { phase: 'relic', phaseT: 0, drops: [] })");
+    await step(40, {});
+    await noShout();
+    await nextHud();
+    check('頭目門只有一塊牌子，不寫獎賞', await page.locator('.tag.door').count() === 1 && (await page.textContent('.tag.door h4 b')) === '喪鐘王' && await page.locator('.tag.door h5').count() === 0);
+    await tidy('頭目門');
+    await shot('37-boss-door');
 
     /* 兩道門 */
     await enter({ at: 2, room: 'bells', relics: ['fork'] }, "Object.assign(g, { phase: 'relic', phaseT: 0, batch: 99, drops: [] })");
@@ -425,10 +436,10 @@ async function play(mode, page, context, errors) {
       await tidy(`結算（${end}）`);
       await shot(end === 'win' ? '51-result-win' : '50-result-dead');
     }
-    check('上一場的裝備存起來，下一場帶進去', await page.evaluate(() => {
-      const kept = JSON.parse(localStorage['name-taker-v1']).last;
+    check('最近幾場的裝備存起來，下一場帶進去', await page.evaluate(() => {
+      const kept = JSON.parse(localStorage['name-taker-v1']).last.slice(-2).flat();
       __nt.start();
-      return kept.length === 5 && kept.includes('crown') && __nt.g.last?.join() === kept.join();
+      return kept.length === 10 && kept.includes('crown') && kept.includes('giant') && kept.filter((r) => r === 'rod').length === 2 && __nt.g.last.slice(-10).join() === kept.join();
     }));
     await page.evaluate(() => { __nt.save.data.lessons = []; __nt.save.data.last = []; __nt.save.write(); });
   }

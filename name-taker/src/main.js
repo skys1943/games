@@ -161,7 +161,8 @@ async function main() {
   }
   function start(opts = {}) {
     audio.unlock();
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.names], last: [...save.data.last], ...opts });
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.names], last: save.recent(), ...opts });
+    save.begin();
     trip = { rooms: [], relics: new Set(), combos: new Set() };
     pending = [];
     endT = 0;
