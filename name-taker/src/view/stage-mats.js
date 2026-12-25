@@ -141,8 +141,10 @@ function marks(W) {
   return c;
 }
 
+// 裂谷的範圍（x0,z0,x1,z1）：地板與貼地特效在這裡面不畫
+export const PITS = Array.from({ length: 4 }, () => new THREE.Vector4(1e4, 1e4, 1e4, 1e4));
 const COMMON = `
-uniform vec3 uTint; uniform float uSat; uniform float uGain; uniform sampler2D uGrime; uniform float uMode; uniform sampler2D uMarks; uniform float uGlow; uniform vec3 uGlowC;
+uniform vec3 uTint; uniform float uSat; uniform float uGain; uniform sampler2D uGrime; uniform float uMode; uniform sampler2D uMarks; uniform float uGlow; uniform vec3 uGlowC; uniform float uMark; uniform vec4 uPit[4];
 varying vec3 vWp; float gWet; float gCut; float gHeat; float gSoil;`;
 
 export async function createMaterials(quality) {
@@ -161,11 +163,12 @@ export async function createMaterials(quality) {
     marks: tex(marks(big)),
   };
   T.marks.wrapS = T.marks.wrapT = THREE.ClampToEdgeWrapping;
-  const shared = { uGrime: { value: T.grime }, uMarks: { value: T.marks }, uGlow: { value: 0 }, uGlowC: { value: new THREE.Color(1, 0.62, 0.2) } };
+  const shared = { uGrime: { value: T.grime }, uMarks: { value: T.marks }, uGlow: { value: 0 }, uGlowC: { value: new THREE.Color(1, 0.62, 0.2) }, uMark: { value: 1 }, uPit: { value: PITS } };
   // mode 0 一般、1 地面、2 金屬（不去色）
   const mk = (o, { tint = 0xffffff, sat = 0.3, gain = 1, mode = 0 } = {}) => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: mode !== 1, ...o });
     const u = { ...shared, uTint: { value: new THREE.Color(tint) }, uSat: { value: sat }, uGain: { value: gain }, uMode: { value: mode } };
+    m.userData.u = u;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
@@ -186,7 +189,8 @@ diffuseColor.rgb *= mix(0.55, 1.25, mac * 0.75);
 gWet = 0.0; gCut = 0.0; gHeat = 0.0; gSoil = 0.0;
 if (uMode > 0.5 && uMode < 1.5) {
   vec2 mu = vec2(vWp.x / ${AREA[0]}.0 + 0.5, 0.5 - vWp.z / ${AREA[1]}.0);
-  vec4 mk = texture2D(uMarks, mu);
+  for (int i = 0; i < 4; i++) if (vWp.x > uPit[i].x && vWp.x < uPit[i].z && vWp.z > uPit[i].y && vWp.z < uPit[i].w) discard;
+  vec4 mk = texture2D(uMarks, mu); mk.r *= mix(step(5.9, length(vWp.xz)), 1.0, uMark);
   gCut = mk.r; gWet = smoothstep(0.28, 0.62, mk.g + (g2 - 0.32) * 0.9 - mk.r * 0.3) * smoothstep(3.5, 6.5, length(vWp.xz));
   diffuseColor.rgb *= 1.0 - gCut * 0.78;
   diffuseColor.rgb *= mix(1.0, 0.45, mk.b * smoothstep(0.1, 0.5, g1 + g2));
@@ -206,7 +210,7 @@ if (uMode > 0.5 && uMode < 1.5) {
   float hx = texture2D(uMarks, mu + e.xy).r - texture2D(uMarks, mu - e.xy).r, hy = texture2D(uMarks, mu + e.yx * 1.33).r - texture2D(uMarks, mu - e.yx * 1.33).r;
   vec3 wn = normalize(vec3(0.0, 1.0, 0.0) + vec3(hx, 0.0, -hy) * 0.8);
   vec3 vn = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-  normal = normalize(mix(normal, vn, gWet * 0.82) + (viewMatrix * vec4(wn - vec3(0.0, 1.0, 0.0), 0.0)).xyz);
+  normal = normalize(mix(normal, vn, gWet * 0.82) + (viewMatrix * vec4(wn - vec3(0.0, 1.0, 0.0), 0.0)).xyz * mix(step(5.9, length(vWp.xz)), 1.0, uMark));
 }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035);`);

@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { createMaterials, rng, TILE } from './stage-mats.js';
 import { Batch, M, chamfer, rock, bellGeo, chain, chainFloor, bake } from './stage-build.js';
+import { LOOK, roomId, dress, portals, pitRects, REWARD_COLOR } from './stage-rooms.js';
+import { makeArena } from '../sim/rooms.js';
 
 const cyl = (r0, r1, h, s = 12) => new THREE.CylinderGeometry(r0, r1, h, s);
 
@@ -108,7 +110,8 @@ export async function createStage(scene, quality) {
   wall(b, 36, 6.6, 1.1, [[0, 3.3, 2.7, 5, true], [-7.4, 1.25, 1.9], [7.4, 1.25, 1.9], [-12.2, 1.25, 1.9], [12.2, 1.25, 1.9]], M(0, 0, BZ), 3);
   wall(b, 30, 6.2, 1.1, [[-7, 1.4, 1.8], [0, 1.4, 1.8], [7, 1.4, 1.8]], M(-SX, 0, 1.5, Math.PI / 2), 4);
   wall(b, 30, 6.2, 1.1, [[-7, 1.4, 1.8], [0, 1.4, 1.8], [7, 1.4, 1.8]], M(SX, 0, 1.5, -Math.PI / 2), 5);
-  for (const x of [-9.8, -4.9, 4.9, 9.8, -15.6, 15.6]) buttress(b, x, BZ + 0.45, 0, 5.8, 10 + x * 3 | 0);
+  portals(b);
+  for (const x of [-9.8, 9.8, -15.6, 15.6]) buttress(b, x, BZ + 0.45, 0, 5.8, 10 + x * 3 | 0);
   for (const z of [-7.2, -2, 5, 11.5]) for (const s of [-1, 1]) buttress(b, s * (SX - 0.45), z, Math.PI / 2, 5.2, 40 + z * 7 + s | 0);
   // 正中大拱：三級台階、後殿與巨鐘
   for (let i = 0; i < 4; i++) b.box('slab', 0, 0, BZ - 0.3 - i * 0.55, 6.5, 0.16 + i * 0.17, 0.62, { bev: 0.05, tint: 0.9 + i * 0.05 });
@@ -118,9 +121,9 @@ export async function createStage(scene, quality) {
   bell(b, 0, 2.5, BZ - 4.6, 5.6, 0.06, 0.05);
   chain(sb, -1.6, 7.6, 11.5, BZ - 4.6, 0.2, 2.4); chain(sb, 1.6, 7.6, 11.5, BZ - 4.6, 0.2, 2.4);
   // 牆前掛著的大小古鐘與鐵鍊
-  const hang = [[-14.4, 2.7, -11.3, 0.95], [-9.8, 3.1, -11.2, 0.7], [-5.9, 2.5, -11.5, 1.15], [5.7, 2.9, -11.4, 0.85], [9.9, 2.4, -11.2, 1.2], [14.2, 3, -11.3, 0.75], [-15.4, 2.6, -4.6, 1.05], [-15.5, 3.2, 2, 0.7], [-15.3, 2.4, 8, 1.1], [15.4, 2.8, -4.4, 0.8], [15.3, 2.4, 2.2, 1.2], [15.5, 3, 8.2, 0.75]];
+  const hang = [[-14.4, 2.7, -11.3, 0.95], [-9.8, 3.1, -11.2, 0.7], [9.9, 2.4, -11.2, 1.2], [14.2, 3, -11.3, 0.75], [-15.4, 2.6, -4.6, 1.05], [-15.5, 3.2, 2, 0.7], [-15.3, 2.4, 8, 1.1], [15.4, 2.8, -4.4, 0.8], [15.3, 2.4, 2.2, 1.2], [15.5, 3, 8.2, 0.75]];
   hang.forEach(([x, y, z, s], i) => { bell(b, x, y, z, s, Math.sin(i * 7) * 0.1, Math.cos(i * 5) * 0.12, i); chain(sb, x, y + s * 1.05, 7.4, z, 0.05, 1.1); });
-  for (const [x, z, y] of [[-12.6, -11.5, 1.3], [-4, -11.6, 1.9], [3.9, -11.7, 1.1], [12, -11.5, 1.7], [-15.7, -8.4, 1.2], [15.7, -7, 1.6], [15.7, 5.2, 1.4], [-15.7, 5.4, 1.9]]) chain(sb, x, y, 7, z, 0.09, 0.95);
+  for (const [x, z, y] of [[-12.6, -11.5, 1.3], [12, -11.5, 1.7], [-15.7, -8.4, 1.2], [15.7, -7, 1.6], [15.7, 5.2, 1.4], [-15.7, 5.4, 1.9]]) chain(sb, x, y, 7, z, 0.09, 0.95);
   chainFloor(sb, -13.6, -9.4, 1.2, 26); chainFloor(sb, 12.4, 8.8, 0.7, 22); chainFloor(sb, 13.8, -8.4, -0.9, 20); chainFloor(sb, -14.4, 3, 0.2, 24);
   // 掉在地上的鐘
   bell(b, -14.3, 0.55, -10.2, 1.7, 1.35, 0, 0.9); bell(b, 14.6, 0.35, 9.6, 1.25, 1.42, 0, -2.2); bell(b, 14.8, -0.05, -9.7, 1.5, 0.12, 0.1);
@@ -129,25 +132,23 @@ export async function createStage(scene, quality) {
   // 壁龕裡直立的棺與燭火
   for (const x of [-7.4, 7.4, -12.2, 12.2]) { b.add('wood', chamfer(1.15, 2.3, 0.35, 0.08), M(x, 1.35, BZ - 1.2, 0, -0.08)); b.add('iron', chamfer(1.2, 0.09, 0.4, 0.02), M(x, 0.9, BZ - 1.19, 0, -0.08)); b.add('iron', chamfer(1.2, 0.09, 0.4, 0.02), M(x, 1.9, BZ - 1.13, 0, -0.08)); candles(sb, x + 0.7, BZ - 0.35, 5, 31 + x | 0, flames, 0.24); }
   for (const s of [-1, 1]) for (const z of [-5.5, 1.5, 8.5]) { b.add('bone', new THREE.SphereGeometry(0.16, 9, 7), M(s * (SX + 0.6), 0.42, z, 0)); candles(sb, s * (SX + 0.35), z + 0.5, 6, 50 + z * 3 + s | 0, flames, 0.24); }
-  for (const [x, z, n] of [[-3.9, -11.6, 9], [4, -11.5, 8], [-11, -11.4, 7], [11.2, -11.4, 6], [-15.2, -6.6, 6], [15.2, 3.6, 7], [-15.1, 7, 6], [15, 8.2, 5]]) candles(sb, x, z, n, 60 + x * 5 + z | 0, flames);
+  for (const [x, z, n] of [[-7.4, -11.2, 5], [7.6, -11.2, 5], [-11, -11.4, 7], [11.2, -11.4, 6], [-15.2, -6.6, 6], [15.2, 3.6, 7], [-15.1, 7, 6], [15, 8.2, 5]]) candles(sb, x, z, n, 60 + x * 5 + z | 0, flames);
   // 破布幡
   const flag = (x, y, z, ry, h, seed) => { const g = new THREE.PlaneGeometry(1.15, h, 7, 14), p = g.attributes.position, r = rng(seed); for (let i = 0; i < p.count; i++) { const v = p.getY(i) / h + 0.5; p.setZ(i, Math.sin(p.getX(i) * 5 + seed) * 0.07 * (1.2 - v) + 0.05); if (v < 0.02) p.setY(i, p.getY(i) + r() * 0.75); p.setX(i, p.getX(i) * (0.86 + v * 0.14)); } g.computeVertexNormals(); b.add('cloth', g, M(x, y - h / 2, z, ry), { color: 0x3f1512 }); b.add('iron', cyl(0.035, 0.035, 1.4, 6), M(x, y, z + 0.02, ry, 0, Math.PI / 2)); };
-  flag(-4.9, 3.5, BZ + 1.05, 0, 2.5, 1); flag(4.9, 3.5, BZ + 1.05, 0, 2.7, 2); flag(-9.8, 3.3, BZ + 1.05, 0, 2.1, 3); flag(9.8, 3.3, BZ + 1.05, 0, 2.3, 4);
+  flag(-9.8, 3.3, BZ + 1.05, 0, 2.1, 3); flag(9.8, 3.3, BZ + 1.05, 0, 2.3, 4);
   flag(-SX + 1.02, 3.3, -2, Math.PI / 2, 2.3, 5); flag(SX - 1.02, 3.3, 5, -Math.PI / 2, 2.2, 6);
   // 靠鏡頭側：矮斷牆與往下的台階，沒入黑暗
   const r = rng(9);
   for (let x = -16.5; x < 16.5; ) { const w = 0.7 + r() * 1.1; const gap = Math.abs(x) < 3.4; if (!gap) { b.box('slab', x + w / 2, 0, 12.15 + r() * 0.1, w - 0.03, 0.34 + r() * r() * 0.55, 0.7, { tint: 0.7 + r() * 0.4, ry: (r() - 0.5) * 0.06 }); if (r() < 0.5) rubble(sb, x, 11.6, 4, 0.7, 100 + x * 9 | 0, 0.06, 0.22); } x += w; }
   for (let i = 0; i < 6; i++) b.box('slab', 0, -0.02, 12.2 + i * 0.6, 7 - i * 0.05, 0.14 - i * 0.02, 0.58, { tint: 1 - i * 0.14 });
   // 碎石、骨頭
-  for (const [x, z, n, s] of [[-13.4, -10.4, 26, 2], [13.2, -10, 22, 2], [-14.8, 5.6, 18, 1.6], [14.6, 9.8, 20, 1.8], [-14.6, 10.6, 16, 1.5], [15, -5.6, 14, 1.4], [-5.4, -11, 12, 1.4], [5.6, -11.1, 12, 1.4], [15, 1, 10, 1.3]]) rubble(sb, x, z, n, s, 200 + x * 7 + z | 0);
+  for (const [x, z, n, s] of [[-13.4, -10.4, 26, 2], [13.2, -10, 22, 2], [-14.8, 5.6, 18, 1.6], [14.6, 9.8, 20, 1.8], [-14.6, 10.6, 16, 1.5], [15, -5.6, 14, 1.4], [15, 1, 10, 1.3]]) rubble(sb, x, z, n, s, 200 + x * 7 + z | 0);
   for (let i = 0; i < 46; i++) { const x = (r() - 0.5) * 30, z = (r() - 0.5) * 22; rubble(sb, x, z, 3, 0.8, 300 + i, 0.025, 0.09); }
   for (let i = 0; i < 26; i++) { const e = r() < 0.5; const x = e ? (r() < 0.5 ? -1 : 1) * (13.4 + r() * 1.6) : (r() - 0.5) * 29, z = e ? (r() - 0.5) * 21 : (r() < 0.6 ? -10.6 : 10.8); skull(sb, x, z, r() * 6, 0.9 + r() * 0.3); if (r() < 0.7) b.add('bone', cyl(0.025, 0.035, 0.5, 6), M(x + r() - 0.5, 0.04, z + r() - 0.5, r() * 6, 1.57)); }
   b.meshes(mats, root);
   sb.meshes(mats, root, { cast: false });
 
   // 依 g.arena 擺的東西：斷柱、火盆
-  const local = new THREE.Group();
-  root.add(local);
   const coal = new THREE.MeshStandardMaterial({ color: 0x1a0d08, emissive: 0xff5a14, emissiveIntensity: 2.4, roughness: 1 });
   mats.coal = coal;
   let braziers = [];
@@ -172,10 +173,12 @@ export async function createStage(scene, quality) {
   scene.add(back, hemi, moon, moon.target, hearth, hearth.target, ...fires, hero);
   scene.fog = new THREE.FogExp2(0x070b12, 0.0085);
 
-  const layout = (arena) => {
-    for (const c of [...local.children]) { local.remove(c); c.geometry.dispose(); }
+  // 每種場地只建一次：載入時先建好，換房只切換顯示
+  const sets = new Map();
+  const keyOf = (room, A) => room + JSON.stringify([A.pillars.map((p) => [p.x, p.z, p.r]), A.braziers.length, (A.pits || []).length]);
+  const layout = (room, arena) => {
+    const local = new THREE.Group(), flames = [], braziers = [];
     const q = new Batch(), sq = new Batch();
-    braziers = [];
     arena.pillars.forEach((p, i) => {
       const rr = rng(500 + i);
       const back = p.z < 0;
@@ -201,21 +204,45 @@ export async function createStage(scene, quality) {
       q.add('iron', new THREE.TorusGeometry(0.4, 0.025, 5, 16), M(p.x, 0.4, p.z, 0, Math.PI / 2));
       for (let k = 0; k < 9; k++) q.add('coal', rock, M(p.x + Math.cos(k * 2.4) * 0.05 * k, 1.13 + Math.sin(k) * 0.03, p.z + Math.sin(k * 2.4) * 0.05 * k, k, k, 0, 0.11), { jitter: 0.3 });
     });
+    dress(room, arena, q, sq, flames, { candles, rubble });
     q.meshes(mats, local);
     sq.meshes(mats, local, { cast: false });
+    root.add(local); local.visible = false;
+    const PR = pitRects(arena), lamp = (arena.props || []).find((p) => p.kind === 'lamp');
+    const set = { local, flames, braziers, pits: PR, lamp: lamp && { x: lamp.x, z: lamp.z } };
+    sets.set(keyOf(room, arena), set);
+    return set;
   };
+  for (const room in LOOK) { layout(room, makeArena({ nid: 0 }, room)); await new Promise((ok) => setTimeout(ok)); }
 
-  let key = '', fresh = true, was = 0;
+  let key = '', fresh = true, was = 0, look = LOOK.hall, cur = null, all = flames, lampK = 1, bright = 1;
+  const doorSrc = [{ x: -5, z: -10.4, s: 1, y: 1.6, k: 0 }, { x: 5, z: -10.4, s: 2, y: 1.6, k: 0 }], col = new THREE.Color();
+  const setLook = (id) => {
+    look = LOOK[id]; moon.color.setHex(look.moon[0]); hemi.color.setHex(look.hemi[0]); hearth.color.setHex(look.hearth[0]); back.color.setHex(look.back[0]);
+    mats.floor.userData.u.uTint.value.setHex(look.floor); mats.floor.userData.u.uGain.value = look.gain; mats.stone.userData.u.uTint.value.setHex(look.wall); shared.uMark.value = look.mark;
+    coal.emissive.setRGB(...(id === 'crypt' ? [0.1, 0.8, 0.25] : [1, 0.1, 0.007]));
+  };
   return {
-    root, mats, T, shared, flames, hero, fires, hearth, moon, hemi,
+    root, mats, T, shared, hero,
+    get flames() { return all; }, get look() { return look; }, get pits() { return cur?.pits || []; }, get bright() { return bright; }, get lampK() { return lampK; }, doorSrc, fires, hearth, moon, hemi,
     get braziers() { return braziers; },
     get key() { return key; },
     update(g, t, dim, heroPos, menu) {
-      const k = JSON.stringify([g.arena.pillars, g.arena.braziers]);
-      if (k !== key) { key = k; flames.length = Math.min(flames.length, this.baseFlames ??= flames.length); layout(g.arena); fires.forEach((l) => { l.userData.f = null; }); fresh = true; }
-      const L = 1 - dim * 0.8, step = Math.min(0.1, Math.max(0, t - was)) * 2.4; was = t;
+      const id = roomId(g), A = g.arena, k = keyOf(id, A);
+      if (k !== key) {
+        key = k; if (cur) cur.local.visible = false; cur = sets.get(k) || layout(id, A); cur.local.visible = true; all = flames.concat(cur.flames); braziers = cur.braziers;
+        shared.uPit.value.forEach((v, i) => { const q = cur.pits[i]; if (q) v.set(q.x0, q.z0, q.x1, q.z1); else v.set(1e4, 1e4, 1e4, 1e4); });
+        setLook(id); fires.forEach((l) => { l.userData.f = null; }); fresh = true; lampK = bright = 1;
+      }
+      const dt = Math.min(0.1, Math.max(0, t - was));
+      // 守燈：燈血越少越暗，滅了只剩主角與招式
+      const lp = (A.props || []).find((p) => p.kind === 'lamp'), lk = lp ? (lp.dead || g.room?.dark ? 0 : 0.25 + 0.75 * Math.max(0, lp.hp / (lp.hpMax || 1))) : 1;
+      lampK += (lk - lampK) * (1 - Math.exp(-dt * 5)); const bk = lp ? (lk === 0 ? 0.1 : 0.5 + 0.5 * lk) : 1; bright += (bk - bright) * (1 - Math.exp(-dt * 5));
+      const L = (1 - dim * 0.8) * bright, step = dt * 2.4; was = t;
       // 四盞火光輪流服務離主角最近的火盆：先暗下去再換位置，看不出跳動
-      const nearest = braziers.length > fires.length ? [...braziers].sort((a, b2) => Math.hypot(a.x - heroPos.x, a.z - heroPos.z) - Math.hypot(b2.x - heroPos.x, b2.z - heroPos.z)).slice(0, fires.length) : braziers;
+      const src = [...braziers]; for (const d of doorSrc) if (d.k > 0.02) src.push(d);
+      const nearest = src.length > fires.length ? src.sort((a, b2) => Math.hypot(a.x - heroPos.x, a.z - heroPos.z) - Math.hypot(b2.x - heroPos.x, b2.z - heroPos.z)).slice(0, fires.length) : src;
+      if (cur.lamp) { cur.lamp.lamp = true; cur.lamp.s = 0; if (!nearest.includes(cur.lamp)) { if (nearest.length >= fires.length) nearest.pop(); nearest.push(cur.lamp); } }
       const free = nearest.filter((f) => !fires.some((l) => l.userData.f === f));
       for (let i = 0; i < fires.length; i++) {
         const l = fires[i], u = l.userData, keep = nearest.includes(u.f);
@@ -225,14 +252,16 @@ export async function createStage(scene, quality) {
         if (!f) { l.intensity = 0; continue; }
         const w = 0.82 + 0.12 * Math.sin(t * 9.1 + f.s * 5) + 0.09 * Math.sin(t * 23.7 + f.s * 11) + 0.06 * Math.sin(t * 3.3 + f.s);
         l.position.set(f.x + Math.sin(t * 7 + f.s) * 0.06, 2.15 + Math.sin(t * 11 + f.s) * 0.07, f.z + 0.1);
-        l.intensity = 62 * w * L * u.k;
+        l.color.setHex(look.fire); l.distance = 13; l.intensity = 62 * w * L * u.k * look.fireK;
+        if (f.lamp) { const w2 = lampK * (0.9 + 0.1 * w); l.color.setHex(0xffab48); l.distance = 24; l.position.y = 3.6; l.position.z += 0.5; l.intensity = 330 * w2 * u.k * (1 - dim * 0.8); }
+        else if (f.c) { const m = Math.max(...f.c); l.color.copy(col.setRGB(f.c[0] / m, f.c[1] / m, f.c[2] / m)); l.position.y = f.y; l.intensity = 34 * f.k * u.k * L; }
       }
       fresh = false;
-      coal.emissiveIntensity = (2 + Math.sin(t * 5) * 0.5) * L;
-      hearth.intensity = (menu ? 620 : 700) * (hearth.castShadow ? 1 : 0.5) * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
-      moon.intensity = (menu ? 0.8 : 1.45) * L; back.intensity = 1.2 * (1 - dim * 0.5); hemi.intensity = 0.95 * (1 - dim * 0.6);
+      coal.emissiveIntensity = (2 + Math.sin(t * 5) * 0.5) * L * (cur.lamp ? lampK : 1);
+      hearth.intensity = (menu ? 620 : 700) * (hearth.castShadow ? 1 : 0.5) * look.hearth[1] * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
+      moon.intensity = (menu ? 0.8 : look.moon[1]) * L; back.intensity = look.back[1] * (1 - dim * 0.5) * (0.35 + 0.65 * bright); hemi.intensity = look.hemi[1] * (1 - dim * 0.6) * (0.2 + 0.8 * bright); scene.environmentIntensity = 1.25 * (0.4 + 0.6 * bright);
       if (menu) { hero.position.set(heroPos.x + 1.1, 2.7, heroPos.z - 1.5); hero.intensity = 46; hero.color.setHex(0xff9a4a); } else { hero.color.setHex(0xdfeaff); hero.position.set(heroPos.x + 0.2, 3.3, heroPos.z - 1.1); hero.intensity = 34 + dim * 8; }
     },
   };
 }
-export { bake };
+export { bake, REWARD_COLOR };

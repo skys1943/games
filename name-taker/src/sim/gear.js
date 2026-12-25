@@ -5,7 +5,7 @@ import { slash, touchWalls, thrallZap, addRain, endThrall } from './player.js'
 
 export const GEAR = {
   orb: { r: 2.7, dur: 2.5, durOn: 5, tick: 0.5, dmg: 8, hits: 3, max: 4 },
-  beam: { hold: 0.45, len: 16, w: 0.9, dmg: 90, guard: 0.4, push: 13, tree: 24 },
+  beam: { hold: 0.45, len: 16, w: 0.9, dmg: 115, guard: 0.4, push: 13, tree: 24 },
   echo: { delay: 0.8, dmg: 26, max: 4 },
   hook: { ahead: 1.5, stun: 0.9, dur: 0.3 },
   wave: { len: 11, w: 5, v: 7, first: 8, big: 45, dmg: 7, tick: 0.2, prop: 24, ringLen: 6.3, ringN: 6, pulses: 3, gap: 1.5, max: 18, zap: 16 },
@@ -13,7 +13,7 @@ export const GEAR = {
   giant: { corpses: 6, scale: 1.5, grow: 0.22, max: 2, cool: 1.5, act: 0.75, hit: 0.4 },
   leash: { win: 6.5, wait: 0.4, range: 14, dur: 0.38, dmg: 18, push: 11 },
   frost: { r: 1.25, dur: 2.5, step: 1.2, ice: 1.2, max: 20 },
-  decoy: { dur: 2, max: 2 },
+  decoy: { dur: 2, gap: 5 },
   boom: { r: 2.8, dmg: 26, pull: 4.6 },
 }
 const LISTS = ['orbs', 'waves', 'echoes', 'frosts', 'decoys', 'implodes', 'drags', 'pulses']
@@ -161,6 +161,7 @@ function stepWaves(g) {
         w.grp.hit.set(e.id, g.t + W.tick - 1e-6); e.burn = Math.max(e.burn, 2)
         damage(g, e, at !== undefined ? W.dmg : heavy ? W.big * (w.ring ? 0.6 : 1) : W.first, { source: 'wave', sx: e.x - s, sz: e.z - c, push: 0, dot: at !== undefined, power: 1.6 }); if (e.dead) continue
       }
+      if (!heavy && e.kind !== 'shield' && e.act !== 'stun') { cancel(g, e); e.act = 'hurt'; e.actT = 0; e.actDur = 0.3 } // 被推著走，站不穩
       if (!heavy) shove(g, e, s * W.v * (e.kind === 'shield' ? 0.6 : 0.95) * STEP, c * W.v * (e.kind === 'shield' ? 0.6 : 0.95) * STEP)
     }
     const hx = (c * w.w) / 2, hz = (-s * w.w) / 2
@@ -229,7 +230,7 @@ export function stepLeap(g, t) {
 // ── 翻滾 ──
 export function rollStart(g) {
   const p = g.player, D = GEAR.decoy
-  if (has(g, 'decoy')) { while (g.decoys.length >= D.max) dropDecoy(g, g.decoys.shift()); const o = { id: id(g), x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a, t: 0, dur: D.dur, decoy: true }; g.decoys.push(o); emit(g, 'decoy', o.x, o.z, { id: o.id }) }
+  if (has(g, 'decoy') && g.t >= (p.skinT || 0)) { p.skinT = g.t + D.gap; const o = { id: id(g), x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a, t: 0, dur: D.dur, decoy: true }; g.decoys.push(o); emit(g, 'decoy', o.x, o.z, { id: o.id }) }
   p.ice = null; rollTrail(g)
 }
 export function rollTrail(g) {

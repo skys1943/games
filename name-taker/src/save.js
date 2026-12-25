@@ -13,6 +13,7 @@ export function defaults() {
     names: [], // 奪到的名，例如 ['toll']
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0 }, // time＝最快獲勝秒數，0＝還沒贏過
     seen: { relics: {}, combos: {} }, // id → 撿過幾次
+    last: [], // 上一場拿過的裝備，下一場少掉這幾件
   };
 }
 
@@ -31,6 +32,7 @@ export function normalize(raw) {
   if (QUALITIES.includes(s.quality)) out.settings.quality = s.quality;
   out.lessons = ids(raw.lessons);
   out.names = ids(raw.names);
+  out.last = ids(raw.last);
   const b = isObject(raw.best) ? raw.best : {};
   for (const k in out.best) out.best[k] = number(b[k], 0);
   const seen = isObject(raw.seen) ? raw.seen : {};
@@ -100,6 +102,11 @@ export function createSave(storage) {
       const n = data.seen[group][id] || 0;
       data.seen[group][id] = n + 1;
       return !n;
+    },
+    /** 這場目前拿了哪幾件。撿的當下就寫，中途關掉也算數。 */
+    carry(relics) {
+      data.last = ids(relics);
+      write();
     },
     /** 一場結束，回傳破了哪些紀錄（第一場不算）。 */
     finish({ wave = 0, kills = 0, time = 0, win = false }) {

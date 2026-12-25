@@ -1,8 +1,21 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
-import { COMBOS, KINDS, MOVES, RELICS } from '../sim/index.js';
+import { COMBOS, KINDS, MOVES, RELICS, REWARDS, ROOMS, SKILLS } from '../sim/index.js';
 
 const word = (o) => (typeof o === 'string' ? o : o?.name);
 export const relicOf = (id) => ({ name: RELICS[id]?.name ?? id, desc: RELICS[id]?.desc ?? '' });
+/** 裝備改哪一招：{id, name}；資料沒寫就是 null。 */
+export const skillOf = (relic) => {
+  const id = RELICS[relic]?.skill;
+  return id ? { id, name: SKILLS[id]?.name ?? (id === 'roll' ? '翻滾' : id) } : null;
+};
+export const roomOf = (id) => ({ name: ROOMS?.[id]?.name ?? id ?? '', desc: ROOMS?.[id]?.desc ?? '' });
+/** 門上的獎賞：icon 是招式 id，或 'heal'、'any'。 */
+export const rewardOf = (id) => (id ? { icon: id, name: { heal: '回血', any: '三選一' }[id] ?? `改${SKILLS[id]?.name ?? '翻滾'}`, desc: REWARDS?.[id]?.desc ?? '' } : null);
+/** 還沒拿過幾件裝備、沒湊過幾種共鳴。 */
+export const unseen = (seen) => ({
+  relics: Object.keys(RELICS).filter((id) => !seen.relics[id]).length,
+  combos: Object.keys(COMBOS).filter((id) => !seen.combos[id]).length,
+});
 export const comboOf = (id) => ({ name: COMBOS[id]?.name ?? id, desc: COMBOS[id]?.desc ?? '' });
 export const moveName = (id) => word(MOVES[id]) ?? '';
 /** 奪來的名：id 是招，owner 是原本的主人。 */

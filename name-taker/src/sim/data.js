@@ -2,8 +2,8 @@
 export const STEP = 1 / 60
 
 export const SKILLS = {
-  bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '瞬發的雷，跳三個敵人。盾牌正面擋得住。', charges: 3, cd: 2, gap: 0.28, range: 12, dmg: 32, jumps: 3, jumpR: 4.5, act: 0.22 },
-  dash: { id: 'dash', name: '斬行', key: '右鍵', desc: '朝準心衝過去，穿過敵人、破盾，殺人退冷卻。', cd: 3, len: 6.5, dmg: 30, act: 0.2, refund: 0.5, refundMax: 1, w: 1.15, backDmg: 16 },
+  bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '瞬發的雷，跳三個敵人。盾牌正面擋得住。', charges: 3, cd: 2.6, gap: 0.28, range: 12, dmg: 42, jumps: 3, jumpR: 4.5, act: 0.22 },
+  dash: { id: 'dash', name: '斬行', key: '右鍵', desc: '朝準心衝過去，穿過敵人、破盾，殺人退冷卻。', cd: 2.7, len: 6.5, dmg: 30, act: 0.2, refund: 0.5, refundMax: 1, w: 1.15, backDmg: 16 },
   rain: { id: 'rain', name: '火雨', key: 'Q', desc: '指定地點落火四秒，盾牌擋不住。', cd: 5.8, r: 3, dur: 4, delay: 0.5, dmg: 7, tick: 0.4, range: 12, act: 0.32 },
   raise: { id: 'raise', name: '起屍', key: 'E', desc: '地裡爬出亡僕替你挨打，旁邊屍體越多爬出越多。', cd: 8, life: 10, taunt: 6, range: 10, act: 0.36, n: 2, max: 4, hp: 32, dmg: 8 },
   name: { id: 'name', name: '奪來的名', key: 'R', desc: '王的招。撕下他的名字才有。', cd: 16, act: 0.7 },
@@ -27,7 +27,7 @@ export const RELICS = {
   giant: { id: 'giant', skill: 'raise', name: '縫屍線', slot: '針', desc: '亡僕縫成一具會砸地的巨屍，屍體越多越大。' },
   leash: { id: 'leash', skill: 'raise', name: '牽魂索', slot: '鎖鏈', desc: '再按一次起屍，亡僕全撲向準心，撞飛敵人。' },
   frost: { id: 'frost', skill: 'roll', name: '霜骨踝', slot: '腳環', desc: '翻滾沿路結霜，踩到會凍住，凍住時挨打更痛。' },
-  decoy: { id: 'decoy', skill: 'roll', name: '蛻下的皮', slot: '內襯', desc: '翻滾原地留下假人兩秒，敵人改打它。' },
+  decoy: { id: 'decoy', skill: 'roll', name: '蛻下的皮', slot: '內襯', desc: '翻滾原地留下假人兩秒，敵人改打它。每五秒一具。' },
 }
 
 const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })
@@ -77,4 +77,4 @@ export const SHIELD_BACK = 2.6 // 盾被撞開後，幾秒重新舉起
 export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打盾屍只有三成傷害，要換別招收掉
 export const MAX_ALIVE = 64
 export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
-export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [15, 15, 15, 15, 50], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [12, 12, 12, 12, 40], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }

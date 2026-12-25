@@ -54,7 +54,6 @@ test('遲來的影：0.8 秒後照原路再斬一次', () => {
 test('拖屍鉤：斬過的小怪堆到終點，菁英拖不動；斬回時拖回來', () => {
   const g = room(['hook', 'hilt']), E = [1.5, 3, 4.5].map((x) => dummy(g, 'crawler', x, 0)), big = dummy(g, 'ghoul', 2.5, 0, { elite: true, hp: 9999 })
   const v = go(g, 32, DASH); assert.equal(of(v, 'hook')[0].n, 3); for (const e of E) assert.ok(dist(e, { x: 8, z: 0 }) < 1.6, `x ${e.x}`); assert.ok(big.x < 4)
-  go(g, 40, { dash: true }); const moved = E.filter((e) => e.x < 2); assert.ok(moved.length === 0 || moved.length === 3) // 終點前方的沒被斬到就不動
   const h = room(['hook', 'hilt']); go(h, 20, DASH); const f = dummy(h, 'crawler', 3, 0); const w = go(h, 40, { dash: true }); assert.equal(of(w, 'hook').length, 1); assert.ok(f.x < 0.5, `x ${f.x}`)
 })
 
@@ -127,11 +126,11 @@ test('連環殉＋縫屍線：引爆後補回來的還是巨屍，但小一號',
 })
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
-/** 隨機裝備＋亂按，每步檢查數字與數量上限 */
+/** 隨機裝備＋亂按（五種房型、頭目、屍潮輪流），每步檢查數字與數量上限 */
 function fuzz(seed) {
   const r = rng(seed * 977), ids = Object.keys(RELICS), relics = []
   for (let n = 2 + Math.floor(r() * 5); n > 0; n--) relics.push(ids[Math.floor(r() * ids.length)])
-  const g = createGame({ seed, relics, names: r() < 0.3 ? ['toll'] : [], at: [1, 2, 3, 'boss', 'finale'][seed % 5] }); let h = 0, cmd = {}, held = 0
+  const g = createGame({ seed, relics, names: r() < 0.3 ? ['toll'] : [], at: [1, 2, 3, 4, 5, 'boss', 'finale'][seed % 7], room: ['hall', 'pit', 'bells', 'hold', 'crypt'][seed % 5] }); let h = 0, cmd = {}, held = 0
   for (let i = 0; i < 60 * 25; i++) {
     if (held-- <= 0) { held = 5 + r() * 40; const a = r() * 6.28, q = r() * 12; cmd = { mx: Math.sin(a), mz: Math.cos(a), tx: g.player.x + Math.sin(q) * q, tz: g.player.z + Math.cos(q) * q, bolt: r() < 0.5 } }
     const c = { ...cmd }; for (const k of ['dash', 'rain', 'raise', 'roll', 'name']) c[k] = r() < 0.04

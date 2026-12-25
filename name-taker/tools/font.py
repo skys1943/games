@@ -1,5 +1,5 @@
 # 取 Yuji Boku 子集：python3 tools/font.py <原字型 woff2> src/ui/brush.woff2 tools/font-chars.txt
-# 原字型沒有的字，用同字型的部件拼（你、砸、拖、啃）；沉、牆等異體字借日文字形。其他缺字回退系統襯線。
+# 原字型沒有的字，用同字型的部件拼（你、砸、拖、啃、殮）；沉、牆、吞、焰等異體字借日文字形。其他缺字回退系統襯線。
 import io, sys
 from fontTools import subset
 from fontTools.ttLib import TTFont
@@ -55,8 +55,9 @@ def compose(ch, parts):
 compose('你', [('作', 0, 390, 30, -60, 400, 800), ('弥', 480, 1000, 380, -50, 975, 800)])
 compose('砸', [('砂', 0, 480, 20, -20, 440, 770), ('匝', 0, 1000, 430, -30, 985, 760)])
 compose('拖', [('批', 0, 380, 20, -65, 420, 800), ('施', 480, 1000, 430, -50, 990, 800)])
-compose('啃', [('口', 0, 1000, 40, 180, 330, 620), ('肯', 0, 1000, 350, -60, 985, 800)])
-for want, have in ('沉沈', '牆墻', '說説', '擊撃'):
+compose('啃', [('呼', 0, 280, 10, 215, 385, 610), ('肯', 0, 1000, 350, -75, 990, 800)])  # 口字旁取自「呼」，把整個「口」壓扁會細得像缺字
+compose('殮', [('殉', 0, 300, 15, -40, 450, 770), ('劍', 0, 500, 395, -70, 990, 800)])
+for want, have in ('沉沈', '牆墻', '說説', '擊撃', '吞呑', '焰焔'):
     for t in font['cmap'].tables:
         if t.isUnicode() and ord(want) not in t.cmap and ord(have) in t.cmap:
             t.cmap[ord(want)] = t.cmap[ord(have)]

@@ -1,6 +1,6 @@
 // 觸控點一下與手把沒推右桿時，替玩家挑目標。只有規則，不碰 DOM。
-const FIND = { bolt: 12, dash: 8, rain: 9, raise: 7, name: 8 };
-const SPREAD = { rain: 3, name: 4.5 };
+const FIND = { bolt: 12, dash: 8, rain: 9, raise: 7, name: 8, leash: 13 };
+const SPREAD = { rain: 3, name: 4.5, leash: 2.5 };
 
 export const clampTo = (arena, at) => (arena
   ? { x: Math.max(-arena.hw, Math.min(arena.hw, at.x)), z: Math.max(-arena.hh, Math.min(arena.hh, at.z)) }
@@ -8,16 +8,23 @@ export const clampTo = (arena, at) => (arena
 
 export function autoAim(g, skill, move) {
   const p = g.player;
+  // 牽魂索再按：把亡僕丟進最密的一群
+  if (skill === 'raise' && p.cd?.raise?.again > 0) return autoAim({ ...g, player: { ...p, cd: null } }, 'leash', move);
   const near = g.enemies
     .filter((e) => e.act !== 'spawn' && e.hp > 0)
     .map((e) => ({ e, d: Math.hypot(e.x - p.x, e.z - p.z) }))
     .sort((a, b) => a.d - b.d);
   const inside = near.filter((o) => o.d <= FIND[skill]);
+  // 棺列：斬行與火雨打得破石棺，附近沒有一大群時就先打棺
+  const box = skill === 'dash' || skill === 'rain'
+    ? (g.arena?.props ?? []).filter((o) => o.kind === 'coffin' && !o.dead).map((o) => ({ o, d: Math.hypot(o.x - p.x, o.z - p.z) })).filter((o) => o.d <= FIND[skill] - 1).sort((a, b) => a.d - b.d)[0]
+    : null;
+  if (box && (skill === 'dash' ? !inside.some((o) => o.d < 2.5) : inside.length < 6)) return { x: box.o.x, z: box.o.z };
   const ahead = move ?? { x: Math.sin(p.a), z: Math.cos(p.a) };
   const front = (r) => ({ x: p.x + ahead.x * r, z: p.z + ahead.z * r });
   if (!inside.length) return skill === 'bolt' && near.length ? { x: near[0].e.x, z: near[0].e.z } : front(skill === 'dash' ? 6.5 : 4);
 
-  if (skill === 'rain' || skill === 'name') {
+  if (skill in SPREAD) {
     let best = null;
     for (const { e, d } of inside) {
       const around = near.filter((o) => Math.hypot(o.e.x - e.x, o.e.z - e.z) <= SPREAD[skill]);

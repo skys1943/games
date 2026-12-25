@@ -34,10 +34,11 @@ export function hurtLamp(g, dmg) {
 /** 敵人一擊：打在形狀內的主角、亡僕與燈 */
 export function strike(g, w, dmg, by) {
   const p = g.player, L = lampOf(g)
-  for (const t of g.thralls) if (!t.dead && inWarn(w, t.x, t.z, 0.35)) t.hp -= dmg * 1.5
+  for (const t of g.thralls) if (!t.dead && inWarn(w, t.x, t.z, 0.35)) t.hp -= dmg * THRALL_HURT
   if (L && inWarn(w, L.x, L.z, L.r)) hurtLamp(g, dmg)
   return inWarn(w, p.x, p.z, 0.3) && hurtPlayer(g, dmg, by, w.x, w.z)
 }
+const THRALL_HURT = 2.1 // 敵人打亡僕的倍率
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 
 const X = new Float64Array(512), Z = new Float64Array(512) // 暫存，每步重填
@@ -54,9 +55,8 @@ export function stepEnemies(g) {
     e.x += e.kx * STEP; e.z += e.kz * STEP; e.kx *= 0.88; e.kz *= 0.88
     if (e.kind === 'bellking') { stepBoss(g, e); confine(g, e, e.r); continue }
     const K = KINDS[e.kind]
-    if (!e.elite && inPit(g, e.x, e.z, e.kx || e.kz ? -0.25 * Math.min(1, hyp(e.kx, e.kz)) : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
+    if (!e.elite && inPit(g, e.x, e.z, e.kx || e.kz ? -0.35 * Math.min(1, hyp(e.kx, e.kz)) : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
     if (e.downT > 0) { e.downT -= STEP; if (e.downT <= 0) e.shieldUp = true }
-    if (e.frozen > 0) { e.y = 0; confine(g, e, e.r); continue }
     if (e.stun > 0) { e.y = 0; e.stun = Math.max(0, e.stun - STEP); if (e.act !== 'stun') setAct(e, 'stun', e.stun); if (e.stun <= 0) { setAct(e, 'walk', 0); e.cool = 0.4 } confine(g, e, e.r); continue }
     if (e.frozen > 0 && e.act !== 'spawn') { e.y = 0; confine(g, e, e.r); continue } // 凍住：倒數與碎裂在 gear.js
     const T = targetOf(g, e), d = dist(e, T), want = angTo(e, T), way = steer(g, e, T, e.r), round = way !== T
@@ -70,7 +70,7 @@ export function stepEnemies(g) {
       if (e.kind === 'caster') {
         const k = d < 6 ? -1 : d > 9.5 ? 1 : 0
         const to = k > 0 && round ? angTo(e, way) : want
-        vx = Math.sin(to) * k + Math.cos(want) * e.side * 0.5; vz = Math.cos(to) * k - Math.sin(want) * e.side * 0.5
+        const s = to === want ? e.side * 0.5 : 0; vx = Math.sin(to) * k + Math.cos(want) * s; vz = Math.cos(to) * k - Math.sin(want) * s
         for (const r of g.rains) { const q = dist(e, r); if (q < r.r + 1) { vx += ((e.x - r.x) / (q || 1)) * 2; vz += ((e.z - r.z) / (q || 1)) * 2 } }
         if (Math.abs(e.x) > g.arena.hw - 1.5 || Math.abs(e.z) > g.arena.hh - 1.5) { if (rnd(g) < 0.02) e.side *= -1 }
         if (!calm && e.cool <= 0 && d < reach + 3 && ranged < RULES.ranged) { ranged++; begin(g, e, K, T); continue }
@@ -141,7 +141,7 @@ function attack(g, e, K) {
     const p = g.player
     if (!L.hit && segDist(p.x, p.z, ox, oz, e.x, e.z) < (e.kind === 'ghoul' ? 0.9 : 0.75) * (e.elite ? 1.3 : 1) && hurtPlayer(g, K.dmg * (e.elite ? 1.25 : 1), e.kind, ox, oz)) L.hit = true
     const lamp = lampOf(g); if (lamp && !L.lamp && segDist(lamp.x, lamp.z, ox, oz, e.x, e.z) < lamp.r + e.r + 0.25) { L.lamp = true; hurtLamp(g, K.dmg) }
-    for (const t of g.thralls) if (!t.dead && !(t.lh === e.id && t.lt > g.t - 0.5) && dist(t, e) < 0.9) { t.lh = e.id; t.lt = g.t; t.hp -= K.dmg * 1.5 }
+    for (const t of g.thralls) if (!t.dead && !(t.lh === e.id && t.lt > g.t - 0.5) && dist(t, e) < 0.9) { t.lh = e.id; t.lt = g.t; t.hp -= K.dmg * THRALL_HURT }
   }
   if (e.actT >= e.actDur) {
     if (e.leap) { if (e.kind === 'ghoul') emit(g, 'land', e.x, e.z, { move: 'leap', r: 0.8 }); e.leap = null }

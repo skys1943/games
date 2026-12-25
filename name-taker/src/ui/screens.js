@@ -1,9 +1,9 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
-import { NAIL, nameIcon, relicIcon, skillIcon } from './icons.js';
-import { NAMES, clock, comboOf, hintOf, killerOf, nameOf, relicOf } from './names.js';
+import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon } from './icons.js';
+import { NAMES, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, unseen } from './names.js';
 
 const HOW = [
-  ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '手指放哪，搖桿就在哪', pad: '右搖桿瞄準' }],
+  ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
   ['bolt', '鏈雷', { mouse: '左鍵按住', touch: '按住', pad: 'RT 按住' }, '跳三個敵人，存三發。盾擋得住。'],
   ['dash', '斬行', { mouse: '右鍵', touch: '點或拖', pad: 'RB' }, '穿過敵人不會受傷，破盾、破鐘罩。殺了人就更快能再斬。'],
   ['rain', '火雨', { mouse: 'Q', touch: '點或拖', pad: 'X' }, '一塊地燒四秒，盾也擋不住。'],
@@ -68,6 +68,9 @@ export function createScreens(root, api) {
       <h2></h2>
       <p class="hint"></p>
       <div class="haul"></div>
+      <div class="haul combos"></div>
+      <div class="trip"></div>
+      <p class="more"></p>
       <dl></dl>
       <nav class="row"><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="title">回標題</button></nav>
     </div></section>
@@ -76,6 +79,9 @@ export function createScreens(root, api) {
       <h2></h2>
       <p class="hint"></p>
       <div class="haul"></div>
+      <div class="haul combos"></div>
+      <div class="trip"></div>
+      <p class="more"></p>
       <dl></dl>
       <nav class="row"><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="title">回標題</button></nav>
     </div></section>`;
@@ -116,7 +122,7 @@ export function createScreens(root, api) {
       el.querySelector('.fine').hidden = save.writable;
     }
     if (name === 'dead' || name === 'win') {
-      const { g, by, broke } = data;
+      const { g, by, broke, trip } = data;
       const p = g.player;
       if (name === 'dead') {
         const { who, what } = killerOf(by);
@@ -130,11 +136,16 @@ export function createScreens(root, api) {
         el.querySelector('h2').textContent = nameOf(id);
         el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上，下一場開始就能用。`;
       }
-      el.querySelector('.haul').innerHTML = p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b></div>`).join('')
-        + p.combos.map((c) => `<div class="pair"><small>共鳴</small><b>${comboOf(c).name}</b></div>`).join('');
+      const fresh = (has) => (has ? '<u>第一次</u>' : '');
+      el.querySelector('.haul').innerHTML = p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
+      el.querySelector('.combos').innerHTML = p.combos.map((c) => `<div class="pair">${comboIcon(c)}<b>${comboOf(c).name}</b>${fresh(trip.combos.has(c))}</div>`).join('');
+      el.querySelector('.trip').innerHTML = trip.rooms.map((r) => `<span${r.elite ? ' class="elite"' : ''}>${roomIcon(r.id)}${roomOf(r.id).name}${r.elite ? sign('elite') : ''}</span>`).join('');
+      const left = unseen(save.data.seen);
+      const rest = [left.relics && `${left.relics} 件裝備沒拿過`, left.combos && `${left.combos} 種共鳴沒湊過`].filter(Boolean).join('、');
+      el.querySelector('.more').textContent = rest ? `還有 ${rest}` : '每件裝備、每種共鳴都到手過了';
       const cell = (label, value, key) => `<div${broke.includes(key) ? ' class="new"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`;
       el.querySelector('dl').innerHTML = cell('時間', clock(g.t), name === 'win' ? 'time' : '') + cell('擊殺', g.kills, 'kills')
-        + (name === 'dead' ? cell('走到', g.phase === 'finale' || data.finale ? '屍潮' : g.boss ? '喪鐘王' : `第 ${g.wave} 波`, 'wave') : '');
+        + (name === 'dead' ? cell('走到', g.phase === 'finale' || data.finale ? '屍潮' : g.boss ? '喪鐘王' : `第 ${g.wave} 間`, 'wave') : '');
     }
   }
 

@@ -207,7 +207,7 @@ export function step(g, cmd = NONE) {
   const p = g.player
   mark(g.enemies); mark(g.thralls); mark(g.shots); mark(g.rains)
   p.px = p.x; p.pz = p.z
-  if (g.phase === 'enter') { stepEnter(g); if (g.events.length && !g.next) { p.px = p.x; p.pz = p.z } }
+  if (g.phase === 'enter') stepEnter(g)
   else if (g.phase === 'taking' || g.phase === 'dead') { p.actT += STEP; ageBuffer(p); if (g.phase === 'dead') { p.vx = p.vz = 0 } }
   else stepPlayer(g, cmd)
   stepFields(g); stepThralls(g); stepEnemies(g); stepHazards(g)

@@ -22,8 +22,8 @@ export const REWARDS = {
 }
 export const HEAL = 35
 export const DOOR = { x: 5, z: -10.2, r: 1.4, hold: 0.35 }
-export const LAMP = { hp: 420, time: 35, dark: 1.3 }
-export const COFFIN = { hp: 60, r: 0.9 }
+export const LAMP = { hp: 700, time: 35, dark: 1.3 }
+export const COFFIN = { hp: 130, r: 0.9 }
 
 // ── 場地：大小都一樣，柱、谷、機關不同 ──
 const P = (...L) => L.map(([x, z, r = 0.9]) => ({ x, z, r }))
@@ -49,17 +49,17 @@ export function makeArena(g, room) {
 // ── 波次：第幾間決定混哪些敵人。場上剩 next 隻以下就來下一批；過了 wait 秒也會來（清不完就越積越多）──
 const B = (crawler, ghoul, shield, caster, next, wait) => ({ at: { crawler, ghoul, shield, caster }, next, wait })
 export const BATCHES = [
-  [B(14, 0, 0, 0, 4, 5), B(12, 3, 0, 0, 6, 5.8), B(18, 0, 0, 0, 6, 5.8), B(9, 6, 0, 0, 6, 6.5), B(8, 3, 4, 0, 0, 99)],
-  [B(12, 0, 3, 0, 6, 5.7), B(4, 6, 4, 0, 6, 6.3), B(15, 2, 3, 0, 7, 6.3), B(8, 5, 4, 0, 0, 99)],
-  [B(14, 0, 0, 3, 7, 5.5), B(0, 6, 3, 4, 7, 6.1), B(16, 4, 0, 4, 8, 5.8), B(10, 2, 3, 3, 0, 99)],
-  [B(14, 4, 0, 3, 7, 5.5), B(6, 6, 4, 3, 7, 6), B(18, 4, 2, 4, 8, 6), B(12, 4, 4, 4, 0, 99)],
-  [B(16, 4, 0, 4, 7, 5.5), B(6, 7, 4, 4, 8, 6), B(18, 5, 3, 4, 8, 6), B(12, 4, 4, 4, 0, 99)],
+  [B(14, 0, 0, 0, 5, 4.8), B(12, 4, 0, 0, 6, 5.2), B(18, 2, 0, 0, 7, 4.8), B(10, 7, 0, 0, 8, 5.4), B(12, 6, 6, 0, 0, 99)],
+  [B(14, 0, 3, 0, 6, 5.5), B(6, 6, 4, 0, 7, 6), B(16, 3, 3, 0, 7, 6), B(6, 8, 3, 0, 8, 6), B(12, 6, 5, 0, 0, 99)],
+  [B(14, 0, 0, 3, 7, 5.5), B(4, 6, 4, 4, 7, 6), B(18, 5, 0, 4, 8, 5.8), B(12, 4, 4, 4, 0, 99)],
+  [B(16, 4, 0, 3, 8, 5.5), B(8, 8, 5, 3, 9, 6), B(20, 6, 2, 4, 10, 6), B(8, 9, 5, 4, 10, 6), B(18, 7, 5, 4, 0, 99)],
+  [B(18, 6, 0, 4, 9, 5.5), B(8, 9, 5, 4, 10, 6), B(20, 7, 4, 5, 10, 6), B(18, 8, 6, 5, 0, 99)],
 ]
 /** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人） */
-export const MORE = [{ every: 5.5, at: { crawler: 8, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }]
+export const MORE = [{ every: 4.6, at: { crawler: 8, ghoul: 3 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }]
 export const HOLD = { every: 4.4, at: [null, { crawler: 9, ghoul: 2, shield: 1 }, { crawler: 9, ghoul: 2, shield: 1, caster: 1 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }] }
 /** 棺列：每具棺 every 秒爬出一組；棺越少總量越少 */
-export const CRYPT = { every: 7, cap: 34, first: { crawler: 8 }, at: [null, ['ccc', 'g', 's', 'cc'], ['ccc', 'g', 's', 'k'], ['cccc', 'gg', 's', 'k'], ['cccc', 'gg', 'sc', 'kc']] }
+export const CRYPT = { every: 5.4, cap: 42, first: { crawler: 10 }, at: [null, ['ccc', 'g', 's', 'cc'], ['ccc', 'g', 's', 'k'], ['cccc', 'gg', 's', 'k'], ['cccc', 'gg', 'sc', 'kc']] }
 export const LETTER = { c: 'crawler', g: 'ghoul', s: 'shield', k: 'caster' }
 export const ELITES = { ghoul: '啃名者 莫葛', shield: '不退的 赫敦', caster: '念名人 奧榭' }
 export const isElite = (n) => n === 3 || n === 5
@@ -74,14 +74,19 @@ function draw(g, list, weight) {
 }
 /** 還沒在這場出現過的；全看過了才回頭拿沒撿的 */
 const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.relics.includes(r)), fresh = all.filter((r) => !g.shown.includes(r)); return fresh.length ? fresh : all }
+/** last 可以帶最近幾場（同一件可重複），每出現一次權重再減半 */
 /** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */
 export function pickLoot(g, reward = null) {
-  const n = reward === 'heal' ? 1 : reward === 'any' ? 3 : 2, w = (r) => (g.last.includes(r) ? 0.5 : 1), out = []
+  const n = reward === 'heal' ? 1 : reward === 'any' ? 3 : 2, w = (r) => 0.5 ** g.last.filter((q) => q === r).length, out = []
   const all = pool(g); let left = [...all]
   const take = (L) => { const r = draw(g, L, w); out.push(r); left = left.filter((q) => q !== r) }
   const themed = () => left.filter((r) => skillOf(r) === reward), fit = (L) => L.filter((r) => fits(g, r))
-  const first = [fit(themed()), fit(left), themed(), left].find((L) => L.length); if (first) take(first)
-  while (out.length < n && left.length) { const L = themed(); take(L.length ? L : left) }
+  const fresh = left.filter((r) => !g.last.includes(r)), open = !g.player.relics.length // 每場第一次掉的，盡量兩件都是最近沒帶過的：開局就跟上次不一樣
+  const first = open && fresh.length ? fresh : [fit(themed()), fit(left), themed(), left].find((L) => L.length); if (first) take(first)
+  while (out.length < n && left.length) {
+    const L = themed(), M = L.length ? L : left, news = M.filter((r) => !g.last.includes(r))
+    take((!open && out.some((r) => !g.last.includes(r))) || !news.length ? M : news) // 盡量有一件是最近沒帶過的
+  }
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd(g) * (i + 1)); [out[i], out[j]] = [out[j], out[i]] }
   for (const r of out) if (!g.shown.includes(r)) g.shown.push(r)
   return out
@@ -93,7 +98,7 @@ export function makeDoors(g) {
   const left = pool(g), kinds = ['bolt', 'dash', 'rain', 'raise', 'roll'].filter((k) => left.some((r) => skillOf(r) === k))
   if (!g.room.dark) kinds.push('heal'); if (left.length >= 3) kinds.push('any')
   if (!kinds.length) kinds.push('any')
-  const w = (k) => (k === 'heal' ? (g.player.hp < 50 ? 2 : g.player.hp > 90 ? 0.4 : 1) : 1)
+  const w = (k) => (k === 'heal' ? (g.player.hp < 50 ? 2 : g.player.hp > 90 ? 0.4 : 1) : k !== 'any' && !left.some((r) => skillOf(r) === k && !g.last.includes(r)) ? 0.3 : 1)
   const rooms = Object.keys(ROOMS).filter((r) => r !== 'boss' && r !== g.room.id), rw = (r) => (g.path.includes(r) ? 0.12 : 1)
   const r1 = draw(g, rooms, rw), r2 = draw(g, rooms.filter((r) => r !== r1), rw)
   const k1 = draw(g, kinds, w), rest = kinds.filter((k) => k !== k1), k2 = rest.length ? draw(g, rest, w) : k1

@@ -49,12 +49,12 @@ body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="
 #life s { background: #d8b9a0; } #life b { background: linear-gradient(#d23b2d, #7d1512); }
 #life span { min-width: 2em; font-weight: 700; font-size: 18px; text-shadow: var(--out); }
 #life.hit { animation: jolt .22s; } @keyframes jolt { 30% { transform: translate(5px,-3px); } 60% { transform: translate(-4px,2px); } }
-#worn { position: absolute; left: var(--l); bottom: calc(var(--b) + 36px); display: flex; align-items: center; gap: 8px; }
+#worn { position: absolute; left: var(--l); bottom: calc(var(--b) + 36px); display: flex; align-items: flex-end; gap: 10px; } #worn:empty { display: none; } #worn > div { display: flex; gap: 6px; }
 #worn i { width: 42px; height: 42px; padding: 6px; background: var(--iron); border: 1px solid var(--copper); box-shadow: inset 0 0 0 2px var(--iron), inset 0 0 0 3px var(--copper2); }
 #worn span { display: flex; flex-direction: column; } #worn b { font: 20px/1.15 Brush, var(--serif); color: var(--gold); text-shadow: var(--out); }
 
 #wave { position: absolute; right: calc(var(--r) + 54px); top: var(--t); text-align: right; text-shadow: var(--out); line-height: 1.25; white-space: nowrap; }
-#wave b { display: block; font-weight: 700; font-size: 16px; } #wave span { font-size: 14px; color: #cfc7b4; }
+#wave b { display: block; font-weight: 700; font-size: 17px; } #wave span { font-size: 15px; color: #cfc7b4; }
 #ui #pause { position: absolute; right: calc(var(--r) - 6px); top: calc(var(--t) - 6px); width: 48px; height: 48px; padding: 13px; pointer-events: auto; color: var(--bone); filter: drop-shadow(0 0 2px #000); }
 #ui #pause:hover { color: var(--gold); }
 
@@ -86,11 +86,11 @@ body[data-mode="touch"] .slot { position: absolute; width: var(--d); height: var
 body[data-mode="touch"] .slot .face, body[data-mode="touch"] .slot u, body[data-mode="touch"] .slot.flash .face::after { border-radius: 50%; }
 body[data-mode="touch"] .slot .face { width: 100%; height: 100%; padding: calc(var(--d) * .15) calc(var(--d) * .24) calc(var(--d) * .33); background: rgba(13,17,18,.82); }
 body[data-mode="touch"] .slot em { line-height: calc(var(--d) * .86); }
-#ui .slot kbd { padding: 0 6px; font-size: 13px; line-height: 1.45; }
+#ui .slot kbd { padding: 0 6px; font-size: 14px; line-height: 1.4; }
 body[data-mode="touch"] #ui .slot kbd { display: none; }
 body[data-mode="touch"] .slot .pips { top: -5px; }
-body[data-mode="touch"] .slot > span { display: block; position: absolute; left: 0; right: 0; bottom: calc(var(--d) * .1); font-size: 13px; line-height: 1.2; text-shadow: var(--out); }
-body[data-mode="touch"] .slot[data-act="bolt"] { --d: 84px; --x: 46px; --y: 48px; } body[data-mode="touch"] .slot[data-act="bolt"] > span { font-size: 14px; }
+body[data-mode="touch"] .slot > span { display: block; position: absolute; left: 0; right: 0; bottom: calc(var(--d) * .09); font-size: 14px; line-height: 1.2; text-shadow: var(--out); }
+body[data-mode="touch"] .slot[data-act="bolt"] { --d: 84px; --x: 46px; --y: 48px; } body[data-mode="touch"] .slot[data-act="bolt"] > span { font-size: 15px; }
 body[data-mode="touch"] .slot[data-act="dash"] { --x: 130px; --y: 34px; }
 body[data-mode="touch"] .slot[data-act="rain"] { --x: 115px; --y: 104px; }
 body[data-mode="touch"] .slot[data-act="raise"] { --x: 38px; --y: 134px; }
@@ -98,8 +98,13 @@ body[data-mode="touch"] .slot[data-act="roll"] { --x: 202px; --y: 34px; }
 body[data-mode="touch"] .slot[data-act="name"] { --x: 187px; --y: 108px; --d: 64px; }
 body[data-mode="touch"] .slot.use { display: block; --x: 100px; --y: 186px; --d: 72px; --ring: #d6473a; color: #f3c9ba; } body[data-mode="touch"] .slot.use .face { background: var(--blood2); animation: glow .5s infinite alternate; }
 body[data-mode="touch"] .slot.down .face { transform: scale(.92); border-color: var(--bone); }
-.slot.aim::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--d, 58px) * .5 + 20px); height: 0; border: solid transparent; border-width: 7px 0 7px; background: none; transform: translateY(-50%) rotate(var(--aim)); transform-origin: 0 50%; }
-.slot.aim::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; background: var(--bone); clip-path: polygon(0 0, 100% 50%, 0 100%); transform: rotate(var(--aim)) translateX(calc(var(--d, 58px) * .5 + 12px)); }
+.slot.aim::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 50%; width: 30px; height: 34px; margin: -17px -15px; background: var(--bone); filter: drop-shadow(0 0 3px #000); clip-path: polygon(0 0, 100% 50%, 0 100%, 30% 50%); transform: rotate(var(--aim)) translateX(calc(var(--d, 58px) * .5 + 20px)); }
+/* 拖曳瞄準：鈕上方一句話；回到鈕上變暗紅，放開就不施放 */
+.slot .tip { display: none; position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); padding: 3px 9px; font-size: 14px; line-height: 1.4; font-weight: 700; white-space: nowrap; background: rgba(13,17,18,.9); border: 1px solid var(--copper); }
+.slot.cancel .tip { display: block; } .slot.cancel .tip::before { content: "放開取消"; }
+.slot.cancel .tip { font-size: 16px; color: #fff; background: var(--blood); border-color: #f3c9ba; }
+#ui .slot.cancel .face { border-color: #f05a48; background: var(--blood2); box-shadow: 0 0 0 4px rgba(163,33,28,.75), 0 0 22px #d6473a; } .slot.cancel .ico { opacity: .3; }
+.slot.cancel .face::before { content: "×"; position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; font-size: 46px; line-height: 1; color: #fff; padding-bottom: 14px; }
 #stick { position: absolute; left: calc(var(--l) + 74px); top: calc(100% - var(--b) - 82px); width: 0; height: 0; opacity: 0; }
 body[data-mode="touch"][data-screen="play"] #stick { opacity: .5; }
 #stick.on { left: 0; top: 0; opacity: .95 !important; }
@@ -191,11 +196,11 @@ h1 .torn i:last-child { position: absolute; inset: 0; clip-path: polygon(-10% 65
 
 /* ---------- 手機 ---------- */
 body[data-mode="touch"] #life { bottom: auto; top: var(--t); width: 210px; height: 22px; }
-body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 6px; } body[data-mode="touch"] #worn i { width: 34px; height: 34px; padding: 4px; } body[data-mode="touch"] #worn b { font-size: 17px; }
+body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 4px; flex-direction: column; align-items: flex-start; } body[data-mode="touch"] #worn > div { gap: 5px; } body[data-mode="touch"] #worn i { width: 34px; height: 34px; padding: 4px; } body[data-mode="touch"] #worn span { flex-flow: row wrap; gap: 0 10px; max-width: 200px; } body[data-mode="touch"] #worn b { font-size: 17px; }
 @media (max-height: 480px) {
   #boss { width: min(340px, calc(100% - 500px)); top: calc(var(--t) - 6px); } #boss h3 { font-size: 21px; } #boss .bar i { height: 12px; } #boss p { font-size: 21px; margin-top: 2px !important; }
   #shout { top: 11%; } #shout strong { font-size: 54px; } #shout.boss strong { font-size: 80px; } #shout.combo strong { font-size: 76px; } #shout.taken { top: 7%; } #shout.taken strong { font-size: 88px; } #shout.low strong, #shout.relic strong { font-size: 38px; } #shout small, #shout p { font-size: 16px; } #shout.taken p { font-size: 18px; }
-  .tag.open { width: 262px; padding: 6px 12px 9px; font-size: 15px; line-height: 1.42; }
+  #shout.room { top: 19%; } .tag.open { width: 262px; padding: 6px 12px 9px; font-size: 15px; line-height: 1.42; }
   .title-in { padding-left: 8px; } #ui h1 { font-size: min(27vh, 13vw); } #ui .pitch { margin: 2px 0 14px .3em; font-size: 18px; } .menu { gap: 10px; } #ui .key { padding: 0 17px; font-size: 16px; min-height: 48px; } #ui .key.main { min-height: 52px; padding: 0 28px; font-size: 24px; } .brand { margin-top: 14px; } .notch { width: 50px; height: 50px; padding: 8px; } #ui .record { margin-top: 6px; font-size: 14px; }
   #screens h2 { font-size: 30px; } .plate { padding: 8px 22px 12px; } .plate.wide { width: min(800px, 100%); } .row { margin-top: 10px; }
   .how { gap: 5px 20px; margin-top: 4px; } .how .ico { width: 30px; height: 30px; } .how p b { font-size: 16px; } .how p span { font-size: 14px; line-height: 1.35; } #ui .how kbd { line-height: 1.35; }
@@ -207,7 +212,8 @@ body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 6
 @media (max-width: 600px) {
   body { --l: max(14px, env(safe-area-inset-left)); --r: max(14px, env(safe-area-inset-right)); }
   body[data-mode="touch"] #life { width: 170px; }
-  #boss { width: calc(100% - 56px); top: calc(var(--t) + 74px); } #boss h3 { font-size: 22px; }
+  body[data-mode="touch"] #worn { top: calc(var(--t) + 46px); right: var(--r); flex-direction: row; align-items: center; gap: 10px; } body[data-mode="touch"] #worn span { flex: 1; max-width: none; } body[data-mode="touch"] #worn b { font-size: 16px; line-height: 1.1; }
+  #boss { width: calc(100% - 56px); top: calc(var(--t) + 88px); } #boss h3 { font-size: 22px; }
   #shout { top: 24%; } #shout.boss strong { font-size: 92px; } #shout.combo strong { font-size: 78px; } #shout.taken { top: 20%; } #shout.taken strong { font-size: 122px; } #shout p { font-size: 17px; }
   #ui #lesson { display: block; left: 14px; right: 14px; bottom: calc(var(--b) + 236px); transform: none; text-align: center; white-space: normal; font-size: 16px; line-height: 1.7; width: fit-content; margin: 0 auto; } #lesson kbd { margin: 0 6px; }
   body[data-mode="touch"] .slot { --d: 62px; }
@@ -217,4 +223,53 @@ body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 6
   .plate { padding: 14px 20px 20px; } .how { grid-template-columns: 1fr; gap: 9px; } .how .ico { width: 34px; height: 34px; }
   .set input, .opts { width: 190px; } #ui .opts button { min-height: 46px; }
   #screens .result h2 { font-size: 50px; } #screens [data-screen="win"] h2 { font-size: 92px; } .result dl > div { padding: 0 18px; } .result .hint { font-size: 17px; }
+}
+
+/* ---------- 里程碑 2：新裝備、房間、門 ---------- */
+.r-orb, .r-beam { --c: #9fe8f5; } .r-echo { --c: #b9c6d6; } .r-hook { --c: #c3352a; } .r-wave, .r-crown { --c: #f0733a; } .r-giant, .r-leash { --c: #6fae72; } .r-frost { --c: #a9dcf0; } .r-decoy { --c: #c3352a; }
+.r-orb, .r-beam, .r-echo, .r-hook, .r-wave, .r-crown, .r-giant, .r-leash, .r-frost, .r-decoy { color: #cdbb97; }
+.ico .link { fill: none; stroke: var(--gold); stroke-width: 2; }
+.m-pit { --c: #9a7446; } .m-bells, .m-boss { --c: var(--gold); } .m-hold { --c: #ffb653; } .m-crypt { --c: #6fae72; } .w-heal { --c: #d23b2d; }
+
+body[data-screen="pause"] #tags, body[data-screen="pause"] #elite, body[data-screen="pause"] #shout, body[data-screen="pause"] #lesson, body[data-screen="pause"] #charge { visibility: hidden; } body[data-screen="pause"] #tags .tag, body[data-screen="pause"] #elite { visibility: hidden !important; }
+
+/* 目標條：和頭目血條同一個位置，兩者不會同時出現 */
+#goal { position: absolute; left: 50%; top: var(--t); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: min(380px, calc(100% - 500px)); padding: 6px 14px 8px 8px; background: rgba(13,17,18,.84); border: 1px solid var(--copper); box-shadow: inset 0 0 0 3px var(--iron), inset 0 0 0 4px var(--copper2); }
+#goal .ico { flex: none; width: 40px; height: 40px; } #goal > div { flex: 1; min-width: 0; } #goal p { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; white-space: nowrap; line-height: 1.35; } #goal p b { font-size: 16px; } #goal em { font: 700 20px/1.2 var(--serif); color: var(--gold); }
+#goal i { display: block; position: relative; height: 8px; margin-top: 3px; background: var(--iron2); border: 1px solid var(--copper2); } #goal i s { position: absolute; inset: 0 auto 0 0; background: var(--bone); }
+#goal .lamp { height: 11px; } #goal .lamp s { background: linear-gradient(#ffc766, #b8641c); } #goal.low .lamp s { background: linear-gradient(#ff6a4d, #8f1a12); } #goal.low:not(.out) { border-color: #d6473a; }
+#goal.out { border-color: var(--blood); } #goal.out .ico { filter: grayscale(1) brightness(.5); } #goal.out b { color: #f3a08f; }
+#goal span { display: flex; gap: 5px; margin-top: 4px; } #goal span i { flex: 1; height: 13px; margin: 0; border-color: var(--copper); background: linear-gradient(90deg, #6fae72 var(--hp), var(--iron2) 0); } #goal span i.off { background: repeating-linear-gradient(135deg, var(--iron) 0 3px, var(--copper2) 3px 5px); opacity: .6; }
+
+/* 門與掉落的牌子 */
+#ui h5 { margin: 0; font-weight: 400; }
+.chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; color: var(--bone); font-weight: 400; } .chip em { font: 14px/1.3 var(--serif); } #ui .tag .chip .ico { width: 19px; height: 19px; } .chip.red { color: #ff9a86; } .chip.red em { font-weight: 700; }
+.tag h4 b { flex: none; } .tag.open h4 { justify-content: flex-start; } .tag.open h4 .chip { margin-left: auto; }
+.tag.door { border-color: var(--copper); box-shadow: inset 0 0 0 2px var(--iron), inset 0 0 0 3px var(--copper2); padding: 6px 14px 7px 10px; } .tag.door.elite { border-color: #d6473a; }
+#ui .tag.door h5 { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 1.4; color: var(--gold); white-space: nowrap; } #ui .tag.door h4 .ico, .tag.door h5 .ico { width: 26px; height: 26px; } .tag.door h5 .ico { padding: 2px; }
+.tag.door.open { width: 300px; }
+#shout.room strong { font-size: 84px; } #shout.room small { letter-spacing: .25em; } #shout.dark strong { font-size: 104px; color: #f0c9bd; text-shadow: 0 0 30px #7a1410, var(--out); }
+
+/* 吞雷管蓄力 */
+#charge { position: absolute; left: 0; top: 0; width: 64px; height: 9px; padding: 1px; background: var(--iron); border: 1px solid var(--copper); } #charge i { display: block; height: 100%; width: var(--charge, 0%); background: #9fe8f5; } #charge.full { border-color: #fff; box-shadow: 0 0 14px 3px #9fe8f5; } #charge.full i { background: #fff; }
+.slot[data-act="bolt"]::after { content: ""; position: absolute; inset: -5px; background: conic-gradient(#9fe8f5 var(--charge, 0deg), transparent 0); -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(circle closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); pointer-events: none; border-radius: 50%; display: none; }
+body[data-mode="touch"] .slot[data-act="bolt"]::after { display: block; }
+.tag.up::before { content: ""; position: absolute; left: 50%; top: -9px; margin-left: -9px; border: 9px solid transparent; border-top: 0; border-bottom-color: var(--gold); }
+#lesson, .tag p { text-wrap: balance; }
+.slot.full .face { box-shadow: 0 0 26px 6px #9fe8f5; border-color: #fff; }
+
+/* 結算 */
+.haul div { position: relative; } .haul.combos { margin-top: 10px; } #ui .haul .duo { width: 38px; height: 38px; } .haul .pair { padding-left: 8px; }
+.haul u { text-decoration: none; font-size: 14px; line-height: 1.3; padding: 1px 6px; color: var(--iron); background: var(--gold); }
+.trip { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin-top: 12px; font-size: 15px; color: var(--bone); } .trip:empty { display: none; } .trip span { display: inline-flex; align-items: center; gap: 5px; } .trip span + span::before { content: "›"; margin-right: 3px; color: var(--copper); } .trip .ico { width: 24px; height: 24px; } .trip .elite .ico:last-child { width: 17px; height: 17px; color: #e0503f; }
+#ui .more { margin-top: 6px; font-size: 16px; color: var(--gold); }
+@media (max-height: 480px) {
+  #goal { top: calc(var(--t) - 6px); width: min(330px, calc(100% - 500px)); padding: 3px 10px 5px 6px; gap: 8px; } #goal .ico { width: 32px; height: 32px; } #goal p b { font-size: 15px; } #goal em { font-size: 17px; } #goal i { height: 6px; margin-top: 2px; } #goal .lamp { height: 9px; }
+  #shout.room strong { font-size: 60px; } #shout.dark { top: 20%; } #shout.dark strong { font-size: 72px; } .tag.door.open { width: 272px; }
+  .result { width: min(804px, 100%); } #screens .result h2 { font-size: 40px; line-height: 1.15; } #screens [data-screen="win"] h2 { font-size: 46px; line-height: 1.1; } .seal { position: absolute; width: 44px; height: 44px; transform: translateX(-130px); left: 50%; } .result .hint { font-size: 15px; margin-top: 0 !important; line-height: 1.4; }
+  .haul { margin-top: 6px; gap: 5px 7px; } .haul div { min-height: 34px; padding: 2px 9px 2px 5px; gap: 5px; font-size: 15px; } .haul .ico { width: 26px; height: 26px; } #ui .haul .duo { width: 30px; height: 30px; } .haul .pair b { font-size: 19px; } .haul.combos { margin-top: 5px; } .haul u { padding: 0 4px; }
+  .trip { margin-top: 5px; } .trip .ico { width: 20px; height: 20px; } #ui .more { margin-top: 1px; font-size: 15px; } .result dl { margin-top: 2px !important; } .result dd { font-size: 19px; } .result dt { font-size: 14px; } .result .row { margin-top: 6px; }
+}
+@media (max-width: 600px) {
+  #goal { top: calc(var(--t) + 88px); width: calc(100% - 56px); } .haul { gap: 7px; } .haul.combos { margin-top: 8px; } .trip { font-size: 15px; } #shout.room strong { font-size: 80px; } #shout.dark strong { font-size: 84px; } .tag.open, .tag.door.open { width: 280px; }
 }

@@ -68,9 +68,9 @@ export function steer(g, from, to, r = 0.5) {
     if (!cross) continue
     const d = above ? b.z0 - from.z : below ? from.z - b.z1 : -1; if (d >= bd) continue
     bd = d
-    const slack = Math.max(0.1, b.w / 2 - r - 0.1), on = Math.abs(from.x - b.x) <= slack, x = clamp(from.x, b.x - slack, b.x + slack)
+    const slack = Math.max(0.1, b.w / 2 - r - 0.1), on = Math.abs(from.x - b.x) <= slack, x = clamp(from.x, b.x - slack * 0.5, b.x + slack * 0.5)
     if (!above && !below) best = to.z > b.z0 && to.z < b.z1 ? to : { x: b.x, z: to.z <= b.z0 ? b.z0 - r - 0.5 : b.z1 + r + 0.5 } // 人在橋上
-    else if (on) best = { x, z: above ? b.z1 + r : b.z0 - r }
+    else if (on) best = { x: from.x, z: above ? b.z1 + r : b.z0 - r }
     else best = { x, z: above ? Math.min(from.z, b.z0 - r - 0.15) : Math.max(from.z, b.z1 + r + 0.15) }
   }
   return best || to
