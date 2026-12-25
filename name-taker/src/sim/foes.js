@@ -38,7 +38,7 @@ export function strike(g, w, dmg, by) {
   if (L && inWarn(w, L.x, L.z, L.r)) hurtLamp(g, dmg)
   return inWarn(w, p.x, p.z, 0.3) && hurtPlayer(g, dmg, by, w.x, w.z)
 }
-const THRALL_HURT = 2.1 // 敵人打亡僕的倍率
+const THRALL_HURT = 2.3 // 敵人打亡僕的倍率
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 
 const X = new Float64Array(512), Z = new Float64Array(512) // 暫存，每步重填
