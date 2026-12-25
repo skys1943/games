@@ -29,6 +29,14 @@ export function bedLevels(g) {
     out.arcs = Math.max(out.arcs, 0.22 * p.charge ** 2);
   }
   const b = g.boss;
+  if (b?.copying > 0) { // 抄錄：筆越寫越急
+    const k = clamp(b.copying, 0, 1);
+    out.tearing = 0.12 + 0.3 * k;
+    rate.tearing = 1.2 + 0.9 * k;
+    out.whine = Math.max(out.whine, 0.05 + 0.16 * k);
+    rate.whine = 0.6 + 0.8 * k;
+  }
+  if (g.tide?.on) { out.domehum = 0.3; rate.domehum = 0.5; }
   if (b && b.move === 'dome' && b.act === 'windup') { // 越滿越高越大聲，聽得出要爆了
     const k = clamp(b.actT / (b.actDur || 4), 0, 1);
     out.domehum = 0.18 + 0.5 * k ** 1.5;

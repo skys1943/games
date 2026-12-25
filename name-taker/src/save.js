@@ -2,7 +2,7 @@
 // 鍵名不跟著版本走，換了等於清空玩家的進度
 export const KEY = 'name-taker-v1';
 export const BAD_KEY = 'name-taker-v1-bad';
-export const VERSION = 1;
+export const VERSION = 2; // 2：獲勝改成破兩座墓，舊的最快紀錄搬到 best.bell
 const RUNS = 4; // 記最近幾場的裝備
 export const QUALITIES = ['auto', 'high', 'mid', 'low'];
 
@@ -12,7 +12,7 @@ export function defaults() {
     settings: { master: 0.8, music: 0.7, sfx: 0.9, shake: 1, flash: true, numbers: true, quality: 'auto' },
     lessons: [], // 已經做到的教學句
     names: [], // 奪到的名，例如 ['toll']
-    best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0 }, // time＝最快獲勝秒數，0＝還沒贏過
+    best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0 }, // time＝破兩座墓最快秒數、bell＝打倒喪鐘王最快秒數，0＝還沒有
     seen: { relics: {}, combos: {} }, // id → 撿過幾次
     last: [], // 最近四場各拿過哪些裝備，舊的在前：[[id, …], …]；下一場少掉這些
   };
@@ -43,6 +43,11 @@ export function normalize(raw) {
   out.last = loadouts(raw.last);
   const b = isObject(raw.best) ? raw.best : {};
   for (const k in out.best) out.best[k] = number(b[k], 0);
+  if (number(raw.v, 1) < 2) {
+    // 第一版的獲勝就是打倒喪鐘王
+    out.best.bell = out.best.time;
+    out.best.time = 0;
+  }
   const seen = isObject(raw.seen) ? raw.seen : {};
   for (const group in out.seen) {
     if (!isObject(seen[group])) continue;
@@ -98,9 +103,10 @@ export function createSave(storage) {
       data.lessons.push(id);
       write();
     },
-    /** 撕到名字當下就存，之後死了也不會丟。回傳是不是第一次。 */
-    take(id) {
+    /** 撕到名字當下就存，之後死了也不會丟。time＝這場打了幾秒。回傳是不是第一次。 */
+    take(id, time = 0) {
       const first = !data.names.includes(id);
+      if (id === 'toll' && time > 0 && (!data.best.bell || time < data.best.bell)) data.best.bell = time;
       if (first) data.names.push(id);
       write();
       return first;

@@ -11,7 +11,7 @@ OUT = os.path.join(HERE, '..', 'assets')
 CACHE = os.environ.get('NT_MODEL_CACHE') or os.path.join(tempfile.gettempdir(), 'nt-model-cache')
 TY = dict(Float32Array='f4', Uint32Array='u4', Uint16Array='u2', Int16Array='i2', Uint8Array='u1')
 # 貼圖層編號，要跟 actor-material.js 一致
-CLOTH, LEATHER, METAL, BONE, MAIL, WOOD, SKIN, SMOOTH = range(8)
+CLOTH, LEATHER, METAL, BONE, MAIL, WOOD, SKIN, SMOOTH, PAPER = range(9)
 DM = 0.1
 
 def data_dir():

@@ -209,7 +209,7 @@ async function main() {
     ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip });
     audio.scene(name);
   }
-  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60 };
+  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25 };
   function buzz(e) {
     const power = save.data.settings.shake;
     if (BUZZ[e.type] && power && input.mode === 'touch') navigator.vibrate?.(BUZZ[e.type] * power);
@@ -223,13 +223,17 @@ async function main() {
       audio.event(e, g);
       buzz(e);
       if (e.type === 'boss') audio.scene('boss');
-      if (e.type === 'room') trip.rooms.push({ id: e.room, elite: !!g.room?.elite });
+      if (e.type === 'tomb') audio.scene('battle');
+      if (e.type === 'room') {
+        trip.rooms.push({ id: e.room, elite: !!g.room?.elite });
+        inFinale = false;
+      }
       if (e.type === 'relic') {
         if (save.see('relics', e.id)) trip.relics.add(e.id);
         save.carry(g.player.relics);
       }
       if (e.type === 'combo' && save.see('combos', e.id)) trip.combos.add(e.id);
-      if (e.type === 'taken') save.take(e.id);
+      if (e.type === 'taken') save.take(e.id, g.t);
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
     }
@@ -248,7 +252,7 @@ async function main() {
     }
     return true;
   }
-  const IDLE = { mx: 0, mz: 0, tx: 0, tz: 1, bolt: false, dash: false, rain: false, raise: false, name: false, roll: false, use: false };
+  const IDLE = { mx: 0, mz: 0, tx: 0, tz: 1, bolt: false, dash: false, rain: false, raise: false, name: false, name2: false, roll: false, use: false };
   function run(count, cmd) {
     for (let i = 0; i < count; i++) {
       if (state !== 'play') return;

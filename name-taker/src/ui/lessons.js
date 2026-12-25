@@ -13,7 +13,11 @@ const READ = 3; // 蹲下只有半秒，字要留夠久才讀得完
 // when：現在用不用得到；done：這一步有沒有做到
 const LESSONS = [
   { id: 'take', when: (g) => g.phase === 'take', done: saw('take') },
-  { id: 'toll', when: (g) => g.phase === 'finale' && g.player.cd.name.id, done: cast('name') },
+  { id: 'toll', when: (g) => g.phase === 'finale' && g.tomb !== 2 && g.player.cd.name.id, done: cast('name') },
+  { id: 'edict', when: (g) => g.phase === 'finale' && g.tomb === 2 && g.player.cd.name2?.id, done: cast('name2') },
+  { id: 'copy', when: (g) => (g.boss?.copying ?? 0) > 0, done: saw('copyBreak') },
+  { id: 'tide', when: (g) => !!g.tide, done: (events, g, me) => { const over = !!me.on && !g.tide; me.on = !!g.tide?.on; return over; } },
+  { id: 'erase', when: (g) => !!g.player.sealed, done: saw('unseal') },
   { id: 'ghoul', when: (g, me) => me.left > 0, done: (events, g, me, dt) => {
     me.left = pouncing(g) ? READ : Math.max(0, (me.left ?? 0) - dt);
     return me.left > 0 && events.some((e) => e.type === 'roll' || e.type === 'dashStart');
@@ -32,6 +36,10 @@ const LESSONS = [
   { id: 'bells', when: inRoom('bells'), done: saw('bellHit') },
   { id: 'hold', when: inRoom('hold'), done: (events, g) => inRoom('hold')(g) && g.room.t > 9 },
   { id: 'crypt', when: inRoom('crypt'), done: saw('coffinBreak') },
+  { id: 'flood', when: inRoom('flood'), done: saw('shock') },
+  { id: 'shelves', when: inRoom('shelves'), done: saw('shelfFall') },
+  { id: 'link', when: (g) => !!g.links?.length, done: saw('linkCut') },
+  { id: 'inkling', when: (g) => !!g.inks?.length, done: saw('inkBurn') },
   { id: 'beam', when: (g) => g.phase === 'wave' && g.player.relics?.includes('beam'), done: saw('beam') },
   { id: 'relic', when: (g) => g.phase === 'relic' && g.drops.length, done: saw('relic') },
   { id: 'move', when: () => true, done: (events, g, me) => {

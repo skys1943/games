@@ -3,13 +3,14 @@ import { autoAim, clampTo } from './ui/aim.js';
 
 const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const KEYS = { KeyQ: 'rain', KeyE: 'raise', KeyR: 'name', Space: 'roll', KeyF: 'use' };
+const ALSO = { use: 'name2' }; // F 與 LB 身兼兩職：附近有東西就撿，沒有就放第二個名（由規則判斷）
 const PAD = { 0: 'roll', 1: 'name', 2: 'rain', 3: 'raise', 4: 'use', 5: 'dash', 6: 'dash' }; // A B X Y LB RB LT；RT 是鏈雷
-const ONCE = ['dash', 'rain', 'raise', 'name', 'roll', 'use'];
+const ONCE = ['dash', 'rain', 'raise', 'name', 'name2', 'roll', 'use'];
 const STICK = 52; // 搖桿推到底的像素
 const DRAG = 24; // 拖超過這個距離才算指定落點；拖出去又回到這麼近＝取消
 const PULL = 76; // 再拖這麼多像素＝最遠落點
 const DEAD = 0.22; // 手把死區
-export const REACH = { bolt: 9, dash: 6.5, rain: 9, raise: 7, name: 8 };
+export const REACH = { bolt: 9, dash: 6.5, rain: 9, raise: 7, name: 8, name2: 8 };
 const LEASH = 12; // 牽魂索再按：亡僕撲得比較遠
 
 export function createInput(canvas) {
@@ -61,6 +62,11 @@ export function createInput(canvas) {
   }
 
   /* ---------- 滑鼠與搖桿 ---------- */
+  /** 按鍵或手把：F／LB 一次記兩個意思。 */
+  const tap = (name) => {
+    tapped[name] = true;
+    if (ALSO[name]) tapped[ALSO[name]] = true;
+  };
   const press = (button) => {
     if (button === 0) mouse.down = tapped.bolt = true;
     if (button === 2) tapped.dash = true;
@@ -173,7 +179,7 @@ export function createInput(canvas) {
     if (playing) {
       if (code in MOVE) keys.add(code);
       else if (code in KEYS) {
-        if (!e.repeat) tapped[KEYS[code]] = true;
+        if (!e.repeat) tap(KEYS[code]);
       } else return;
       if (mode === 'pad') setMode('mouse');
       e.preventDefault();
@@ -218,7 +224,7 @@ export function createInput(canvas) {
     if (edge.some(Boolean) || padNow.lx || padNow.ly || padNow.rx || padNow.ry) setMode('pad');
     if (edge[9]) emit('back');
     if (playing) {
-      for (const i in PAD) if (edge[i]) tapped[PAD[i]] = true;
+      for (const i in PAD) if (edge[i]) tap(PAD[i]);
       if (edge[7]) tapped.bolt = true;
       return;
     }
@@ -240,7 +246,7 @@ export function createInput(canvas) {
       : name === 'raise' && p.cd.raise?.again > 0 ? LEASH : REACH[name];
     return clampTo(g.arena, { x: p.x + aim.x * k, z: p.z + aim.z * k });
   }
-  const DRAGGED = ['name', 'rain', 'raise', 'dash', 'bolt'];
+  const DRAGGED = ['name', 'name2', 'rain', 'raise', 'dash', 'bolt'];
   /** 正在拖哪一招、會落在哪，給畫面畫在地上；沒在拖就是 null。 */
   function aiming(g) {
     const skill = playing && mode === 'touch' ? DRAGGED.find((k) => hold[k]?.aim) : null;
@@ -272,7 +278,7 @@ export function createInput(canvas) {
     }
 
     const move = l > 0.1 ? { x: mx, z: mz } : null;
-    const once = ONCE.find((k) => tapped[k] && k in REACH);
+    const once = ONCE.find((k) => tapped[k] && k in REACH && (k !== 'name2' || p.cd.name2?.id));
     let bolt = !!tapped.bolt;
     let at = null;
     if (mode === 'mouse') {

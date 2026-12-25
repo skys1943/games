@@ -1,6 +1,6 @@
 // 新裝備的場上物件：雷球、火浪、影子、霜、假人、拖鉤、內爆；以及吞雷管、縫屍線、牽魂索的招式
 import { SKILLS, STEP } from './data.js'
-import { dist, clamp, angTo, wrap, emit, id, has, combo, freeze, segDist, confine, damage, multi, areaHit, alive, rnd, dropWarns, inPit, shove, hitProps } from './core.js'
+import { cast, isBoss, LOS, dist, clamp, angTo, wrap, emit, id, has, combo, freeze, segDist, confine, damage, multi, areaHit, alive, rnd, dropWarns, inPit, shove, hitProps } from './core.js'
 import { slash, touchWalls, thrallZap, addRain, endThrall } from './player.js'
 
 export const GEAR = {
@@ -23,11 +23,11 @@ const push = (list, o, max) => { list.push(o); while (list.length > max) list.sh
 // ── 狀態 ──
 /** 打斷敵人正在做的事 */
 function cancel(g, e) { e.leap = null; e.y = 0; e.move = null; dropWarns(g, e.id) }
-function daze(g, e, s) { if (e.kind === 'bellking') return; cancel(g, e); if (s > e.stun) { e.stun = s; e.act = 'stun'; e.actT = 0; e.actDur = s } }
+function daze(g, e, s) { if (isBoss(e)) return; cancel(g, e); if (s > e.stun) { e.stun = s; e.act = 'stun'; e.actT = 0; e.actDur = s } }
 /** 結冰：停住不動，下一下重擊會碎裂。頭目只會結霜（挨打仍會碎裂），不會停；剛化開的 2 秒內不再結 */
 export function chill(g, e, force) {
   if (!alive(e) || e.frozen > 0 || (!force && g.t < (e.iceT || 0))) return
-  const boss = e.kind === 'bellking', s = GEAR.frost.ice * (e.elite ? 0.6 : 1)
+  const boss = isBoss(e), s = GEAR.frost.ice * (e.elite ? 0.6 : 1)
   e.frozen = s; e.iceT = g.t + s + (boss ? 4 : 2)
   if (!boss && e.act !== 'spawn' && e.act !== 'stun') { if (e.act === 'windup' || e.act === 'attack') cancel(g, e); e.act = 'idle'; e.actT = 0; e.actDur = 0; e.cool = Math.max(e.cool, 0.4) }
   emit(g, 'freeze', e.x, e.z, { id: e.id })
@@ -60,8 +60,8 @@ export function castBeam(g) {
   const p = g.player, B = GEAR.beam, S = SKILLS.bolt, c = p.cd.bolt
   c.n = 0; c.t = c.dur; p.boltGap = S.gap
   p.a = angTo(p, { x: p.tx, z: p.tz }); p.act = 'bolt'; p.actT = 0; p.actDur = S.act + 0.1
-  const dx = Math.sin(p.a), dz = Math.cos(p.a), x0 = p.x + dx * 0.6, z0 = p.z + dz * 0.6, x1 = x0 + dx * B.len, z1 = z0 + dz * B.len
-  emit(g, 'cast', p.x, p.z, { skill: 'bolt' }); emit(g, 'beam', p.x, p.z, { x0, z0, x1, z1, w: B.w * 2 })
+  const dx = Math.sin(p.a), dz = Math.cos(p.a), x0 = p.x + dx * 0.6, z0 = p.z + dz * 0.6, end = LOS(g, x0, z0, x0 + dx * B.len, z0 + dz * B.len), x1 = end.x, z1 = end.z
+  cast(g, 'bolt'); emit(g, 'beam', p.x, p.z, { x0, z0, x1, z1, w: B.w * 2 })
   p.kx -= dx * 4; p.kz -= dz * 4
   const on = (o, r) => segDist(o.x, o.z, x0, z0, x1, z1) <= B.w + r
   const line = g.enemies.filter((e) => alive(e) && on(e, e.r)).sort((a, b) => dist(a, p) - dist(b, p)), hit = new Set(line.map((e) => e.id)); let n = 0
@@ -89,7 +89,7 @@ export function afterSlash(g, seg, hit, back, isEcho) {
   if (isEcho) return
   if (has(g, 'echo') && !back) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back }, GEAR.echo.max)
   if (combo(g, 'crown+hook')) {
-    for (const r of g.rains) if (!r.small) { r.x = r.px = seg.x1; r.z = r.pz = seg.z1 }
+    for (const r of g.rains) if (!r.small && !r.hostile) { r.x = r.px = seg.x1; r.z = r.pz = seg.z1 }
     for (const w of g.waves) {
       if (!w.grp.ring) w.a = seg.a
       const d = w.grp.ring ? 0 : w.t * GEAR.wave.v
@@ -99,7 +99,7 @@ export function afterSlash(g, seg, hit, back, isEcho) {
 }
 function dragAll(g, seg, hit) {
   const H = GEAR.hook, cx = seg.x1 + Math.sin(seg.a) * H.ahead, cz = seg.z1 + Math.cos(seg.a) * H.ahead; let n = 0
-  for (const e of g.enemies) if (hit.has(e.id) && alive(e) && !e.elite && e.kind !== 'bellking') {
+  for (const e of g.enemies) if (hit.has(e.id) && alive(e) && !e.elite && !isBoss(e)) {
     const q = n * 2.4, k = n ? 0.35 + 0.2 * Math.sqrt(n) : 0; n++
     daze(g, e, H.stun); e.kx = e.kz = 0; g.drags = g.drags.filter((d) => d.e !== e)
     g.drags.push({ e, x: cx + Math.sin(q) * k, z: cz + Math.cos(q) * k, t: 0, ice: combo(g, 'frost+hook') })
@@ -156,7 +156,7 @@ function stepWaves(g) {
       if (!alive(e)) continue
       const dx = e.x - w.x, dz = e.z - w.z, f = dx * s + dz * c
       if (f < -1.2 - e.r || f > 0.5 + e.r || Math.abs(dx * c - dz * s) > w.w / 2 + e.r * 0.5) continue
-      const heavy = e.elite || e.kind === 'bellking', at = w.grp.hit.get(e.id)
+      const heavy = e.elite || isBoss(e), at = w.grp.hit.get(e.id)
       if (at === undefined || g.t >= at) {
         w.grp.hit.set(e.id, g.t + W.tick - 1e-6); e.burn = Math.max(e.burn, 2)
         damage(g, e, at !== undefined ? W.dmg : heavy ? W.big * (w.ring ? 0.6 : 1) : W.first, { source: 'wave', sx: e.x - s, sz: e.z - c, push: 0, dot: at !== undefined, power: 1.6 }); if (e.dead) continue
@@ -184,7 +184,7 @@ function stepImplodes(g) {
   for (const m of g.implodes) {
     m.t += STEP
     for (const e of g.enemies) {
-      if (!alive(e) || e.kind === 'bellking') continue
+      if (!alive(e) || isBoss(e)) continue
       const d = dist(e, m); if (d > m.r + e.r || d < 0.6) continue
       const k = Math.min(1, STEP * 10) * (e.elite ? 0.35 : 1); shove(g, e, (m.x - e.x) * k, (m.z - e.z) * k)
     }

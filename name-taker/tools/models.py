@@ -1,4 +1,4 @@
-# 產生〈奪名者〉所有人物：python3.13 tools/models.py [hero thrall crawler ghoul shield caster bellking]
+# 產生〈奪名者〉所有人物：python3.13 tools/models.py [hero thrall crawler ghoul shield caster bellking scribe inkling binder]
 import sys
 from models_lib import *
 
@@ -441,6 +441,136 @@ def bellking():
         for i in range(5): HM.append(box(.012, .20 - .03 * abs(i - 2), .006, .1, layer=SMOOTH, color=(.6, 1, .85)).move((-.032 + i * .016, 1.0, z)).glow(.9))
     parts.append(weapon(join(HM), rig)); m = join(parts); g = m.G > .6; m.C[g] = (.62, 1, .85); m = dirt(mottle(m, .07, 6), 0, .5, k=.5); finish(m, rig, 'bellking', 1, 24, .4, .8, .35)
 
+# ================= 浸書墓：抄經王、墨童、裝訂僧 =================
+WETP = (.56, .53, .41); INK = (.035, .045, .048); CIN = (.56, .085, .05); TEAL = (.35, 1., .82)
+RING = lambda: [('robeB', -math.pi), ('papR', -math.pi / 2), ('robeF', 0), ('papL', math.pi / 2), ('robeB', math.pi)]
+def wrapa(a): return (np.asarray(a) + math.pi) % (2 * math.pi) - math.pi
+def inkhem(m, k=.85, start=.55):
+    """紙與布的下襬吸了墨：越往下越黑，邊界不齊。"""
+    t = sm(start, 1.0, m.t + .16 * noise(m.V, 6, 5))[:, None] * k; m.C = m.C * (1 - t) + np.asarray(INK) * t; return m
+def slip(at, w, L, yaw, seed=0, n=9, col=WETP, curl=.10, out=.05, taper=1.):
+    """一條垂掛的經卷：at 為上緣中心，yaw 為朝外的方向，尾端捲起、邊緣破。"""
+    r = np.random.default_rng(seed); o = np.array([math.sin(yaw), 0, math.cos(yaw)]); s = np.array([math.cos(yaw), 0, -math.sin(yaw)]); P = []; ph = r.uniform(0, 6); at = np.asarray(at, float)
+    for t in np.linspace(0, 1, n):
+        q = at + [0, -L * t, 0] + o * (out * t + .025 * math.sin(t * 7 + ph) * t + curl * max(0, t - .82) * 3) + s * .03 * math.sin(t * 5 + ph) * t; ww = w * .5 * (1 + (taper - 1) * t)
+        P.append([q + s * ww * x + o * (.012 * math.sin(x * 3 + t * 9 + ph) - .02 * x * x) + [0, (.05 * r.uniform(-1, .3) if t == 1 else 0), 0] for x in (-1, -.35, .35, 1)])
+    m = grid(np.array(P), layer=PAPER, color=tuple(np.array(col) * r.uniform(.78, 1.12)), smooth=65); m.t = np.repeat(np.linspace(0, 1, n), 4); m.a = np.full(len(m.V), float(wrapa(yaw))); Mesh_flip_out(m, at - o); m.UV[:, :, 0] += r.uniform(0, 5); m.UV[:, :, 1] += r.uniform(0, 5); return m
+def roll(p0, p1, r=.05, col=WETP, seed=0):
+    """捲起來的經卷：紙筒、兩端木軸、中間綁繩。"""
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float); d = p1 - p0; a = lambda t: p0 + d * t; rd = np.random.default_rng(seed); c = tuple(np.array(col) * rd.uniform(.75, 1.1))
+    o = [tube([a(.10), a(.11), a(.5), a(.89), a(.90)], [r * .9, r, r * 1.04, r, r * .9], 9, layer=PAPER, color=c), tube([a(0), a(.03), a(.05), a(.11)], [r * .45, r * .62, r * .4, r * .4], 7, layer=WOOD, color=(.26, .15, .10)), tube([a(.89), a(.95), a(.97), a(1)], [r * .4, r * .4, r * .62, r * .45], 7, layer=WOOD, color=(.26, .15, .10)), tube([a(.44), a(.47), a(.53), a(.56)], [r * 1.05, r * 1.16, r * 1.16, r * 1.05], 9, False, layer=CLOTH, color=CIN)]
+    return join(o)
+def pen(L=1.5, s=1.):
+    """長筆：漆黑竹桿、銅箍、吸飽墨的筆頭。Y 往筆尖。"""
+    h = L / 2; o = [tube([(0, y, 0) for y in np.linspace(-h, h * .62, 9)], [.014 * s, .018 * s, .016 * s, .019 * s, .017 * s, .020 * s, .018 * s, .022 * s, .026 * s], 7, layer=WOOD, color=(.17, .10, .08))]
+    for y in (-h * .96, -h * .3, h * .3, h * .6): o.append(tube([(0, y - .02, 0), (0, y, 0), (0, y + .02, 0)], [.024 * s, .030 * s, .024 * s], 7, layer=METAL, color=(.50, .40, .22)))
+    br = tube([(0, h * t, 0) for t in (.60, .66, .74, .84, .93, 1.0)], [.026 * s, .046 * s, .056 * s, .044 * s, .020 * s, .001], 8, False, layer=CLOTH, color=(.06, .07, .07)); tip = br.V[:, 1] > h * .86; br.C[tip] = TEAL; br.G[tip] = .85; o.append(br); return join(o)
+
+def scribe():
+    b, rig = body(.42, .02, tris=0, height=1.98, curl=52, extra={'neck/neck-scale-vert-incr': .9}); P = rig.pos
+    for s in 'LR':
+        stretch(b, rig, 'uarm' + s, 1.22, .86); stretch(b, rig, 'farm' + s, 1.36, .84); stretch(b, rig, 'shin' + s, 1.10, .9); h = b.W['hand' + s][:, None]; b.V += h * (b.V - P['hand' + s]) * .32
+    lift = -b.V[:, 1].min(); b.V[:, 1] += lift; [P.__setitem__(n, P[n] + [0, lift, 0]) for n in list(P)]
+    b.L[:] = SKIN; b.color((.33, .36, .31)); mottle(b, .22, 10, 3, (.16, .20, .18)); anatomy(b)
+    for s in 'LR':   # 手臂越往指尖越黑
+        d = P['hand' + s] - P['farm' + s]; t = ((b.V - P['farm' + s]) @ d) / (d @ d); k = (sm(.25, 1.05, t + .1 * noise(b.V, 12, 4)) * (b.W['farm' + s] + b.W['hand' + s]))[:, None]; b.C = b.C * (1 - k) + np.array(INK) * k
+    hi = b; Y = lambda y: y * (P['neck'][1] / 1.60)
+    chain(rig, 'robeF', 'hips', [(0, 1.02, .15), (0, .66, .19), (0, .32, .23)]); chain(rig, 'robeB', 'hips', [(0, 1.02, -.15), (0, .66, -.24), (0, .30, -.36)])
+    chain(rig, 'papL', 'hips', [(.20, 1.02, 0), (.27, .66, -.02), (.33, .32, -.04)]); chain(rig, 'papR', 'hips', [(-.20, 1.02, 0), (-.27, .66, -.02), (-.33, .32, -.04)])
+    parts = []; arms = [(s, '') for s in 'LR'] + [(s, '2') for s in 'LR']; off = {'L': np.array([-.055, -.20, -.02]), 'R': np.array([.055, -.20, -.02])}
+    for s in 'LR':
+        rig.add('uarm2' + s, 'chest', P['uarm' + s] + off[s]); rig.add('farm2' + s, 'uarm2' + s, P['farm' + s] + off[s]); rig.add('hand2' + s, 'farm2' + s, P['hand' + s] + off[s])
+    def arm_mesh(s, q):
+        w = hi.W['uarm' + s] + hi.W['farm' + s] + hi.W['hand' + s]; a = drop(hi.copy(), w[hi.F].min(1) > .5); o = decimate(a, 760)
+        if q:
+            o.V = o.V + off[s]; W = {}
+            for n in ('uarm', 'farm', 'hand'): W[n + '2' + s] = o.W[n + s]
+            rest = 1 - sum(W.values()); W['chest'] = np.clip(rest, 0, 1); o.W = W
+        return o
+    tor = drop(hi.copy(), (sum(hi.W[n] for n in ('chest', 'spine', 'neck', 'clavL', 'clavR', 'hips')))[hi.F].min(1) > .5); parts.append(decimate(tor, 900)); ft = drop(hi.copy(), sum(hi.W[n + s] for n in ('shin', 'foot', 'toe') for s in 'LR')[hi.F].min(1) > .5); parts.append(decimate(ft, 500))
+    for s, q in arms:
+        sx = 1 if s == 'L' else -1; o = off[s] if q else np.zeros(3); u, f, h, pm = (P[n + s] + o for n in ('uarm', 'farm', 'hand', 'palm')); un, fn, hn = 'uarm' + q + s, 'farm' + q + s, 'hand' + q + s; parts.append(arm_mesh(s, q))
+        # 裹臂的紙條、袖管、從前臂垂下來的經文
+        parts.append(bands(u * .55 + f * .45, f, .060, .054, 3, WETP, un, 11 + sx + len(q))); bb = bands(f * .9 + h * .1, f * .35 + h * .65, .056, .044, 4, WETP, fn, 21 + sx + len(q) * 3); bb.L[:] = PAPER; parts.append(bb)
+        sl = plate(u - (f - u) * .12, f, (sx, .5, 0), [(0, .098), (.3, .096), (.7, .092), (1, .125)], 180, 14, 0, layer=CLOTH, color=(.17, .23, .22), rim=0); sl.V[:, 1] -= .07 * sm(.4, 1, ((sl.V - u) @ (f - u)) / ((f - u) @ (f - u))) * (sl.V[:, 1] < ((u + f) / 2)[1]); parts.append(sl.rigid(un))
+        nm = 'slv' + ('A' if s == 'L' else 'B') + (q or '1'); m0 = f * .55 + h * .45; chain(rig, nm, fn, [m0 + [0, -.03, 0], m0 + [0, -.24, -.01], m0 + [0, -.45, -.02]])
+        for i, t in enumerate((.12, .36, .60, .82)):
+            a = f + (h - f) * t; st = slip(a + [0, -.03, .012 * (i % 2)], .10, (.62, .74, .56, .40)[i], (0 if i % 2 else .5) * sx, 60 + i + 5 * len(q) + sx, 8); inkhem(st, .8, .5); st.a[:] = 0; parts.append(chain_w(st, rig, [(nm, 0)], fn))
+        W2 = weapon(pen(1.62), rig, hn, s); W2.V = W2.V + o; parts.append(W2)
+    # 濕透的長袍：窄肩、長身、拖在水裡
+    rows = lerp_rows([(Y(1.62), .080, .095, .085, .012), (Y(1.54), .175, .12, .12, .01, .2), (Y(1.40), .20, .150, .135, .01, .5), (Y(1.18), .165, .150, .12, .015, .6), (Y(1.03), .165, .145, .125, .015, .7), (.80, .215, .19, .18, .0, 1.3), (.42, .29, .25, .30, -.02, 1.8), (.0, .38, .32, .46, -.05, 2.1)], 20)
+    r = wrap(rows, 52, .085, 10, 21, layer=CLOTH, color=(.18, .245, .235), smooth=65); r = tatter(r, .80, 21, 7, .03); fray(r, .5); inkhem(r, .7, .6); leg = r.copy(); r.a = wrapa(r.a); up = r.V[:, 1]; chain_w(r, rig, RING(), 'hips'); k = sm(1.02, 1.18, up); bw = skin_from(leg, hi, 5, ['chest', 'spine', 'clavL', 'clavR', 'hips']).W; r.W = {n: r.W.get(n, 0) * (1 - k) + bw.get(n, 0) * k for n in set(r.W) | set(bw)}; parts.append(mottle(r, .14, 9))
+    rad = lambda y: (np.interp(y, [.0, .42, .80, 1.03, 1.18], [.40, .31, .235, .185, .185]), np.interp(y, [0, .42, .8, 1.03, 1.18], [.36, .28, .21, .165, .165]))
+    rn = np.random.default_rng(4)
+    for lv, (y0, n, L0, L1, w) in enumerate(((1.10, 15, .62, 1.02, .15), (1.16, 13, .30, .62, .13))):   # 腰間兩層經卷
+        for i in range(n):
+            a = -math.pi + (i + .5 * lv) / n * 2 * math.pi + rn.uniform(-.08, .08); rx, rz = rad(y0); at = np.array([math.sin(a) * (rx + .012 + lv * .02), y0 + rn.uniform(-.02, .02), math.cos(a) * (rz + .012 + lv * .02)]); L = rn.uniform(L0, L1); st = slip(at, w * rn.uniform(.8, 1.15), L, a, 100 + lv * 40 + i, 11, out=.10 + .16 * L); inkhem(st, .9, .45); parts.append(chain_w(st, rig, RING(), 'hips'))
+    parts.append(belt(1.13, .185, .165, .14, .012, .07, (.10, .08, .07), 30)); parts.append(belt(1.13, .194, .173, .147, .012, .022, CIN, 30))
+    # 肩上披著攤開的長卷：從左肩垂到右腰，再拖到身後
+    for sx, yy in ((1, 0), (-1, .05)):
+        for i in range(4):
+            a = sx * (.45 + i * .62); at = np.array([math.sin(a) * .20, Y(1.50) - yy - .02 * i, math.cos(a) * .15 + .01]); st = slip(at, .17, (.42, .60, .80, .95)[i], a, 300 + i + sx * 7, 11, out=.16); inkhem(st, .7, .6); parts.append(skin_from(st, hi, 5, ['chest', 'spine', 'clavL', 'clavR']))
+    co = wrap(lerp_rows([(Y(1.66), .085, .10, .10, .01), (Y(1.64), .125, .13, .15, .0, .6), (Y(1.57), .185, .15, .18, .0, 1), (Y(1.46), .225, .165, .20, .0, 1.5)], 8), 34, .06, 8, 41, layer=PAPER, color=tuple(np.array(WETP) * .82), smooth=65); co = tatter(co, .60, 41, 7); fray(co, .45); skin_from(co, hi, 6, ['chest', 'clavL', 'clavR', 'neck']); parts.append(stain(co, .5, 3, (.12, .15, .13)))
+    # 背後展開如扇的七支經卷
+    c0 = np.array([0, Y(1.38), -.20]); sc = []
+    for i in range(7): a = math.radians(-78 + 26 * i); L = (.80, .92, 1.0, 1.06, 1.0, .92, .80)[i]; d = np.array([math.sin(a), math.cos(a), -.22 - .05 * (i % 2)]); sc.append(roll(c0 + d * .20, c0 + d * (.20 + L), .058, seed=i))
+    for i in range(6): a = math.radians(-65 + 26 * i); d = np.array([math.sin(a), math.cos(a), -.20]); st = slip(c0 + d * .74, .11, .34 + .06 * (i % 3), math.pi, 400 + i, 7, out=-.02); sc.append(inkhem(st, .8, .5))
+    sc.append(tube([c0 + [-.26, .06, -.02], c0 + [0, -.06, -.03], c0 + [.26, .06, -.02]], .026, 6, layer=WOOD, color=(.20, .12, .09))); arc_ = [c0 + np.array([math.sin(a) * .62, math.cos(a) * .62, -.17]) for a in np.radians(np.linspace(-84, 84, 13))]; sc.append(tube(arc_, .017, 6, layer=METAL, color=(.46, .37, .20))); parts.append(join(sc).weights({'chest': 1}))
+    # 頭：烏紗高冠、蓋臉的經紙，紙後兩點磷光
+    top = hi.V[:, 1].max(); H = P['head']; fz = hi.V[hi.W['head'] > .5][:, 2].max(); parts.append(skull(hi, rig, 420, (.38, .39, .33), eye=1.))
+    cap_ = wrap([(top - .085, .098, .118, .118, .02), (top - .03, .106, .122, .124, .02), (top + .08, .102, .105, .115, .005), (top + .20, .088, .080, .10, -.02), (top + .235, .06, .05, .07, -.03)], 18, layer=CLOTH, color=(.075, .085, .085), smooth=40); parts.append(cap_.rigid('head')); parts.append(wrap([(top - .09, .102, .122, .122, .02), (top - .085, .113, .132, .130, .02), (top - .04, .113, .132, .130, .02), (top - .035, .104, .122, .124, .02)], 18, layer=METAL, color=GOLD).rigid('head'))
+    for sx in (-1, 1): parts.append(solid(grid([[(sx * (.09 + .36 * t), top - .02 - .10 * t * t + e * (.030 + .022 * math.sin(t * 3.1)), -.03 - .10 * t) for e in (-1, 0, 1)] for t in np.linspace(0, 1, 7)], layer=CLOTH, color=(.09, .10, .10)), .010).rigid('head'))
+    rig.add('veil_0', 'head', (0, top - .07, fz + .012)); rig.add('veil_1', 'veil_0', (0, top - .25, fz + .03)); rig.add('veil_2', 'veil_1', (0, top - .42, fz + .035)); ve = slip([0, top - .06, fz + .012], .185, .52, 0, 7, 10, col=tuple(np.array(WETP) * 1.12), out=.03); inkhem(ve, .85, .62); parts.append(chain_w(ve, rig, [('veil', 0)], 'head'))
+    V0 = [[(-.05, .03), (.05, .035)], [(0, .06), (0, -.07)], [(-.055, -.015), (.055, -.01)], [(-.05, -.07), (-.01, -.04)], [(.01, -.04), (.055, -.075)], [(-.045, .07), (-.02, .04)], [(.05, .08), (.025, .045)]]; mk = []   # 紙上一枚硃砂大字
+    for (x0, y0), (x1, y1) in V0: d = norm(np.array([x1 - x0, y1 - y0])); q = np.array([-d[1], d[0]]) * .010; mk.append(Mesh([(x0 - q[0], y0 - q[1], 0), (x1 - q[0] * .5, y1 - q[1] * .5, 0), (x1 + q[0] * .5, y1 + q[1] * .5, 0), (x0 + q[0], y0 + q[1], 0)], [[0, 1, 2], [0, 2, 3]], layer=SMOOTH, color=(.95, .10, .05)).glow(.42))
+    mk = join(mk); mk.move((0, top - .20, fz + .040)); mk.a = np.zeros(len(mk.V)); parts.append(chain_w(mk, rig, [('veil', 0)], 'head'))
+    for sx in (-1, 1): parts.append(ball((.013, .007, .006), 6, 4, layer=SMOOTH, color=TEAL).move((sx * .036, top - .115, fz + .034)).rigid('head').glow(1))
+    m = join(parts); g = m.G > .8; m.C[g] = TEAL; finish(dirt(m, 0, .5, (.03, .05, .05), .6), rig, 'scribe', 1, 22, .35, .75, .25)
+
+def inkling():
+    b, rig = husk(.22, .0, 0, (.050, .062, .066), height=1.36, curl=18, ribs=.006); P = rig.pos; hi = b
+    for s in 'LR': stretch(b, rig, 'farm' + s, 1.22, .85); h = b.W['hand' + s][:, None]; b.V += h * (b.V - P['hand' + s]) * .35
+    b.L[:] = SMOOTH; b.color((.050, .066, .072)); mottle(b, .5, 9, 6, (.09, .14, .14)); V = b.V; run = np.sin(V[:, 0] * 70 + V[:, 2] * 50) * .5 + .5; V[:, 1] -= .012 * run * (b.W['chest'] + b.W['spine']); hd = b.W['head'][:, None]; b.V += hd * (b.V - P['head']) * .10; parts = [decimate(b, 1250)]; rn = np.random.default_rng(3)
+    top = b.V[:, 1].max(); fz = b.V[b.W['head'] > .5][:, 2].max()
+    def drip(p, L, r, bone): p = np.asarray(p, float); return tube([p + [0, .02, 0], p, p + [0, -L * .5, 0], p + [0, -L * .82, 0], p + [0, -L, 0]], [r * .6, r, r * .38, r * .62, .001], 5, False, layer=SMOOTH, color=(.045, .07, .075)).rigid(bone)
+    for s in 'LR':
+        u, f, h, pm = (P[n + s] for n in ('uarm', 'farm', 'hand', 'palm'))
+        for i, t in enumerate((.15, .4, .7, .95)): parts.append(drip(f + (h - f) * t + [0, -.02, 0], rn.uniform(.10, .24), .020, 'farm' + s))
+        for t in (.35, .8): parts.append(drip(u + (f - u) * t + [0, -.03, 0], rn.uniform(.08, .16), .020, 'uarm' + s))
+        parts.append(claws(rig, hi, s, .12, col=(.06, .09, .09), r=.011))
+    # 墨往下流成一件衣襬
+    rows = lerp_rows([(P['chest'][1] + .02, .115, .095, .085, .01, .3), (P['hips'][1], .125, .105, .10, .01, .8), (P['hips'][1] - .25, .165, .14, .15, .01, 1.5), (.10, .22, .18, .21, .0, 2.)], 9); r = wrap(rows, 26, .11, 8, 13, layer=SMOOTH, color=(.045, .062, .066), smooth=65); r = tatter(r, .45, 13, 6.5, .06); chain(rig, 'ragF', 'hips', [(0, .62, .10), (0, .34, .14)]); chain(rig, 'ragB', 'hips', [(0, .62, -.10), (0, .34, -.15)]); r.a = np.abs(wrapa(r.a)); chain_w(r, rig, [('ragF', .3), ('ragB', 2.8)], 'hips'); k = sm(P['hips'][1], P['chest'][1], r.V[:, 1]); r.W = {n: w * (1 - k) for n, w in r.W.items()}; r.W['spine'] = k; parts.append(r)
+    # 貼在臉上的一頁：看得出是人頭，也看得出正面
+    pg = slip([0, top - .02, fz + .004], .135, .235, 0, 5, 7, col=(.66, .62, .48), out=.02, curl=.05); inkhem(pg, .9, .5); parts.append(pg.rigid('head'))
+    for sx in (-1, 1): parts.append(ball((.017, .012, .008), 6, 4, layer=SMOOTH, color=TEAL).move((sx * .031, top - .100, fz + .020)).rigid('head').glow(1)); parts.append(tube([(sx * .031, top - .105, fz + .020), (sx * .034, top - .16, fz + .024), (sx * .033, top - .225, fz + .026)], [.008, .006, .002], 4, False, layer=SMOOTH, color=INK).rigid('head'))
+    for i, a in enumerate(np.linspace(-1.3, 1.3, 6)): parts.append(tube([(math.sin(a) * .07, top - .02, -.03), (math.sin(a) * .11, top - .06, -.10), (math.sin(a) * .12, top - .20 - .05 * (i % 2), -.12)], [.022, .018, .003], 4, False, layer=SMOOTH, color=(.05, .07, .075)).rigid('head'))
+    for i in range(3): st = slip([(-.05, .04, .0)[i], (1.02, .92, .80)[i] * P['chest'][1] / .87 * .93, (-.10, .115, -.11)[i]], .10, .26, (math.pi, .2, math.pi)[i], 80 + i, 6, out=.02); inkhem(st, .8, .3); parts.append(skin_from(st, hi, 4, ['chest', 'spine', 'hips']))
+    m = join(parts); m.C[m.G > .6] = TEAL; finish(m, rig, 'inkling', 1, 20, .22, .55)
+
+def binder():
+    b, rig = husk(.35, .12, 0, (.36, .35, .29), height=1.86, curl=50, ribs=0); P = rig.pos; hi = b; hd = skull(b, rig, 380, (.50, .47, .38), eye=1.); parts = [hd]; RB = (.145, .175, .20); hands = drop(b.copy(), (b.W['handL'] + b.W['handR'])[b.F].max(1) > .4); parts.append(decimate(hands, 300))
+    chain(rig, 'robeF', 'hips', [(0, .90, .16), (0, .50, .22)]); chain(rig, 'robeB', 'hips', [(0, .90, -.13), (0, .50, -.20)])
+    r = wrap(lerp_rows([(1.60, .075, .085, .075, .01), (1.53, .19, .12, .12, .01, .2), (1.40, .235, .165, .15, .015, .4), (1.2, .205, .175, .14, .02, .5), (1.03, .20, .17, .14, .02, .6), (.8, .25, .21, .19, .02, 1.1), (.4, .30, .26, .26, .01, 1.4), (-.04, .34, .31, .33, 0, 1.6)], 15), 42, .06, 8, 31, layer=CLOTH, color=RB, smooth=65); r = tatter(r, .84, 31, 7, .03); inkhem(r, .7, .7); leg = r.copy(); r.a = np.abs(wrapa(r.a)); chain_w(r, rig, [('robeF', .4), ('robeB', 2.7)], 'hips'); k = sm(.98, 1.12, r.V[:, 1]); bw = skin_from(leg, hi, 5, ['chest', 'spine', 'clavL', 'clavR', 'hips']).W; r.W = {n: r.W.get(n, 0) * (1 - k) + bw.get(n, 0) * k for n in set(r.W) | set(bw)}; parts.append(r)
+    # 皮圍裙，上面縫滿書脊的線
+    ap = wrap(lerp_rows([(1.42, .13, .20, .1, .015), (1.2, .19, .20, .1, .02), (1.0, .21, .20, .1, .02), (.75, .25, .245, .1, .02), (.45, .27, .29, .1, .015)], 10), 13, arc=(-52, 52), layer=LEATHER, color=(.30, .19, .12), smooth=55); ap.a = ap.a * 0; edge(ap, ap.t, 1.3); low = ap.copy(); chain_w(ap, rig, [('robeF', 0)], 'hips'); k = sm(.98, 1.12, ap.V[:, 1]); ap.W = {n: w * (1 - k) for n, w in ap.W.items()}; ap.W['chest'] = k * .6; ap.W['spine'] = k * .4; parts.append(ap); parts.append(belt(1.04, .222, .205, .160, .02, .06, (.20, .12, .08), 22))
+    for i, y in enumerate((1.32, 1.22, 1.12)): parts.append(tube([(x, y + .012 * (-1) ** j, float(np.interp(y, [1.0, 1.2, 1.42], [.228, .228, .222])) - .55 * x * x) for j, x in enumerate(np.linspace(-.11, .11, 7))], .0075, 4, False, layer=CLOTH, color=(.75, .10, .06)).weights({'chest': .6, 'spine': .4}))
+    # 大斗笠：俯視時一眼認得，跟咒祭的高帽分開
+    hat = lathe([(.012, .30), (.07, .255), (.17, .185), (.30, .105), (.405, .045), (.415, .030), (.40, .034), (.28, .085), (.10, .16)], 24, layer=WOOD, color=(.44, .35, .22), smooth=30); q = np.arctan2(hat.V[:, 0], hat.V[:, 2]); hat.C *= (.80 + .30 * (np.sin(q * 24) > 0))[:, None]; hat.V[:, 1] += .010 * np.sin(q * 3 + 1); hat.move(P['head'] + [0, .055, .02]); parts.append(hat.rigid('head'))
+    for i in range(7): a = -1.9 + i * .62 + math.pi; st = slip(P['head'] + [math.sin(a) * .37, .10, .02 + math.cos(a) * .37], .085, .26 + .05 * (i % 3), a, 500 + i, 6, out=.0); inkhem(st, .7, .5); parts.append(st.rigid('head'))
+    for sx in (-1, 1): parts.append(ball((.016, .009, .008), 6, 4, layer=SMOOTH, color=(1, .3, .2)).move((sx * .036, P['head'][1] + .075, hi.V[hi.W['head'] > .5][:, 2].max() - .012)).rigid('head').glow(1))
+    for s, sx in (('L', 1), ('R', -1)):
+        u, f, h = P['uarm' + s], P['farm' + s], P['hand' + s]; sl = plate(u - (f - u) * .1, f, (sx, .4, 0), [(0, .09), (.5, .088), (1, .09)], 180, 10, 0, layer=CLOTH, color=RB, rim=0).rigid('uarm' + s); s2 = plate(f - (h - f) * .1, f + (h - f) * .82, (sx, .4, 0), [(0, .082), (.35, .098), (.7, .115), (1, .135)], 180, 11, 0, layer=CLOTH, color=tuple(np.array(RB) * 1.15), rim=0); s2.V[:, 1] -= .07 * sm(0, 1, np.linalg.norm(s2.V - f, axis=1) / .3) * (s2.V[:, 1] < (f + (h - f) * .6)[1]); parts += [sl, s2.rigid('farm' + s), bands(f * .4 + h * .6, h, .045, .038, 2, (.60, .10, .07), 'farm' + s, 9 + sx)]
+    # 背上的書夾板：兩塊木板夾著一疊書
+    bk = [box(.46, .56, .035, .15, layer=WOOD, color=(.30, .20, .13)).move((0, 1.30, -.20)), box(.46, .56, .035, .15, layer=WOOD, color=(.30, .20, .13)).move((0, 1.30, -.44))]
+    for i in range(5): bk.append(box(.36 + .04 * (i % 2), .085, .19, .12, layer=PAPER if i % 2 else LEATHER, color=WETP if i % 2 else (.30, .13, .10)).move((.02 * (-1) ** i, 1.10 + i * .092, -.32)))
+    for x in (-.17, .17): bk.append(tube([(x, 1.03, -.32), (x, 1.03, -.47), (x, 1.58, -.47), (x, 1.58, -.18), (x, 1.03, -.18)], .012, 5, layer=METAL, color=GOLD))
+    parts.append(join(bk).weights({'chest': .8, 'spine': .2}))
+    # 右手長針（帶線）、左手線軸
+    rig.add('wpn', 'handR', P['palmR']); nd = [tube([(0, y, 0) for y in (-.62, -.60, -.3, .3, .8, 1.12)], [.006, .020, .022, .018, .012, .001], 7, layer=METAL, color=(.78, .80, .82)), tube([(.03 * math.cos(a), -.68 + .075 * math.sin(a), 0) for a in np.linspace(-1.5, 4.7, 11)], .009, 5, False, layer=METAL, color=(.78, .80, .82))]
+    nd.append(tube([(.035 * math.sin(t * 16), -.66 + .34 * t, .035 * math.cos(t * 16)) for t in np.linspace(0, 1, 26)], .007, 4, False, layer=SMOOTH, color=(1, .16, .08)).glow(.35)); parts.append(weapon(join(nd), rig))
+    sp = [tube([(0, -.16, 0), (0, .16, 0)], .022, 7, layer=WOOD, color=(.24, .15, .10)), tube([(0, -.10, 0), (0, -.09, 0), (0, 0, 0), (0, .09, 0), (0, .10, 0)], [.06, .085, .095, .085, .06], 12, layer=CLOTH, color=(.72, .09, .05))] + [tube([(0, y - .014, 0), (0, y + .014, 0)], .125, 12, layer=WOOD, color=(.42, .28, .17)) for y in (-.12, .12)]; sp[1].glow(.10); parts.append(weapon(join(sp), rig, 'handL', 'L'))
+    m = mottle(join(parts), .08, 8); g = m.G > .8; m.C[g] = (1, .35, .22); finish(m, rig, 'binder', 1, 22, .3)
+
 if __name__ == '__main__':
-    A = dict(hero=hero, thrall=thrall, crawler=crawler, ghoul=ghoul, shield=shield, caster=caster, bellking=bellking)
+    A = dict(hero=hero, thrall=thrall, crawler=crawler, ghoul=ghoul, shield=shield, caster=caster, bellking=bellking, scribe=scribe, inkling=inkling, binder=binder)
     for n in sys.argv[1:] or A: A[n]()

@@ -1,6 +1,6 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
 import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon } from './icons.js';
-import { NAMES, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, unseen } from './names.js';
+import { NAMES, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, unseen } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
@@ -9,6 +9,7 @@ const HOW = [
   ['rain', '火雨', { mouse: 'Q', touch: '點或拖', pad: 'X' }, '一塊地燒四秒，盾也擋不住。'],
   ['raise', '起屍', { mouse: 'E', touch: '點或拖', pad: 'Y' }, '叫亡僕替你挨打。附近越多新屍體，爬出來越多。'],
   ['empty', '奪來的名', { mouse: 'R', touch: '點或拖', pad: 'B' }, '打倒王，撕下他的名字，他的招就放進這格。'],
+  ['edict', '第二個名', { mouse: 'F', touch: '點一下', pad: 'LB' }, '第二位王的招。附近有東西可撿時，同一鍵先撿。'],
   ['roll', '翻滾', { mouse: '空白', touch: '點一下', pad: 'A' }, '往走的方向滾，不會受傷。存兩次。'],
 ];
 const SETTINGS = [
@@ -99,11 +100,12 @@ export function createScreens(root, api) {
     if (name === 'title') {
       const id = save.data.names.at(-1);
       el.querySelector('.brand').classList.toggle('has', !!id);
-      el.querySelector('.notch').innerHTML = nameIcon(id);
-      el.querySelector('.brand b').textContent = id ? nameOf(id) : '還沒有名字';
-      el.querySelector('.brand span').textContent = id ? `從${NAMES[id]?.owner ?? '王'}身上奪來，開場就能用` : '打倒王，這裡會刻上他的名';
+      const all = save.data.names.filter((n) => NAMES[n]);
+      el.querySelector('.notch').innerHTML = all.length ? all.map(nameIcon).join('') : nameIcon(id);
+      el.querySelector('.brand b').textContent = all.length ? all.map(nameOf).join('・') : '還沒有名字';
+      el.querySelector('.brand span').textContent = all.length > 1 ? '兩位王的招，開場就能用' : id ? `從${NAMES[id]?.owner ?? '王'}身上奪來，開場就能用` : '打倒王，這裡會刻上他的名';
       const b = save.data.best;
-      el.querySelector('.record').textContent = b.wins ? `最快 ${clock(b.time)}　勝 ${b.wins} 場` : b.runs ? `已闖 ${b.runs} 場　最多擊殺 ${b.kills}` : '';
+      el.querySelector('.record').textContent = b.time ? `破兩座墓最快 ${clock(b.time)}　勝 ${b.wins} 場` : b.bell ? `喪鐘王最快 ${clock(b.bell)}　還有一座墓沒破` : b.runs ? `已闖 ${b.runs} 場　最多擊殺 ${b.kills}` : '';
     }
     if (name === 'how') {
       const pick = (o) => (typeof o === 'string' ? o : o[input.mode]);
@@ -131,7 +133,7 @@ export function createScreens(root, api) {
         if (em) em.textContent = what || who;
         el.querySelector('.hint').textContent = hintOf(by);
       } else {
-        const id = p.cd.name.id ?? save.data.names.at(-1);
+        const id = p.cd.name2?.id ?? p.cd.name.id ?? save.data.names.at(-1);
         el.querySelector('.seal').innerHTML = nameIcon(id);
         el.querySelector('h2').textContent = nameOf(id);
         el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上，下一場開始就能用。`;
@@ -145,7 +147,7 @@ export function createScreens(root, api) {
       el.querySelector('.more').textContent = rest ? `還有 ${rest}` : '每件裝備、每種共鳴都到手過了';
       const cell = (label, value, key) => `<div${broke.includes(key) ? ' class="new"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`;
       el.querySelector('dl').innerHTML = cell('時間', clock(g.t), name === 'win' ? 'time' : '') + cell('擊殺', g.kills, 'kills')
-        + (name === 'dead' ? cell('走到', g.phase === 'finale' || data.finale ? '屍潮' : g.boss ? '喪鐘王' : `第 ${g.wave} 間`, 'wave') : '');
+        + (name === 'dead' ? cell('走到', data.finale ? '屍潮' : g.boss ? bossOf(g.boss.kind) : `第 ${g.wave} 間`, 'wave') : '');
     }
   }
 

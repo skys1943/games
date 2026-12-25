@@ -1,18 +1,21 @@
 // 小怪、魂彈、預警、音波
 import { KINDS, RULES, STEP, ELITE_HP } from './data.js'
-import { hyp, dist, clamp, angTo, wrap, turn, emit, id, rnd, confine, damage, inWarn, addWarn, hurtPlayer, alive, multi, segDist, inPit, fall, steer } from './core.js'
+import { isBoss, hyp, dist, clamp, angTo, wrap, turn, emit, id, rnd, confine, damage, inWarn, addWarn, hurtPlayer, alive, multi, segDist, inPit, fall, steer } from './core.js'
 import { LAMP } from './rooms.js'
 import { stepBoss } from './boss.js'
 import { stepToll } from './player.js'
+import { stepScribe } from './scribe.js'
+import { bindTwo } from './tomb2.js'
 
 export function spawn(g, kind, x, z, o = {}) {
   const K = KINDS[kind], hp = o.elite ? ELITE_HP[kind] : o.hp ?? K.hp
   const e = { id: id(g), kind, x, z, px: x, pz: z, y: 0, a: angTo({ x, z }, g.player), hp, hpMax: hp, r: K.r * (o.elite ? 1.4 : 1), act: 'spawn', actT: 0, actDur: o.dur ?? 0.55,
-    move: null, stun: 0, burn: 0, frozen: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: kind === 'bellking' ? 2.6 : o.elite ? 1.45 : 1,
+    move: null, stun: 0, burn: 0, frozen: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: isBoss({ kind }) ? 2.6 : o.elite ? 1.45 : o.child ? 0.8 : 1, child: !!o.child, link: 0,
     kx: 0, kz: 0, cool: 0.3 + rnd(g) * 0.8, side: rnd(g) < 0.5 ? -1 : 1, sp: 0.9 + rnd(g) * 0.2, blockT: 0, bt: 0, dead: false, fall: false, downT: 0, n: 0, w: null, leap: null, aim: null, winT: 0,
     phase: 0, dome: 0, gap: 0, last: null, since: 0, q: null, ringN: 0 }
   confine(g, e, e.r); e.px = e.x; e.pz = e.z; g.enemies.push(e); emit(g, 'spawn', e.x, e.z, { id: e.id, kind }); return e
 }
+const FAR = { caster: 1, binder: 1 } // 站遠的
 export const lampOf = (g) => (g.arena.props || []).find((p) => p.kind === 'lamp' && !p.dead) || null
 /** 引開：假人優先，再來是 6 公尺內的亡僕；守燈時離主角遠的都往燈走 */
 export function targetOf(g, e, R = 6) {
@@ -22,7 +25,7 @@ export function targetOf(g, e, R = 6) {
   bd = R
   for (const t of g.thralls) if (!t.dead) { const d = dist(t, e); if (d < bd) { bd = d; best = t } }
   if (best) return best
-  if (e.kind !== 'caster' && dist(e, g.player) > 3.2) { const L = lampOf(g); if (L) return L }
+  if (!FAR[e.kind] && dist(e, g.player) > 3.2) { const L = lampOf(g); if (L) return L }
   return g.player
 }
 /** 敵人打到燈 */
@@ -44,7 +47,7 @@ const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 const X = new Float64Array(512), Z = new Float64Array(512) // 暫存，每步重填
 export function stepEnemies(g) {
   let melee = 0, ranged = 0
-  for (const e of g.enemies) if (e.act === 'windup' || e.act === 'attack') { if (e.kind === 'caster') ranged++; else if (e.kind !== 'bellking') melee++ }
+  for (const e of g.enemies) if (e.act === 'windup' || e.act === 'attack') { if (FAR[e.kind]) ranged++; else if (!isBoss(e)) melee++ }
   const live = g.enemies, meleeMax = RULES.melee + Math.floor(live.length / 12)
   const nl = live.length
   for (let i = 0; i < nl; i++) { X[i] = live[i].x; Z[i] = live[i].z }
@@ -53,7 +56,7 @@ export function stepEnemies(g) {
     e.flash = Math.max(0, e.flash - STEP * 7); e.blockT -= STEP; e.actT += STEP; e.cool -= STEP
     if (e.burn > 0) { e.burn = Math.max(0, e.burn - STEP); e.bt -= STEP; if (e.bt <= 0) { e.bt = 0.5; damage(g, e, 3, { source: 'burn' }); if (e.dead) continue } }
     e.x += e.kx * STEP; e.z += e.kz * STEP; e.kx *= 0.88; e.kz *= 0.88
-    if (e.kind === 'bellking') { stepBoss(g, e); confine(g, e, e.r); continue }
+    if (isBoss(e)) { if (e.kind === 'scribe') stepScribe(g, e); else stepBoss(g, e); confine(g, e, e.r); continue }
     const K = KINDS[e.kind]
     if (!e.elite && inPit(g, e.x, e.z, hyp(e.kx, e.kz) > 0.5 ? 0.08 - e.r : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
     if (e.downT > 0) { e.downT -= STEP; if (e.downT <= 0) e.shieldUp = true }
@@ -66,13 +69,14 @@ export function stepEnemies(g) {
     else {
       e.a = turn(e.a, want, K.turn * STEP)
       let vx = 0, vz = 0; const calm = g.phase === 'dead'
-      const reach = K.range * (e.elite && e.kind !== 'ghoul' && e.kind !== 'caster' ? 1.25 : 1)
-      if (e.kind === 'caster') {
+      const reach = K.range * (e.elite && e.kind !== 'ghoul' && !FAR[e.kind] ? 1.25 : 1)
+      if (FAR[e.kind]) {
+        if (e.kind === 'binder') bindTwo(g, e)
         const k = d < 6 ? -1 : d > 9.5 ? 1 : 0
         // 有谷的房間，追過來時不橫移，免得勾在橋角
         const to = k > 0 && round ? angTo(e, way) : want
         const s = to !== want || (k > 0 && g.arena.bridges.length) ? 0 : e.side * 0.5; vx = Math.sin(to) * k + Math.cos(want) * s; vz = Math.cos(to) * k - Math.sin(want) * s
-        for (const r of g.rains) { const q = dist(e, r); if (q < r.r + 1) { vx += ((e.x - r.x) / (q || 1)) * 2; vz += ((e.z - r.z) / (q || 1)) * 2 } }
+        for (const r of g.rains) if (!r.hostile) { const q = dist(e, r); if (q < r.r + 1) { vx += ((e.x - r.x) / (q || 1)) * 2; vz += ((e.z - r.z) / (q || 1)) * 2 } }
         if (Math.abs(e.x) > g.arena.hw - 1.5 || Math.abs(e.z) > g.arena.hh - 1.5) { if (rnd(g) < 0.02) e.side *= -1 }
         if (!calm && e.cool <= 0 && d < reach + 3 && ranged < RULES.ranged) { ranged++; begin(g, e, K, T); continue }
       } else {
@@ -91,7 +95,7 @@ export function stepEnemies(g) {
       const dx = ex - X[i], dz = ez - Z[i]; if (dx > 2.2 || dx < -2.2 || dz > 2.2 || dz < -2.2) continue
       const o = live[i]; if (o === e || o.dead) continue
       const m = (er + o.r) * 0.95
-      if (dx < m && dx > -m && dz < m && dz > -m) { const q = hyp(dx, dz); if (q < m) { const k = (m - q) * (o.kind === 'bellking' ? 0.5 : 0.18) / (q || 1); e.x += (q ? dx : 0.1) * k; e.z += (q ? dz : 0.07) * k } }
+      if (dx < m && dx > -m && dz < m && dz > -m) { const q = hyp(dx, dz); if (q < m) { const k = (m - q) * (isBoss(o) ? 0.5 : 0.18) / (q || 1); e.x += (q ? dx : 0.1) * k; e.z += (q ? dz : 0.07) * k } }
     }
     confine(g, e, e.r)
   }
@@ -102,7 +106,8 @@ function begin(g, e, K, T) {
   e.y = 0; const big = e.elite ? 1.35 : 1
   let dur = K.windup, mv = 'bite'
   e.aim = { x: T.x, z: T.z }
-  if (e.kind === 'crawler') { e.a = angTo(e, T) }
+  if (K.bite) { e.a = angTo(e, T) }
+  else if (e.kind === 'binder') { mv = 'hookline'; e.a = angTo(e, T); e.w = addWarn(g, { shape: 'line', x: e.x, z: e.z, a: e.a, len: 9 * big, w: big, dur, owner: e.id }) }
   else if (e.kind === 'ghoul') { mv = 'leap'; e.a = angTo(e, T); if (e.elite) dur = 0.65; e.w = addWarn(g, { shape: 'line', x: e.x, z: e.z, a: e.a, len: 5.6 * big, w: 1.1 * big, dur, owner: e.id }) }
   else if (e.kind === 'shield') { mv = 'smash'; e.w = addWarn(g, { shape: 'circle', x: e.x + Math.sin(e.a) * 1.5 * big, z: e.z + Math.cos(e.a) * 1.5 * big, r: 2 * big, dur, owner: e.id }) }
   else {
@@ -116,14 +121,19 @@ function begin(g, e, K, T) {
 }
 function windup(g, e, K, T) {
   // 前半段會跟著你轉，後半段鎖死方向，看得到也躲得掉
-  if ((e.kind === 'ghoul' || e.kind === 'crawler') && e.actT < e.actDur * 0.5) {
+  if ((e.kind === 'ghoul' || K.bite || e.kind === 'binder') && e.actT < e.actDur * 0.5) {
     const lead = e.kind === 'ghoul' ? 0.3 : 0.15
     e.a = turn(e.a, angTo(e, { x: T.x + (T.vx || 0) * lead, z: T.z + (T.vz || 0) * lead }), 5 * STEP); if (e.w) e.w.a = e.a
   }
   if (e.kind === 'caster') e.a = turn(e.a, angTo(e, T.decoy ? T : g.player), K.turn * STEP)
   if (e.actT < e.actDur) return
   const dmg = K.dmg * (e.elite ? 1.25 : 1)
-  if (e.kind === 'crawler') { e.leap = { len: 2.2, hit: false }; setAct(e, 'attack', 0.22) }
+  if (e.kind === 'binder') {
+    const w = e.w, p = g.player; w.gone = true; emit(g, 'land', e.x, e.z, { move: 'hookline', r: 0.6 })
+    if (strike(g, w, dmg, 'binder')) { const q = angTo(p, e), v = Math.min(3, dist(p, e) - 1.2) * 8.4; p.kx = Math.sin(q) * v; p.kz = Math.cos(q) * v } // 拉近三公尺
+    setAct(e, 'attack', 0.3)
+  }
+  else if (K.bite) { e.leap = { len: 2.2, hit: false }; setAct(e, 'attack', 0.22) }
   else if (e.kind === 'ghoul') { if (e.w) e.w.gone = true; e.leap = { x: e.x, z: e.z, len: 5.6 * (e.elite ? 1.35 : 1), hit: false }; setAct(e, 'attack', 0.32) }
   else if (e.kind === 'shield') { const w = e.w; strike(g, w, dmg, 'shield'); w.gone = true; emit(g, 'land', w.x, w.z, { move: 'smash', r: w.r }); setAct(e, 'attack', 0.25) }
   else {
@@ -146,7 +156,7 @@ function attack(g, e, K) {
   }
   if (e.actT >= e.actDur) {
     if (e.leap) { if (e.kind === 'ghoul') emit(g, 'land', e.x, e.z, { move: 'leap', r: 0.8 }); e.leap = null }
-    e.y = 0; e.move = null; setAct(e, 'recover', K.recover); e.cool = K.recover + 0.3 + rnd(g) * (e.kind === 'crawler' ? 0.7 : 1.4)
+    e.y = 0; e.move = null; setAct(e, 'recover', K.recover); e.cool = K.recover + 0.3 + rnd(g) * (K.bite ? 0.7 : 1.4)
   }
 }
 
@@ -155,12 +165,12 @@ export function stepHazards(g) {
   for (const w of g.warns) {
     if (w.gone) continue
     w.t += STEP
-    if (w.t >= w.dur) { if (w.boom) { strike(g, w, w.boom.dmg, w.boom.by); emit(g, 'land', w.x, w.z, { move: w.boom.move, r: w.r }); w.gone = true } else if (w.t > w.dur + 0.1) w.gone = true }
+    if (w.t >= w.dur) { if (w.boom) { strike(g, w, w.boom.dmg, w.boom.by); if (w.glyph) emit(g, 'glyphBoom', w.x, w.z, { r: w.r, hostile: true, n: w.n }); else emit(g, 'land', w.x, w.z, { move: w.boom.move, r: w.r }); w.gone = true } else if (w.t > w.dur + 0.1) w.gone = true }
   }
   if (g.warns.length) g.warns = g.warns.filter((w) => !w.gone)
   for (const s of g.shots) {
     s.t += STEP; s.x += s.vx * STEP; s.z += s.vz * STEP
-    if (s.t > 6 || Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r)) { s.gone = true; continue }
+    if (s.t > 6 || Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r) || g.arena.props.some((q) => q.kind === 'shelf' && !q.dead && dist(q, s) < q.r)) { s.gone = true; continue }
     const t = g.thralls.find((o) => !o.dead && dist(o, s) < 0.6); if (t) { t.hp -= s.dmg; s.gone = true; continue }
     if (dist(p, s) < 0.6 && hurtPlayer(g, s.dmg, s.by || 'caster', s.x - s.vx, s.z - s.vz)) s.gone = true
   }
@@ -169,7 +179,7 @@ export function stepHazards(g) {
     r.r = Math.min(r.rMax, r.r + r.v * STEP)
     if (r.hostile) {
       const d = dist(p, r)
-      if (!r.done && Math.abs(d - r.r) < r.w / 2 + 0.15) { if (hurtPlayer(g, r.dmg, 'rings', r.x, r.z)) r.done = true }
+      if (!r.done && Math.abs(d - r.r) < r.w / 2 + 0.15) { if (hurtPlayer(g, r.dmg, r.by || 'rings', r.x, r.z)) r.done = true }
       for (const t of g.thralls) if (!r.hit.has(t.id) && Math.abs(dist(t, r) - r.r) < 0.5) { r.hit.add(t.id); t.hp -= 12 }
     } else for (const e of g.enemies) if (alive(e) && !r.hit.has(e.id) && dist(e, r) <= r.r + e.r) { r.hit.add(e.id); if (damage(g, e, 40, { source: 'toll', sx: r.x, sz: r.z, push: 9, power: 3 }) > 0) r.c++ }
     if (r.r >= r.rMax) { r.gone = true; if (!r.hostile) multi(g, r.c, 'toll', r.x, r.z) }

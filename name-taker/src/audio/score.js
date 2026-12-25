@@ -8,6 +8,7 @@ export const SONGS = {
   title: { bpm: 52, beats: 4, form: 16, wet: 0.85, gain: 0.9 },
   battle: { bpm: 318, beats: 12, form: 32, wet: 0.25, gain: 1.15 },
   boss: { bpm: [126, 140, 156], beats: 4, form: 24, wet: 0.24, gain: 1 },
+  scribe: { bpm: [138, 152, 168], beats: 5, form: 24, wet: 0.32, gain: 1 },
   kneel: { bpm: 56, beats: 4, form: 4, wet: 0.8, gain: 1 },
   finale: { bpm: 366, beats: 12, form: 16, wet: 0.3, gain: 1 },
   win: { bpm: 63, beats: 4, form: 16, wet: 0.7, gain: 0.9 },
@@ -38,7 +39,7 @@ export const tension = (g) => (g.room?.id === 'hold' && g.phase === 'wave' ? Mat
 export function battleHeat(g) {
   if (isCalm(g)) return 0.04;
   const n = g.enemies?.length || 0;
-  const wave = [0.08, 0.08, 0.18, 0.28, 0.36, 0.44][Math.min(5, g.wave || 0)];
+  const wave = [0.08, 0.08, 0.18, 0.28, 0.36, 0.44, 0.24, 0.34, 0.44][Math.min(8, g.wave || 0)];
   const elite = g.enemies?.some?.((e) => e.elite) ? 0.14 : 0;
   return Math.min(1, wave + Math.min(0.5, n * 0.014) + elite + tension(g) * 0.25);
 }
@@ -48,7 +49,7 @@ export function songFor(base, g) {
   if ((base !== 'battle' && base !== 'boss') || !g) return base;
   if (g.phase === 'take' || g.phase === 'taking') return 'kneel';
   if (g.phase === 'finale' || g.phase === 'win' || g.phase === 'dead') return g.phase;
-  return base;
+  return base === 'boss' && g.tomb === 2 ? 'scribe' : base;
 }
 
 function writer() {
@@ -136,6 +137,17 @@ const ROOM_LAYER = {
     w.line('chant', 'room', c, 0, 1);
     w.line('chant', 'room', c, 7, 0.6);
   },
+  flood(w, b) { // 漲水：水滴落在空的地方，低音像水位一起一伏
+    const drip = [[1, 79], [4.5, 75], [7, 84], [10, 78]];
+    drip.forEach(([t, m], i) => { if ((b + i) % 3) w(t, 'bell', 'room', m, 3, 0.3); });
+    w(0, 'gale', 'room', 0, 12, b % 2 ? 0.5 : 0.25);
+    w.chord(0, 'flute', 'room', b % 4 < 2 ? [60, 66] : [59, 65], 11.5, 0.5);
+  },
+  shelves(w, b) { // 書牆：到處都是翻頁與筆尖，偶爾有人低聲唸
+    for (let i = 0; i < 12; i++) if ((i * 5 + b) % 4) w(i, 'clack', 'room', 0, 0.2, i % 3 ? 0.35 : 0.6);
+    [0, 1.5, 3, 7.5, 9].forEach((t, i) => w(t, 'tock', 'room', [67, 66, 63, 72, 66][(i + b) % 5], 0.4, 0.75));
+    if (b % 4 === 3) w.line('chant', 'room', [[0, 48, 2.6], [3, 49, 2.6], [6, 48, 5.5]], 0, 0.8);
+  },
 };
 
 // ---------- 喪鐘王：4/4，三段越來越快、越來越厚；每四小節他自己的鐘敲一下 ----------
@@ -166,6 +178,34 @@ function boss(w, bar, { phase = 1 }, r) {
   if (phase > 2) w.line('choir', 'base', CALL[in4].map(([t, m, d]) => [t / 3, m, d / 3]), 12, 1);
   else if (phase > 1 && in4 % 2 === 0) w.chord(0, 'choir', 'base', [48, 54, 55], 7.8, 0.85);
   if (in4 === 0) w(0, 'toll', 'base', phase > 2 ? 37 : 36, 8, 0.75);
+}
+
+// ---------- 抄經王：5/4，永遠多一拍；筆尖不停，人聲一句一句跟著唸 ----------
+const VERSE = [[[0, 48, 1.4], [1.5, 49, 0.9], [2.5, 48, 2.3]], [[0, 51, 1.4], [1.5, 49, 0.9], [2.5, 46, 2.3]], [[0, 48, 0.9], [1, 54, 1.4], [2.5, 53, 2.3]], [[0, 51, 0.9], [1, 49, 0.9], [2, 48, 2.8]]];
+function scribe(w, bar, { phase = 1 }, r) {
+  const b = bar % 24;
+  const sec = 'AABACB'[b >> 2];
+  const in4 = b % 4;
+  const shift = { A: [0, 0, 1, 0], B: [5, 5, 6, 1], C: [-4, -4, 1, 1] }[sec][in4];
+  const n = phase > 1 ? 20 : 10;
+  const pen = [0, 1, 0, 6, 0, 0, 1, 7, 6, 1];
+  for (let i = 0; i < n; i++) w((i * 5) / n, 'tock', 'base', 60 + shift + pen[i % 10], 0.3, i % 4 ? 0.55 : 0.95);
+  for (let i = 0; i < 5; i++) w(i, 'chop', 'base', 36 + shift + [0, 0, 6, 0, 1][i], 0.7, i === 0 || i === 3 ? 1 : 0.6);
+  if (phase > 1) for (let i = 0; i < 5; i++) w(i + 0.5, 'chop', 'base', 36 + shift + [0, 7, 6, 0, 1][i], 0.4, 0.6);
+  w(0, 'bass', 'base', 36 + shift, 5.2, 0.55);
+  // 三加二：鼓落在第一與第四拍，聽起來總是差一步
+  for (const [t, v] of [[[0, 1], [3, 0.85]], [[0, 1], [1.5, 0.6], [3, 0.95], [4.5, 0.6]], [[0, 1], [1, 0.65], [1.5, 0.7], [3, 1], [4, 0.75], [4.5, 0.7]]][phase - 1]) w(t, 'drum', 'base', 31, 1, v);
+  for (let i = 0; i < 10; i++) w(i / 2, 'clack', 'base', 0, 0.2, i % 2 ? 0.5 : 0.28);
+  if (phase > 1) for (const t of [2, 4]) w(t, 'frame', 'base', 50, 1, 0.8 + r() * 0.1);
+  w.line('chant', 'base', VERSE[in4], shift, 0.9);
+  if (phase > 1) w.line('choir', 'base', VERSE[in4].map(([t, m, d]) => [Math.min(4.5, t + 0.5), m, d]), 12 + shift, 0.75); // 晚半拍，像有人在抄
+  w.chord(0, 'strings', 'base', [67 + shift, 73 + shift], 5, phase > 2 ? 0.55 : 0.3);
+  if (phase > 2) {
+    for (let i = 0; i < 10; i++) w(i / 2, 'strings', 'base', 72 + shift + pen[i], 0.4, 0.45);
+    w.chord(0, 'horn', 'base', [36, 42, 48].map((m) => m + shift), 2.6, 1);
+    w.chord(3, 'horn', 'base', [36, 43, 49].map((m) => m + shift), 1.8, 0.95);
+  }
+  if (in4 === 0) w(0, 'bell', 'base', 48, 8, 0.7);
 }
 
 // ---------- 跪下等你撕名：只剩心跳、風、一個壓著的音 ----------
@@ -242,7 +282,7 @@ function dead(w, bar) {
   if (b === 2) w(0, 'toll', 'base', 35, 8, 0.45);
 }
 
-const WRITERS = { title, battle, boss, kneel, finale, win, dead };
+const WRITERS = { title, battle, boss, scribe, kneel, finale, win, dead };
 export function barNotes(song, bar, { phase = 1, room = 'hall', tension: tight = 0 } = {}) {
   const w = writer();
   const opts = { phase: Math.max(1, Math.min(3, phase)), room, tension: tight };

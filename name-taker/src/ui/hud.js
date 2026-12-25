@@ -1,10 +1,10 @@
 // 戰鬥介面：招式鈕（鍵鼠是底部一排，觸控是右下扇形，同一組元件）、血、第幾間、目標條、身上的裝備、頭目、掉落與門的牌子、教學句、大字。
 import { NAIL, comboIcon, nameIcon, relicIcon, rewardIcon, roomIcon, sign, skillIcon } from './icons.js';
-import { clock, comboOf, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
+import { TOMBS, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
 
 const SLOTS = [
   ['bolt', '鏈雷', '左鍵', 'RT'], ['dash', '斬行', '右鍵', 'RB'], ['rain', '火雨', 'Q', 'X'], ['raise', '起屍', 'E', 'Y'],
-  ['name', '', 'R', 'B'], ['roll', '翻滾', '空白', 'A'],
+  ['name', '', 'R', 'B'], ['name2', '', 'F', 'LB'], ['roll', '翻滾', '空白', 'A'],
 ];
 const KEY = { mouse: { use: 'F' }, pad: { use: 'LB' }, touch: { use: '撕' } };
 const LESSON = {
@@ -18,6 +18,14 @@ const LESSON = {
   dome: { mouse: ['右鍵', '他罩住自己了，只有斬行破得了'], touch: ['斬行', '他罩住自己了，只有斬行破得了'], pad: ['RB', '他罩住自己了，只有斬行破得了'] },
   take: { mouse: ['F', '走近他，把名字撕下來'], touch: ['撕', '走近他，把名字撕下來'], pad: ['LB', '走近他，把名字撕下來'] },
   toll: { mouse: ['R', '他的招現在是你的，敲下去'], touch: ['喪鐘', '他的招現在是你的，敲下去'], pad: ['B', '他的招現在是你的，敲下去'] },
+  edict: { mouse: ['F', '走一圈，再按一次，整條路一起炸'], touch: ['落款', '走一圈，再按一次，整條路一起炸'], pad: ['LB', '走一圈，再按一次，整條路一起炸'] },
+  copy: { mouse: ['右鍵', '他在抄你的招，斬行打斷他'], touch: ['斬行', '他在抄你的招，斬行打斷他'], pad: ['RB', '他在抄你的招，斬行打斷他'] },
+  tide: { mouse: ['踩上紙頁', '墨裡站不住，亮著的紙頁才安全'], touch: ['踩上紙頁', '墨裡站不住，亮著的紙頁才安全'], pad: ['踩上紙頁', '墨裡站不住，亮著的紙頁才安全'] },
+  erase: { mouse: ['換招打他', '他封了你一招，打痛他就還你'], touch: ['換招打他', '他封了你一招，打痛他就還你'], pad: ['換招打他', '他封了你一招，打痛他就還你'] },
+  flood: { mouse: ['站上書堆', '水深時雷會導到整片水，連你一起電'], touch: ['站上書堆', '水深時雷會導到整片水，連你一起電'], pad: ['站上書堆', '水深時雷會導到整片水，連你一起電'] },
+  shelves: { mouse: ['右鍵', '書架擋得住雷。斬倒它，壓死後面的人'], touch: ['斬行', '書架擋得住雷。斬倒它，壓死後面的人'], pad: ['RB', '書架擋得住雷。斬倒它，壓死後面的人'] },
+  link: { mouse: ['右鍵', '兩個人被綁在一起就很難打死，斬過那條線'], touch: ['斬行', '兩個人被綁在一起就很難打死，斬過那條線'], pad: ['RB', '兩個人被綁在一起就很難打死，斬過那條線'] },
+  inkling: { mouse: ['Q', '墨童踩到地上的墨會分裂，用火燒掉'], touch: ['火雨', '墨童踩到地上的墨會分裂，用火燒掉'], pad: ['X', '墨童踩到地上的墨會分裂，用火燒掉'] },
   door: { mouse: ['選一道門', '牌子上寫著裡面是什麼、打完給什麼。走進去，或按', 'F'], touch: ['選一道門', '牌子上寫著裡面是什麼、打完給什麼，走進去就換間'], pad: ['選一道門', '牌子上寫著裡面是什麼、打完給什麼。走進去，或按', 'LB'] },
   beam: { mouse: ['左鍵', '三格全滿時按住，亮了再放開，射出雷柱'], touch: ['鏈雷', '三格全滿時按住，亮了再放開，射出雷柱'], pad: ['RT', '三格全滿時按住，亮了再放開，射出雷柱'] },
   leash: { mouse: ['E', '再按一次，亡僕全撲向準心'], touch: ['起屍', '再點一次，亡僕撲向最密的一群'], pad: ['Y', '再按一次，亡僕全撲向準心'] },
@@ -40,7 +48,7 @@ export function createHud(root, api) {
     <div id="worn"></div>
     <div id="wave"><b></b><span></span></div>
     <button id="pause" aria-label="暫停">${sign('pause')}</button>
-    <div id="boss" hidden><h3>${NAIL}<b>喪鐘王</b>${NAIL}</h3><div class="bar"><i><s></s><b></b></i><i><s></s><b></b></i><i><s></s><b></b></i></div><p></p></div>
+    <div id="boss" hidden><h3>${NAIL}<b></b>${NAIL}</h3><div class="bar"><i><s></s><b></b></i><i><s></s><b></b></i><i><s></s><b></b></i></div><p></p></div>
     <div id="goal" hidden></div>
     <div id="way" hidden>${roomIcon('hold')}<i></i></div>
     <div id="charge" hidden><i></i></div>
@@ -49,7 +57,7 @@ export function createHud(root, api) {
     <div id="shout"><small></small><strong></strong><p></p></div>
     <p id="lesson"></p>
     <div id="skills">${SLOTS.map(([id, label, key]) => `
-      <div class="slot" data-act="${id}"><div class="face">${skillIcon(id === 'name' ? 'empty' : id)}<u></u></div><div class="pips"></div><em></em><kbd>${key}</kbd><span>${label}</span><strong class="tip"></strong></div>`).join('')}
+      <div class="slot" data-act="${id}"><div class="face">${skillIcon(id.startsWith('name') ? 'empty' : id)}<u></u></div><div class="pips"></div><em></em><kbd>${key}</kbd><span>${label}</span><strong class="tip"></strong></div>`).join('')}
       <div class="slot use" data-act="use" hidden><div class="face">${sign('use')}</div><span>撕</span></div>
     </div>`;
   root.append(box, api.input.stickEl);
@@ -122,6 +130,14 @@ export function createHud(root, api) {
   /* ---------- 招式鈕 ---------- */
   function slot(id, { t, dur, n, max, lit, off }) {
     const s = slots[id];
+    const sealed = sealedBy?.skill === id;
+    put(`${id}.seal`, sealed, (v) => s.el.classList.toggle('sealed', v));
+    if (sealed) { // 被除名：倒數解封的時間，不管本來冷卻多久
+      lit = false;
+      t = Math.max(0.01, sealedBy.dur - sealedBy.t);
+      dur = sealedBy.dur;
+      n = n === undefined ? undefined : 0;
+    }
     const ready = n === undefined ? t <= 0 : n > 0;
     const turn = t > 0 && dur > 0 ? Math.min(1, t / dur) : 0;
     put(`${id}.t`, Math.round(turn * 120), (v) => s.u.style.setProperty('--left', `${v * 3}deg`));
@@ -138,8 +154,10 @@ export function createHud(root, api) {
     put(`${id}.s`, !ready && !off && t >= 0.95 ? Math.ceil(t) : '', (v) => { s.num.textContent = v; });
     if (max) put(`${id}.n`, `${n}/${max}`, () => { s.pips.innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); });
   }
+  let sealedBy = null;
   function skills(g) {
     const { cd } = g.player;
+    sealedBy = g.player.sealed ?? null;
     slot('bolt', cd.bolt);
     slot('dash', { ...cd.dash, t: cd.dash.again > 0 ? 0 : cd.dash.t, lit: cd.dash.again > 0 && !['take', 'taking'].includes(g.phase) });
     put('dash.label', cd.dash.again > 0 ? '回斬' : '斬行', (v) => { slots.dash.el.querySelector('span').textContent = v; });
@@ -147,11 +165,18 @@ export function createHud(root, api) {
     const again = cd.raise.again > 0;
     slot('raise', { ...cd.raise, t: again ? 0 : cd.raise.t, lit: again });
     put('raise.label', again ? '撲擊' : '起屍', (v) => { slots.raise.el.querySelector('span').textContent = v; });
-    slot('name', { ...cd.name, off: !cd.name.id, lit: !!cd.name.id && g.phase === 'finale' && cd.name.t <= 0 });
-    put('name.id', cd.name.id ?? '', (id) => {
-      slots.name.el.querySelector('.ico').outerHTML = nameIcon(id);
-      slots.name.el.querySelector('span').textContent = id ? nameOf(id) : '無名';
-    });
+    for (const key of ['name', 'name2']) {
+      const c = cd[key] ?? { t: 0, dur: 0, id: null };
+      const writing = c.again > 0; // 落款寫到一半，再按一次就炸
+      const mine = g.phase === 'finale' && (g.tomb === 2) === (key === 'name2');
+      slot(key, { ...c, t: writing ? 0 : c.t, off: !c.id, lit: writing || (!!c.id && mine && c.t <= 0) });
+      put(`${key}.id`, `${c.id ?? ''}/${writing}`, () => {
+        slots[key].el.querySelector('.ico').outerHTML = nameIcon(c.id);
+        slots[key].el.querySelector('span').textContent = writing ? '引爆' : c.id ? nameOf(c.id) : '無名';
+      });
+    }
+    // 第二格還沒有名、或正要撕名時不佔位置
+    put('name2.hide', !cd.name2?.id || g.phase === 'take', (v) => { slots.name2.el.hidden = v; });
     slot('roll', cd.roll);
     const canTake = g.phase === 'take';
     put('use', canTake, (v) => { slots.use.el.hidden = !v; });
@@ -171,12 +196,13 @@ export function createHud(root, api) {
   }
   function doorTag(d) {
     const room = roomOf(d.room);
+    const next = d.room === 'flood' && (d.tomb ?? 0) > 1; // 通往下一座墓
     const gift = rewardOf(d.reward);
     return {
       cls: `door${d.elite ? ' elite' : ''}`,
-      html: `<h4>${roomIcon(d.room)}<b>${d.room === 'boss' ? '喪鐘王' : room.name}</b>${d.elite ? chip(sign('elite'), '菁英', 'red') : ''}</h4>
+      html: `<h4>${roomIcon(d.room)}<b>${isBossRoom(d.room) ? bossOf(d.room) : next ? TOMBS[2] : room.name}</b>${d.elite ? chip(sign('elite'), '菁英', 'red') : ''}</h4>
         ${gift ? `<h5>${rewardIcon(d.reward)}<b>${gift.name}</b></h5>` : ''}
-        <div><p>${room.desc}</p>${d.reward === 'heal' ? `<p class="with">${gift.desc}</p>` : ''}</div><i></i>`,
+        <div><p>${room.desc}</p>${next ? '<p class="with">往下走，還有一位王。</p>' : ''}${d.reward === 'heal' ? `<p class="with">${gift.desc}</p>` : ''}</div><i></i>`,
     };
   }
   const HOLES = ['#life', '#worn', '#wave', '#pause', '#goal', '#lesson.on'];
@@ -189,7 +215,7 @@ export function createHud(root, api) {
       const r = el?.getBoundingClientRect();
       if (r?.width) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
     }
-    if (api.input.mode === 'touch') out.push({ x: innerWidth - 262, y: innerHeight - 180, w: 262, h: 180 });
+    if (api.input.mode === 'touch') out.push({ x: innerWidth - 262, y: innerHeight - (slots.name2.el.hidden ? 180 : 220), w: 262, h: slots.name2.el.hidden ? 180 : 220 });
     else {
       const r = $('#skills').getBoundingClientRect();
       out.push({ x: r.left, y: r.top - 10, w: r.width, h: r.height + 10 });
@@ -204,7 +230,7 @@ export function createHud(root, api) {
     const p = g.player;
     const things = [
       ...(g.drops ?? []).map((d) => ({ d, id: `d${d.id}`, y: 1.5, reach: 3.4, make: () => dropTag(d.relic, p.relics) })),
-      ...(g.phase === 'door' ? g.doors ?? [] : []).map((d) => ({ d, id: `o${d.id}`, y: 3.6, reach: 5.5, make: () => doorTag(d) })),
+      ...(g.phase === 'door' ? g.doors ?? [] : []).map((d) => ({ d, id: `o${d.id}`, y: 3.6, reach: 5.5, make: () => doorTag({ ...d, tomb: g.tomb !== 2 ? 2 : 0 }) })),
     ];
     if (!things.length && !tags.size) return;
     for (const o of things) o.far = Math.hypot(o.d.x - p.x, o.d.z - p.z);
@@ -273,11 +299,11 @@ export function createHud(root, api) {
     const fighting = g.phase === 'wave';
     const lamp = room?.id === 'hold' ? g.arena.props?.find((o) => o.kind === 'lamp') : null;
     const coffins = room?.id === 'crypt' ? (g.arena.props ?? []).filter((o) => o.kind === 'coffin') : [];
-    const kind = !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : '';
+    const kind = !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : g.water && room?.id === 'flood' ? 'flood' : '';
     put('goal', kind, () => {
       goalEl.hidden = !kind;
       goalEl.className = kind;
-      if (kind) goalEl.innerHTML = `${roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
+      if (kind) goalEl.innerHTML = `${roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'flood' ? '<i class="time"><s></s></i>' : kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
       for (const k of ['goal.b', 'goal.n', 'goal.t', 'goal.hp', 'goal.out', 'goal.c']) last.delete(k);
     });
     if (!kind) {
@@ -288,6 +314,13 @@ export function createHud(root, api) {
       put('goal.b', b, (v) => { goalEl.querySelector('b').textContent = v; });
       put('goal.n', n, (v) => { goalEl.querySelector('em').textContent = v; });
     };
+    if (kind === 'flood') {
+      const { level = 0, deep, rising, next = 0 } = g.water;
+      text(deep ? '水深：站上書堆再放雷' : rising ? '水要漲了' : '水退了', `${Math.max(0, Math.ceil(next))} 秒`);
+      put('goal.t', Math.round(level * 50) * 2, (v) => { goalEl.querySelector('.time s').style.width = `${v}%`; });
+      put('goal.out', !!deep, (v) => goalEl.classList.toggle('deep', v));
+      return;
+    }
     if (kind === 'hold') {
       const left = Math.max(0, room.goal ?? 0);
       const out = !!room.dark || lamp.dead || lamp.hp <= 0;
@@ -369,6 +402,7 @@ export function createHud(root, api) {
     eliteEl.style.transform = `translate(${Math.round(x - half)}px,${Math.round(at.y - 34)}px)`;
   }
 
+  const skillName = (g, id) => (id.startsWith('name') ? nameOf(g.player.cd[id]?.id) : { bolt: '鏈雷', dash: '斬行', rain: '火雨', raise: '起屍', roll: '翻滾' }[id] ?? '');
   function boss(g, dt) {
     const b = g.boss;
     const on = !!b && (g.phase === 'bossIntro' || g.phase === 'boss');
@@ -382,7 +416,13 @@ export function createHud(root, api) {
       put(`boss${i}`, part(hp), (v) => { bar.style.width = `${v}%`; });
       put(`bossg${i}`, part(bossGhost), (v) => { ghost.style.width = `${v}%`; });
     });
-    put('dome', b.dome > 0, (v) => bossEl.classList.toggle('dome', v));
+    put('bossname', b.kind, (v) => { bossEl.querySelector('h3 b').textContent = bossOf(v); });
+    const copying = b.copying > 0 ? b.copyOf ?? '' : '';
+    if (copying) {
+      moveLeft = 0.4;
+      put('copyof', copying, (v) => { bossMove.innerHTML = `正在抄你的${skillIcon(v.startsWith('name') ? g.player.cd[v]?.id ?? 'toll' : v)}<b>${skillName(g, v)}</b>`; });
+    } else last.delete('copyof');
+    put('dome', b.dome > 0 || !!copying, (v) => bossEl.classList.toggle('dome', v));
     moveLeft -= dt;
     put('bossmove', moveLeft > 0, (v) => bossMove.classList.toggle('on', v));
   }
@@ -417,11 +457,13 @@ export function createHud(root, api) {
 
   const EVENT = {
     room: (e, g) => {
-      if (e.room === 'boss' || !e.room) return; // 頭目有自己的登場大字
+      if (isBossRoom(e.room) || !e.room) return;
+      if (g.tomb === 2 && g.wave === 6) return; // 剛下到第二座墓，大字讓給墓名 // 頭目有自己的登場大字
       shout(`第${CN[g.wave] ?? g.wave}間${g.room?.elite ? '　菁英' : ''}`, roomOf(e.room).name, '', { cls: 'room', time: 2 });
       goalMax = 1;
       lampWarned = false;
     },
+    tomb: () => shout('第二座墓', TOMBS[2], '藏書的墓淹了水，字還在動', { cls: 'boss', time: 3 }),
     lampOut: () => shout('', '燈滅了', '黑暗裡的東西變快了，清光他們', { cls: 'dark', time: 2.6 }),
     heal: (e) => { if (e.n > 0) shout('', '', `回復 ${Math.round(e.n)} 點血`, { cls: 'note', time: 1.8 }); },
     relic: (e, g) => {
@@ -429,16 +471,29 @@ export function createHud(root, api) {
       if (!g.player.combos.length || !pairsOf(e.id, g.player.relics).length) shout('到手', relicOf(e.id).name, relicOf(e.id).desc, { cls: 'relic', time: 2.6 });
     },
     combo: (e) => shout('共鳴', comboOf(e.id).name, comboOf(e.id).desc, { cls: 'combo', time: 3.2 }),
-    boss: () => shout('沉鐘墓', '喪鐘王', '', { cls: 'boss', time: 2.6 }),
+    boss: (e, g) => shout(TOMBS[g.tomb ?? 1], bossOf(g.boss?.kind), '', { cls: 'boss', time: 2.6 }),
     bossMove: (e) => {
       bossMove.textContent = moveName(e.move);
+      last.delete('copyof');
       moveLeft = 1.7;
       last.delete('bossmove');
     },
+    copied: (e, g) => shout('他抄走了', skillName(g, e.skill), '他會用這招打你，換招用', { cls: 'warn', time: 2 }),
+    copyBreak: () => shout('', '抄錄斷', '', { cls: 'low', time: 1.4 }),
+    erase: (e, g) => shout('除名', skillName(g, e.skill), '這招被封住了，打痛他就會解開', { cls: 'warn', time: 2 }),
+    unseal: (e) => {
+      const el = slots[e.skill]?.el;
+      if (!el) return;
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+    },
     domeBreak: () => shout('', '鐘罩破', '', { cls: 'low', time: 1.4 }),
-    taken: (e) => {
-      shout('你奪走了他的名', nameOf(e.id), { mouse: '按 R 敲響', touch: '點「喪鐘」敲響', pad: '按 B 敲響' }[api.input.mode], { cls: 'taken', time: 3.4 });
-      slots.name.el.classList.add('born');
+    taken: (e, g) => {
+      shout('你奪走了他的名', nameOf(e.id), (e.id === 'edict'
+        ? { mouse: '按 F，走一圈，再按一次', touch: '點「落款」，走一圈，再點一次', pad: '按 LB，走一圈，再按一次' }
+        : { mouse: '按 R 敲響', touch: '點「喪鐘」敲響', pad: '按 B 敲響' })[api.input.mode], { cls: 'taken', time: 3.4 });
+      slots[g.player.cd.name2?.id === e.id ? 'name2' : 'name'].el.classList.add('born');
     },
     finale: () => {},
     noCd: (e) => {
@@ -473,7 +528,7 @@ export function createHud(root, api) {
       put('low', hp > 0 && hp <= 0.3, (v) => box.classList.toggle('low', v));
       skills(g);
       worn(g);
-      const end = g.phase === 'finale' ? '屍潮' : ['bossIntro', 'boss', 'take', 'taking'].includes(g.phase) ? '沉鐘墓' : `第 ${g.wave}／${g.waveMax} 間${g.room?.id ? `・${roomOf(g.room.id).name}` : ''}`;
+      const end = g.phase === 'finale' ? '屍潮' : ['bossIntro', 'boss', 'take', 'taking'].includes(g.phase) ? TOMBS[g.tomb ?? 1] : `第 ${g.wave}／${g.waveMax} 間${g.room?.id ? `・${roomOf(g.room.id).name}` : ''}`;
       put('wave', end, (v) => { $('#wave b').textContent = v; });
       put('kills', `${clock(g.t)}　擊殺 ${g.kills}`, (v) => { $('#wave span').textContent = v; });
       boss(g, dt);
@@ -499,7 +554,7 @@ export function createHud(root, api) {
       tags.clear();
       for (const s of Object.values(slots)) {
         s.was = {};
-        s.el.classList.remove('flash', 'born', 'no', 'lit', 'full');
+        s.el.classList.remove('flash', 'born', 'no', 'lit', 'full', 'sealed');
       }
     },
   };

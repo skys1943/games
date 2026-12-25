@@ -8,6 +8,8 @@ export const SKILLS = {
   raise: { id: 'raise', name: '起屍', key: 'E', desc: '地裡爬出亡僕替你挨打，旁邊屍體越多爬出越多。', cd: 8, life: 10, taunt: 6, range: 10, act: 0.36, n: 2, max: 4, hp: 32, dmg: 8 },
   name: { id: 'name', name: '奪來的名', key: 'R', desc: '王的招。撕下他的名字才有。', cd: 16, act: 0.7 },
   toll: { id: 'toll', name: '喪鐘', key: 'R', desc: '巨鐘砸下，連響三圈，震碎所有盾。', cd: 16, act: 0.7, delay: 0.35, gap: 0.35, r: [2.5, 4.5, 6.5], dmg: 40 },
+  name2: { id: 'name2', name: '第二個名', key: 'F', desc: '從另一位王身上撕下來的招。', cd: 16, act: 0.3 },
+  edict: { id: 'edict', name: '落款', key: 'F', desc: '走過的路留下字，再按一次從頭炸到尾，會破盾。', cd: 16, act: 0.3, dur: 5, step: 0.9, max: 28, gap: 0.04, r: 1.9, dmg: 45, each: 4 },
 }
 
 // skill＝改哪一招
@@ -56,11 +58,14 @@ export const COMBOS = {
 export const comboOf = (a, b) => COMBOS[a + '+' + b] || COMBOS[b + '+' + a] || null
 
 export const KINDS = {
-  crawler: { id: 'crawler', name: '爬屍', desc: '血少，成群貼地湧來。', hp: 16, r: 0.45, speed: 5, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1 },
+  crawler: { id: 'crawler', name: '爬屍', desc: '血少，成群貼地湧來。', hp: 16, r: 0.45, speed: 5, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1, bite: true },
   ghoul: { id: 'ghoul', name: '啃骨鬼', desc: '蹲下之後會撲過來。', hp: 42, r: 0.5, speed: 6, dmg: 20, windup: 0.55, range: 5, recover: 0.9, turn: 8, power: 1 },
   shield: { id: 'shield', name: '盾屍', desc: '正面擋雷也擋亡僕。斬行把盾撞開，趁他重新舉起前換別招打死。', hp: 90, r: 0.65, speed: 2.8, dmg: 26, windup: 0.75, range: 2.3, recover: 1, turn: 2.6, power: 0.5 },
   caster: { id: 'caster', name: '咒祭', desc: '站在遠處放魂彈，或在你腳下畫圈。', hp: 45, r: 0.5, speed: 3.2, dmg: 14, windup: 0.7, range: 10.5, recover: 1.3, turn: 6, power: 0.9 },
+  inkling: { id: 'inkling', name: '墨童', desc: '死後留下一灘墨，別的墨童踩到就多一隻。火燒得掉。', hp: 22, r: 0.42, speed: 5.6, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1, bite: true },
+  binder: { id: 'binder', name: '裝訂僧', desc: '用線把兩個同伴綁在一起分擔傷害。斬行切得斷線。', hp: 80, r: 0.55, speed: 3, dmg: 12, windup: 0.8, range: 8, recover: 1.4, turn: 5, power: 0.8 },
   bellking: { id: 'bellking', name: '喪鐘王', desc: '頭是一口青銅鐘。', hp: 5200, r: 1.5, speed: 2.6, dmg: 24, windup: 0.9, range: 5, recover: 0.7, turn: 3, power: 0 },
+  scribe: { id: 'scribe', name: '抄經王', desc: '四隻手各握一支筆，會抄你最常用的招。', hp: 8200, r: 1.4, speed: 2.5, dmg: 22, windup: 0.8, range: 6, recover: 0.6, turn: 3.2, power: 0 },
 }
 
 export const MOVES = {
@@ -70,11 +75,21 @@ export const MOVES = {
   bells: { id: 'bells', name: '落鐘', desc: '鐘從頭頂落下。', windup: 0.6, r: 1.9, dmg: 24 },
   dome: { id: 'dome', name: '鐘罩', desc: '罩住自己蓄力，斬行打得破。', windup: 4.2, dmg: 45 },
   knock: { id: 'knock', name: '叩墓', desc: '敲地叫出爬屍。', windup: 0.9, dmg: 0 },
+  // 抄經王（who＝誰的招）
+  quill: { id: 'quill', who: 'scribe', name: '四筆', desc: '三道筆鋒往前刺。', windup: 0.8, len: 8, w: 1.4, fan: 0.42, dmg: 22 },
+  inscribe: { id: 'inscribe', who: 'scribe', name: '落款', desc: '你走過的路會寫上字，過一會兒炸開。別往回走。', windup: 0.6, dur: 4, step: 1.1, fuse: 1.2, r: 1.1, dmg: 18 },
+  copy: { id: 'copy', who: 'scribe', name: '抄錄', desc: '舉筆抄你最常用的招，斬行打得斷。', windup: 1.8, stun: 3.2, look: 10 },
+  mine: { id: 'mine', who: 'scribe', name: '你的招', desc: '用抄來的招打你。', windup: 0.8, dmg: 20 },
+  scrolls: { id: 'scrolls', who: 'scribe', name: '捲軸牆', desc: '兩道捲軸往中間夾，從缺口或翻滾、斬行穿過去。', windup: 1.1, v: 5.5, gapW: 3.6, dmg: 24 },
+  tide: { id: 'tide', who: 'scribe', name: '墨潮', desc: '墨水淹上來，站到紙頁上。', windup: 0.7, warn: 1.8, on: 3.5, r: 1.8, tick: 0.5, dmg: 8 },
+  erase: { id: 'erase', who: 'scribe', name: '除名', desc: '封住你最常用的招，打痛他就會解開。', windup: 0.8, dur: 8, need: 0.06 },
 }
 
 // 波次、房型、門與掉落在 rooms.js
 export const SHIELD_BACK = 2.6 // 盾被撞開後，幾秒重新舉起
 export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打盾屍只有三成傷害，要換別招收掉
+/** 頭目判斷一律用這個，不要寫死種類 */
+export const isBoss = (e) => e.kind === 'bellking' || e.kind === 'scribe'
 export const MAX_ALIVE = 64
 export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
-export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36, 20, 20, 40], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }

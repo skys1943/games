@@ -4,7 +4,7 @@ import { SONGS, LAYERS, barNotes, layerGain, tempo } from './score.js';
 import { rng } from './dsp.js';
 
 const LOOKAHEAD = 0.32;
-const FADE = { title: 1.4, battle: 0.8, boss: 0.5, kneel: 0.7, finale: 0.5, win: 0.9, dead: 1.2 };
+const FADE = { title: 1.4, battle: 0.8, boss: 0.5, scribe: 0.5, kneel: 0.7, finale: 0.5, win: 0.9, dead: 1.2 };
 
 // 樂器 → 音色與音量。a＝起音，r＝收音（有 r 的是持續音）
 const VOICES = {

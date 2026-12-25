@@ -1,10 +1,19 @@
 // 觸控點一下與手把沒推右桿時，替玩家挑目標。只有規則，不碰 DOM。
-const FIND = { bolt: 12, dash: 8, rain: 9, raise: 7, name: 8, leash: 13 };
-const SPREAD = { rain: 3, name: 4.5, leash: 2.5 };
+const FIND = { bolt: 12, dash: 8, rain: 9, raise: 7, name: 8, name2: 8, leash: 13 };
+const SPREAD = { rain: 3, name: 4.5, name2: 4.5, leash: 2.5 };
 
 export const clampTo = (arena, at) => (arena
   ? { x: Math.max(-arena.hw, Math.min(arena.hw, at.x)), z: Math.max(-arena.hh, Math.min(arena.hh, at.z)) }
   : at);
+
+/** 立著的書架擋住雷。 */
+const hidden = (g, p, e) => (g.arena?.props ?? []).some((o) => {
+  if (o.kind !== 'shelf' || o.dead) return false;
+  const dx = e.x - p.x;
+  const dz = e.z - p.z;
+  const t = Math.max(0, Math.min(1, ((o.x - p.x) * dx + (o.z - p.z) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(p.x + dx * t - o.x, p.z + dz * t - o.z) < (o.r ?? 1.1);
+});
 
 export function autoAim(g, skill, move) {
   const p = g.player;
@@ -34,10 +43,10 @@ export function autoAim(g, skill, move) {
     }
     return { x: best.x, z: best.z };
   }
-  // 斬行破得了盾與鐘罩，附近有的話先斬它
-  const guard = skill === 'dash' && inside.find((o) => (o.e.kind === 'bellking' ? g.boss?.dome > 0 : o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)));
+  // 斬行破得了盾與鐘罩、打得斷抄錄，附近有的話先斬它
+  const guard = skill === 'dash' && inside.find((o) => (o.e === g.boss || o.e.kind === 'bellking' ? g.boss?.dome > 0 || g.boss?.copying > 0 : o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)));
   // 雷打在舉著的盾上會彈回自己，有別人可打就先打別人
-  const bare = skill === 'bolt' && inside.find((o) => !(o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)));
+  const bare = skill === 'bolt' && inside.find((o) => !(o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)) && !hidden(g, p, o.e));
   const { e, d } = guard || bare || inside[0];
   if (skill === 'raise') {
     // 亡僕放在自己和敵人中間，才擋得住

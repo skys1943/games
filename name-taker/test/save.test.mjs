@@ -49,7 +49,7 @@ test('缺欄位、型別錯、沒有版本號、版本比較新的檔都讀得�
   const next = normalize({ v: 99, names: ['toll', 'toll', 3, null], best: { kills: 12, time: -4, wave: NaN }, seen: { relics: { fork: 2, bad: 'x' }, other: {} }, extra: 1 });
   assert.equal(next.v, VERSION);
   assert.deepEqual(next.names, ['toll']);
-  assert.deepEqual(next.best, { runs: 0, wins: 0, wave: 0, kills: 12, time: 0 });
+  assert.deepEqual(next.best, { runs: 0, wins: 0, wave: 0, kills: 12, time: 0, bell: 0 });
   assert.deepEqual(next.seen, { relics: { fork: 2 }, combos: {} });
 });
 
@@ -66,7 +66,7 @@ test('紀錄：第一場不標新紀錄，獲勝記最快時間', () => {
   assert.deepEqual(a.finish({ wave: 2, kills: 30, time: 80 }), []);
   assert.deepEqual(a.finish({ wave: 3, kills: 20, time: 200, win: true }), ['time', 'wave']);
   assert.deepEqual(a.finish({ wave: 3, kills: 20, time: 260, win: true }), []);
-  assert.deepEqual(a.data.best, { runs: 3, wins: 2, wave: 3, kills: 30, time: 200 });
+  assert.deepEqual(a.data.best, { runs: 3, wins: 2, wave: 3, kills: 30, time: 200, bell: 0 });
 });
 
 test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；新的存得回去', () => {
@@ -75,7 +75,7 @@ test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；�
   const s = box({ [KEY]: JSON.stringify(old) });
   const a = createSave(s);
   assert.equal(a.recovered, false);
-  assert.deepEqual(a.data, { ...old, last: [] });
+  assert.deepEqual(a.data, { ...old, v: VERSION, best: { ...old.best, time: 0, bell: 212.5 }, last: [] });
   a.carry(['orb', 'beam', 'orb', 3]);
   assert.deepEqual(createSave(s).recent(), ['orb', 'beam']);
   assert.deepEqual(normalize({ last: 'fork' }).last, []);
@@ -251,4 +251,22 @@ test('自動瞄準：鏈雷有別人可打時不打舉著的盾', async () => {
   assert.equal(autoAim(g, 'bolt').z, 5);
   g.enemies.pop();
   assert.equal(autoAim(g, 'bolt').x, 2);
+});
+
+test('第一版存檔的最快秒數變成打倒喪鐘王的紀錄，再讀一次不會又搬', () => {
+  const old = normalize({ v: 1, names: ['toll'], best: { runs: 9, wins: 2, wave: 5, kills: 400, time: 320 } });
+  assert.deepEqual(old.best, { runs: 9, wins: 2, wave: 5, kills: 400, time: 0, bell: 320 });
+  assert.deepEqual(normalize({ ...old, best: { ...old.best, time: 600 } }).best, { ...old.best, time: 600 });
+});
+
+test('撕到喪鐘時記下最快秒數，落款不算', () => {
+  const s = box();
+  const a = createSave(s);
+  a.take('toll', 300);
+  a.take('toll', 340);
+  a.take('edict', 100);
+  assert.equal(a.data.best.bell, 300);
+  a.take('toll', 280);
+  assert.equal(createSave(s).data.best.bell, 280);
+  assert.deepEqual(a.data.names, ['toll', 'edict']);
 });

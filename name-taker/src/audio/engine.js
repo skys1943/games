@@ -12,13 +12,14 @@ export function createEngine(ctx, { seed = 1, missing } = {}) {
   const sfx = createSfx(mix, seed);
   const beds = createBeds(mix, sfx);
   const music = createMusic(mix);
-  let scene = null, paused = false;
+  let scene = null, paused = false, tomb = 1;
 
   const tick = () => { sfx.flush(); beds.watchdog(); music.tick(); };
   return {
     mix, sfx, music, tick,
     event(e, g) {
       if (!e) return;
+      if (g?.tomb) tomb = g.tomb;
       if (g?.player) sfx.listen(g.player);
       sfx.event(e);
       if (e.type === 'bossPhase') music.phase = e.n;
@@ -44,7 +45,7 @@ export function createEngine(ctx, { seed = 1, missing } = {}) {
     scene(name) {
       scene = name;
       if (name !== 'boss') music.phase = 1;
-      music.play(name);
+      music.play(name === 'boss' && tomb === 2 ? 'scribe' : name);
       music.tick();
     },
     pause(on) {

@@ -1,5 +1,7 @@
 // 共用：亂數、幾何、傷害、放電、爆炸
-import { KINDS, RULES, STEP, SHIELD_BACK, SHIELD_DASH } from './data.js'
+import { KINDS, RULES, STEP, SHIELD_BACK, SHIELD_DASH, MOVES, isBoss } from './data.js'
+import { FIRE, burnInks, touchShelf, wet, conduct, linkOf } from './tomb2.js'
+export { isBoss }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
 export const dist = (a, b) => hyp(a.x - b.x, a.z - b.z)
@@ -16,6 +18,9 @@ export function rnd(g) { // mulberry32
 }
 export const id = (g) => ++g.nid
 export const emit = (g, type, x, z, more) => { g.events.push({ type, x, z, ...more }) }
+/** 出招：送事件並記下來（抄經王會看最近十秒） */
+export function cast(g, skill, more) { const p = g.player; emit(g, 'cast', p.x, p.z, { skill, ...more }); p.log.push({ t: g.t, skill }); if (p.log.length > 60) p.log.shift() }
+export const isSealed = (p, k) => !!p.sealed && p.sealed.skill === k
 export const has = (g, r) => g.player.relics.includes(r)
 export const combo = (g, c) => g.player.combos.includes(c)
 export const freeze = (g, s) => { g.freeze = Math.min(0.12, Math.max(g.freeze, s)) }
@@ -86,26 +91,28 @@ export function fall(g, e) {
 /** 直接搬動敵人（火浪推、拖屍鉤、灰燼冠）用這個：被弄到谷邊站不住就掉下去，回傳 false＝掉了。菁英與頭目不會掉 */
 export function shove(g, e, dx, dz) {
   e.x += dx; e.z += dz
-  if (!e.elite && e.kind !== 'bellking' && inPit(g, e.x, e.z, 0.02 - e.r)) { fall(g, e); return false }
+  if (!e.elite && !isBoss(e) && inPit(g, e.x, e.z, 0.02 - e.r)) { fall(g, e); return false }
   confine(g, e, e.r); return true
 }
 
 // ── 機關（鐘、棺、燈）──
 export const BELL = { r: 3.5, stun: 1.2, cd: 6 }
-const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1 } // 棺不怕雷
+export const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1 } // 棺不怕雷
 const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1 } // 本來就一跳一跳的傷害
 /** 招式打到機關：形狀是圓 {x,z,r} 或線 {x0,z0,x1,z1,w}（w＝半寬，跟 SKILLS.dash.w 同義）。
  *  可以每一步都呼叫：同一來源 0.2 秒內只算一次（持續傷害照跳數算）。回傳打中幾個。 */
 export function hitProps(g, s, source, dmg = 0) {
+  if (g.inks.length && FIRE[source]) burnInks(g, s)
   const P = g.arena.props; if (!P || !P.length) return 0
   let n = 0
   for (const p of P) {
     if (p.dead || p.kind === 'lamp') continue
     if ((s.r != null ? hyp(p.x - s.x, p.z - s.z) - s.r : segDist(p.x, p.z, s.x0, s.z0, s.x1, s.z1) - (s.w || 0)) > p.r) continue
+    if (p.kind === 'shelf') { if (touchShelf(g, p, s, source)) n++; continue }
     if (p.kind === 'bell') {
       if (p.cd > 0) continue
       p.cd = BELL.cd; p.t = 0; n++; emit(g, 'bellHit', p.x, p.z, { id: p.id })
-      for (const e of g.enemies) if (alive(e) && e.kind !== 'bellking' && dist(e, p) <= BELL.r + e.r) { e.stun = Math.max(e.stun, BELL.stun); if (e.act !== 'stun') { e.act = 'stun'; e.actT = 0; e.actDur = e.stun; e.leap = null; dropWarns(g, e.id) } }
+      for (const e of g.enemies) if (alive(e) && !isBoss(e) && dist(e, p) <= BELL.r + e.r) { e.stun = Math.max(e.stun, BELL.stun); if (e.act !== 'stun') { e.act = 'stun'; e.actT = 0; e.actDur = e.stun; e.leap = null; dropWarns(g, e.id) } }
       continue
     }
     const k = p.lock || (p.lock = {}); if (!TICKS[source] && k[source] > g.t) continue
@@ -134,15 +141,19 @@ export const dropWarns = (g, owner) => { for (const w of g.warns) if (w.owner ==
 
 export const fighting = (g) => g.phase === 'wave' || g.phase === 'relic' || g.phase === 'door' || g.phase === 'boss' || g.phase === 'finale'
 
-export function hurtPlayer(g, dmg, by, x, z) {
+/** dot：一跳一跳的傷害，不擊退、不給受傷無敵 */
+export function hurtPlayer(g, dmg, by, x, z, dot) {
   const p = g.player
   if (p.inv > 0 || !fighting(g)) return false
   if (g.phase === 'finale') dmg = Math.min(dmg * 0.3, Math.max(0, p.hp - 1))
   dmg = Math.round(dmg)
-  p.hp = Math.max(0, p.hp - dmg); p.inv = RULES.hurtInv; p.hurtT = 0.25
-  const d = hyp(p.x - x, p.z - z) || 1
-  p.kx = ((p.x - x) / d) * 5; p.kz = ((p.z - z) / d) * 5
-  emit(g, 'hurt', p.x, p.z, { dmg, hp: p.hp }); freeze(g, 0.06)
+  p.hp = Math.max(0, p.hp - dmg)
+  if (!dot) {
+    p.inv = RULES.hurtInv; p.hurtT = 0.25
+    const d = hyp(p.x - x, p.z - z) || 1
+    p.kx = ((p.x - x) / d) * 5; p.kz = ((p.z - z) / d) * 5
+  }
+  emit(g, 'hurt', p.x, p.z, { dmg, hp: p.hp }); if (!dot) freeze(g, 0.06)
   if (p.hp <= 0) {
     g.phase = 'dead'; g.phaseT = 0; g.phaseDur = 3; p.act = 'dead'; p.actT = 0; p.actDur = 1.4; g.deadBy = by
     p.vx = p.vz = 0
@@ -166,14 +177,18 @@ export function damage(g, e, dmg, o) {
   if (e.dead || e.act === 'kneel') return 0
   const sx = o.sx ?? g.player.x, sz = o.sz ?? g.player.z, src = o.source
   let dx = e.x - sx, dz = e.z - sz; const d = hyp(dx, dz) || 1; dx /= d; dz /= d
-  if (e.kind === 'bellking' && e.dome > 0) {
+  if (e.dome > 0) {
     if (src === 'dash' || src === 'toll') {
       e.dome = 0; e.stun = 3.6; e.act = 'stun'; e.actT = 0; e.actDur = 3.6; dropWarns(g, e.id)
       emit(g, 'domeBreak', e.x, e.z); freeze(g, 0.12)
     } else { if (!(e.blockT > 0)) { emit(g, 'block', e.x, e.z, { id: e.id }); e.blockT = 0.25 } return -1 }
   }
+  if (e.copying > 0 && src === 'dash') { // 舉筆抄錄時被斬中：打斷
+    e.copying = 0; e.copyOf = null; e.stun = MOVES.copy.stun; e.act = 'stun'; e.actT = 0; e.actDur = e.stun; e.move = null
+    emit(g, 'copyBreak', e.x, e.z); freeze(g, 0.12)
+  }
   if (e.shieldUp) {
-    if (src === 'dash' || src === 'toll') {
+    if (src === 'dash' || src === 'toll' || src === 'edict') {
       e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; e.act = 'stun'; e.actT = 0; e.actDur = 1.5; dropWarns(g, e.id)
       emit(g, 'shieldBreak', e.x, e.z, { id: e.id }); freeze(g, 0.06); if (src === 'dash') return 0
     } else if (BLOCKED[src] && !(e.frozen > 0) && Math.abs(wrap(Math.atan2(-dx, -dz) - e.a)) <= (70 * Math.PI) / 180) {
@@ -187,23 +202,30 @@ export function damage(g, e, dmg, o) {
   const crit = e.stun > 0 && !dot && !(o.noCrit)
   if (crit) dmg *= 1.5
   if (e.kind === 'shield' && (src === 'dash' || src === 'inferno')) dmg *= SHIELD_DASH
+  const mate = e.link && linkOf(g, e)
+  if (mate) { dmg = Math.max(1, dmg * 0.35); wound(g, mate, Math.round(dmg), dx, dz, src, o, dot, crit) } // 綁線：兩人各吃三成五
   dmg = Math.round(dmg)
+  wound(g, e, dmg, dx, dz, src, o, dot, crit)
+  if (LIGHTNING[src] && wet(g, e)) conduct(g, e)
+  return dmg
+}
+function wound(g, e, dmg, dx, dz, src, o, dot, crit) {
   e.hp -= dmg; e.flash = 1
   emit(g, 'hit', e.x, e.z, { id: e.id, kind: e.kind, dmg, source: src, crit })
   const K = KINDS[e.kind], push = (o.push ?? (dot ? 0 : 3)) * K.power * (e.elite ? 0.4 : 1)
   e.kx += dx * push; e.kz += dz * push
   if (e.hp <= 0) {
-    if (e.kind === 'bellking') { e.hp = 0; e.fall = true; return dmg }
+    if (isBoss(e)) { e.hp = 0; e.fall = true; return }
     kill(g, e, dx, dz, o.power ?? 1, src)
   } else if (!dot && K.power >= 0.9 && !e.elite && e.act !== 'attack' && e.act !== 'stun') {
     e.act = 'hurt'; e.actT = 0; e.actDur = 0.25; dropWarns(g, e.id)
   }
-  return dmg
 }
 export function kill(g, e, dx, dz, power, source) {
   if (e.dead) return
   e.dead = true; dropWarns(g, e.id)
-  g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: e.kind === 'bellking' ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite })
+  g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: isBoss(e) ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite })
+  if (e.kind === 'inkling' && !e.child) { g.inks.push({ id: id(g), x: e.x, z: e.z, r: 1.1, t: 0, dur: 8 }); if (g.inks.length > 30) g.inks.shift() }
   g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })
   if (e.elite) freeze(g, 0.1)
