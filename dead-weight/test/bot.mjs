@@ -109,7 +109,7 @@ function tailNeed(g, kind) {
   const shields = g.enemies.filter((e) => e.shield && range(e, p) < 8).length
   const ranged = g.enemies.filter((e) => (e.kind === 'archer' || e.kind === 'fire') && range(e, p) > 5).length
   const crowd = g.enemies.filter((e) => range(e, p) < 6).length
-  if (boss) return { bone: 0.8, spear: 1.8, shield: 1.6, archer: 0.8, bloat: 1.4, fire: 1.2 }[kind] || 0
+  if (boss) return { bone: 1.1, spear: 0.9, shield: 2.2, archer: 0.9, bloat: 1.2, fire: 1.5 }[kind] || 0
   return {
     bone: 0.6, spear: 0.8 + shields * 0.4 + ranged * 0.15, shield: 0.4 + shields * 1.1 + crowd * 0.1,
     archer: 0.3 + ranged * 0.5 + crowd * 0.12, bloat: crowd * 0.22, fire: 0.3 + crowd * 0.2,
@@ -178,7 +178,7 @@ function smartMoves({ react = 11, picky = true } = {}) {
     // 走位：每隔幾步挑一個方向，兼顧安全與距離
     if (--hold <= 0) {
       hold = react
-      const want = boss && target === boss ? (boss.act === 'stuck' || boss.act === 'down' ? 2.6 : Math.min(7, Math.max(4.4, reach * 0.85))) : Math.max(2.1, reach * 0.62)
+      const want = boss && target === boss ? (boss.act === 'stuck' || boss.act === 'down' ? 2.6 : Math.max(4.4, (reach - extra) * 0.85)) : Math.max(2.1, reach * 0.62)
       let best = Infinity
       for (let i = -1; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2, k = i < 0 ? 0 : 1
@@ -195,6 +195,11 @@ function smartMoves({ react = 11, picky = true } = {}) {
     cmd.mz = plan.mz
     const here = danger(g, p.x, p.z)
     const late = g.warns.some((w) => w.t > w.dur * 0.68 && inWarn(w, p.x, p.z, 0.25))
+    // 盾屍當尾端：飛來的東西用掃打回去
+    if (picky && p.tail === 'shield') {
+      const s = g.shots.find((o) => !o.mine && o.kind !== 'pot' && range(o, p) < (o.kind === 'axe' ? 6.5 : 5))
+      if (s) { [cmd.ax, cmd.az] = toward(p, s); cmd.swing = true; return cmd }
+    }
     if (tick % 4) { cmd.swing = td < reach + 0.6 && here < 3; return cmd }
     // 躲不掉才用扯閃
     if (p.yankCd <= 0 && late) {
@@ -231,13 +236,14 @@ function smartMoves({ react = 11, picky = true } = {}) {
         return cmd
       }
     }
-    const heavy = ['fire', 'bloat', 'shield'].includes(g.corpses.at(-1)?.kind)
+    const keep = g.corpses.at(-1)?.kind === 'shield' // 留著打落飛斧
+    const heavy = !keep && ['fire', 'bloat', 'shield'].includes(g.corpses.at(-1)?.kind)
     if (picky && boss && heavy && boss.act === 'windup' && boss.actT > 0.18 && range(boss, p) < 9.5 && g.corpses.length >= 2) {
       ;[cmd.ax, cmd.az] = toward(p, boss)
       cmd.hurl = true
       return cmd
     }
-    const throwAt = picky && !(boss && heavy) && here < 3 && g.corpses.length >= 3 ? hurlTarget(g) : null
+    const throwAt = picky && !(boss && (heavy || keep)) && here < 3 && g.corpses.length >= 3 ? hurlTarget(g) : null
     if (throwAt) {
       ;[cmd.ax, cmd.az] = toward(p, throwAt)
       cmd.hurl = true

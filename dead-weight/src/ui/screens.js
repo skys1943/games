@@ -122,6 +122,7 @@ export function createScreens(root, api) {
 
   let armed = false; // 戰鬥直接跳出來的畫面，手放開夠久才收按鍵
   let chosen = false;
+  let tickAt = 0;
   const guarded = () => performance.now() - openedAt < (GUARD[current] ?? 0) || (current in GUARD && (!armed || chosen));
   const items = () => [...(section(current)?.querySelectorAll('button, input') ?? [])].filter((e) => e.offsetParent);
 
@@ -271,8 +272,11 @@ export function createScreens(root, api) {
     back,
     /** 每格呼叫：手放開夠久了，畫面才收按鍵。 */
     tick() {
+      const now = performance.now();
+      const frame = Math.min(1000, now - tickAt); // 跑得慢時按鍵會整批晚到，多等兩格才算數
+      tickAt = now;
       if (!(current in GUARD) || armed) return;
-      if (performance.now() - openedAt < GUARD[current] || api.input.quiet < QUIET) return;
+      if (now - openedAt < GUARD[current] || api.input.quiet < QUIET + frame * 2) return;
       armed = true;
       section(current).classList.add('armed');
     },

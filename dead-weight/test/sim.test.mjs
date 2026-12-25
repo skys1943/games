@@ -586,6 +586,23 @@ test('瞄鏈縱劈：預警標記 chain；離開就砍空卡斧；尾端盾屍�
   assert.equal(guard.e.act, 'stuck')
 })
 
+test('尾端盾兵：掃到飛來的箭會打回去，打落飛斧讓頭目失衡', () => {
+  const g = arena(['bone', 'shield'])
+  const s = { id: 9001, kind: 'arrow', x: 0, y: 1, z: g.player.z + 5.2, a: Math.PI, t: 0, dur: 5, speed: 6, dmg: 11 }
+  g.shots.push(s)
+  assert.equal(of(run(g, 40, tap('swing')), 'deflect').length, 1)
+  assert.ok(s.mine)
+  assert.equal(g.player.hp, 100)
+  const { g: b, e } = bossFight(['bone', 'shield'])
+  Object.assign(e, { x: 0, z: b.player.z + 8, a: Math.PI, act: 'attack', actT: 0.8, actDur: 1.7, move: 'axe', cd: 1e9 })
+  b.shots.push({ id: 9002, kind: 'axe', owner: e.id, x: 0, y: 1, z: b.player.z + 2, a: 0, dir: Math.PI, t: 0.35, dur: 1.7, sx: 0, sz: b.player.z + 8, dmg: 24 })
+  b.player.inv = 1
+  const ev = run(b, 40, tap('swing'))
+  assert.equal(of(ev, 'deflect')[0].kind, 'axe')
+  assert.equal(e.act, 'stuck')
+  assert.equal(b.shots.length, 0)
+})
+
 test('擲重屍或火祭砸中舉斧的頭目會打斷他', () => {
   const { g, e } = bossFight(['bone', 'fire'])
   Object.assign(e, { x: 0, z: g.player.z + 6, cd: 0, chainT: 1e9 })
@@ -605,6 +622,8 @@ test('盾屍從背後擋一次，之後掉盾；正面不擋', () => {
   g.player.inv = 0
   hurtPlayer(g, 10, 'archer', g.player.x, g.player.z - 3)
   assert.equal(g.player.hp, 90)
+  const hurt = of(drain(g), 'hurt')[0]
+  assert.deepEqual([hurt.sx, hurt.sz], [g.player.x, g.player.z - 3])
   const f = arena(['shield'])
   f.player.a = 0
   f.player.inv = 0

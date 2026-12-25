@@ -171,6 +171,21 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   await step(60);
   check('右鍵擲', await happened('hurl') > 0);
 
+  // 順勢：等收招窗打開再重新按
+  const flow = await page.evaluate(() => {
+    const { g } = __dw;
+    const key = (type) => document.querySelector('#stage').dispatchEvent(new MouseEvent(type, { button: 0, bubbles: true }));
+    __dw.step(120);
+    for (let k = 0; k < 3; k++) {
+      key('mousedown');
+      __dw.step(2);
+      key('mouseup');
+      for (let i = 0; i < 200 && g.player.flowT != null; i++) __dw.step(1);
+      for (let i = 0; i < 200 && g.player.flowT == null; i++) __dw.step(1);
+    }
+    return g.player.flow;
+  });
+  check('抓準時機重按會順勢', flow >= 1 && await happened('flow') > 0, flow);
   await page.keyboard.press('Escape');
   check('Esc 暫停', await state() === 'pause');
   const t0 = await page.evaluate(() => __dw.g.t);
@@ -190,6 +205,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
     g.phase = 'choose';
     __dw.step(1);
     dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1' }));
+    dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit1' }));
     return __dw.state;
   });
   check('三選一剛跳出時不會誤選', guard === 'choose', guard);
@@ -225,18 +241,18 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   await untilEnemies(page);
   const died = await kill(page);
   check('被打死會出現死亡畫面', died === 'dead', died);
-  await shot('dead');
-  check('死亡畫面寫出誰殺的', (await page.textContent('[data-screen=dead] .by')).length > 5, await page.textContent('[data-screen=dead] .by'));
-  check('死亡畫面不重疊', !(await overlap(page)).length, await overlap(page));
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Space');
     await page.waitForTimeout(100);
   }
   check('狂按空白不會跳過死亡畫面', await state() === 'dead', await state());
+  await shot('dead');
+  check('死亡畫面寫出誰殺的', (await page.textContent('[data-screen=dead] .by')).length > 5, await page.textContent('[data-screen=dead] .by'));
+  check('死亡畫面不重疊', !(await overlap(page)).length, await overlap(page));
   await armed(page);
   await page.keyboard.press('Space');
   check('空白鍵再來', await state() === 'play' && await page.evaluate(() => __dw.g.kills === 0 && __dw.g.player.hp > 0));
-  check('紀錄有存', await page.evaluate(() => JSON.parse(localStorage['dead-weight-v1']).best.runs) === 1);
+  check('紀錄有存', await page.evaluate(() => JSON.parse(localStorage['dead-weight-v1']).best.runs) === 1, await page.evaluate(() => localStorage['dead-weight-v1']));
 
   // 教學做完就不再出現
   await page.evaluate(() => { __dw.save.tutorial(6, true); __dw.start(); });

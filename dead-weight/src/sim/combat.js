@@ -287,7 +287,7 @@ function staggerPlayer(g) {
 }
 
 /** x,z＝攻擊來源，用來判斷是不是從背後來 */
-export function hurtPlayer(g, dmg, by, x, z, { heavy = false } = {}) {
+export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z } = {}) {
   const p = g.player
   if (p.inv > 0 || p.hp <= 0 || g.phase === 'dead' || g.phase === 'win') return false
   const behind = Math.abs(wrap(angleOf(x - p.x, z - p.z) - p.a)) > Math.PI / 3
@@ -306,7 +306,7 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false } = {}) {
   p.inv = PLAYER.hurtInv
   p.streak = Math.floor(p.streak * 0.7)
   p.flow = 0
-  emit(g, 'hurt', p.x, p.z, { dmg, hp: p.hp })
+  emit(g, 'hurt', p.x, p.z, { dmg, hp: p.hp, sx, sz })
   if (p.hp <= 0) {
     p.act = 'dead'
     p.actT = 0

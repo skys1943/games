@@ -10,8 +10,8 @@ import { emit, rand, shuffle } from './util.js'
  */
 export const WAVES = [
   { groups: [{ bone: 10 }], max: 5, gap: 0.8, hp: 1 },
-  { groups: [{ bone: 4 }, { bone: 3, spear: 2 }, { squad: 1 }, { bone: 4, spear: 2 }, { squad: 1 }], max: 7, gap: 0.65, hp: 1.8, dmg: 1.1, elite: true },
-  { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 9, gap: 0.6, hp: 3.4, thin: 2.2, dmg: 1.2, elite: true },
+  { groups: [{ bone: 4 }, { bone: 3, spear: 2 }, { squad: 1 }, { bone: 4, spear: 2 }, { squad: 1 }], max: 7, gap: 0.65, hp: 1.75, elite: true },
+  { groups: [{ bone: 5, spear: 1 }, { shield: 1 }, { bone: 6, spear: 3 }, { bone: 3, shield: 2, archer: 1 }, { bone: 3, spear: 2, shield: 1, archer: 2 }], max: 9, gap: 0.6, hp: 3.4, thin: 2.1, dmg: 1.05, elite: true },
   { groups: [{ bone: 7, archer: 2 }, { bloat: 1 }, { bone: 12, spear: 3, shield: 3, squad: 2, archer: 5, bloat: 3, fire: 2 }], max: 16, gap: 0.35, hp: 7, thin: 3, dmg: 1.6, pack: 5, elite: true },
   { groups: [{ bone: 18 }, { bone: 36, spear: 4, shield: 4, squad: 3, archer: 7, bloat: 4, fire: 6 }], max: 28, gap: 0.18, hp: 13, thin: 4, dmg: 2, pack: 6 },
 ]

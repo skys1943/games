@@ -118,11 +118,11 @@ export function createHud(root, api) {
       tailKind = kind;
     }
   }
-  /** 順勢的時機：玩家身上與「掃」鈕外圈各一個往內收的環。 */
-  function drawBeat(g, view) {
+  /** 順勢的時機：準星旁與「掃」鈕外圈各一個往內收的環（腳邊的白弧由 view 畫）。 */
+  function drawBeat(g) {
     const p = g.player;
     const open = p.flowT != null && p.act !== 'dead';
-    const tired = !!p.tired;
+    const tired = p.tired > 0.3; // 0～1，剛開始累還不用嚇人
     if (changed('beat', open)) {
       $('#beat').classList.toggle('on', open);
       touchSweep?.classList.toggle('beat', open);
@@ -132,8 +132,8 @@ export function createHud(root, api) {
       document.body.classList.toggle('tired', tired);
     }
     if (!open) return;
-    const at = view.project(p.x, 1, p.z);
-    const size = 1.55 - 0.55 * Math.min(1, p.flowT);
+    const at = api.input.cursor;
+    const size = 1 + 0.55 * Math.min(1, p.flowT);
     $('#beat').style.transform = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) scale(${size.toFixed(3)})`;
     touchSweep?.style.setProperty('--beat', size.toFixed(3));
   }
@@ -286,7 +286,7 @@ export function createHud(root, api) {
       drawChain(g);
       drawYank(g.player);
       drawBoss(g);
-      drawBeat(g, view);
+      drawBeat(g);
       drawTags(g, view, dt);
       if (popT > 0) {
         const at = view.project(g.player.x, 2.3, g.player.z);

@@ -3,7 +3,7 @@
 export const KINDS = {
   bone: { id: 'bone', name: '骨兵', hp: 34, weight: 1, r: 0.42, speed: 3.0, wear: 13, move: '快掃', desc: '掛在尾端：掃得特別快。' },
   spear: { id: 'spear', name: '槍兵', hp: 40, weight: 1, r: 0.42, speed: 3.1, wear: 11, move: '掃更遠，砸地變長刺', desc: '掛在尾端：掃得更遠，砸地變成貫穿整排的長刺，能破盾。' },
-  shield: { id: 'shield', name: '盾兵', hp: 60, weight: 1.6, r: 0.5, speed: 2.1, wear: 18, move: '掃到就拍飛', desc: '掛在尾端：把人拍飛去撞牆，盾牌彈不開你，還會從背後替你擋一次。' },
+  shield: { id: 'shield', name: '盾兵', hp: 60, weight: 1.6, r: 0.5, speed: 2.1, wear: 18, move: '掃到就拍飛', desc: '掛在尾端：把人拍飛去撞牆，也能把箭和飛斧打回去；還會從背後替你擋一次。' },
   archer: { id: 'archer', name: '弓手', hp: 26, weight: 0.8, r: 0.4, speed: 2.9, wear: 9, move: '掃出一排箭', desc: '掛在尾端：掃的時候往外灑箭。擲出去時，箭袋會射向遠處的敵人。' },
   bloat: { id: 'bloat', name: '脹屍', hp: 90, weight: 2.4, r: 0.7, speed: 1.5, wear: 20, move: '慢掃，砸地成毒池', desc: '掛在尾端：掃得慢但很痛，砸地震出毒池。擲出去是一大片毒雲。' },
   fire: { id: 'fire', name: '火祭', hp: 30, weight: 0.8, r: 0.4, speed: 2.7, wear: 6, move: '掃過點燃，砸地爆炸', desc: '掛在尾端：掃到誰，誰就著火；砸地會爆炸。很脆。' },

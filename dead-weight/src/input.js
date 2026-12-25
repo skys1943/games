@@ -27,7 +27,11 @@ export function createInput(canvas, root) {
   // 現在實際按著的東西（不管在哪個畫面）；三選一要等全部放開
   const held = new Set();
   let quietAt = 0;
-  const press = (id) => held.add(id);
+  let pressAt = 0;
+  const press = (id) => {
+    held.add(id);
+    pressAt = performance.now();
+  };
   const lift = (id) => {
     if (held.delete(id)) quietAt = performance.now();
   };
@@ -339,8 +343,12 @@ export function createInput(canvas, root) {
 
   return {
     get mode() { return mode; },
-    /** 手完全放開多久了（毫秒）；還按著就是 0。 */
-    get quiet() { return held.size ? 0 : performance.now() - quietAt; },
+    get cursor() { return mouse; },
+    /** 手完全放開多久了（毫秒）；還按著就是 0。放開的訊號偶爾會漏，三秒沒新動靜就當作放開，免得卡住。 */
+    get quiet() {
+      const now = performance.now();
+      return held.size && now - pressAt < 3000 ? 0 : now - quietAt;
+    },
     read,
     poll,
     reset,

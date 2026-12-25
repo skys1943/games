@@ -23,7 +23,7 @@ function setAct(e, act, dur) { e.act = act; e.actT = 0; e.actDur = dur }
 export function updateBoss(g, e, dt) {
   const p = g.player
   e.toppleCd = Math.max(0, (e.toppleCd || 0) - dt)
-  e.minionT = (e.minionT ?? 9) - dt
+  e.minionT = (e.minionT ?? 5) - dt
   e.chainT = (e.chainT ?? 3) - dt
   if (!e.phase) e.phase = 1
   if (e.phase === 1 && e.hp <= e.hpMax / 2) {
@@ -33,9 +33,13 @@ export function updateBoss(g, e, dt) {
   }
   // 殘兵持續進場，讓你有新的屍體可以掛
   if (e.minionT <= 0 && g.phase === 'play') {
-    e.minionT = e.phase === 2 ? 11 : 13
+    e.minionT = e.phase === 2 ? 9 : 10
     const list = e.phase === 2 ? ['bone', 'bone', 'fire', 'bloat'] : ['bone', 'bone', 'shield', 'fire']
     if (g.enemies.length < 6) for (const k of list) spawnEnemy(g, k, { fromEdge: rand(g) < 0.5, hpMul: k === 'bone' ? 4 : 8, dmgMul: 1.8 })
+  }
+  if (e.disarmed) {
+    e.disarmed = false
+    if (e.act === 'attack') setAct(e, 'stuck', STUCK)
   }
   e.joltCd = Math.max(0, (e.joltCd || 0) - dt)
   if (e.jolted) {

@@ -51,6 +51,9 @@ export function resizeChain(g) {
       const s = move.start[i - 1]
       const extra = nodeDist(i) - nodeDist(i - 1)
       move.start.push({ ...s, r: s.r + extra, dx: s.dx + Math.sin(s.ang) * extra, dz: s.dz + Math.cos(s.ang) * extra })
+      // 出招途中長出來的節點直接落在軌跡上，鏈尾才不會折一下
+      const q = POSES[move.type](move, i, nodeDist(i), chainLength(g))
+      Object.assign(nodes[i], { x: g.player.x + q.x, y: q.y, z: g.player.z + q.z })
     }
   }
   for (let i = 0; i < g.corpses.length; i++) {

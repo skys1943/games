@@ -90,7 +90,7 @@ function mineHit(g, s, ox, oz) {
 
 export function shootPot(g, e, tx, tz) {
   g.shots.push({ id: nextId(g), kind: 'pot', x: e.x, y: 1.4, z: e.z, a: angleOf(tx - e.x, tz - e.z), t: 0, dur: 0.9, sx: e.x, sz: e.z, tx, tz, dmg: 14 * e.dmgMul })
-  addWarn(g, null, { shape: 'circle', x: tx, z: tz, r: 1.7, dur: 0.9 })
+  addWarn(g, null, { shot: g.lastId, shape: 'circle', x: tx, z: tz, r: 1.7, dur: 0.9 })
   emit(g, 'shoot', e.x, e.z, { kind: 'pot' })
 }
 
@@ -99,10 +99,32 @@ export function shootAxe(g, e, a) {
   emit(g, 'shoot', e.x, e.z, { kind: 'axe' })
 }
 
+/** 盾屍當尾端：掃到飛來的箭會打回去，掃到斧頭會打落，頭目當場失衡 */
+function batted(g, s) {
+  const p = g.player
+  if (s.mine || p.tail !== 'shield' || g.chain.move?.type !== 'sweep' || g.chain.speed < 15) return false
+  const reach = s.kind === 'axe' ? 1.5 : 0.9
+  if (!g.corpses.some((c) => segDist(s.x, s.z, c.px, c.pz, c.x, c.z).d < reach)) return false
+  emit(g, 'deflect', s.x, s.z, { id: s.id, kind: s.kind })
+  return true
+}
+
+function batBack(g, s) {
+  if (s.kind === 'arrow') {
+    Object.assign(s, { mine: true, a: s.a + Math.PI, speed: 24, t: 0, dur: 0.8, dmg: 26 * chainPower(g, g.corpses.at(-1)) })
+    return true
+  }
+  const boss = s.kind === 'axe' && g.enemies.find((e) => e.id === s.owner)
+  if (boss) boss.disarmed = true
+  if (s.kind === 'pot') g.warns = g.warns.filter((w) => w.shot !== s.id)
+  return false
+}
+
 export function updateShots(g, dt) {
   const p = g.player
   g.shots = g.shots.filter((s) => {
     const ox = s.x, oz = s.z
+    if ((s.kind !== 'pot' || s.t > s.dur * 0.6) && batted(g, s)) return batBack(g, s)
     s.t += dt
     if (s.kind === 'arrow') {
       s.x += Math.sin(s.a) * s.speed * dt
@@ -142,7 +164,7 @@ export function updateZones(g, dt) {
   g.zones = g.zones.filter((z) => {
     z.t += dt
     if (z.foe) {
-      if (Math.hypot(p.x - z.x, p.z - z.z) < z.r) hurtPlayer(g, 5, z.kind === 'fire' ? 'fire' : 'bloat', p.x + Math.sin(p.a), p.z + Math.cos(p.a))
+      if (Math.hypot(p.x - z.x, p.z - z.z) < z.r) hurtPlayer(g, 5, z.kind === 'fire' ? 'fire' : 'bloat', p.x + Math.sin(p.a), p.z + Math.cos(p.a), { sx: z.x, sz: z.z })
     } else {
       for (const e of g.enemies) {
         if (Math.hypot(e.x - z.x, e.z - z.z) > z.r + e.r * 0.5) continue

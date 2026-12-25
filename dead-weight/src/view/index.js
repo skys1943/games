@@ -79,7 +79,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const pts = new Float32Array(MAXPTS * 3);
   const hist = [];
   for (let i = 0; i < 96; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 });
-  const lastArc = { on: false, px: 0, pz: 0, ang: 0, r0: 0, r1: 0, y0: 0, y1: 0, x0: 0, z0: 0, x1: 0, z1: 0 };
+  const lastArc = { on: false, px: 0, pz: 0, ang: 0, r0: 0, r1: 0, y0: 0, y1: 0, x0: 0, z0: 0, x1: 0, z1: 0, dx: 0, dz: 0, len: 0 };
   let histHead = 0;
   let histLive = 0;
   let heat = 0;
@@ -238,9 +238,9 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     const h = actors.hand;
     const n = curve(c.nodes, h.x, h.y, h.z);
     // 順勢窗口：鏈子由紅轉白，外加一圈收攏的白環，收到腳邊前按下去
-    const win = p.flowT ?? null;
-    const white = win === null ? 0 : 0.35 + 0.65 * (1 - clamp(win, 0, 1));
-    if (win !== null) gfx.add(G.MARK, p.x, p.z, 0, 1.9 + (1 - clamp(win, 0, 1)) * 1.7, 1.9 + (1 - clamp(win, 0, 1)) * 1.7, 0, 0, 3, 2.9, 2.6, 1);
+    const win = p.flowT ?? null; // 剩餘比例：1 剛開窗、0 關窗
+    const white = win === null ? 0 : 0.7 + 0.3 * clamp(win, 0, 1);
+    if (win !== null) warnTop.add(G.MARK, p.x, p.z, 0, 1.9 + clamp(win, 0, 1) * 1.7, 1.9 + clamp(win, 0, 1) * 1.7, 0, 0, 3, 2.9, 2.6, 1);
     const cool = 1 - 0.75 * clamp(p.tired || 0, 0, 1); // 累了，鏈子就暗下去
     links.add(pts, n, (0.12 + heat * 0.5) * cool, (0.10 + heat * 0.95) * cool, 1, white);
     if (heat > 0.08) glowAlong(n, 0.24 + heat * 0.22, heat * 0.3, heat * 0.62);
@@ -270,8 +270,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     shield: { mode: 2, tip: 0.8, inner: 0.75, dur: 0.34, c: [0.75, 0.78, 0.84] },
     archer: { mode: 5, tip: 0.5, inner: 0.9, dur: 0.24, c: [1.0, 0.62, 0.25] },
     bloat: { mode: 4, tip: 0.7, inner: 0.8, dur: 0.42, c: [0.40, 0.52, 0.04] },
-    fire: { mode: 3, tip: 0.8, inner: 0.7, dur: 0.42, c: [2.6, 0.42, 0.02] },
-    butcher: { mode: 6, tip: 1.6, inner: 0.35, dur: 0.44, c: [2.2, 0.36, 0.02] },
+    fire: { mode: 3, tip: 0.8, inner: 0.7, dur: 0.42, c: [2.0, 0.2, 0.01] },
+    butcher: { mode: 6, tip: 1.6, inner: 0.35, dur: 0.44, c: [1.8, 0.19, 0.01] },
   };
 
   function drawTrail(g, dt) {
@@ -295,7 +295,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       // 掃的方向固定，掉幀跳過半圈時也不會繞錯邊
       if (act === 'sweep' && Math.abs(d) > 1.2 && Math.sign(d) === p.side) d -= p.side * Math.PI * 2;
       const polar = act === 'sweep' && Math.abs(d) < 3.6;
-      const steps = L.on ? clamp(polar ? Math.ceil(Math.abs(d) / 0.09) : 3, 1, 42) : 1;
+      const steps = L.on ? clamp(polar ? Math.ceil(Math.abs(d) / 0.09) : 6, 1, 42) : 1;
       for (let i = 1; i <= steps; i++) {
         const k = i / steps;
         const s = hist[histHead];
@@ -308,12 +308,21 @@ export function createView(canvas, { quality = 'mid' } = {}) {
           s.x0 = cx + Math.sin(a) * q0; s.z0 = cz + Math.cos(a) * q0;
           s.x1 = cx + Math.sin(a) * q1; s.z1 = cz + Math.cos(a) * q1;
         } else {
-          const f = L.on ? k : 1;
-          for (const key of ['x0', 'z0', 'x1', 'z1']) s[key] = L.on ? L[key] + (now[key] - L[key]) * f : now[key];
+          // 過肩砸與扯：沿上一段的方向彎過來（二次曲線），掉幀也不折
+          const mx = now.x1 - L.x1, mz = now.z1 - L.z1;
+          const pull = L.on && L.len > 0.01 ? Math.min(1.6, Math.hypot(mx, mz) / L.len) : 0;
+          const b = pull ? k * (1 - k) : 0;
+          s.x0 = L.on ? L.x0 + (now.x0 - L.x0) * k : now.x0;
+          s.z0 = L.on ? L.z0 + (now.z0 - L.z0) * k : now.z0;
+          s.x1 = L.on ? L.x1 + mx * k + (L.dx * pull - mx) * b : now.x1;
+          s.z1 = L.on ? L.z1 + mz * k + (L.dz * pull - mz) * b : now.z1;
         }
         s.y0 = L.on ? L.y0 + (now.y0 - L.y0) * k : now.y0;
         s.y1 = L.on ? L.y1 + (now.y1 - L.y1) * k : now.y1;
       }
+      L.dx = L.on ? now.x1 - L.x1 : 0;
+      L.dz = L.on ? now.z1 - L.z1 : 0;
+      L.len = Math.hypot(L.dx, L.dz);
       Object.assign(L, now, { on: true, px: p.x, pz: p.z, ang, r0, r1 });
     } else if (!fast) {
       L.on = false;
