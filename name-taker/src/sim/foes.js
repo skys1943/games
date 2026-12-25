@@ -55,7 +55,7 @@ export function stepEnemies(g) {
     e.x += e.kx * STEP; e.z += e.kz * STEP; e.kx *= 0.88; e.kz *= 0.88
     if (e.kind === 'bellking') { stepBoss(g, e); confine(g, e, e.r); continue }
     const K = KINDS[e.kind]
-    if (!e.elite && inPit(g, e.x, e.z, e.kx || e.kz ? -0.35 * Math.min(1, hyp(e.kx, e.kz)) : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
+    if (!e.elite && inPit(g, e.x, e.z, hyp(e.kx, e.kz) > 0.5 ? 0.08 - e.r : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
     if (e.downT > 0) { e.downT -= STEP; if (e.downT <= 0) e.shieldUp = true }
     if (e.stun > 0) { e.y = 0; e.stun = Math.max(0, e.stun - STEP); if (e.act !== 'stun') setAct(e, 'stun', e.stun); if (e.stun <= 0) { setAct(e, 'walk', 0); e.cool = 0.4 } confine(g, e, e.r); continue }
     if (e.frozen > 0 && e.act !== 'spawn') { e.y = 0; confine(g, e, e.r); continue } // 凍住：倒數與碎裂在 gear.js
@@ -70,7 +70,7 @@ export function stepEnemies(g) {
       if (e.kind === 'caster') {
         const k = d < 6 ? -1 : d > 9.5 ? 1 : 0
         const to = k > 0 && round ? angTo(e, way) : want
-        const s = to === want ? e.side * 0.5 : 0; vx = Math.sin(to) * k + Math.cos(want) * s; vz = Math.cos(to) * k - Math.sin(want) * s
+        const s = to !== want || (k > 0 && g.arena.bridges.length) ? 0 : e.side * 0.5 // 有谷的房間，追過來時不橫移，免得勾在橋角; vx = Math.sin(to) * k + Math.cos(want) * s; vz = Math.cos(to) * k - Math.sin(want) * s
         for (const r of g.rains) { const q = dist(e, r); if (q < r.r + 1) { vx += ((e.x - r.x) / (q || 1)) * 2; vz += ((e.z - r.z) / (q || 1)) * 2 } }
         if (Math.abs(e.x) > g.arena.hw - 1.5 || Math.abs(e.z) > g.arena.hh - 1.5) { if (rnd(g) < 0.02) e.side *= -1 }
         if (!calm && e.cool <= 0 && d < reach + 3 && ranged < RULES.ranged) { ranged++; begin(g, e, K, T); continue }

@@ -48,6 +48,8 @@ export function confine(g, o, r = 0.5) {
   const A = g.arena
   if (A.pits && A.pits.length && !airborne(g, o)) for (const q of A.pits) {
     if (o.x <= q.x0 - r || o.x >= q.x1 + r || o.z <= q.z0 - r || o.z >= q.z1 + r) continue
+    const nx = o.x - clamp(o.x, q.x0, q.x1), nz = o.z - clamp(o.z, q.z0, q.z1), nd = hyp(nx, nz)
+    if (nd > 1e-9) { if (nd < r) { o.x += (nx / nd) * (r - nd); o.z += (nz / nd) * (r - nd) } continue } // 腳在岸上：沿著谷邊滑，轉角不會勾住
     const up = o.z - (q.z0 - r), dn = q.z1 + r - o.z, lf = q.x0 > -A.hw + 0.1 ? o.x - (q.x0 - r) : 1e9, rt = q.x1 < A.hw - 0.1 ? q.x1 + r - o.x : 1e9
     const m = Math.min(up, dn, lf, rt)
     if (m === up) o.z = q.z0 - r; else if (m === dn) o.z = q.z1 + r; else if (m === lf) o.x = q.x0 - r; else o.x = q.x1 + r
@@ -63,8 +65,8 @@ export function confine(g, o, r = 0.5) {
 export function steer(g, from, to, r = 0.5) {
   let best = null, bd = 1e9
   for (const b of g.arena.bridges || []) {
-    const above = from.z <= b.z0 - r + 0.05, below = from.z >= b.z1 + r - 0.05
-    const cross = above ? to.z > b.z0 : below ? to.z < b.z1 : Math.abs(from.x - b.x) < b.w / 2
+    const above = from.z <= b.z0 - r + 1e-6, below = from.z >= b.z1 + r - 1e-6
+    const cross = above ? to.z > b.z0 : below ? to.z < b.z1 : Math.abs(from.x - b.x) < b.w / 2 && !(from.z <= b.z0 && to.z <= b.z0) && !(from.z >= b.z1 && to.z >= b.z1)
     if (!cross) continue
     const d = above ? b.z0 - from.z : below ? from.z - b.z1 : -1; if (d >= bd) continue
     bd = d
@@ -81,10 +83,10 @@ export function fall(g, e) {
   e.dead = true; dropWarns(g, e.id); g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'fall', e.x, e.z, { id: e.id, kind: e.kind })
 }
-/** 直接搬動敵人（火浪推、拖屍鉤）用這個：進谷就掉下去，回傳 false＝掉了。菁英與頭目不會掉 */
+/** 直接搬動敵人（火浪推、拖屍鉤、灰燼冠）用這個：被弄到谷邊站不住就掉下去，回傳 false＝掉了。菁英與頭目不會掉 */
 export function shove(g, e, dx, dz) {
   e.x += dx; e.z += dz
-  if (!e.elite && e.kind !== 'bellking' && inPit(g, e.x, e.z)) { fall(g, e); return false }
+  if (!e.elite && e.kind !== 'bellking' && inPit(g, e.x, e.z, 0.02 - e.r)) { fall(g, e); return false }
   confine(g, e, e.r); return true
 }
 

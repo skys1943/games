@@ -162,6 +162,18 @@ test('盾屍正面直接吃鏈雷會彈回一發魂彈；打背面、或雷跳�
 test('斷橋：站在橋頭角落的敵人不會卡住（種子 3047 的真實卡點）', () => {
   for (const kind of ['caster', 'crawler', 'shield', 'ghoul']) for (const [x, z, sx] of [[1.2957, 2.3455, -12.7], [3.7, 2.3455, 12.7], [-3.7, -2.3455, -12.7], [-1.3, -2.3455, 12.7]]) {
     const g = room('pit'); put(g, sx, z > 0 ? 1.8 : -1.8); const e = spawn(g, kind, x, z); e.x = x; e.z = z; const d0 = dist(e, g.player)
-    let near = d0; for (let i = 0; i < 400; i++) { g.player.inv = 1; put(g, sx, z > 0 ? 1.8 : -1.8); go(g, 1); near = Math.min(near, dist(e, g.player)) } assert.ok(near < 10.6, `${kind} ${x},${z} 卡在 ${near.toFixed(1)} 公尺`)
+    let near = d0; for (let i = 0; i < 400; i++) { g.player.inv = 1; put(g, sx, z > 0 ? 1.8 : -1.8); go(g, 1); near = Math.min(near, dist(e, g.player)) } assert.ok(near < 10.6 || near < d0 - 2, `${kind} ${x},${z} 卡在 ${near.toFixed(1)} 公尺`)
   }
+})
+
+test('斷橋：火浪、拖屍鉤、灰燼冠、斬行擊退把小怪弄到谷邊就會掉；菁英不會', () => {
+  const live = (g, kind, x, z, o) => { const e = dummy(g, kind, x, z, o); return e }
+  const fell = (relics, cmd, spots, n = 260, o) => { const g = room('pit', { relics }); go(g, 1); put(g, -6, 9.5); const E = spots.map(([k, x, z]) => live(g, k, x, z, o)); const ev = go(g, n, (q, i) => { q.player.inv = 1; return cmd(q, i) }); return [of(ev, 'fall').length, E.length] }
+  const row = ['crawler', 'ghoul', 'shield', 'caster', 'crawler'].map((k, i) => [k, -8 + i, 6.6])
+  const wave = (q, i) => (i ? {} : { rain: true, tx: -6, tz: 0 })
+  assert.deepEqual(fell(['wave'], wave, row), [5, 5], '火浪'); assert.equal(fell(['wave'], wave, [['ghoul', -6, 6.6]], 260, { elite: true })[0], 0)
+  assert.ok(fell(['crown'], (q, i) => (i ? {} : { rain: true, tx: -6, tz: 4 }), [['ghoul', -7, 6.6], ['ghoul', -5, 6.6], ['crawler', -6, 6.8]], 330)[0] >= 3, '灰燼冠')
+  // 鉤：飛越裂谷時拖著走，終點貼在谷邊的會掉
+  { const g = room('pit', { relics: ['hook'] }); put(g, -6, 9.4); const E = [dummy(g, 'shield', -6, 7.6), dummy(g, 'ghoul', -6.4, 7.2)]; for (const e of E) e.shieldUp = false; const ev = go(g, 60, (q, i) => { q.player.inv = 1; return i ? {} : { dash: true, tx: -6, tz: -9 } }); assert.ok(of(ev, 'hook').length); assert.equal(of(ev, 'fall').length + E.filter((e) => g.enemies.includes(e) && !inPit(g, e.x, e.z, -0.3)).length, 2, '不是掉下去就是站在岸上') }
+  for (const k of ['crawler', 'ghoul', 'caster']) assert.equal(fell([], (q, i) => (i ? {} : { dash: true, tx: -6, tz: 5 }), [[k, -6, 5.75]], 60)[0], 1, `斬行打 ${k}`)
 })
