@@ -1,0 +1,249 @@
+// 鏈子：平常是貼地拖行的繩子；出招時改走算好的軌跡，結束後把速度交還給繩子。
+import { CHAIN, PLAYER } from './data.js'
+import { clamp, collideWorld, hasGear, lerp, segDist, smooth, wrap, TAU } from './util.js'
+
+const MAX_ROPE_SPEED = 13
+const ROPE_DRAG = 7
+
+/** 第 i 個節點離手的距離 */
+export const nodeDist = (i) =>
+  i <= CHAIN.baseSegs
+    ? (i * CHAIN.base) / CHAIN.baseSegs
+    : CHAIN.base + ((i - CHAIN.baseSegs) * CHAIN.per) / CHAIN.perSegs
+export const chainLength = (g) => CHAIN.base + CHAIN.per * g.corpses.length
+const nodeCount = (n) => CHAIN.baseSegs + 1 + CHAIN.perSegs * n
+const restY = (s) => lerp(CHAIN.handY, CHAIN.groundY, smooth(s / 1.3))
+
+export function createChain(player) {
+  const nodes = []
+  for (let i = 0; i < nodeCount(0); i++) {
+    const s = nodeDist(i)
+    nodes.push({ x: player.x, y: restY(s), z: player.z - s, vx: 0, vz: 0 })
+  }
+  return { nodes, taut: 1, speed: 0, move: null }
+}
+
+/** 重算總重與上限 */
+export function refreshLoad(g) {
+  const p = g.player
+  p.cap = hasGear(g, 'coffin') ? 1 : PLAYER.baseCap + (hasGear(g, 'long') ? 2 : 0)
+  const k = hasGear(g, 'light') ? 0.5 : 1
+  p.weight = g.corpses.reduce((sum, c) => sum + c.weight * k, 0)
+}
+
+/** 屍體增減後調整節點數；屍體原地滑到新位置，不瞬移 */
+export function resizeChain(g) {
+  const { nodes, move } = g.chain
+  const want = nodeCount(g.corpses.length)
+  while (nodes.length > want) nodes.pop()
+  while (nodes.length < want) {
+    const i = nodes.length
+    const a = nodes[i - 1], b = nodes[i - 2]
+    const d = Math.hypot(a.x - b.x, a.z - b.z) || 1
+    const seg = nodeDist(i) - nodeDist(i - 1)
+    nodes.push({ x: a.x + ((a.x - b.x) / d) * seg, z: a.z + ((a.z - b.z) / d) * seg, y: a.y, vx: a.vx, vz: a.vz })
+    if (move) {
+      const s = move.start[i - 1]
+      const extra = nodeDist(i) - nodeDist(i - 1)
+      move.start.push({ ...s, r: s.r + extra, dx: s.dx + Math.sin(s.ang) * extra, dz: s.dz + Math.cos(s.ang) * extra })
+    }
+  }
+  for (let i = 0; i < g.corpses.length; i++) {
+    const c = g.corpses[i], at = corpseAnchor(g, i)
+    c.ox = c.x - at.x
+    c.oy = c.y - at.y
+    c.oz = c.z - at.z
+    c.slide = c.slideDur = 0.22
+    c.px = c.x
+    c.pz = c.z
+  }
+  refreshLoad(g)
+}
+
+function corpseAnchor(g, i) {
+  const k = CHAIN.baseSegs + CHAIN.perSegs * i + 1
+  const a = g.chain.nodes[k], b = g.chain.nodes[k + 1]
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2, a: Math.atan2(b.x - a.x, b.z - a.z) }
+}
+
+/** 開始一段軌跡。opts: {type,a,side,windup,active,dur} */
+export function startMove(g, opts) {
+  const { nodes } = g.chain
+  const hand = g.player
+  const start = nodes.map((n) => {
+    const dx = n.x - hand.x, dz = n.z - hand.z
+    return { dx, dz, y: n.y, r: Math.hypot(dx, dz), ang: Math.atan2(dx, dz) }
+  })
+  if (opts.type === 'sweep') {
+    // 用「掃向」座標：+半弧是起點，−半弧是終點。沿鏈展開角度，避免相鄰節點往不同邊繞。
+    const half = PLAYER.sweepArc / 2
+    const last = start.length - 1
+    let rel = opts.side * wrap(start[last].ang - opts.a)
+    if (rel < half - Math.PI) rel += TAU
+    start[last].rel = rel
+    for (let i = last - 1; i >= 0; i--) {
+      const raw = opts.side * wrap(start[i].ang - opts.a)
+      start[i].rel = start[i + 1].rel + wrap(raw - start[i + 1].rel)
+    }
+  }
+  g.chain.move = { ...opts, t: 0, start }
+}
+
+export function endMove(g) { g.chain.move = null }
+
+/** 盾牌彈回：鏈子往反方向反彈 */
+export function bounceChain(g) {
+  endMove(g)
+  for (const n of g.chain.nodes) { n.vx = clamp(n.vx * -0.5, -8, 8); n.vz = clamp(n.vz * -0.5, -8, 8) }
+}
+
+function poseSweep(m, i, s, len) {
+  const st = m.start[i], half = PLAYER.sweepArc / 2
+  const lagMax = m.active * 0.24
+  const lag = (s / len) * lagMax
+  const cock = smooth(m.t / m.windup)
+  const v = smooth((m.t - m.windup - lag) / (m.active - lagMax))
+  const rel = lerp(st.rel, half, cock) - PLAYER.sweepArc * v
+  const ang = m.a + m.side * rel
+  const r = lerp(st.r, s, smooth(m.t / (m.windup * 1.5)))
+  return { x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: lerp(st.y, lerp(CHAIN.handY, 0.65, s / len), cock) }
+}
+
+/** 由目前方向舉過頭頂，再落到 aim 方向的地面 */
+function overhead(st, a, s, q) {
+  const e = Math.PI * q
+  const ang = q < 0.5 ? st.ang : a
+  const r = lerp(st.r, s, smooth(q * 2.2)) * Math.abs(Math.cos(e))
+  return { x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: lerp(st.y, restY(s), smooth(q * 2)) + Math.sin(e) * s * 0.72 }
+}
+
+function poseSlam(m, i, s, len) {
+  const lagMax = m.windup * 0.2
+  if (m.back && m.t > m.windup) {
+    const q = clamp((m.t - m.windup - (s / len) * lagMax) / (m.backTime - lagMax), 0, 1)
+    return overhead({ ang: m.a, r: s, y: restY(s) }, m.a + Math.PI, s, q)
+  }
+  const q = clamp((m.t - (s / len) * lagMax) / (m.windup - lagMax), 0, 1)
+  return overhead(m.start[i], m.a, s, Math.pow(q, 1.35))
+}
+
+function poseYank(m, i, s, len) {
+  const st = m.start[i]
+  const lagMax = m.dur * 0.12
+  const u = clamp((m.t - (s / len) * lagMax) / (m.dur - lagMax), 0, 1)
+  const back = 1 - smooth(u / 0.62)
+  const ahead = smooth((u - 0.3) / 0.7) * s
+  return {
+    x: st.dx * back + Math.sin(m.a) * ahead,
+    z: st.dz * back + Math.cos(m.a) * ahead,
+    y: lerp(st.y, restY(s), smooth(u)) + Math.sin(Math.PI * u) * 0.55 * Math.min(1, s),
+  }
+}
+
+const POSES = { sweep: poseSweep, slam: poseSlam, yank: poseYank }
+
+export function updateChain(g, dt) {
+  const { nodes, move } = g.chain
+  const p = g.player
+  const old = nodes.map((n) => ({ x: n.x, z: n.z }))
+  nodes[0].x = p.x
+  nodes[0].z = p.z
+  nodes[0].y = CHAIN.handY
+  if (move) followMove(g, move, dt)
+  else followRope(g, old, dt)
+  for (let i = 0; i < nodes.length; i++) {
+    nodes[i].vx = (nodes[i].x - old[i].x) / dt
+    nodes[i].vz = (nodes[i].z - old[i].z) / dt
+  }
+  const tail = nodes[nodes.length - 1]
+  g.chain.speed = Math.hypot(tail.vx, tail.vz)
+  g.chain.taut = clamp(Math.hypot(tail.x - p.x, tail.z - p.z) / chainLength(g), 0, 1)
+  placeCorpses(g, dt)
+}
+
+function followMove(g, move, dt) {
+  const { nodes } = g.chain
+  const len = chainLength(g)
+  move.t += dt
+  for (let i = 1; i < nodes.length; i++) {
+    const q = POSES[move.type](move, i, nodeDist(i), len)
+    nodes[i].x = g.player.x + q.x
+    nodes[i].z = g.player.z + q.z
+    nodes[i].y = q.y
+  }
+  if (move.t >= move.dur) endMove(g)
+}
+
+function followRope(g, old, dt) {
+  const { nodes } = g.chain
+  const keep = Math.exp(-ROPE_DRAG * dt)
+  for (let i = 1; i < nodes.length; i++) {
+    const n = nodes[i]
+    const sp = Math.hypot(n.vx, n.vz)
+    // 地面摩擦：慢到一定程度就完全停住，不會微抖
+    const k = sp < 0.25 ? 0 : keep * Math.min(1, MAX_ROPE_SPEED / sp)
+    n.x += n.vx * k * dt
+    n.z += n.vz * k * dt
+    n.y += (restY(nodeDist(i)) - n.y) * (1 - Math.exp(-11 * dt))
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i < nodes.length; i++) {
+      const a = nodes[i - 1], n = nodes[i]
+      const seg = nodeDist(i) - nodeDist(i - 1)
+      const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz)
+      if (d > seg) { n.x = a.x + (dx / d) * seg; n.z = a.z + (dz / d) * seg }
+      collideWorld(g, n, 0.22, 0.2)
+    }
+  }
+  // 出招結束後若卡在外圍，單步位移仍有上限
+  for (let i = 1; i < nodes.length; i++) {
+    const n = nodes[i], dx = n.x - old[i].x, dz = n.z - old[i].z, d = Math.hypot(dx, dz)
+    if (d > 0.5) { n.x = old[i].x + (dx / d) * 0.5; n.z = old[i].z + (dz / d) * 0.5 }
+  }
+}
+
+function placeCorpses(g, dt) {
+  for (let i = 0; i < g.corpses.length; i++) {
+    const c = g.corpses[i], at = corpseAnchor(g, i)
+    c.slide = Math.max(0, c.slide - dt)
+    const k = c.slideDur > 0 ? smooth(c.slide / c.slideDur) : 0
+    c.px = c.x
+    c.pz = c.z
+    c.x = at.x + c.ox * k
+    c.y = at.y + c.oy * k + Math.sin(Math.PI * k) * 0.5 * (c.flying ? 1 : 0)
+    c.z = at.z + c.oz * k
+    if (k === 0) c.flying = false
+    c.vx = (c.x - c.px) / dt
+    c.vz = (c.z - c.pz) / dt
+    c.speed = Math.hypot(c.vx, c.vz)
+    c.a = at.a
+    c.roll = (c.roll + c.speed * dt * (g.chain.move ? 0.9 : 0.25)) % TAU
+    c.fresh = Math.max(0, c.fresh - dt)
+  }
+}
+
+/** 斬擊線碰到鏈子的第一個節點；沒有就回傳 -1 */
+export function chainCrossing(g, ax, az, bx, bz, halfWidth) {
+  const { nodes } = g.chain
+  for (let i = 1; i < nodes.length; i++) {
+    if (nodes[i].y < 1.6 && segDist(nodes[i].x, nodes[i].z, ax, az, bx, bz).d < halfWidth) return i
+  }
+  return -1
+}
+
+/** 滿扯預覽：把最尾端屍體的路線先算一遍 */
+export function previewYank(g, dir) {
+  const { nodes } = g.chain
+  const i = nodes.length - 2, n = nodes[i], p = g.player
+  const len = chainLength(g), s = nodeDist(i), dur = PLAYER.yankChain
+  const start = []
+  start[i] = { dx: n.x - p.x, dz: n.z - p.z, y: n.y }
+  const points = []
+  for (let k = 0; k <= 10; k++) {
+    const t = (dur * k) / 10
+    const run = Math.min(1, t / PLAYER.yankTime) * PLAYER.yankDist
+    const q = poseYank({ start, dur, a: dir, t }, i, s, len)
+    points.push({ x: p.x + Math.sin(dir) * run + q.x, z: p.z + Math.cos(dir) * run + q.z })
+  }
+  return { points, w: CHAIN.bodyR * 2 }
+}

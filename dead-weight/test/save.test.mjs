@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSave, normalize, defaults, KEY, BAD_KEY } from '../src/save.js';
+import { createTutorial, STEPS } from '../src/ui/tutorial.js';
+
+const memory = (init = {}) => {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), m };
+};
+
+test('沒有存檔時用預設值', () => {
+  const s = createSave(memory());
+  assert.deepEqual(s.data, defaults());
+  assert.equal(s.recovered, false);
+});
+
+test('設定寫入後重開還在', () => {
+  const st = memory();
+  const s = createSave(st);
+  s.setting('music', 0.2);
+  s.setting('flash', false);
+  s.setting('quality', 'low');
+  const again = createSave(st).data.settings;
+  assert.equal(again.music, 0.2);
+  assert.equal(again.flash, false);
+  assert.equal(again.quality, 'low');
+});
+
+test('壞檔會備份，不當機', () => {
+  for (const bad of ['{壞掉', 'null', '[]', '3', '{"settings":{}}']) {
+    const st = memory({ [KEY]: bad });
+    const s = createSave(st);
+    assert.deepEqual(s.data, defaults());
+    assert.equal(s.recovered, true);
+    assert.equal(st.m.get(BAD_KEY), bad);
+  }
+});
+
+test('比較新的版本先備份，再讀看得懂的欄位', () => {
+  const st = memory({ [KEY]: JSON.stringify({ v: 9, best: { kills: 77 }, extra: 1 }) });
+  const s = createSave(st);
+  assert.equal(s.data.best.kills, 77);
+  assert.equal(s.data.v, 1);
+  assert.ok(st.m.has(BAD_KEY));
+});
+
+test('數值超出範圍或型別錯誤會被修正', () => {
+  const d = normalize({
+    v: 1,
+    settings: { master: 9, music: -3, sfx: 'x', shake: NaN, flash: 'no', quality: 'ultra' },
+    best: { kills: 'many', hit: 12 },
+    seen: { kinds: { bone: 3, spear: 'x' }, gear: [] },
+  });
+  assert.equal(d.settings.master, 1);
+  assert.equal(d.settings.music, 0);
+  assert.equal(d.settings.sfx, 0.9);
+  assert.equal(d.settings.shake, 1);
+  assert.equal(d.settings.flash, true);
+  assert.equal(d.settings.quality, 'auto');
+  assert.deepEqual(d.best, { runs: 0, wins: 0, wave: 0, kills: 0, hit: 12, time: 0 });
+  assert.deepEqual(d.seen.kinds, { bone: 3 });
+});
+
+test('最佳紀錄只往上，過關時間只往下', () => {
+  const s = createSave(memory());
+  assert.deepEqual(s.finish({ wave: 3, kills: 20, hit: 90 }), ['wave', 'kills', 'hit']);
+  assert.deepEqual(s.finish({ wave: 2, kills: 25, hit: 50 }), ['kills']);
+  assert.ok(s.finish({ wave: 6, kills: 60, hit: 200, time: 300, win: true }).includes('time'));
+  assert.ok(!s.finish({ time: 400, win: true }).includes('time'));
+  assert.deepEqual(s.data.best, { runs: 4, wins: 2, wave: 6, kills: 60, hit: 200, time: 300 });
+});
+
+test('見過的東西會記下來', () => {
+  const st = memory();
+  const s = createSave(st);
+  assert.equal(s.see('kinds', 'bone'), true);
+  assert.equal(s.see('kinds', 'bone'), false);
+  s.see('gear', 'x');
+  s.write();
+  assert.deepEqual(createSave(st).data.seen, { kinds: { bone: 2 }, relics: {}, gear: { x: 1 } });
+});
+
+test('存不進去（無痕模式、空間滿）不當機', () => {
+  const s = createSave({ getItem() { throw new Error('no'); }, setItem() { throw new Error('full'); } });
+  assert.equal(s.setting('sfx', 0.1), 0.1);
+  assert.equal(s.writable, false);
+  assert.equal(createSave(undefined).setting('sfx', 0.3), 0.3);
+});
+
+const world = (x = 0, corpses = 1) => ({ player: { x, z: 0 }, corpses: Array(corpses).fill({}) });
+
+test('教學依序走，做到才換下一句', () => {
+  const log = [];
+  const t = createTutorial({ step: 0, done: false }, (step, done) => log.push([step, done]));
+  assert.equal(t.current.id, 'move');
+  t.update(world(0), [], 0.1);
+  t.update(world(0), [{ type: 'sweep' }, { type: 'hurl' }], 5);
+  assert.equal(t.current.id, 'move', '還沒走就不換');
+  for (let i = 1; i <= 8; i++) t.update(world(i * 0.5), [], 0.2);
+  t.update(world(4), [], 1);
+  assert.equal(t.current.id, 'sweep');
+  const act = (events, corpses = 1) => {
+    t.update(world(4, corpses), events, 0.1);
+    t.update(world(4, corpses), [], 2);
+  };
+  act([{ type: 'sweep' }]);
+  assert.equal(t.current.id, 'hook');
+  act([], 1);
+  assert.equal(t.current.id, 'hook');
+  act([{ type: 'hook' }], 2);
+  assert.equal(t.current.id, 'yank');
+  act([{ type: 'yank', full: false }], 2);
+  assert.equal(t.current.id, 'yank', '空扯不算學會');
+  act([{ type: 'yank', full: true }], 2);
+  assert.equal(t.current.id, 'hurl');
+  act([{ type: 'hurl' }], 1);
+  assert.equal(t.current, null);
+  assert.deepEqual(log.at(-1), [STEPS.length, true]);
+});
+
+test('教學做完就不再出現，做一半會接著', () => {
+  assert.equal(createTutorial({ step: 0, done: true }, () => {}).current, null);
+  assert.equal(createTutorial({ step: 3, done: false }, () => {}).current.id, 'yank');
+  assert.equal(createTutorial({ step: 99, done: false }, () => {}).current, null);
+});

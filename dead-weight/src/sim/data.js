@@ -1,0 +1,50 @@
+// 所有名稱、說明與可調數值。數值集中在這裡，方便平衡。
+
+export const KINDS = {
+  bone: { id: 'bone', name: '骨兵', hp: 34, weight: 1, r: 0.42, speed: 3.0, wear: 13, desc: '隨手可得的一具。甩起來剛剛好。' },
+  spear: { id: 'spear', name: '槍兵', hp: 40, weight: 1, r: 0.42, speed: 3.1, wear: 11, desc: '掛在鏈尾時，多刺出 1.4 公尺。' },
+  shield: { id: 'shield', name: '盾兵', hp: 60, weight: 1.6, r: 0.5, speed: 2.1, wear: 18, desc: '掛著時，從背後替你擋一次。' },
+  archer: { id: 'archer', name: '弓手', hp: 26, weight: 0.8, r: 0.4, speed: 2.9, wear: 9, desc: '很輕。擲出去時，箭袋會炸開。' },
+  bloat: { id: 'bloat', name: '脹屍', hp: 90, weight: 2.4, r: 0.7, speed: 1.5, wear: 20, desc: '很重，沿路滴毒。擲出去是一大片毒雲。' },
+  fire: { id: 'fire', name: '火祭', hp: 30, weight: 0.8, r: 0.4, speed: 2.7, wear: 6, desc: '掃到誰，誰就著火。擲出去大爆炸，但很脆。' },
+  butcher: { id: 'butcher', name: '砍鏈人', hp: 2600, weight: 5, r: 1.15, speed: 2.5, wear: 999, desc: '他砍過很多條鏈子。現在輪到他被拖著走。' },
+}
+
+export const RELICS = {
+  guillotine: { id: 'guillotine', name: '斷頭閘', kind: 'bone', holder: '監斬官 烏剌', desc: '砸地的尾端範圍加倍，並處決血量兩成以下的敵人。' },
+  emberspear: { id: 'emberspear', name: '燃燼長槍', kind: 'spear', holder: '守灰人 葛燼', desc: '掃過的弧線留下 2 秒火牆。' },
+  soulsickle: { id: 'soulsickle', name: '回魂鐮', kind: 'bone', holder: '收魂的 莫歸', desc: '擲出去會飛回來，重新接上鏈。' },
+}
+
+export const GEAR = {
+  barbs: { id: 'barbs', slot: 'chain', name: '倒刺鏈', desc: '掃過的活人可能被鉤住 1.2 秒，跟著一起甩。' },
+  redhot: { id: 'redhot', slot: 'chain', name: '燒紅鏈', desc: '鏈身也會傷人，並點燃碰到的敵人。' },
+  long: { id: 'long', slot: 'chain', name: '長鏈', desc: '上限多 2 具，但掃得比較慢。' },
+  freshhook: { id: 'freshhook', slot: 'hook', name: '收屍鉤', desc: '剛鉤上的屍體「新鮮」3 秒，傷害變成 2 倍。' },
+  rebound: { id: 'rebound', slot: 'hook', name: '回手鉤', desc: '滿扯打中 3 人以上，扯立刻可以再用。' },
+  greedy: { id: 'greedy', slot: 'hook', name: '貪鉤', desc: '鏈子滿了也照鉤，把最前面那具擠碎爆炸。' },
+  coffin: { id: 'coffin', slot: 'shackle', name: '空棺', desc: '只能掛 1 具，但傷害 4 倍，永遠砸不碎。' },
+  twin: { id: 'twin', slot: 'shackle', name: '雙頭枷', desc: '砸地時，前後各砸一次。' },
+  light: { id: 'light', slot: 'shackle', name: '輕骨枷', desc: '屍體重量減半、碎得更快，碎裂範圍加倍。' },
+}
+
+export const ARENA = { hw: 17, hh: 12 }
+
+export const PLAYER = {
+  r: 0.4, hp: 100, speed: 5.4, accel: 75, baseCap: 4,
+  slowPerWeight: 0.04, slowMax: 0.25,
+  buffer: 0.15, comboWindow: 0.55,
+  sweepArc: (170 * Math.PI) / 180,
+  yankDist: 4.4, yankTime: 0.2, yankInv: 0.25, yankCd: 0.85, yankChain: 0.34, fullTaut: 0.6,
+  hurlTime: 0.3, hurlRange: 7.5, hurlMax: 10.5, hurlFlight: 0.42,
+  hurtInv: 0.55, waveHeal: 22,
+}
+
+export const CHAIN = { base: 1.7, per: 1.05, baseSegs: 5, perSegs: 3, handY: 1.0, groundY: 0.12, bodyR: 0.55 }
+
+export const DAMAGE = {
+  sweep: 13, slam: 27, yank: 17, yankMul: 2, inner: 0.5, crumble: 16, crumbleR: 1.5, crush: 7,
+  slamHalfWidth: 1.0, hookRange: 6.5, looseTime: 12, burn: 7, poison: 6, stuckMul: 1.5,
+}
+
+export const MAX_ATTACKERS = 3

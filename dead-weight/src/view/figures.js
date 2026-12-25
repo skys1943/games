@@ -1,0 +1,224 @@
+// 人形批次。每種人一個實例網格，骨頭矩陣寫進一張浮點貼圖，由頂點著色器讀。
+// 40 個人只花「出現的種類數」次繪製（影子再一倍）。
+import * as THREE from 'three';
+import { MODELS, DIMS, B, BONES } from './bodies.js';
+
+export const POSE_LEN = 54; // 16 骨 × 3 角度 + 位移 3 + 傾倒 3
+const TEXW = BONES * 3 + 2;
+const ROWS = 224;
+const CAP = { player: 2, butcher: 3, arrow: 40, pot: 16, axe: 2, hook: 8, guillotine: 8, emberspear: 8, soulscythe: 8 };
+
+const COMMON = /* glsl */ `
+attribute vec4 aCol; attribute vec3 aBone; attribute float aRow;
+uniform highp sampler2D uBones;
+mat4 boneAt(float bf){
+  int r = int(aRow + 0.5); int c = int(bf + 0.5) * 3;
+  vec4 a = texelFetch(uBones, ivec2(c, r), 0);
+  vec4 b = texelFetch(uBones, ivec2(c + 1, r), 0);
+  vec4 d = texelFetch(uBones, ivec2(c + 2, r), 0);
+  return transpose(mat4(a, b, d, vec4(0.0, 0.0, 0.0, 1.0)));
+}
+mat4 skinM(){
+  mat4 m = boneAt(aBone.x);
+  if (aBone.z > 0.003) { mat4 n = boneAt(aBone.y); m = m * (1.0 - aBone.z) + n * aBone.z; }
+  return m;
+}
+`;
+
+export function mulTR(out, o, p, po, tx, ty, tz, rx, ry, rz) {
+  const cx = Math.cos(rx), sx = Math.sin(rx);
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cz = Math.cos(rz), sz = Math.sin(rz);
+  const a0 = cy * cz + sy * sx * sz, a1 = -cy * sz + sy * sx * cz, a2 = sy * cx;
+  const b0 = cx * sz, b1 = cx * cz, b2 = -sx;
+  const c0 = -sy * cz + cy * sx * sz, c1 = sy * sz + cy * sx * cz, c2 = cy * cx;
+  for (let i = 0; i < 3; i++) {
+    const q = po + i * 4, w = o + i * 4;
+    const p0 = p[q], p1 = p[q + 1], p2 = p[q + 2], p3 = p[q + 3];
+    out[w] = p0 * a0 + p1 * b0 + p2 * c0;
+    out[w + 1] = p0 * a1 + p1 * b1 + p2 * c1;
+    out[w + 2] = p0 * a2 + p1 * b2 + p2 * c2;
+    out[w + 3] = p0 * tx + p1 * ty + p2 * tz + p3;
+  }
+}
+
+export function planarShadowMaterial(vertexHead, positionCode, uniforms) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uSun: { value: null }, ...uniforms },
+    vertexShader: `${vertexHead}
+uniform vec3 uSun;
+void main(){
+  ${positionCode}
+  p.y = max(p.y, 0.0);
+  p.xz -= uSun.xz / uSun.y * p.y;
+  p.y = 0.03;
+  gl_Position = projectionMatrix * viewMatrix * p;
+}`,
+    fragmentShader: 'void main(){ gl_FragColor = vec4(0.05, 0.05, 0.07, 0.62); }',
+    transparent: true, depthWrite: false,
+    stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp,
+    side: THREE.DoubleSide,
+  });
+}
+
+export class Figures {
+  constructor(scene, sun) {
+    this.data = new Float32Array(TEXW * ROWS * 4);
+    this.tex = new THREE.DataTexture(this.data, TEXW, ROWS, THREE.RGBAFormat, THREE.FloatType);
+    this.tex.needsUpdate = true;
+    this.uni = { uBones: { value: this.tex }, uRim: { value: new THREE.Color(0xcfd2da) } };
+    this.mat = this.makeMaterial();
+    this.depth = this.makeDepth();
+    this.planar = planarShadowMaterial(COMMON, 'vec4 p = skinM() * vec4(position, 1.0);', this.uni);
+    this.planar.uniforms.uSun.value = sun;
+    this.groups = {};
+    this.rows = 0;
+    this.root = new Float32Array(12);
+    for (const k of Object.keys(MODELS)) {
+      const m = MODELS[k]();
+      const geo = m.build(true);
+      const cap = CAP[k] || 56;
+      const attr = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aRow', attr);
+      geo.instanceCount = 0;
+      const mesh = new THREE.Mesh(geo, this.mat);
+      mesh.frustumCulled = false;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.customDepthMaterial = this.depth;
+      mesh.visible = false;
+      const flat = new THREE.Mesh(geo, this.planar);
+      flat.frustumCulled = false;
+      flat.visible = false;
+      flat.renderOrder = 2;
+      scene.add(mesh, flat);
+      this.groups[k] = { mesh, flat, attr, cap, n: 0, tris: m.tris };
+    }
+    this.flatShadows = false;
+  }
+
+  makeMaterial() {
+    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    mat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.uni);
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\n${COMMON}
+varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying float vLife;`)
+        .replace('#include <beginnormal_vertex>', `mat4 bm = skinM();
+vec3 objectNormal = normalize(mat3(bm) * normal);
+vec4 fx = texelFetch(uBones, ivec2(${BONES * 3}, int(aRow + 0.5)), 0);
+vec4 fc = texelFetch(uBones, ivec2(${BONES * 3 + 1}, int(aRow + 0.5)), 0);
+vCol = aCol.rgb * fc.a; vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
+if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
+else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
+else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * 2.4, h * h * 0.6 + max(0.0, h - 0.72) * 1.2, max(0.0, h - 0.8) * 0.6); }
+vEm += fc.rgb * 0.10 * step(0.001, fc.r + fc.g + fc.b);`)
+        .replace('#include <begin_vertex>', 'vec3 transformed = (bm * vec4(position, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>
+uniform vec3 uRim; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx;`)
+        .replace('#include <color_fragment>', `diffuseColor.rgb *= vCol;
+if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`)
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm;')
+        .replace('#include <opaque_fragment>', `float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
+outgoingLight += uRim * fr * (0.15 + 0.85 * clamp(normal.y * 0.7 + 0.3, 0.0, 1.0)) * 0.34;
+outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
+#include <opaque_fragment>`);
+    };
+    return mat;
+  }
+
+  makeDepth() {
+    const mat = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+    mat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.uni);
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\n${COMMON}`)
+        .replace('#include <begin_vertex>', 'vec3 transformed = (skinM() * vec4(position, 1.0)).xyz;');
+    };
+    return mat;
+  }
+
+  setPlanar(on) {
+    this.flatShadows = on;
+  }
+
+  begin() {
+    this.rows = 0;
+    for (const k in this.groups) this.groups[k].n = 0;
+  }
+
+  alloc(kind) {
+    const g = this.groups[kind];
+    if (!g || g.n >= g.cap || this.rows >= ROWS) return -1;
+    const row = this.rows++;
+    g.attr.array[g.n++] = row;
+    return row * TEXW * 4;
+  }
+
+  // fx: {flash, heat, life, alpha, r, g, b, tint}
+  params(o, fx) {
+    const d = this.data;
+    const q = o + BONES * 12;
+    d[q] = fx.flash; d[q + 1] = fx.heat; d[q + 2] = fx.life; d[q + 3] = fx.alpha;
+    d[q + 4] = fx.r; d[q + 5] = fx.g; d[q + 6] = fx.b; d[q + 7] = fx.tint;
+  }
+
+  // 根矩陣（骨盆位置）M 由呼叫端給；寫完回傳資料位移，讓外面讀手的位置
+  human(kind, M, pose, fx) {
+    const o = this.alloc(kind);
+    if (o < 0) return -1;
+    const d = this.data;
+    const D = DIMS[kind];
+    const s = pose;
+    const at = (b) => o + b * 12;
+    const j = (b, par, x, y, z) => mulTR(d, at(b), d, at(par), x, y, z, s[b * 3], s[b * 3 + 1], s[b * 3 + 2]);
+    mulTR(d, at(0), M, 0, s[48], s[49], s[50], s[0], s[1], s[2]);
+    j(B.CHEST, 0, 0, 0.08, 0);
+    j(B.HEAD, B.CHEST, 0, D.torso + 0.05, 0.02);
+    j(B.UAL, B.CHEST, D.sh, D.torso - 0.06, 0);
+    j(B.LAL, B.UAL, 0, -D.arm1, 0);
+    j(B.UAR, B.CHEST, -D.sh, D.torso - 0.06, 0);
+    j(B.LAR, B.UAR, 0, -D.arm1, 0);
+    j(B.ULL, 0, D.hip, 0, 0);
+    j(B.LLL, B.ULL, 0, -D.leg1, 0);
+    j(B.ULR, 0, -D.hip, 0, 0);
+    j(B.LLR, B.ULR, 0, -D.leg1, 0);
+    j(B.CAPE, B.CHEST, 0, D.torso - 0.02, -0.1);
+    j(B.CAPE2, B.CAPE, 0, -0.5, 0);
+    j(B.WEAPON, B.LAR, 0, -D.arm2 - 0.04, 0.01);
+    j(B.OFF, B.LAL, 0, -D.arm2 - 0.02, 0.02);
+    j(B.SKIRT, 0, 0, 0, 0);
+    this.params(o, fx);
+    return o;
+  }
+
+  hideBone(o, b) {
+    this.data.fill(0, o + b * 12, o + b * 12 + 12);
+  }
+
+  copyBone(o, b, out) {
+    for (let i = 0; i < 12; i++) out[i] = this.data[o + b * 12 + i];
+    return out;
+  }
+
+  object(kind, M, fx) {
+    const o = this.alloc(kind);
+    if (o < 0) return;
+    this.data.set(M, o);
+    this.params(o, fx);
+  }
+
+  end() {
+    this.tex.needsUpdate = true;
+    for (const k in this.groups) {
+      const g = this.groups[k];
+      const on = g.n > 0;
+      g.mesh.visible = on;
+      g.flat.visible = on && this.flatShadows;
+      g.mesh.geometry.instanceCount = g.n;
+      if (on) g.attr.needsUpdate = true;
+    }
+  }
+}
