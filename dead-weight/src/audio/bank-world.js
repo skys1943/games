@@ -88,6 +88,7 @@ export const worldOne = {
     return add(b, shape(filter(noise(0.3, r), 'bp', (p) => 2600 - 1900 * p, 1.5), (p) => (1 - p) ** 2), 0.5, 0.04);
   },
   scream: (r) => shape(throat(1.5, r, (p) => 290 * (1 - 0.55 * p), [[720, 5, 1], [1240, 6, 0.8], [2700, 6, 0.4]], 0.05), (p) => Math.min(1, p * 15) * (1 - p) ** 0.8),
+  snare: (r) => add(decay(filter(noise(0.22, r), 'bp', 2600, 0.5), 0, 0.035), sweep(0.22, 260, 175, 0.02, 0.03), 0.6),
   // ---- 環境點綴 ----
   crow(r) {
     const b = buf(1.5);

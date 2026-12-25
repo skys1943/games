@@ -3,12 +3,12 @@ import { rng } from './dsp.js';
 
 // beds：[音色, 音量, 速度]；events：[招式, 最短間隔, 最長間隔]
 export const PLACES = {
-  ash: { beds: [['wind', 0.3, 1], ['sand', 0.13, 1]], events: [['gust', 5, 11], ['farChain', 9, 18]] },
+  ash: { beds: [['wind', 0.2, 1], ['sand', 0.1, 1]], events: [['gust', 5, 11], ['farChain', 9, 18]] },
   cage: { beds: [['wind', 0.13, 0.62], ['hollow', 0.05, 1.3]], events: [['cageSwing', 1.6, 3.6], ['farChain', 5, 12]] },
   gallows: { beds: [['wind', 0.2, 0.85]], events: [['rope', 1.3, 3.2], ['crow', 6, 14]] },
-  firepit: { beds: [['flame', 0.5, 0.85], ['drag', 0.13, 0.5]], events: [['lava', 0.7, 2.2], ['flare', 5, 11]] },
-  well: { beds: [['hollow', 0.17, 1]], events: [['drops', 1.8, 4.5], ['answer', 8, 16]] },
-  block: { beds: [['crowd', 0.26, 0.9], ['wind', 0.09, 0.55]], events: [['farDrum', 5, 9], ['gasps', 8, 17]] },
+  firepit: { beds: [['flame', 0.27, 0.85], ['drag', 0.07, 0.5]], events: [['lava', 0.7, 2.2], ['flare', 5, 11]] },
+  well: { beds: [['hollow', 0.12, 1]], events: [['drops', 1.8, 4.5], ['answer', 8, 16]] },
+  block: { beds: [['crowd', 0.17, 0.9], ['wind', 0.09, 0.55]], events: [['farDrum', 5, 9], ['gasps', 8, 17]] },
 };
 
 export function createAmbience(mix, loops, seed = 3) {
@@ -28,25 +28,25 @@ export function createAmbience(mix, loops, seed = 3) {
     gust: () => say('ignite', far(0.16), { rate: 0.3 + r() * 0.1, lp: 900 }),
     farChain: () => say('slack', far(0.12), { rate: 0.8 + r() * 0.3, lp: 1800 }),
     cageSwing() {
-      const out = far(0.3);
+      const out = far(0.2);
       const k = 0.7 + r() * 0.5;
       say('swing', out, { rate: k });
       say('swing', out, { rate: k * 0.86, gain: 0.7, t: ctx.currentTime + 1.05 / k }); // 晃回來
       if (r() < 0.4) say('clink4', out, { rate: 0.6, gain: 0.5, t: ctx.currentTime + 0.5 });
     },
     rope() {
-      const out = far(0.42, undefined, 0.35);
+      const out = far(0.36, undefined, 0.35);
       const k = 0.7 + r() * 0.4;
       say('creak', out, { rate: k });
       say('creak', out, { rate: k * 1.18, gain: 0.7, t: ctx.currentTime + 1 / k });
     },
     crow: () => say('crow', far(0.13), { rate: 0.85 + r() * 0.3, lp: 3200 }),
-    lava: () => say('bubble', far(0.3, undefined, 0.3), { rate: 0.6 + r() * 0.7 }),
+    lava: () => say('bubble', far(0.17, undefined, 0.3), { rate: 0.6 + r() * 0.7 }),
     flare: () => say('ignite', far(0.24), { rate: 0.55 + r() * 0.3 }),
-    drops: () => echo('drip', far(0.3), { gain: 1, rate: 0.7 + r() * 0.5 }, 4, 0.31),
+    drops: () => echo('drip', far(0.2), { gain: 1, rate: 0.7 + r() * 0.5 }, 4, 0.31),
     answer: () => echo('groan', far(0.22), { gain: 1, rate: 0.55 + r() * 0.15 }, 4, 0.62),
     farDrum() {
-      const out = far(0.3, 0);
+      const out = far(0.2, 0);
       for (const d of [0, 0.5]) say('taiko', out, { rate: 0.62, lp: 500, t: ctx.currentTime + d });
     },
     gasps() {
@@ -63,7 +63,7 @@ export function createAmbience(mix, loops, seed = 3) {
   }
 
   return {
-    /** volume：戰鬥中 1，清場後 1.5，標題與暫停更小。 */
+    /** volume：戰鬥中 1，清場後 1.35，標題與暫停更小。 */
     update(theme, volume) {
       enter(PLACES[theme] ? theme : null);
       level = volume;

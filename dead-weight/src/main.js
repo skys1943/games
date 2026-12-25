@@ -72,10 +72,16 @@ async function main() {
   let pending = []; // 還沒交給畫面的事件
 
   const audio = createAudio();
+  let ui = null;
   const api = {
     save,
     input,
     data: { GEAR, KINDS, RELICS },
+    /** 換畫面時決定底圖：標題清楚，標題底下的頁、開場與勝利用調暗的，戰鬥與死亡讓出 3D。 */
+    backdrop() {
+      const now = ui?.screens.current;
+      ui?.key.show(now === 'title' ? 'title' : state === 'title' || state === 'story' || state === 'win' ? 'dim' : 'off');
+    },
     gesture: () => audio.unlock(),
     sound: (type) => audio.event({ type }, g),
     /** 有場景的正式模式；規則還沒接上時是五波模式，墓窖與重數先不顯示。 */
@@ -112,7 +118,7 @@ async function main() {
   };
 
   await progress(0.35, '磨鉤子');
-  const ui = createUI(root, api);
+  ui = createUI(root, api);
   await progress(0.55, '點火');
 
   /* ---------- 畫質 ---------- */
@@ -138,7 +144,9 @@ async function main() {
     const w = innerWidth;
     const h = innerHeight;
     const scale = save.data.settings.quality === 'auto' ? auto.scale : 1;
-    view.resize(w, h, Math.min(devicePixelRatio || 1, DPR[quality]) * scale);
+    // 標題蓋著主視覺，3D 只是在後面暖機，用很小的畫布就好
+    if (state === 'title') view.resize(160, 90, 1);
+    else view.resize(w, h, Math.min(devicePixelRatio || 1, DPR[quality]) * scale);
     const portrait = input.mode === 'touch' && h > w;
     document.body.classList.toggle('portrait', portrait);
     if (portrait) pause();
@@ -208,11 +216,13 @@ async function main() {
   }
   function toTitle() {
     save.write();
+    warm = WARM; // 玩過一場就不用再暖機
     g = createGame({ seed: 7 });
     pending = [];
     ui.hud.reset();
     setState('title');
     ui.screens.show('title');
+    resize();
     audio.scene('title');
   }
   function pause(page = 'pause') {
@@ -330,6 +340,18 @@ async function main() {
     }
   }
 
+  /* ---------- 標題暖機 ---------- */
+  // 標題不畫 3D。只在剛開的時候，用小畫布在主視覺後面把模型建好、著色器編好，按開始才不會卡。
+  const WARM = 130;
+  let warm = 0;
+  function warmUp(dt) {
+    if (warm >= WARM) return;
+    warm += 1;
+    // 前段走 view 的標題流程（它會一格補一個模型，再背景編譯）；最後幾格真的畫第一處
+    if (warm < WARM - 3) draw(dt);
+    else view.render(g, [], dt, { alpha: 1, menu: false, shake: 0, flash: false, numbers: false });
+  }
+
   /* ---------- 迴圈 ---------- */
   const debug = DEBUG && document.body.appendChild(Object.assign(document.createElement('div'), { id: 'debug' }));
   const meter = { t: 0, n: 0, sim: 0 };
@@ -373,7 +395,10 @@ async function main() {
       }
     }
     // 暫停時畫面不動，偶爾重畫就好
-    if (state !== 'story' && (state !== 'pause' || frame % 20 === 0)) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
+    if (state === 'title') {
+      ui.key.update(now / 1000, input.cursor);
+      warmUp(Math.min(dt, 0.1));
+    } else if (state !== 'story' && state !== 'win' && (state !== 'pause' || frame % 20 === 0)) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
     if (state !== 'title') {
       ui.hud.update(g, view, state === 'play' ? dt : 0);
       ui.hud.lesson(tutorial, g);
@@ -425,7 +450,6 @@ async function main() {
   applySettings();
   resize();
   ui.screens.show('title');
-  draw(0.016);
   await Promise.race([document.fonts?.ready, new Promise((done) => setTimeout(done, 1500))]);
   await progress(1, '走吧');
   audio.scene('title');

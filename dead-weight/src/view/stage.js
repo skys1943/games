@@ -1,5 +1,6 @@
 // 場景的動態部分：可破壞物、門、井與火溝、掉落裝備、吊屍搖晃、鳥、旗、碎片、墜落。
 import * as THREE from 'three';
+import { SAFE } from './safe.js';
 import { mulTR } from './figures.js';
 import { DIMS } from './bodies.js';
 import { poseLimp } from './anim.js';
@@ -27,16 +28,16 @@ function makePit() {
     uniforms: u, depthWrite: false,
     vertexShader: 'varying vec3 w; void main(){ vec4 q = modelMatrix * vec4(position, 1.0); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }',
     // 視線與井壁求交，畫出真的深度
-    fragmentShader: `varying vec3 w; uniform vec3 c; uniform vec3 sun;
+    fragmentShader: SAFE + `varying vec3 w; uniform vec3 c; uniform vec3 sun;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
-void main(){ vec3 d = normalize(w - cameraPosition); vec2 p = w.xz - c.xy; float R = c.z;
- float a = dot(d.xz, d.xz), b = dot(p, d.xz); float t = (-b + sqrt(max(0.0, b*b - a*(dot(p,p) - R*R)))) / a;
- float y = -d.y * t; vec2 q = p + d.xz * t; float an = atan(q.x, q.y);
+void main(){ vec3 d = nrm(w - cameraPosition); vec2 p = w.xz - c.xy; float R = c.z;
+ float a = dot(d.xz, d.xz), b = dot(p, d.xz); float t = (-b + ssqrt(b*b - a*(dot(p,p) - R*R))) / max(a, 1e-5);
+ float y = -d.y * t; vec2 q = p + d.xz * t; float an = ang(q);
  float row = floor(y / 0.42); float col = an / 6.2832 * 26.0 + mod(row, 2.0) * 0.5; vec2 f = vec2(fract(col), fract(y / 0.42));
- float joint = smoothstep(0.0, 0.08, f.x) * smoothstep(1.0, 0.92, f.x) * smoothstep(0.0, 0.12, f.y);
- float lit = max(0.0, dot(-normalize(q), normalize(sun.xz))) ; float edge = smoothstep(lit * 2.4 + 0.1, lit * 2.4 - 0.5, y);
+ float joint = smoothstep(0.0, 0.08, f.x) * fall(0.92, 1.0, f.x) * smoothstep(0.0, 0.12, f.y);
+ float lit = max(0.0, dot(-nrm2(q), nrm2(sun.xz))) ; float edge = fall(lit * 2.4 - 0.5, lit * 2.4 + 0.1, y);
  vec3 s = vec3(0.30, 0.292, 0.28) * (0.65 + 0.5 * h(vec2(row, floor(col)))) * (0.25 + 0.75 * joint);
- vec3 col3 = s * (0.16 + 1.5 * lit * edge) * exp(-y * 0.52); gl_FragColor = vec4(col3, 1.0);
+ vec3 col3 = s * (0.16 + 1.5 * lit * edge) * exp(-y * 0.52); gl_FragColor = vec4(okc(col3), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,

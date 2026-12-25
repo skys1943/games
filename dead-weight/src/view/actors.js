@@ -2,15 +2,19 @@
 import { Figures, POSE_LEN, mulTR } from './figures.js';
 import { DIMS, B } from './bodies.js';
 import { posePlayer, poseTitle, poseEnemy, poseLimp } from './anim.js';
-import { MINE, FOE, clamp, angDiff, relicType, RELIC_COLOR, lin, lerp, smooth } from './palette.js';
+import { FOE, clamp, angDiff, relicType, RELIC_COLOR, lin, lerp, smooth } from './palette.js';
 
 const RELIC_LIN = Object.fromEntries(Object.entries(RELIC_COLOR).map(([k, v]) => [k, lin(v)]));
 const FLUNG = 14;
+// 鏈上的人套著麻布袋；弓手的帽子、火祭的火籠是招牌，留著
+const SACKED = { bone: 1, spear: 1.04, shield: 1.12, bloat: 1.15 };
+// 輪廓線顏色：主角最亮、鏈尾次之、鏈上其餘只有一條細暖邊、活敵人冷藍
+const LINE = { me: [2.4, 0.5, 0.05], tail: [1.15, 0.62, 0.24], mine: [0.46, 0.19, 0.07], foe: [0.05, 0.20, 0.46] };
 
 function newRec() {
   return {
     cur: new Float32Array(POSE_LEN), tgt: new Float32Array(POSE_LEN), fresh: true, seen: 0, ph: Math.random() * 6, run: 0,
-    x: 0, y: 0, z: 0, vx: 0, vz: 0, lx: 0, lz: 0, sx: 0, sz: 0, ux: 0, uy: 0, uz: 1, flash: 0, bleed: 1, hp: -1,
+    x: 0, y: 0, z: 0, vx: 0, vz: 0, lx: 0, lz: 0, sx: 0, sz: 0, ux: 0, uy: 0, uz: 1, flash: 0, bleed: 1, hp: -1, hk: 0, hx: 0, hz: 1,
   };
 }
 
@@ -64,9 +68,24 @@ export class Actors {
     }
   }
 
-  hit(id) {
+  hit(id, a = 0, power = 1) {
     const r = this.recs.get(id);
-    if (r) r.flash = 1;
+    if (!r) return;
+    r.flash = 1;
+    r.hk = Math.max(r.hk || 0, Math.min(1.25, power));
+    r.hx = Math.sin(a);
+    r.hz = Math.cos(a);
+  }
+
+  // 被打的瞬間：腳釘在地上，身體往受力方向折、壓扁，再彈回來
+  dent(r, s, dt) {
+    if (!(r.hk > 0.01)) { r.hk = 0; return; }
+    const M = this.M, k = r.hk * r.hk;
+    M[1] += r.hx * k * 0.62 * s;
+    M[9] += r.hz * k * 0.62 * s;
+    M[5] *= 1 - 0.24 * k;
+    for (const i of [0, 2, 8, 10]) M[i] *= 1 + 0.16 * k;
+    r.hk = Math.max(0, r.hk - dt * 5);
   }
 
   // 沒被鉤上的死者：拋飛後散掉
@@ -82,6 +101,7 @@ export class Actors {
   setFx(flash, heat, life, alpha, relic, tint) {
     const f = this.fx;
     f.rr = f.rg = f.rb = f.ash = 0;
+    f.line = false;
     f.flash = flash; f.heat = heat; f.life = life; f.alpha = alpha; f.tint = tint;
     const c = relic ? RELIC_LIN[relic] : null;
     f.r = c ? c[0] : 0; f.g = c ? c[1] : 0; f.b = c ? c[2] : 0;
@@ -158,8 +178,10 @@ export class Actors {
     posePlayer(r.tgt, { act, k: p.actDur > 0 ? clamp(p.actT / p.actDur, 0, 1) : 1, ph: r.ph, run: p.act === 'idle' || p.act === 'run' ? r.run : 0.4, t: g.t, yaw: chainYaw, side: p.side || 1, tired: clamp(p.tired || 0, 0, 1), charge: p.charge || 0, tail: g.corpses.length ? g.corpses[g.corpses.length - 1].kind : 'bone' });
     this.ease(r, p.act === 'idle' || p.act === 'run' ? 16 : 30, dt);
     const flash = p.act === 'hurt' && p.actT < 0.09 ? 0.75 : 0;
-    this.setFx(flash, 0.5 + heat * 0.5, p.act === 'dead' ? 0.25 : 1.25, 1, null, 1.6);
-    this.setRim(MINE, 1.5);
+    this.setFx(flash, 0.62 + heat * 0.38, p.act === 'dead' ? 0.25 : 1.3 + Math.sin(g.t * 9) * 0.15, 1, null, 1.5);
+    this.setRim(LINE.me, 1);
+    this.fx.ash = 4;
+    this.fx.line = true;
     this.stand(p.x, p.y || 0, p.z, p.a, DIMS.player.scale);
     const o = this.fig.human('player', this.M, r.cur, this.fx);
     this.readHand(o);
@@ -214,13 +236,14 @@ export class Actors {
     const relic = relicType(e.relic);
     const scale = S * (relic ? 1.16 : 1);
     const burn = e.burn > 0 ? 0.35 + Math.sin(g.t * 30 + e.id) * 0.15 : 0;
-    this.setFx(r.flash * 0.85, burn, 1, alpha, relic, e.kind === 'butcher' ? 1.05 : 0.92);
-    this.setRim(FOE, (e.kind === 'butcher' ? 0.4 : 0.8) * this.foeGain);
-    this.fx.ash = -0.62; // 負值＝偏冷
+    this.setFx(r.flash * 0.85, burn, 1, alpha, relic, e.kind === 'butcher' ? 1.3 : 1.35);
+    this.setRim(FOE, (e.kind === 'butcher' ? 0.3 : 0.5) * this.foeGain);
+    this.fx.ash = -0.8; // 負值＝偏冷
     const jx = e.stun > 0 && !down ? Math.sin(g.t * 70) * 0.03 : 0;
     // 倒地時以身體中心為準
     const back = r.fallen * 0.95 * scale;
     this.stand(e.x + Math.sin(e.a) * back + jx, y, e.z + Math.cos(e.a) * back, e.a, scale, tilt);
+    this.dent(r, scale, dt);
     this.drawHuman(e.kind, r, relic, !(e.kind === 'butcher' && g.shots.some((s) => s.kind === 'axe')), 0);
   }
 
@@ -281,8 +304,10 @@ export class Actors {
     r.hp = c.hp ?? r.hp;
     this.setFx(r.flash, c.fresh > 0 ? 0.5 : 0, c.fresh > 0 ? 0.9 : 0.25, opt.alpha ?? 1, relic, lerp(1.0, 0.72, hurt) * (opt.tint || 1));
     if (opt.tail) {
-      this.setRim(MINE, 2.0);
-      this.fx.tint *= c.kind === 'bone' ? 1.7 : 1.45;
+      this.setRim(LINE.tail, 1);
+      this.fx.ash = 3;
+      this.fx.line = true;
+      this.fx.tint *= c.kind === 'bone' ? 1.5 : 1.35;
       if (c.kind === 'fire') this.fx.life = 1.5;
     } else if (opt.ash) {
       // 地上的死人：壓平、蒙上一層灰
@@ -292,10 +317,19 @@ export class Actors {
       M[4] *= 0.62; M[5] *= 0.62; M[6] *= 0.62;
       M[7] = 0.09 * S;
     } else {
-      this.setRim(MINE, 1.0);
-      this.fx.tint *= 1.15;
+      this.setRim(LINE.mine, 1);
+      this.fx.ash = 2;
+      this.fx.line = true;
     }
     const o = this.drawHuman(c.kind, r, relic, c.kind === 'spear', sg);
+    if (o >= 0 && SACKED[c.kind]) {
+      this.fig.copyBone(o, B.HEAD, this.M2);
+      const q = SACKED[c.kind];
+      for (let i = 0; i < 12; i++) if (i % 4 !== 3) this.M2[i] *= q;
+      this.fig.hideBone(o, B.HEAD);
+      if (c.kind === 'bone') { this.fig.hideBone(o, B.CAPE); this.fig.hideBone(o, B.CAPE2); }
+      this.fig.object('sack', this.M2, this.fx);
+    }
     if (o >= 0 && opt.tail && !relic) this.signature(c, o, sg);
     if (o >= 0 && c.kind === 'shield' && !c.shield && !opt.tail) this.fig.hideBone(o, B.OFF);
     r.sp = sp;

@@ -22,19 +22,20 @@ const check = (name, ok, detail = '') => {
   console.log(ok ? 'OK  ' : 'FAIL', name, ok && !detail ? '' : typeof detail === 'string' ? detail : JSON.stringify(detail));
 };
 
-async function open(name, options, play) {
+async function open(name, options, play, before = null) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   page.setDefaultTimeout(SLOW);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('console', (m) => m.type() === 'error' && !(before && /ERR_FAILED/.test(m.text())) && errors.push(m.text()));
   const ready = async () => {
     await page.waitForFunction(() => window.__dw && document.querySelector('#boot').classList.contains('gone')).catch(async () => {
       throw new Error(`啟動失敗：${errors.slice(0, 2).join(' | ')} ${await page.textContent('#boot').catch(() => '')}`);
     });
   };
   try {
+    if (before) await before(page);
     await page.goto(url);
     await ready();
     await play({
@@ -172,7 +173,31 @@ const kill = (page) => page.evaluate(() => {
   return __dw.state;
 });
 
+/** 主視覺載好、面具與鏈子都在畫面內，也沒被標題字和按鈕蓋住。 */
+async function keyArt(page, name) {
+  await page.waitForFunction(() => __dw.ui.key.ready);
+  await page.waitForTimeout(1300); // 等淡入
+  const r = await page.evaluate(() => {
+    const art = document.querySelector('#key .art').getBoundingClientRect();
+    const wide = document.querySelector('#key').dataset.art === 'wide';
+    // 量自原圖：面具、燒紅的手銬與鏈子
+    const spots = wide ? { mask: [0.79, 0.335, 0.877, 0.5], links: [0.775, 0.59, 0.95, 0.985] } : { mask: [0.68, 0.515, 0.81, 0.585], links: [0.64, 0.62, 0.87, 0.795] };
+    const out = [];
+    for (const [key, [a, b, c, d]] of Object.entries(spots)) {
+      const p = { left: art.left + a * art.width, top: art.top + b * art.height, right: art.left + c * art.width, bottom: art.top + d * art.height };
+      if (p.left < -4 || p.top < -4 || p.right > innerWidth + 4 || p.bottom > innerHeight + 4) out.push(`${key} 被切`);
+      for (const e of document.querySelectorAll('section.on .logo path, section.on .pitch, section.on button, section.on .record')) {
+        const q = e.getBoundingClientRect();
+        if (q.width && p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top) out.push(`${key} 被 ${e.className?.baseVal ?? e.className ?? e.tagName} 蓋住`);
+      }
+    }
+    return out;
+  });
+  check(`${name} 面具與鏈子完整`, !r.length, r);
+}
+
 const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({ page, shot, state, step, watch, happened, ready }) => {
+  await keyArt(page, '桌機標題');
   await shot('title');
   check('標題按鈕不重疊', !(await overlap(page)).length, await overlap(page));
 
@@ -420,6 +445,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
 });
 
 const phone = (width, height) => open(`phone${width}`, { viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, async ({ page, context, shot, state, step, watch, happened }) => {
+  await keyArt(page, `手機橫向 ${width}`);
   await shot('title');
   check('標題按鈕不重疊', !(await overlap(page)).length, await overlap(page));
   check('標題按鈕夠大', !await small(page, 'section.on button', 56));
@@ -576,6 +602,21 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
   });
   await page.tap('.act.take');
   await step(3);
+  // 所有浮字同時出現也不能疊在一起
+  const pile = await page.evaluate(async () => {
+    const { hud } = __dw.ui;
+    hud.events([{ type: 'flow', n: 3 }]);
+    hud.call('白灰原', '灰不是雪，是燒剩的人。', 'stage', 9);
+    hud.note('清完了。地上三件，看清楚再換');
+    for (const [id, text] of [['#pop', '全場震']]) { const e = document.querySelector(id); e.textContent = text; e.className = 'on'; }
+    const list = ['#pop', '#flow', '#call', '#note', '#lesson', '#chain'].map((k) => [k, document.querySelector(k)]).filter(([, e]) => !e.hidden).flatMap(([k, e]) => (k === '#call' ? [...e.children] : [e]).map((c) => [k, c.getBoundingClientRect()]));
+    const out = [];
+    list.forEach(([a, p], i) => list.slice(i + 1).forEach(([b, q]) => { if (a !== b && p.left < q.right - 2 && q.left < p.right - 2 && p.top < q.bottom - 2 && q.top < p.bottom - 2) out.push(`${a}×${b}`); }));
+    return out;
+  });
+  check('浮字各有位置不重疊', !pile.length, pile);
+  const px = await page.evaluate(() => Math.min(...[...document.querySelectorAll('#chain .who p')].map((e) => parseFloat(getComputedStyle(e).fontSize))));
+  check('手機招式字夠大', px >= 13, px);
   check('按「拿」送出一次 use', await page.evaluate(() => window.uses) === 1);
   await toExit(page);
   await shot('exit');
@@ -602,6 +643,24 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
   check('點再來', await state() === 'play');
 });
 
+const portrait = () => open('portrait', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, async ({ page, shot, state }) => {
+  await keyArt(page, '手機直向標題');
+  await shot('title');
+  check('直向標題不叫人轉手機', await page.locator('#turn').isHidden());
+  check('直向標題不重疊', !(await overlap(page)).length, await overlap(page));
+  await page.tap('[data-do=start]');
+  await page.waitForFunction(() => __dw.state !== 'story' && __dw.state !== 'title');
+  check('直向開始後提示轉橫', await page.locator('#turn').isVisible() && await state() === 'pause');
+});
+
+/** 圖載不到：留深色底，照樣能開始。 */
+const noArt = () => open('noart', { viewport: { width: 1280, height: 720 } }, async ({ page, shot, state }) => {
+  await shot('title');
+  check('圖載不到仍是深色底', await page.evaluate(() => document.querySelector('#key').classList.contains('failed')));
+  await page.click('[data-do=start]');
+  check('圖載不到也能開始', await state() === 'story');
+}, async (page) => { await page.route('**/assets/title/**', (r) => r.abort()); });
+
 const nogl = async () => {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -612,7 +671,7 @@ const nogl = async () => {
   await context.close();
 };
 
-const sets = { pc: [pc, nogl], phone: [() => phone(844, 390), () => phone(667, 375)] };
+const sets = { pc: [pc, noArt, nogl], phone: [portrait, () => phone(844, 390), () => phone(667, 375)] };
 for (const name of process.argv[2] ? [process.argv[2]] : Object.keys(sets)) for (const run of sets[name]) await run();
 await browser.close();
 console.log(bad ? `失敗 ${bad}` : '全部通過', '截圖在', shots);

@@ -1,6 +1,8 @@
 // 人形批次。每種人一個實例網格，骨頭矩陣寫進一張浮點貼圖，由頂點著色器讀。
 // 40 個人只花「出現的種類數」次繪製（影子再一倍）。
 import * as THREE from 'three';
+import { SAFE } from './safe.js';
+import { grime } from './grime.js';
 import { MODELS as BODY_MODELS, DIMS, B, BONES } from './bodies.js';
 import { STAGE_MODELS } from './stagemodels.js';
 
@@ -9,7 +11,7 @@ const MODELS = { ...BODY_MODELS, ...STAGE_MODELS };
 export const POSE_LEN = 54; // 16 骨 × 3 角度 + 位移 3 + 傾倒 3
 const TEXW = BONES * 3 + 3;
 const ROWS = 640;
-const CAP = { player: 2, butcher: 3, arrow: 130, pot: 16, axe: 2, hook: 8, guillotine: 8, emberspear: 8, soulscythe: 8 };
+const CAP = { player: 2, butcher: 3, arrow: 130, pot: 16, axe: 2, hook: 8, sack: 24, guillotine: 8, emberspear: 8, soulscythe: 8 };
 
 const COMMON = /* glsl */ `
 attribute vec4 aCol; attribute vec3 aBone; attribute float aRow;
@@ -58,7 +60,7 @@ void main(){
   p.y = 0.03;
   gl_Position = projectionMatrix * viewMatrix * p;
 }`,
-    fragmentShader: 'uniform float uShade; void main(){ gl_FragColor = vec4(0.05, 0.05, 0.07, uShade); }',
+    fragmentShader: SAFE + 'uniform float uShade; void main(){ gl_FragColor = vec4(0.05, 0.05, 0.07, uShade); }',
     transparent: true, depthWrite: false,
     stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp,
     side: THREE.DoubleSide,
@@ -70,7 +72,8 @@ export class Figures {
     this.data = new Float32Array(TEXW * ROWS * 4);
     this.tex = new THREE.DataTexture(this.data, TEXW, ROWS, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
-    this.uni = { uBones: { value: this.tex }, uRim: { value: new THREE.Color(0xcfd2da) }, uFill: { value: 0.9 } };
+    this.uni = { uBones: { value: this.tex }, uRim: { value: new THREE.Color(0xcfd2da) }, uFill: { value: 0.9 }, uGr: { value: grime() }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uAmb: { value: new THREE.Color(1, 1, 1) } };
+    this.sun = sun;
     this.mat = this.makeMaterial();
     // 淡出用：先只寫深度，再畫一次半透明，所以不會看到內部重疊的面
     this.fadeMat = this.makeMaterial(true);
@@ -78,7 +81,7 @@ export class Figures {
     this.preMat = new THREE.ShaderMaterial({
       uniforms: this.uni, colorWrite: false, transparent: true, side: THREE.DoubleSide,
       vertexShader: `${COMMON}\nvoid main(){ vec3 transformed = (skinM() * vec4(position, 1.0)).xyz; vec4 mvPosition = viewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition; }`,
-      fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }',
+      fragmentShader: SAFE + 'void main(){ gl_FragColor = vec4(1.0); }',
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
     });
     this.depth = this.makeDepth();
@@ -87,7 +90,20 @@ export class Figures {
     this.ghostMat = new THREE.ShaderMaterial({
       uniforms: this.uni, depthFunc: THREE.GreaterDepth, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `${COMMON}\nvarying float vY; void main(){ vY = (skinM() * vec4(position, 1.0)).y; gl_Position = projectionMatrix * viewMatrix * skinM() * vec4(position, 1.0); }`,
-      fragmentShader: `varying float vY; void main(){ if (vY < 0.12 || mod(floor(gl_FragCoord.x * 0.5) + floor(gl_FragCoord.y * 0.5), 3.0) > 1.5) discard; gl_FragColor = vec4(1.25, 0.26, 0.02, 1.0);
+      fragmentShader: SAFE + `varying float vY; void main(){ if (vY < 0.12 || mod(floor(gl_FragCoord.x * 0.5) + floor(gl_FragCoord.y * 0.5), 3.0) > 1.5) discard; gl_FragColor = vec4(1.25, 0.26, 0.02, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+    });
+    // 輪廓線：同一份頂點往外推，只畫背面。顏色與粗細看每個人的邊光
+    this.lineMat = new THREE.ShaderMaterial({
+      uniforms: this.uni, side: THREE.BackSide,
+      vertexShader: `${COMMON}
+attribute vec3 aSm; varying vec3 vL;
+void main(){ mat4 m = skinM(); vec4 rim = texelFetch(uBones, ivec2(${BONES * 3 + 2}, int(aRow + 0.5)), 0); vec4 fc = texelFetch(uBones, ivec2(${BONES * 3 + 1}, int(aRow + 0.5)), 0);
+ vec4 p = viewMatrix * (m * vec4(position, 1.0)); vec3 n = mat3(viewMatrix) * mat3(m) * aSm; float l = length(n); n = l > 1e-5 ? n / l : vec3(0.0);
+ float px = rim.a > 3.5 ? 0.0024 : rim.a > 2.5 ? 0.0023 : rim.a > 1.5 ? 0.0013 : 0.0015; p.xyz += n * px * -p.z; vL = rim.rgb; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: SAFE + `varying vec3 vL; void main(){ gl_FragColor = vec4(okc(vL), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -164,6 +180,26 @@ export class Figures {
     return base.fade;
   }
 
+  // 描邊用的實例清單
+  lineGroup(kind) {
+    const base = this.groups[kind] || this.build(kind);
+    if (base.line) return base.line;
+    const geo = new THREE.InstancedBufferGeometry();
+    for (const k of ['position', 'aSm', 'aBone']) geo.setAttribute(k, base.mesh.geometry.getAttribute(k));
+    const attr = new THREE.InstancedBufferAttribute(new Float32Array(24), 1);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aRow', attr);
+    geo.instanceCount = 0;
+    const mesh = new THREE.Mesh(geo, this.lineMat);
+    mesh.frustumCulled = mesh.visible = false;
+    mesh.renderOrder = 5;
+    const flat = new THREE.Object3D();
+    this.scene.add(mesh);
+    base.line = { mesh, flat, attr, cap: 24, n: 0, tris: 0 };
+    this.groups[kind + '='] = base.line;
+    return base.line;
+  }
+
   // 標題閒置時一次補一個
   idle() {
     if (this.queue.length) this.build(this.queue[0]);
@@ -173,38 +209,50 @@ export class Figures {
     const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: fade });
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uni);
-      s.vertexShader = s.vertexShader
+      s.vertexShader = SAFE + s.vertexShader
         .replace('#include <common>', `#include <common>\n${COMMON}
-varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim; varying float vLin;`)
+varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim; varying float vLin; varying vec4 vO;`)
         .replace('#include <beginnormal_vertex>', `mat4 bm = skinM();
-vec3 objectNormal = normalize(mat3(bm) * normal);
+vec3 objectNormal = nrm(mat3(bm) * normal);
 vec4 fx = texelFetch(uBones, ivec2(${BONES * 3}, int(aRow + 0.5)), 0);
 vec4 fc = texelFetch(uBones, ivec2(${BONES * 3 + 1}, int(aRow + 0.5)), 0);
 vRim = texelFetch(uBones, ivec2(${BONES * 3 + 2}, int(aRow + 0.5)), 0);
 vCol = aCol.rgb * fc.a;
-vCol = mix(vCol, vec3(0.30, 0.292, 0.28) * (0.55 + dot(vCol, vec3(1.1))), max(0.0, vRim.a));
-if (vRim.a < 0.0) vCol = mix(vCol, dot(vCol, vec3(0.34)) * vec3(0.80, 0.95, 1.22), -vRim.a);
+vO = vec4(position, aCol.a > 0.1 && aCol.a < 0.5 ? 1.0 : 0.0);
+float lum = dot(vCol, vec3(0.34));
+if (vRim.a >= 0.0 && vRim.a <= 1.0) vCol = mix(vCol, vec3(0.115, 0.122, 0.135) * (0.75 + lum * 2.2), vRim.a); // 地上的死人：蒙灰
+else if (vRim.a < 0.0) vCol = mix(vCol, (lum + 0.012) * vec3(0.62, 0.95, 1.55), -vRim.a); // 活敵人：冷藍
+else if (vRim.a < 2.5) vCol = mix(vec3(lum), vCol, 0.55) * 0.55 + vec3(0.004); // 鏈上的人：炭灰
 vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
 vLin = 0.0;
-if (aCol.a > 3.5) { float e = aCol.a - 4.0; vLin = 1.0; vEm = vec3(1.7, 0.17, 0.010) * e * e * (0.55 + 0.75 * fx.y); }
+if (aCol.a > 3.5) { float e = aCol.a - 4.0; vLin = 1.0; vEm = vec3(0.55, 0.05, 0.004) * e * e * (0.45 + 0.75 * fx.y); }
 else if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
 else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
 else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * h * 2.4, h * h * h * 0.42 + max(0.0, h - 0.82) * 1.5, max(0.0, h - 0.86) * 0.9); }
 vEm += fc.rgb * 0.045 * step(0.001, fc.r + fc.g + fc.b);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = (bm * vec4(position, 1.0)).xyz;');
-      s.fragmentShader = s.fragmentShader
+      s.fragmentShader = SAFE + s.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim; varying float vLin;`)
-        .replace('#include <color_fragment>', `diffuseColor.rgb *= vCol;
+uniform vec3 uRim; uniform float uFill; uniform sampler2D uGr; uniform vec3 uSunV; uniform vec3 uAmb; varying vec4 vO; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim; varying float vLin;`)
+        .replace('#include <color_fragment>', `vec2 gq = vec2(vO.x + vO.z * 0.7, vO.y + vO.z * 0.3);
+vec4 g1 = texture2D(uGr, gq * 0.9), g2 = texture2D(uGr, gq * vec2(3.1, 1.3) + 0.37);
+float dirt = mix(0.62 + 0.5 * g1.r + 0.28 * (g2.a - 0.5), 1.0, step(0.99, vFx.x)); // 布：髒汙與織紋
+float rust = smoothstep(0.42, 0.68, g1.r * 0.6 + g2.g * 0.4);
+vec3 base = vO.w > 0.5 ? mix(vCol * (0.7 + 0.5 * g2.g), dot(vCol, vec3(0.5)) * vec3(1.25, 0.52, 0.24), rust * 0.72) : vCol * dirt;
+diffuseColor.rgb *= base;
 ${fade ? 'diffuseColor.a = vFx.y;' : ''}`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm; if (vLin > 0.5 && gl_FrontFacing) totalEmissiveRadiance += vec3(0.75, 0.085, 0.008);')
-        .replace('#include <opaque_fragment>', `outgoingLight += vCol * vec3(0.95, 0.98, 1.08) * (0.30 + 0.75 * clamp(normal.z, 0.0, 1.0)) * uFill;
-float ink = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.6);
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm; if (vLin > 0.5 && gl_FrontFacing) totalEmissiveRadiance += vec3(0.16, 0.016, 0.002);')
+        .replace('#include <opaque_fragment>', `outgoingLight += base * uAmb * (0.30 + 0.75 * clamp(normal.z, 0.0, 1.0)) * uFill;
+vec3 vv = nrm(vViewPosition);
+if (vO.w > 0.5) { // 鐵：一道硬反光加上下明暗的假環境
+  vec3 rf = reflect(-vv, normal); float sp = spow(max(0.0, dot(rf, uSunV)), 22.0); float sky = smoothstep(-0.1, 0.9, rf.y);
+  outgoingLight += (vec3(0.85, 0.92, 1.05) * sp * 1.1 + uAmb * vec3(0.16, 0.18, 0.22) * sky * sky) * (1.0 - rust * 0.75) * (0.5 + 0.8 * g2.g); }
+float ndv = clamp(1.0 - abs(dot(normal, vv)), 0.0, 1.0); float ink = spow(ndv, 1.6);
 outgoingLight *= 1.0 - 0.8 * ink * smoothstep(0.08, 0.3, vCol.r); // 淺色零件壓一圈墨邊，才不會跟骨白地面混在一起
-float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
+float fr = spow(ndv, 2.6);
 outgoingLight += uRim * fr * (0.15 + 0.85 * clamp(normal.y * 0.7 + 0.3, 0.0, 1.0)) * 0.55;
-outgoingLight += vRim.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.3) * (0.35 + 0.65 * clamp(normal.y + 0.4, 0.0, 1.0));
-outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
+outgoingLight += vRim.rgb * (vRim.a > 1.5 ? spow(ndv, 3.4) * 0.55 : spow(ndv, 2.3)) * (0.35 + 0.65 * clamp(normal.y + 0.4, 0.0, 1.0));
+outgoingLight = okc(mix(outgoingLight, vec3(1.0, 0.93, 0.82), clamp(vFx.x, 0.0, 1.0)));
 #include <opaque_fragment>`);
     };
     return mat;
@@ -275,7 +323,13 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
     this.held(o, B.OFF, B.LAL, -D.arm2 - 0.02, M, s);
     j(B.SKIRT, 0, 0, 0, 0);
     this.params(o, fx);
+    if (fx.line && fx.alpha > 0.98) this.outline(kind, o);
     return o;
+  }
+
+  outline(kind, o) {
+    const g = this.lineGroup(kind);
+    if (g.n < g.cap) g.attr.array[g.n++] = o / (TEXW * 4);
   }
 
   // 手持物：位置跟手，方向跟身體
@@ -298,6 +352,7 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
   object(kind, M, fx, M2 = null) {
     const o = this.alloc(kind, fx.alpha);
     if (o < 0) return;
+    if (fx.line && fx.alpha > 0.98 && kind === 'sack') this.outline(kind, o);
     this.data.set(M, o);
     this.data.set(M2 || M, o + 12);
     this.params(o, fx);

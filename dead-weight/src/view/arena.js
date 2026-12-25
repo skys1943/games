@@ -1,5 +1,6 @@
 // 刑場：場內道具、場外的樁牆與城牆剪影、鏡頭前失焦的鐵鉤與枯枝。
 import * as THREE from 'three';
+import { SAFE } from './safe.js';
 import { Mesher } from './mesher.js';
 import { rng, FOG } from './palette.js';
 import { planarShadowMaterial } from './figures.js';
@@ -175,8 +176,8 @@ function skyline() {
     const mesh = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.ShaderMaterial({
       fog: false, uniforms: { a: { value: new THREE.Color(col) }, b: { value: new THREE.Color(FOG) }, h: { value: base } },
       vertexShader: 'varying float y; void main(){ y = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 a; uniform vec3 b; uniform float h; varying float y;
-void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
+      fragmentShader: SAFE + `uniform vec3 a; uniform vec3 b; uniform float h; varying float y;
+void main(){ gl_FragColor = vec4(mix(b, a, ss(-1.0, h * 1.1, y)), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -277,14 +278,14 @@ function sky() {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 150), new THREE.ShaderMaterial({
     uniforms: { b: { value: new THREE.Color(FOG) } }, depthWrite: false,
     vertexShader: 'varying vec2 p; void main(){ p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 b; varying vec2 p;
+    fragmentShader: SAFE + `uniform vec3 b; varying vec2 p;
 float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
 void main(){ float y = p.y + 62.0; vec2 s = p - vec2(45.0, -46.0); float d = length(s);
  float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
  vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(2.0, 48.0, y + (cl - 0.5) * 30.0 - s.x * 0.10));
- c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(11.6, 11.1, d) * 0.8);
- gl_FragColor = vec4(c, 1.0);
+ c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), fall(11.1, 11.6, d) * 0.8);
+ gl_FragColor = vec4(okc(c), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -301,7 +302,7 @@ export class Arena {
   constructor(scene, sun) {
     this.scene = scene;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL); };
+    this.mat.onBeforeCompile = (s) => { s.fragmentShader = SAFE + s.fragmentShader.replace('#include <opaque_fragment>', FILL); };
     this.planar = planarShadowMaterial('', 'vec4 p = vec4(position, 1.0);', {});
     this.planar.uniforms.uSun.value = sun;
     this.out = null; // 原刑場的佈景，用到才建

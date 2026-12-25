@@ -1,5 +1,6 @@
 // 粒子：單一實例網格、單一貼圖圖集、單次繪製。顏色預乘，add＝1 時變成加亮。
 import * as THREE from 'three';
+import { SAFE } from './safe.js';
 import { rng } from './palette.js';
 
 export const CELL = { PUFF: 0, SHARD: 1, SPARK: 2, GLOW: 3, FLAME: 4, DROP: 5, SMOKE: 6, RAG: 7 };
@@ -92,11 +93,11 @@ void main(){ vec4 mv = viewMatrix * vec4(aP.xyz, 1.0); float c = cos(aQ.x), s = 
  mv.xy += vec2(q.x*c - q.y*s, q.x*s + q.y*c); mv.z += 0.25;
  vUv = (vec2(mod(aQ.y, 4.0), 1.0 - floor(aQ.y / 4.0)) + position.xy * 0.98 + 0.5) * vec2(0.25, 0.5); vC = aC; vA = aQ.z;
  gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec4 vC; varying float vA;
-void main(){ float a = texture2D(map, vUv).a * vC.a; if (a < 0.004) discard; gl_FragColor = vec4(vC.rgb, 1.0);
+      fragmentShader: SAFE + `uniform sampler2D map; varying vec2 vUv; varying vec4 vC; varying float vA;
+void main(){ float a = oka(texture2D(map, vUv).a * vC.a); if (a < 0.004) discard; gl_FragColor = vec4(okc(vC.rgb), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vA)); }`,
+gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - clamp(vA, 0.0, 1.0))); }`,
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     this.mesh = new THREE.Mesh(q, mat);
@@ -171,7 +172,7 @@ export function makeAsh(scene, n) {
 void main(){ vec3 box = vec3(30.0, 9.0, 24.0); vec3 q = position * box; q += vec3(t*0.55 + sin(t*0.6 + position.y*20.0)*0.5, -t*(0.28 + position.x*0.3), t*0.32 + cos(t*0.5 + position.x*30.0)*0.4);
  q = mod(q - c + box*0.5, box) - box*0.5 + c; q.y = mod(q.y, box.y);
  vec4 mv = viewMatrix * vec4(q, 1.0); gl_Position = projectionMatrix * mv; vD = step(0.62, position.z); gl_PointSize = s * (0.5 + position.z) * 14.0 / -mv.z; }`,
-    fragmentShader: `varying float vD; void main(){ vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.15, length(d * vec2(1.0, 1.5))); gl_FragColor = vec4(mix(vec3(0.93), vec3(0.16), vD), a * 0.62); }`,
+    fragmentShader: SAFE + `varying float vD; void main(){ vec2 d = gl_PointCoord - 0.5; float a = fall(0.15, 0.5, length(d * vec2(1.0, 1.5))); gl_FragColor = vec4(mix(vec3(0.93), vec3(0.16), vD), oka(a * 0.62)); }`,
   }));
   m.frustumCulled = false;
   m.renderOrder = 22;

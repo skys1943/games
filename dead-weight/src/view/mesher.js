@@ -22,7 +22,7 @@ export class Mesher {
   }
 
   // o: {p:[x,y,z], r:[x,y,z], c:hex, em:0|1|2|3, rough, taper, bend, b2, w:(x,y,z)=>0..1, shade}
-  // em：1＝鏈子熱度、2＝固定發光、3＝名器色
+  // em：0.25＝鐵（反光＋鏽）、1＝鏈子熱度、2＝固定發光、3＝名器色、4..5＝披風內襯（小數＝下緣餘燼多亮）
   add(bone, geo, o = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo;
     const src = g.attributes.position;
@@ -35,6 +35,7 @@ export class Mesher {
     const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const ab = new THREE.Vector3();
     const ac = new THREE.Vector3();
+    const from = this.pos.length / 3;
     for (let i = 0; i < src.count; i += 3) {
       for (let k = 0; k < 3; k++) {
         v.fromBufferAttribute(src, i + k);
@@ -51,7 +52,7 @@ export class Mesher {
       ab.cross(ac);
       if (ab.lengthSq() < 1e-14) continue;
       ab.normalize();
-      const j = 0.82 + hash(i * 1.7, this.pos.length * 0.013, 3.1) * 0.36;
+      const j = o.smooth ? 0.95 + hash(i * 1.7, 2.3, 3.1) * 0.1 : 0.88 + hash(i * 1.7, this.pos.length * 0.013, 3.1) * 0.24;
       for (let k = 0; k < 3; k++) {
         const t = tri[k];
         const s = o.shade ? o.shade(t.x, t.y, t.z) * j : j;
@@ -61,7 +62,25 @@ export class Mesher {
         this.bone.push(bone, o.b2 ?? bone, o.w ? Math.min(1, Math.max(0, o.w(t.x, t.y, t.z))) : 0);
       }
     }
+    if (o.smooth) this.merge(this.nor, this.nor, from, this.pos.length / 3);
     return this;
+  }
+
+  // 同一點的法線平均：布與肢體不再是一塊塊平面
+  merge(src, out, from, to, byBone = false) {
+    const map = new Map(), keys = [];
+    for (let i = from; i < to; i++) {
+      const k = `${Math.round(this.pos[i * 3] * 400)},${Math.round(this.pos[i * 3 + 1] * 400)},${Math.round(this.pos[i * 3 + 2] * 400)}${byBone ? ',' + this.bone[i * 3] : ''}`;
+      const a = map.get(k);
+      keys.push(k);
+      if (a) { a[0] += src[i * 3]; a[1] += src[i * 3 + 1]; a[2] += src[i * 3 + 2]; } else map.set(k, [src[i * 3], src[i * 3 + 1], src[i * 3 + 2]]);
+    }
+    for (let i = from; i < to; i++) {
+      const a = map.get(keys[i - from]), l = Math.hypot(a[0], a[1], a[2]);
+      if (l > 0.05) for (let q = 0; q < 3; q++) out[i * 3 + q] = a[q] / l;
+      else for (let q = 0; q < 3; q++) out[i * 3 + q] = src[i * 3 + q];
+    }
+    return out;
   }
 
   // 上寬下窄或反過來的方塊；taper＝頂面縮放
@@ -84,6 +103,7 @@ export class Mesher {
 
   ball(bone, rx, ry, rz, o = {}) {
     return this.add(bone, new THREE.IcosahedronGeometry(1, o.detail ?? 1), {
+      smooth: true,
       ...o,
       shape: (v) => v.set(v.x * rx, v.y * ry, v.z * rz),
     });
@@ -97,7 +117,8 @@ export class Mesher {
     const geo = new THREE.PlaneGeometry(1, 1, cols, rows);
     const seed = o.seed || 1;
     return this.add(bone, geo, {
-      rough: 0.01,
+      rough: 0.006,
+      smooth: true,
       ...o,
       b2: bone2,
       w: (x, y) => (-(y - (o.p ? o.p[1] : 0)) / len - 0.15) * 1.25,
@@ -107,7 +128,8 @@ export class Mesher {
         const ci = Math.round((v.x + 0.5) * cols);
         const rag = t > 0.99 ? (hash(ci, seed, 1.3) - 0.35) * (o.rag ?? 0.36) : 0;
         const w = wTop + (wBot - wTop) * Math.pow(t, 0.8);
-        const fold = (ci % 2 ? 1 : -1) * 0.035 * t;
+        // 大皺褶加一點碎褶，不是一條條直板
+        const fold = (Math.sin(v.x * (o.folds ?? 13) + seed) * 0.055 + Math.sin(v.x * 31 + seed * 2) * 0.014) * Math.min(1, t * 1.6);
         v.set(u * w * 0.5, -(t + rag * t) * len, Math.abs(u) * Math.abs(u) * curve * (w * 0.5) + fold);
       },
     });
@@ -123,6 +145,7 @@ export class Mesher {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     if (skinned) {
       g.setAttribute('aCol', new THREE.Float32BufferAttribute(this.col, 4));
+      g.setAttribute('aSm', new THREE.Float32BufferAttribute(this.merge(this.nor, new Float32Array(this.nor.length), 0, this.pos.length / 3, true), 3));
       g.setAttribute('aBone', new THREE.Float32BufferAttribute(this.bone, 3));
     } else {
       const rgb = new Float32Array((this.col.length / 4) * 3);

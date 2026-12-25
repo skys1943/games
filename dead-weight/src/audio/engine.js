@@ -55,7 +55,7 @@ export function createEngine(ctx, { seed = 1 } = {}) {
       if (g) {
         theme = g.arena?.theme ?? null;
         if (!title) music.theme = theme;
-        ambience.update(theme, title || paused || music.name === 'dead' || music.name === 'win' ? 0.4 : music.resting ? 1.6 : 1);
+        ambience.update(theme, title || paused || music.name === 'dead' || music.name === 'win' ? 0.4 : music.resting ? 1.35 : 1);
       }
       muffle(paused || dt === 0);
       this.tick();

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createSave, normalize, defaults, KEY, BAD_KEY } from '../src/save.js';
 import { nearDrop, plateOf, totalsOf, wornOf } from '../src/ui/kit.js';
 import { createLedger } from '../src/ui/ledger.js';
+import { ART, MAX_SHIFT, artFor, drift, placeArt } from '../src/ui/cover.js';
 import { clampTag } from '../src/ui/place.js';
 import { deathReport } from '../src/ui/tips.js';
 import { createTutorial, STEPS } from '../src/ui/tutorial.js';
@@ -265,4 +266,32 @@ test('吊牌：跟身上同一格比較；五波模式的裝備 id 也能用', (
   g.player.gears = { chain: drop.gear };
   assert.deepEqual(totalsOf(g), ['掃的傷害 +20%']);
   assert.equal(nearDrop({ near: null }), null);
+});
+
+test('主視覺：任何比例都不會切到鐵面具與燒紅的鏈子', () => {
+  const sizes = [[844, 390], [667, 375], [932, 430], [1280, 720], [1920, 1080], [2560, 1080], [3440, 1440], [3840, 1080], [1024, 768], [1100, 1000], [390, 844], [360, 640], [768, 1024], [320, 900], [900, 1000]];
+  for (const [w, h] of sizes) {
+    const kind = artFor(w, h);
+    const p = placeArt(w, h);
+    const { keep, ratio } = ART[kind];
+    const name = `${w}x${h}`;
+    assert.ok(Math.abs(p.w / p.h - ratio) < 1e-6, `${name} 不能變形`);
+    assert.ok(p.x + keep.left * p.w >= -0.5 && p.x + keep.right * p.w <= w + 0.5, `${name} 左右切到`);
+    assert.ok(p.y + keep.top * p.h >= -0.5 && p.y + keep.bottom * p.h <= h + 0.5, `${name} 上下切到`);
+    assert.ok(p.x + p.w >= w - 0.5 && p.y <= 0.5 && p.y + p.h >= h - 0.5, `${name} 右側與上下不能露底`);
+    if (w / h < 2.6) assert.ok(p.x <= 0.5, `${name} 左側不能露底`);
+  }
+  assert.equal(artFor(390, 844), 'tall');
+  assert.equal(artFor(844, 390), 'wide');
+});
+
+test('主視覺：人物相對背景的位移不超過上限', () => {
+  let most = 0;
+  for (let t = 0; t < 60; t += 0.05) {
+    for (const [mx, my] of [[0, 0], [1, 1], [-1, -1], [9, -9], [-1, 1]]) {
+      const d = drift(t, mx, my);
+      most = Math.max(most, Math.hypot(d.figure.x - d.back.x, d.figure.y - d.back.y));
+    }
+  }
+  assert.ok(most <= MAX_SHIFT, `${most}`);
 });

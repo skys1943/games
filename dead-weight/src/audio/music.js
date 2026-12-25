@@ -24,7 +24,7 @@ const VOICES = {
   creak: { s: 'creak', g: 0.5 },
   drip: { s: 'drip', g: 0.35 },
   blaze: { s: 'ignite', g: 0.3 },
-  march: { s: 'stick', g: 0.55 },
+  march: { s: 'snare', g: 0.3 },
 };
 const hz = (m) => 73.5 * 2 ** ((m - 38) / 12);
 
