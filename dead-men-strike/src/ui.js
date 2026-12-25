@@ -1,6 +1,6 @@
 // 棋盤以外的一切：上方資訊、提示文字、按鈕、結局。只負責顯示，不改狀態。
-import { BONES, BONE_INFO, COLS, COMBOS, ROWS, RULES, TYPE_INFO, act, chain, createRun, rulesOf, summary } from './sim.js';
-import { boneScene, boneTile } from './view.js';
+import { BONES, BONE_INFO, COLS, COMBOS, ROWS, RULES, TYPE_INFO, act, chain, canTurn, createRun, rulesOf, summary } from './sim.js';
+import { banner, boneScene, boneTile } from './view.js';
 
 const $ = (id) => document.getElementById(id);
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -155,17 +155,18 @@ export function createUI(on) {
     setText($('hpText'), `${hp} / ${max}`);
   }
   // 連鎖中：血條掉到 hp，下面累計這一串扣了多少；heavy 是砍中國王的那一下
-  function hurtKing(hp, lost, heavy) {
+  // nth：護駕的規則裡，這是第幾個砍到國王的人，越後面越重，第 3 個起整條血條大跳
+  function hurtKing(hp, lost, heavy, nth = 0) {
     const boss = $('boss');
     const hit = $('hit');
-    boss.style.setProperty('--force', Math.min(1, lost / 14));
+    boss.style.setProperty('--force', Math.min(1, Math.max(lost / 14, nth * 0.3)));
     renderHp(hp, hpMax);
     hit.innerHTML = `<b>−${lost}</b>`;
     hit.hidden = false;
-    boss.classList.remove('hurt');
+    boss.classList.remove('hurt', 'huge');
     hit.classList.remove('go', 'tick');
     void boss.offsetWidth; // 重新觸發動畫
-    if (heavy) boss.classList.add('hurt');
+    if (heavy) boss.classList.add(nth >= 3 ? 'huge' : 'hurt');
     hit.classList.add(heavy ? 'go' : 'tick');
   }
   // 血條目前的邊緣，魂火往這裡飛
@@ -189,11 +190,12 @@ export function createUI(on) {
     $('fight').hidden = !!placing || m.turning;
     $('turning').hidden = !m.turning;
     note('kill', m.leaks.kill, state.lives, KILL_NOTE);
-    note('turnBtn', m.leaks.turn, state.lives, TURN_NOTE);
+    note('turnBtn', m.leaks.turn, state.lives, unit?.guard ? '護衛不能轉' : TURN_NOTE);
     note('turnOk', m.leaks.turn, state.lives, '大家前進一步');
     $('place').hidden = !placing;
     const enemy = unit && unit.type !== 'king' && !unit.mine;
-    $('kill').disabled = $('turnBtn').disabled = busy || !enemy;
+    $('kill').disabled = busy || !enemy;
+    $('turnBtn').disabled = busy || !enemy || !canTurn(unit);
     $('kill').classList.toggle('call', !!enemy && m.teachKill && !busy);
     $('turnBtn').classList.toggle('call', !!enemy && unit.id === m.turnHint && !busy);
     $('ok').disabled = $('spin').disabled = busy || placing?.row === undefined;
@@ -201,7 +203,8 @@ export function createUI(on) {
 
   const LEAK_RULE = '走過底線的敵人，一個熄一盞魂燈；三盞全熄就輸';
   const DRAIN_RULE = '每倒下一具，國王就掉 1 血';
-  const BONUS_RULE = `這一串砍到國王，再多掉 ${RULES.kingBonus} 血`;
+  const bonusRule = (state) => `${rulesOf(state).guards ? '每有一個死人' : '這一串'}砍到國王，再多掉 ${rulesOf(state).kingBonus} 血`;
+  const GUARD_RULE = '<i>護衛的兵器都指著國王，</i><i>打倒他們一起捅</i>';
   let lampAt = '';
   const ORDER_RULE = '他標的兩排，等你動完手就會轉身';
   const LOOK = '點一個人，看他死後會砍到誰';
@@ -229,7 +232,7 @@ export function createUI(on) {
     if (m.sight) {
       const { count, more, king } = m.sight;
       if (count > 1) chainText = more ? `看得到的有 <b>${count} 具</b>，後面還會連` : `一共 <b>${count} 具</b>，到此為止`;
-      else chainText = king ? '只有<b>他自己</b>，但砍得到國王' : '只有<b>他自己</b>';
+      else chainText = king && !m.sight.kingHits ? '只有<b>他自己</b>，但砍得到國王' : '只有<b>他自己</b>';
     }
     // 號令王：現在殺和等一回合再殺，用同一把尺比；「＋」是後面還會連
     if (m.sight && m.wait) {
@@ -237,35 +240,39 @@ export function createUI(on) {
       const later = m.wait.over ? '再等國王就走了' : m.wait.gone ? '等就漏掉' : `等他轉完 ${size(m.wait.sight)}`;
       chainText = `<span>現在看得到 <b>${size(m.sight)}</b></span><span class="or">｜</span><span><u>${later}</u></span>`;
     }
+    // 看得到的兩波裡有人砍到國王：照結算的算法寫他會掉幾血
+    let lead = unit && TYPE_INFO[unit.type] ? `${unit.guard ? '護衛' : ''}${TYPE_INFO[unit.type].name}兵死後${strikeText(unit.type, state.bones)}` : '';
+    if (m.sight?.kingHits) lead = `<b>${m.sight.kingHits} 人</b>砍到國王 <b class="cut">−${m.sight.kingDmg}${m.sight.kingMore ? '＋' : ''}</b>`;
     if (placing) {
       if (m.idle && placing.row !== undefined) return ['等有人打到他才會爆', '再點他就轉向，好了按「放好」'];
       if (placing.row === undefined) return ['點亮著的空格，放下亡靈', '免費，不耗回合'];
       return [m.triggers.length ? '殺標出來的人，他就會出手' : '現在沒人第一刀打得到這格', '再點他就轉向，好了按「放好」'];
     }
-    if (unit?.type === 'king') return [BONUS_RULE, DRAIN_RULE];
+    if (unit?.type === 'king') return [bonusRule(state), DRAIN_RULE];
     if (m.idle) return ['自己人', '等有人打到他才會爆'];
     if (unit?.mine) return ['自己人：被連鎖打到就會出手', reachText(hits) + helped];
     if (m.turning) {
-      const lead = state.order.includes(unit.id) ? '加上號令共轉兩次' : '轉完大家前進';
-      const main = m.gone ? '轉完他就走過底線了' : `${lead}，${reachText(hits)}`;
+      const turn = state.order.includes(unit.id) ? '加上號令共轉兩次' : '轉完大家前進';
+      const main = m.gone ? '轉完他就走過底線了' : `${turn}，${reachText(hits)}`;
       return [main, m.teachLeak ? LEAK_RULE : '按「確定轉」才算，點別處取消'];
     }
     if (m.teachKill) {
       if (!unit) return ['點圈起來的人', state.boss === 2 && !m.data.taughtOrder ? '<u>緋紅箭頭</u>：等你動完手就轉向那邊' : ''];
       return unit.id === state.hint ? ['按「殺」', '他會站起來，替你砍'] : ['他死後會砍亮起的格子', chainText];
     }
-    if (unit && m.teachLeak) return [`${TYPE_INFO[unit.type].name}兵死後${strikeText(unit.type, state.bones)}`, LEAK_RULE];
+    if (unit && m.teachLeak) return [lead, LEAK_RULE];
     if (unit && unit.id === m.turnHint) return ['按「轉」看看，下一刀殺他能連更長', '轉也算一回合，大家會前進'];
     if (unit && m.teachPlus) return ['「＋」：後面還會連', chainText];
-    if (unit) return [`${TYPE_INFO[unit.type].name}兵死後${strikeText(unit.type, state.bones)}`, chainText + (m.wait ? '' : helped)];
+    if (unit) return [lead, chainText + (m.wait ? '' : helped)];
     // 主文固定說剛才發生什麼，小字才輪流教東西
     let main = '';
     if (m.lastCount) main = `上一刀連了 <b>${m.lastCount} 具</b>${m.lastDmg ? `，國王 <b>−${m.lastDmg}</b>` : ''}`;
     else if (m.justTurned) main = '轉好了，大家也前進了一步';
     if (state.boss === 2 && !m.data.taughtOrder) return [ORDER_RULE, '<u>緋紅箭頭</u>是轉完的方向'];
+    if (m.rule === 'taughtGuard') return [GUARD_RULE, main];
     let sub = LOOK;
     if (m.rule === 'taughtDoom') sub = `${BOSS[state.boss]}走過底線就輸`;
-    else if (m.rule) sub = m.rule === 'taughtBonus' ? `國王來了：${BONUS_RULE}` : DRAIN_RULE;
+    else if (m.rule) sub = m.rule === 'taughtBonus' ? `國王來了：${bonusRule(state)}` : DRAIN_RULE;
     else if (m.teachWait) sub = '<u>先動別人</u>，下回合殺他會更長';
     else if (m.turnHint !== null) sub = '轉圈起來的人，下一刀殺他能連更長';
     else if (state.hand.length && !m.taughtHand) sub = '點發亮的亡靈，再點空格放下';
@@ -304,7 +311,7 @@ export function createUI(on) {
         cells += `<rect x="${col * 10 + 1}" y="${row * 10 + 1}" width="8" height="8" rx="1" fill="${color}"/>`;
       }
     }
-    return `<div class="miss"><img alt="${TYPE_INFO[unit.type].name}兵" src="${m.portrait(unit.type, unit.dir, 144)}">
+    return `<div class="miss"><img alt="${unit.guard ? '護衛' : ''}${TYPE_INFO[unit.type].name}兵" src="${m.portrait(unit.type, unit.dir, 144, unit.guard)}">
       <svg viewBox="0 0 50 60">${cells}</svg>
       <div>第 ${miss.turn} 回合殺他<br>${gain}<br><small>${mine}</small></div></div>`;
   }
@@ -312,7 +319,7 @@ export function createUI(on) {
   // 這局的骨頭、這組最長連、湊過幾組；點了看全部組合
   function comboHTML(m) {
     const { bones, felled } = m.state;
-    if (m.state.rules !== 2) return '';
+    if (m.state.rules === 1) return '';
     const { combos } = m.data;
     const done = COMBOS.filter((key) => combos[key]).length;
     let text = '這局沒撿到骨頭';
@@ -324,10 +331,10 @@ export function createUI(on) {
       else if (m.comboWas === 0) past = '，<em>第一次湊出</em>';
       text = `${bones.map(short).join('＋')}<br><small>這組最長連 ${combos[key] || m.state.best} 具${past}</small>`;
     }
-    return `<button id="comboBtn">${bones.map(glyph).join('')}<span>${text}</span><span class="count">骨頭組合<b>${done}／${COMBOS.length}</b></span></button>`;
+    return `<button id="comboBtn">${bones.map(glyph).join('')}<span>${text}</span><span class="count">戰績・骨頭組合<b>${done}／${COMBOS.length}</b></span></button>`;
   }
-  function comboTable(m) {
-    if (m.state.rules !== 2) return '';
+  function comboTable(m, recap) {
+    if (m.state.rules === 1) return '';
     const { combos } = m.data;
     const now = BONES.filter((id) => m.state.bones.includes(id)).join('+');
     const cells = COMBOS.map((key) => {
@@ -335,7 +342,7 @@ export function createUI(on) {
       const best = combos[key];
       return `<div class="${best ? 'got' : ''}${key === now ? ' now' : ''}">${pair.map(glyph).join('')}<span>${pair.map(short).join('＋')}</span><b>${best ? `連 ${best}` : '還沒湊'}</b></div>`;
     }).join('');
-    return `<div id="combos"><h2>骨頭組合</h2><div class="grid">${cells}</div><button class="act" id="comboBack">回結局</button></div>`;
+    return `<div id="combos"><h2>戰績與骨頭組合</h2>${recap}<div class="grid">${cells}</div><button class="act" id="comboBack">回結局</button></div>`;
   }
 
   let endFor = null; // 結局已經畫好的那一局；滑鼠移動不用重畫
@@ -349,9 +356,21 @@ export function createUI(on) {
     };
     return `<div class="acts pair">${button('again', boss.next)}${button('other', 3 - boss.next)}${retry}</div>`;
   }
+  // 旗子照面板實際大小現畫
+  function paintEnd() {
+    const end = $('end');
+    if (end.hidden || !end.offsetWidth) return;
+    end.style.backgroundImage = `url(${banner(end.offsetWidth, end.offsetHeight, end.classList.contains('won'))})`;
+  }
+  addEventListener('resize', paintEnd);
+  function openTable(open) {
+    $('end').classList.toggle('table', open);
+    paintEnd();
+  }
   function renderEnd(m) {
     const end = $('end');
     end.hidden = !m.showEnd;
+    document.body.classList.toggle('ended', m.showEnd);
     if (!m.showEnd) {
       endFor = null;
       return;
@@ -381,19 +400,26 @@ export function createUI(on) {
       ? `<div>回合<b>${s.turns}</b><small>國王倒在這裡</small></div>`
       : `<div>${name}剩<b>${hp}</b>血${versus(hp, before?.hp, before && hp < before.hp)}</div>`;
     // 次要數字一行帶過；勝局的回合已經是大字，勝場按鈕上有寫，就不再重複
+    // 次要數字、那句總結都收進「戰績」那一頁（原版的局沒有那一頁，留在下面一小行）
     const facts = [`殺 ${s.kills} 人`];
     if (!won) facts.push(`撐 ${s.turns} 回合`);
     if (!m.boss.unlocked) facts.push(`勝 ${wins} 場`);
     facts.push(m.newBest ? '新紀錄' : `最佳連 ${best}`);
+    const stabs = rulesOf(m.state).guards && s.kingHits >= 2 ? `<p class="stabs">一串最多 <b>${s.kingHits} 人</b>砍到國王</p>` : '';
+    const minor = `<div class="facts">${facts.map((x) => `<span>${x}</span>`).join('・')}</div>`;
+    const table = m.state.rules !== 1;
     end.innerHTML = `<div id="result">
       <h1>${title}</h1>${m.boss.herald ? '<p class="herald">號令王來了</p>' : ''}
-      <div class="stats">${left}<div>最長連<b>${s.best}</b>具${versus(s.best, before?.best, before && s.best > before.best)}</div></div>
-      <div class="facts">${facts.join('・')}</div>
-      <p>${s.tip}</p>${s.miss ? missHTML(m, s.miss) : ''}${s.note ? `<p class="miss">${s.note}</p>` : ''}
-      ${comboHTML(m)}
-      ${endButtons(m)}</div>${comboTable(m)}`;
-    $('comboBtn')?.addEventListener('click', () => end.classList.add('table'));
-    $('comboBack')?.addEventListener('click', () => end.classList.remove('table'));
+      <div class="stats">${left}<div>最長連<b>${s.best}</b>具${m.newBest ? '<small class="up">新紀錄</small>' : ''}${m.newBest && !before ? '' : versus(s.best, before?.best, before && s.best > before.best)}</div></div>
+      ${stabs}${s.miss ? missHTML(m, s.miss) : ''}${s.note ? `<p class="miss">${s.note}</p>` : ''}
+      ${table ? '' : `<p>${s.tip}</p>`}
+      ${endButtons(m)}
+      ${table ? comboHTML(m) : minor}</div>${comboTable(m, `<p>${s.tip}</p>${minor}`)}`;
+    paintEnd();
+    // 跳過演出的最後一下若落在剛冒出來的這顆鈕上，不算數（其他鈕由 main.js 的 leaveEnd 擋）
+    const shownAt = performance.now();
+    $('comboBtn')?.addEventListener('click', () => performance.now() - shownAt > 300 && openTable(true));
+    $('comboBack')?.addEventListener('click', () => openTable(false));
     $('again').addEventListener('click', on.again);
     $('retry').addEventListener('click', on.retry);
     $('other')?.addEventListener('click', on.other);

@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
-  COLS, ROWS, TYPES, TYPE_INFO, RULES, BONES, BONE_INFO, COMBOS, createRun as create, rulesOf, swings, reach, targets, chain, act, summary,
+  COLS, ROWS, TYPES, TYPE_INFO, RULES, BONES, BONE_INFO, COMBOS, createRun as newRun, rulesOf, swings, reach, targets, chain, act, summary, canTurn,
 } from '../src/sim.js';
 import { KEY, fresh, load, replay, save } from '../src/save.js';
 
 const UP = 0, RIGHT = 1, DOWN = 2, LEFT = 3;
-// 前半是原版規則（rules:1），骨頭的測試在後半，用 create 開新規則
+// 前半是原版規則（rules:1）；骨頭與號令王的測試用 create（rules:2）；護駕（rules:3，預設）在最後，用 newRun
+const create = (o) => newRun({ rules: 2, ...o });
 const createRun = (o) => create({ rules: 1, ...o });
 // 手排盤面：[編號, 兵種, 面向, 列, 欄, 自己人?]
 const board = (list, extra = {}) => ({
@@ -740,7 +742,7 @@ test('存檔：舊檔沒有 rules 當原版、新檔接得回來、壞檔不當�
     }
     const run = { seed: 9, rules: 2, history: s.history };
     assert.ok(replay(run));
-    for (const bad of [{ rules: 3 }, { rules: '2' }, { rules: 1 }, { history: [...s.history, { type: 'bone', id: s.bones[0] }] }, { history: [{ type: 'bone', id: 'long' }] },
+    for (const bad of [{ rules: 4 }, { rules: '2' }, { rules: 1 }, { history: [...s.history, { type: 'bone', id: s.bones[0] }] }, { history: [{ type: 'bone', id: 'long' }] },
       { history: [null] }, { history: s.history.map((a) => (a.type === 'bone' ? { ...a, id: 'zzz' } : a)) }]) assert.equal(replay({ ...run, ...bad }), null, JSON.stringify(bad));
     box.set(KEY, JSON.stringify({ combos: { 'recoil+wrap': 11, 'wrap+recoil': 9, 'recoil+recoil': 9, zzz: 5, 'long+twin': -3, 'wrap+long': 'x', 'twin+burst': 1.5 } }));
     assert.deepEqual(load().data.combos, { 'recoil+wrap': 11 });
@@ -917,4 +919,266 @@ test('結算文字：號令王局一律寫「號令王」，其他局寫「國�
   for (const t of texts[1]) assert.ok(t.includes('國王') && !t.includes('號令'), t);
   for (const t of texts[2]) assert.ok(t.includes('號令王') && !/國王|王王/.test(t), t);
   for (const part of ['走掉了', '還剩', '多掉', '當場倒下', '當場砍倒', '的血燒乾', '也扣號令王']) assert.ok([...texts[2]].some((t) => t.includes(part)), part);
+});
+
+/* ==================== rules:3 護駕 ==================== */
+// 舊局逐步結果的指紋：state、event、summary 全部算進去，只去掉 rules:3 才有的新欄位
+const stripNew = ({ guards, guarded, left, kingHits, ...rest }) => rest;
+function fingerprint(sim, rules, boss, tweak = (x) => x) {
+  const h = createHash('sha256');
+  const add = (x) => h.update(JSON.stringify(tweak(stripNew(x))));
+  for (let seed = 1; seed <= 120; seed++) {
+    let s = sim.createRun({ seed, rules, boss });
+    let x = seed * 7919;
+    const rnd = (n) => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) >>> 8) % n;
+    add(s);
+    while (s.phase === 'play') {
+      const list = s.units.filter((u) => !u.mine);
+      let a;
+      if (s.offer) a = { type: 'bone', id: s.offer[rnd(3)] };
+      else if (s.hand.length && rnd(3)) a = { type: 'place', hand: 0, row: rnd(6), col: rnd(5), dir: rnd(4) };
+      else if (seed % 3 && rnd(5)) a = { type: 'kill', id: list.reduce((m, u) => (sim.chain(s, u.id).count > sim.chain(s, m.id).count ? u : m)).id };
+      else a = { type: rnd(2) ? 'kill' : 'turn', id: list[rnd(list.length)].id };
+      const r = sim.act(s, a);
+      if (!r.event) continue;
+      add(r.event);
+      add(r.state);
+      s = r.state;
+    }
+    add(sim.summary(s));
+  }
+  return h.digest('hex');
+}
+const NOW = { createRun: newRun, act, chain, summary };
+test('舊局固定指紋：rules:1、rules:2、號令王逐步結果與結算和改版前完全相同', () => {
+  // 由改版前的 sim.js 跑同一個 fingerprint 得到
+  assert.equal(fingerprint(NOW, 1, 1), '9b8c6bfaf1a14c36b36d24089dd7469dfa9f94083e6ea0ea00ce022c51d2e846');
+  assert.equal(fingerprint(NOW, 2, 1), '36714a2dca9485a6fc6f657f6a4e80215f2b16e4bedf4767c6e97c95438b2eae');
+  assert.equal(fingerprint(NOW, 2, 2), 'ed410ed6c171c41f518c45c981c29beb68569e52bea85062557b4bcd19730477');
+});
+test('rules:3 的號令王局和 rules:2 完全相同，也沒有護衛', () => {
+  const same = (x) => ({ ...x, rules: 2 });
+  assert.equal(fingerprint(NOW, 3, 2, same), fingerprint(NOW, 2, 2, same));
+  assert.equal(rulesOf(newRun({ rules: 3, boss: 2 })), rulesOf(newRun({ rules: 2, boss: 2 })));
+});
+
+const guardBoard = (list, king = { row: 2, col: 2, hp: 50, max: 85 }, extra = {}) => ({
+  ...newRun({ seed: 1 }), turn: 9, preview: [], hint: null, king, kingHp: king ? king.hp : 85,
+  units: list.map(([id, type, dir, row, col, tag]) => ({ id, type, dir, row, col, mine: tag === 'mine', ...(tag === 'guard' && { guard: true }) })), ...extra,
+});
+// 照 pick 打完一局；預設殺最長，偶爾轉人、放亡靈
+// sloppy：每三步隨便殺一個，讓它常輸、留下可惜的步
+function guardRun(seed, each = () => {}, sloppy = false) {
+  let s = newRun({ seed });
+  let n = 0;
+  while (s.phase === 'play') {
+    n++;
+    let a = { type: 'bone', id: s.offer?.[0] };
+    if (!s.offer) {
+      a = bestKill(s);
+      if (sloppy && n % 3 === 0) a = { type: 'kill', id: s.units.find((u) => !u.mine).id };
+      const free = [...Array(30).keys()].map((i) => ({ row: Math.floor(i / 5), col: i % 5 }))
+        .filter((c) => !s.units.some((u) => u.row === c.row && u.col === c.col) && !(s.king?.row === c.row && s.king.col === c.col));
+      const turnable = s.units.filter(canTurn);
+      if (s.hand.length) a = { type: 'place', hand: 0, ...free[(seed * n) % free.length], dir: n % 4 };
+      else if ((seed + n) % 9 === 0 && turnable.length) a = { type: 'turn', id: turnable[0].id };
+    }
+    const r = act(s, a);
+    assert.ok(r.event, JSON.stringify(a));
+    each(s, a, r);
+    s = r.state;
+  }
+  return s;
+}
+
+test('護駕：預設就是 rules:3，國王 84 血；開局、來敵、骨頭和 rules:2 相同', () => {
+  const s = newRun({ seed: 5 });
+  assert.deepEqual([s.rules, s.boss, s.kingHp, s.kingMax, s.guards], [3, 1, 84, 84, []]);
+  const old = create({ seed: 5 });
+  assert.deepEqual([s.units, s.preview, s.rng, s.hint], [old.units, old.preview, old.rng, old.hint]);
+  const step = (x) => act(x, { type: 'kill', id: x.hint }).state;
+  assert.deepEqual([step(s).offer, step(s).rng, step(s).preview], [step(old).offer, step(old).rng, step(old).preview]);
+});
+
+test('護衛：照預告的落點、兵種、方向來；國王進場後下一次前進才開始；亂數不受影響', () => {
+  let came = 0;
+  let same = 0; // 護衛在場時和 rules:2 比過幾次亂數
+  const types = new Set();
+  const posts = new Set();
+  for (let seed = 1; seed <= 400; seed++) {
+    const ids = new Set();
+    const rng = new Map();
+    let old = create({ seed });
+    while (old.phase === 'play') {
+      rng.set(old.turn, [old.rng, old.preview]);
+      old = act(old, old.offer ? { type: 'bone', id: old.offer[0] } : bestKill(old)).state;
+    }
+    guardRun(seed, (s, a, { state, event }) => {
+      if (rng.has(state.turn) && state.phase === 'play') {
+        assert.deepEqual([state.rng, state.preview], rng.get(state.turn));
+        if (state.guards.length) same++;
+      }
+      if (a.type === 'place' || a.type === 'bone') {
+        assert.deepEqual([state.guards, event.guarded, event.left], [s.guards, [], []]);
+        return;
+      }
+      if (event.kingEntered) assert.deepEqual(event.guarded, [], '進場那一回合還沒有護衛');
+      if (state.phase !== 'play') return assert.deepEqual([state.guards, event.guarded], [[], []]);
+      // 前進後空著的落點都來，被站住的不來
+      const others = state.units.filter((u) => !event.guarded.includes(u.id));
+      const free = s.guards.filter((g) => !others.some((u) => u.row === g.row && u.col === g.col));
+      assert.deepEqual(event.guarded, free.map((g) => g.id));
+      for (const g of free) {
+        assert.deepEqual(unitOf(state, g.id), { ...g, mine: false, guard: true });
+        assert.ok(!ids.has(g.id) && g.id >= 8000 && g.id < 9000, '編號不重複');
+        ids.add(g.id);
+        came++;
+        // 兵器真的對著國王：空盤上只有他和國王也打得到
+        const only = { ...state, units: [unitOf(state, g.id)], bones: [] };
+        assert.deepEqual(targets(only, only.units[0]), ['king']);
+        types.add(g.type);
+        posts.add(`${g.row - state.king.row},${g.col - state.king.col}`);
+      }
+      assert.ok(others.every((u) => !u.guard || ids.has(u.id)));
+      if (!state.king) assert.deepEqual(state.guards, []);
+      else if (state.king.row < ROWS - 2) assert.equal(state.guards.length, 2);
+      else if (state.king.row === ROWS - 1) assert.deepEqual(state.guards, [], '下一步國王就走掉');
+      for (const g of state.guards) {
+        assert.ok(g.row >= 0 && g.row < ROWS && g.col >= 0 && g.col < COLS);
+        assert.deepEqual(Object.keys(g), ['id', 'type', 'dir', 'row', 'col']);
+      }
+      const at = state.units.map((u) => `${u.row},${u.col}`).concat(state.king ? `${state.king.row},${state.king.col}` : []);
+      assert.equal(new Set(at).size, at.length, '一格一人');
+    });
+  }
+  assert.ok(came > 300 && same > 100, `${came} ${same}`);
+  assert.deepEqual([types.size, [...posts].sort()], [3, ['0,-1', '0,1', '1,0']]);
+});
+
+test('護衛：落點有人（含亡靈）就不來；國王倒了也不來', () => {
+  const guards = [{ id: 8090, type: 'spear', dir: RIGHT, row: 3, col: 1 }, { id: 8091, type: 'bow', dir: UP, row: 4, col: 2 }];
+  const far = [1, 'blade', UP, 0, 4];
+  const walk = (tag) => act(guardBoard([far, [2, 'bow', LEFT, 2, 1, tag]], undefined, { guards }), { type: 'turn', id: 1 });
+  for (const tag of ['mine', undefined]) {
+    const { state, event } = walk(tag);
+    assert.deepEqual(event.guarded, [8091]);
+    assert.equal(unitOf(state, 8090), undefined);
+    assert.equal(unitOf(state, 2).row, 3);
+  }
+  const dead = act(guardBoard([[1, 'bow', RIGHT, 2, 0]], { row: 2, col: 2, hp: 4, max: 85 }, { guards }), { type: 'kill', id: 1 });
+  assert.equal(dead.state.phase, 'won');
+  assert.deepEqual([dead.state.guards, dead.event.guarded, dead.state.units], [[], [], []]);
+});
+
+test('護衛：不能轉、可點殺、會被連鎖打到；跟著前進，走出底線不扣命', () => {
+  const s = guardBoard([[8080, 'spear', RIGHT, 2, 1, 'guard'], [2, 'bow', RIGHT, 2, 0], [3, 'bow', UP, 1, 4, 'mine']]);
+  assert.deepEqual(s.units.map(canTurn), [false, true, false]);
+  assert.equal(canTurn(undefined), false);
+  assert.deepEqual(act(s, { type: 'turn', id: 8080 }), { state: s, event: null });
+  const shot = act(s, { type: 'kill', id: 8080 });
+  assert.deepEqual([shot.event.count, shot.event.kingHits, shot.state.kills], [1, 1, 1]);
+  assert.deepEqual(chain(s, 2).waves.map((w) => w.map((x) => x.id)), [[2], [8080]]);
+  const low = guardBoard([[8080, 'spear', UP, 5, 1, 'guard'], [2, 'bow', RIGHT, 5, 0], [3, 'bow', UP, 0, 4]]);
+  const { state, event } = act(low, { type: 'turn', id: 3 });
+  assert.deepEqual([event.left, event.leaked, state.lives], [[8080], [2], 2]);
+  assert.equal(event.livesAfter, 2);
+  assert.equal(act(s, { type: 'turn', id: 2 }).state.units.find((u) => u.id === 8080).row, 3);
+});
+
+test('kingHits：幾人砍到國王就多扣幾次 3；一個人只算一次；rules:2 整串仍只加一次', () => {
+  const list = [[1, 'spear', RIGHT, 2, 0], [2, 'spear', RIGHT, 2, 1, 'guard'], [3, 'blade', RIGHT, 3, 2, 'guard']];
+  const s = guardBoard([...list, [4, 'spear', DOWN, 1, 1]]);
+  // 4 往下打到 2；1 的槍打到 2 並捅到國王，2 再捅國王
+  const c = chain(s, 1);
+  assert.deepEqual([c.count, c.kingHits, c.kingHit, c.kingDmg], [2, 2, true, 8]);
+  assert.equal(chain({ ...s, rules: 2 }, 1).kingDmg, 5);
+  assert.equal(chain({ ...s, rules: 2 }, 1).kingHits, 2);
+  const r = act(s, { type: 'kill', id: 1 });
+  assert.deepEqual([r.event.kingHits, r.event.kingDmg, r.state.king.hp, r.state.kingHp], [2, 8, 42, 42]);
+  // 沒人砍到只扣具數；扣血不超過剩血
+  assert.deepEqual([chain(guardBoard([[1, 'bow', LEFT, 2, 1]]), 1).kingHits, chain(guardBoard([[1, 'bow', LEFT, 2, 1]]), 1).kingDmg], [0, 1]);
+  const weak = chain(guardBoard(list, { row: 2, col: 2, hp: 7, max: 85 }), 1);
+  assert.deepEqual([weak.kingDmg, weak.kingDead], [7, true]);
+  // 亡靈的箭和屍爆同時掃到國王，也只算一個人
+  const burst = guardBoard([[1, 'bow', DOWN, 1, 3], [2, 'bow', LEFT, 2, 3, 'mine']], undefined, { bones: ['twin', 'burst'] });
+  assert.equal(chain(burst, 1).kingHits, 1);
+});
+
+test('護駕：不改輸入、JSON 來回照樣能玩、每一步存檔都接得回來', () => {
+  const box = new Map();
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) } });
+  try {
+    let withGuards = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      guardRun(seed, (s, a, r) => {
+        const copy = freeze(JSON.parse(JSON.stringify(s)));
+        assert.deepEqual(act(copy, a), r);
+        if (a.type === 'kill') {
+          const c = chain(copy, a.id);
+          for (const k of ['count', 'kingHit', 'kingHits', 'kingDmg', 'kingDead', 'waves']) assert.deepEqual(r.event[k], c[k]);
+        }
+        save({ ...fresh(), taughtGuard: true }, r.state);
+        const back = load();
+        assert.deepEqual(back.state, r.state);
+        assert.equal(back.data.taughtGuard, true);
+        if (r.state.units.some((u) => u.guard)) withGuards++;
+      });
+    }
+    assert.ok(withGuards > 10);
+    assert.equal(fresh().taughtGuard, false);
+    box.set(KEY, JSON.stringify({ v: 1, wins: 2 }));
+    assert.equal(load().data.taughtGuard, false);
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
+  }
+});
+
+test('護駕結算：推薦的走法合法、不會當場輸、不漏更多人；kingHits 是一串最多幾人', () => {
+  let named = 0;
+  let guards = 0;
+  for (let seed = 1; seed <= 250; seed++) {
+    const steps = [];
+    const end = guardRun(seed, (s, a, r) => steps.push({ s, a, r }), true);
+    const sum = summary(end);
+    assert.equal(sum.kingHits, Math.max(0, ...steps.map(({ r }) => r.event.kingHits || 0)));
+    if (!sum.miss) continue;
+    named++;
+    const at = steps.find(({ s, a }) => s.turn === sum.miss.turn && (a.type === 'kill' || a.type === 'turn'));
+    const better = act(at.s, { type: 'kill', id: sum.miss.id });
+    assert.ok(better.event, '走得了');
+    assert.equal(better.event.count, sum.miss.count);
+    assert.notEqual(better.state.phase, 'lost');
+    if (!better.event.kingDead) assert.ok(better.event.leaked.length <= at.r.event.leaked.length);
+    const who = unitOf(at.s, sum.miss.id);
+    assert.equal(sum.miss.text.includes('護衛'), !!who.guard);
+    if (who.guard) guards++;
+  }
+  assert.ok(named > 20 && guards > 0, `${named} ${guards}`);
+});
+
+test('護駕：先養護衛、下一刀就賺回來的，結算不說可惜', () => {
+  let seen = 0;
+  let kept = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    let s = newRun({ seed });
+    const steps = [];
+    for (let n = 0; s.phase === 'play' && n < 80; n++) {
+      const foes = s.units.filter((u) => !u.mine);
+      const a = s.offer ? { type: 'bone', id: s.offer[seed % 3] } : { type: 'kill', id: foes[(seed * 7 + n * 5) % foes.length].id };
+      const r = act(s, a);
+      if (a.type === 'kill') steps.push({ before: s, event: r.event });
+      s = r.state;
+    }
+    const { miss } = summary(s);
+    if (s.phase !== 'lost' || !miss) continue;
+    seen++;
+    const i = steps.findIndex((x) => x.before.turn === miss.turn);
+    const could = chain(steps[i].before, miss.id);
+    const next = steps[i + 1]?.event;
+    if (could.kingDead || !next) continue;
+    kept++;
+    assert.ok(next.count < could.count && next.kingDmg < could.kingDmg, `種子 ${seed} 第 ${miss.turn} 回合`);
+  }
+  assert.ok(seen > 30 && kept > 5, `樣本太少 ${seen} ${kept}`);
 });

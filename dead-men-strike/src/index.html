@@ -76,6 +76,12 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #hit.go { animation: slam .36s cubic-bezier(.2, 1.4, .5, 1); }
 #hit.tick { animation: tick .12s ease-out; }
 #boss.hurt #hp { animation: jolt calc(.2s + .3s * var(--force)) linear; }
+#boss.huge #hp { animation: huge .52s cubic-bezier(.2, 1.3, .5, 1); }
+@keyframes huge {
+  0% { scale: 1.06 1.9; translate: -12px 0; filter: brightness(2.4); }
+  30% { translate: 11px 3px; }
+  60% { translate: -6px -2px; }
+}
 @keyframes slam { from { scale: 2.4; opacity: 0; } }
 @keyframes tick { from { scale: 1.25; } }
 @keyframes jolt {
@@ -106,6 +112,7 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #tip b, #tip i, #tip u { white-space: nowrap; }
 #tip b { color: var(--soul); }
 #tip u { text-decoration: none; font-weight: 700; color: var(--order); }
+#tip b.cut { color: var(--red); }
 #tip i { font-style: normal; font-weight: 700; color: var(--bone); }
 /* 中文只在標點與空白處換行，詞不拆開 */
 #tip > *, #end p, #comboBtn small, #end .miss { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
@@ -214,33 +221,35 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   height: fit-content;
   max-height: calc(100vh - 16px);
   overflow: auto;
-  padding: 18px 18px 16px;
+  padding: 26px 24px 24px;
   text-align: center;
   border: 0;
-  border-top: 2px solid #c4603f;
-  border-bottom: 2px solid #6b3229;
-  border-radius: 3px;
-  background: radial-gradient(120% 60% at 50% 0, rgba(92, 26, 26, .96), rgba(14, 7, 13, .97));
-  box-shadow: 0 10px 60px #000;
+  background: center / 100% 100% no-repeat; /* 鐵矛掛著的破旗，見 view.js 的 banner */
   pointer-events: auto;
 }
-#end.won { border-color: var(--soul); background: radial-gradient(120% 60% at 50% 0, rgba(12, 76, 68, .95), rgba(5, 14, 17, .97)); }
+/* 結局時底下的「殺／轉」與亡靈都收掉 */
+.ended #bar, .ended #tip { visibility: hidden; }
 /* 打贏：框靠邊站，讓出倒下的國王與跪下的亡靈 */
-#end.won:not(.table) { margin-bottom: 8px; padding: 12px 18px; }
+#end.won:not(.table) { margin-bottom: 8px; padding: 24px 24px 22px; }
 #end.won.low:not(.table) { margin: 8px auto auto; }
-#end h1 { font: 900 30px/1.2 var(--serif); }
-#end .facts { color: var(--dim); font-size: 14px; }
+#end h1 { font: 900 34px/1.2 var(--serif); letter-spacing: .04em; color: transparent; background: linear-gradient(#fffaf0 20%, #ffd9ae 55%, #ff8f5e) text; filter: drop-shadow(0 2px 0 #14060a) drop-shadow(0 0 5px #14060a); }
+#end.won h1 { background-image: linear-gradient(#fffaf0 15%, #b6ffee 55%, #35cdb0); }
+#end .facts { color: var(--dim); font-size: 13px; margin-top: 8px; }
+#end .stabs { font: 700 17px/1.3 var(--serif); color: #ffd9ae; }
+#end .stabs b { font: 900 27px/1 Georgia, var(--serif); color: #ff8f5e; }
+#end .facts span { display: inline-block; }
+#end .facts b { color: var(--amber); }
 #end.won .stats, #end.won .acts { margin-top: 6px; }
 #end.won p { margin-top: 6px; }
 #end.won .stats b { font-size: 42px; }
 #end p { margin-top: 10px; text-wrap: balance; }
-#end h1 em { font: 900 58px/1 Georgia, var(--serif); color: #ffd394; margin: 0 4px; }
+#end h1 em { font: 900 58px/1 Georgia, var(--serif); margin: 0 4px; }
 #end .stats { display: flex; gap: 10px; margin-top: 8px; }
 #end .stats div { flex: 1; color: var(--amber); }
 #end .stats b { font: 900 50px/1.1 Georgia, var(--serif); color: #fff1d8; margin: 0 4px; }
 #end .stats small { display: block; font-size: 14px; color: var(--dim); }
 #end .stats .up { color: var(--soul); }
-#end .miss { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-left: 3px solid var(--soul); background: rgba(109, 255, 220, .09); text-align: left; }
+#end .miss { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 4px; border: solid rgba(255, 190, 150, .22); border-width: 1px 0; text-align: left; }
 #end .miss img { width: 72px; height: 72px; flex: none; }
 #end .miss svg { width: 50px; height: 60px; flex: none; }
 #end .miss small { font-size: 14px; color: var(--dim); }
@@ -249,8 +258,9 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #end .herald { margin-top: 2px; font: 700 18px/1.3 var(--serif); color: var(--order); }
 #end .pair { flex-wrap: wrap; }
 #end .pair .act { flex: 1 1 40%; }
+#end .pair #again { flex: 1.2 1 44%; }
 #end .pair #retry { flex: 1 1 100%; height: 44px; font-size: 16px; }
-#comboBtn { width: 100%; min-height: 48px; margin-top: 10px; padding: 4px 10px; display: flex; align-items: center; gap: 6px; text-align: left; line-height: 1.3; border: 1.5px solid #8f7548; border-radius: 12px 9px 13px 8px; background: linear-gradient(#3a2820, #1d1112); color: var(--bone); }
+#comboBtn { width: 100%; min-height: 48px; margin-top: 8px; padding: 3px 4px; display: flex; align-items: center; gap: 6px; text-align: left; line-height: 1.3; color: var(--bone); }
 #comboBtn .glyph { flex: none; width: 28px; height: 28px; margin: 0; }
 #comboBtn span { flex: 1; }
 #comboBtn small { font-size: 13px; color: #cdb9a0; }
@@ -260,7 +270,8 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #combos { display: none; }
 #end.table #combos { display: block; }
 #end.table #result { display: none; }
-#combos h2 { font: 900 22px/1.3 var(--serif); color: var(--bone); }
+#combos h2 { font: 900 20px/1.3 var(--serif); color: var(--bone); }
+#end #combos p, #end #combos .facts { margin-top: 1px; font-size: 13px; line-height: 1.35; }
 #combos .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 8px 0; }
 #combos .grid div { padding: 3px 0; border: 1px solid #4a3a35; border-radius: 9px 7px 10px 6px; color: #a08c7e; font-size: 13px; line-height: 1.25; white-space: nowrap; }
 #combos .grid .got { border-color: #b8965c; color: var(--bone); background: rgba(120, 88, 46, .32); }
@@ -269,7 +280,9 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #combos .grid span, #combos .grid b { display: block; }
 #combos .act { width: 100%; }
 #end .act { height: 56px; font-size: 19px; }
-#again { flex: 1.3; border-color: #ff9a70; background: linear-gradient(#a32f24, #5a1518); }
+/* 主按鈕是標題那把刀的刀身，次按鈕是釘在旗上的鐵片 */
+#end .act { border: 0; background: center / 100% 100% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%2352414a'/%3E%3Cstop offset='.2' stop-color='%232b2027'/%3E%3Cstop offset='1' stop-color='%23150d12'/%3E%3C/linearGradient%3E%3Cpath d='M6 2H193L198 9V52L192 58H7L2 51V8Z' fill='url(%23a)' stroke='%23a07c68' stroke-width='1.6'/%3E%3Cg fill='%23b8927a'%3E%3Ccircle cx='9' cy='9' r='1.7'/%3E%3Ccircle cx='191' cy='9' r='1.7'/%3E%3Ccircle cx='9' cy='51' r='1.7'/%3E%3Ccircle cx='191' cy='51' r='1.7'/%3E%3C/g%3E%3C/svg%3E"); text-shadow: 0 2px 3px #000; }
+#end #again { flex: 1.3; color: #fff3dc; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%238f3a2e'/%3E%3Cstop offset='.18' stop-color='%235b1c1d'/%3E%3Cstop offset='.65' stop-color='%238e2320'/%3E%3Cstop offset='1' stop-color='%23c43a2a'/%3E%3C/linearGradient%3E%3ClinearGradient id='b'%3E%3Cstop stop-color='%23c98a62'/%3E%3Cstop offset='.5' stop-color='%23fff0d2'/%3E%3Cstop offset='1' stop-color='%23ffd09a'/%3E%3C/linearGradient%3E%3Cpath d='M2 3L200 1Q226 3 239 20Q226 50 196 58L122 58L118 54L112 58L2 58Z' fill='url(%23a)'/%3E%3Cpath d='M239 20Q226 50 196 58L122 58L118 54L112 58L2 58V53L110 53L118 49L124 53L194 53Q222 45 239 20Z' fill='url(%23b)'/%3E%3Cpath d='M2 4L200 2Q225 4 237 19' fill='none' stroke='%23ffb48c' stroke-width='1.5'/%3E%3C/svg%3E"); }
 
 /* 橫向手機：資訊在左、棋盤在中、按鈕在右 */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
@@ -290,6 +303,9 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .card.on { translate: -5px 0; }
   #end #comboBtn { margin-top: 6px; }
   #end .pair { flex-wrap: nowrap; }
+  #end.table { width: min(640px, calc(100vw - 20px)); padding: 20px 20px 16px; }
+  #end #combos .act { height: 44px; }
+  #combos .grid { margin: 5px 0; gap: 4px; }
   #end .pair #retry { flex: 1 !important; height: 48px; }
   #combos .grid { grid-template-columns: repeat(5, 1fr); }
   #turn { line-height: 44px; }
@@ -305,8 +321,10 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .acts { flex: none; flex-direction: column; }
   .act { flex: none !important; height: 62px; }
   #bar .place .act { height: 50px; }
-  #end { width: min(560px, calc(100vw - 20px)); padding: 10px 18px; }
-  #end.won:not(.table), #end.won.low:not(.table) { width: 336px; margin: auto max(10px, env(safe-area-inset-right)) auto auto; padding: 6px 12px; }
+  #end { width: min(560px, calc(100vw - 20px)); padding: 22px 28px 20px; }
+  #end h1 { font-size: 28px; }
+  #end .stabs { margin-top: 2px; }
+  #end.won:not(.table), #end.won.low:not(.table) { width: 336px; margin: auto max(10px, env(safe-area-inset-right)) auto auto; padding: 22px 20px 18px; }
   #end.won:not(.table) .act { font-size: 17px; }
   #end.won:not(.table) .acts { gap: 5px; }
   #end.won:not(.table) #retry { font-size: 15px; }
@@ -335,7 +353,12 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   #lives { gap: 0; }
   #lives svg { width: 18px; }
   #king { font-size: 13px; }
-  #end { padding: 12px; }
+  #end, #end.won:not(.table) { padding: 24px 17px 22px; }
+  #end.table { padding: 20px 14px 16px; }
+  #combos h2 { font-size: 17px; }
+  #combos .grid { margin: 5px 0; gap: 3px; }
+  #combos .grid div { padding: 1px 0; line-height: 1.2; }
+  #end #combos .act { height: 46px; }
   .soul { width: 52px; }
   #tip { font-size: 14px; }
   #tip small { font-size: 13px; }

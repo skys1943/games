@@ -1,7 +1,8 @@
 // 控制流程：輸入 → 規則 → 演出 → 顯示。
-import { BONES, BONE_INFO, COLS, ROWS, RULES, act, chain, createRun, rulesOf, swings, targets } from './sim.js';
+import { BONES, BONE_INFO, COLS, ROWS, RULES, act, canTurn, chain, createRun, rulesOf, swings, targets } from './sim.js';
 import { createAudio } from './audio.js';
 import { fresh, load, replay, save as saveMain } from './save.js';
+import { createTitle } from './title.js';
 import { createUI } from './ui.js';
 import { createView, trace } from './view.js';
 
@@ -9,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 // 網址加 ?plain：玩沒有骨頭的原版，存檔另外放，不碰正式進度
 const plain = new URLSearchParams(location.search).has('plain');
 const PLAIN_KEY = 'dead-men-strike-v1-plain';
-const RULESET = plain ? 1 : 2;
+const RULESET = plain ? 1 : 3;
 const saved = plain ? loadPlain() : load();
 const data = saved.data;
 let state = saved.state || createRun({ seed: newSeed(), rules: RULESET });
@@ -58,6 +59,31 @@ const ui = createUI({
   other: () => leaveEnd(newSeed(), RULESET, 3 - nextBoss()),
   retry: () => leaveEnd(state.seed, state.rules, state.boss),
 });
+
+// 標題：每次載入先出現，?plain 不出。按開始前，遊戲不吃任何輸入，畫面也先停著省電
+const title = plain ? null : createTitle({
+  reduced,
+  onSound() {
+    audio.init();
+    audio.play('hit');
+    audio.play('soul');
+  },
+  onStart: enter,
+});
+const blocked = () => !!title?.visible;
+function enter() {
+  document.activeElement?.blur();
+  $('app').inert = $('end').inert = false;
+  // 上一局已經打完：直接開新的一局，不必再看一次舊結局
+  if (state.phase !== 'play') begin(newSeed(), RULESET, nextBoss());
+  if (!document.hidden) view.start();
+}
+function showTitle() {
+  const going = state.phase === 'play' && state.history.length > 0;
+  const boss = state.phase === 'play' ? state.boss : nextBoss();
+  $('app').inert = $('end').inert = true;
+  title.show({ mode: going ? 'continue' : 'new', turn: state.turn, best: data.best, wins: data.wins, king: boss === 2 ? '號令王' : '國王' });
+}
 
 function loadPlain() {
   const data = fresh();
@@ -205,22 +231,25 @@ function turnHint() {
 
 // 國王扣血的兩條規則，各在第一次用得到時說一次；回傳存檔裡的欄位名
 function ruleToTeach() {
+  if (!data.taughtGuard && state.units.some((u) => u.guard)) return 'taughtGuard';
   if (!data.taughtBonus && state.king) return 'taughtBonus';
   if (!data.taughtDrain && lastDmg) return 'taughtDrain';
   // 國王還差 2 回合到，先說清楚放他過去會怎樣
-  if (!data.taughtDoom && state.rules === 2 && state.turn >= rulesOf(state).kingTurn - 2) return 'taughtDoom';
+  if (!data.taughtDoom && state.rules !== 1 && state.turn >= rulesOf(state).kingTurn - 2) return 'taughtDoom';
   return null;
 }
 
 // 轉的預覽：算的是「轉完、大家前進一步之後」，再退回一列畫在現在的位置上。
 // 所以會打到下一排進場的人（畫在預告列，row 是 -1），走出底線的人則不算
 function turnedView(unit) {
-  const after = act(state, { type: 'turn', id: unit.id }).state;
+  const { state: after, event } = act(state, { type: 'turn', id: unit.id });
   const back = (c) => ({ ...c, row: c.row - 1 });
   const him = after.units.find((u) => u.id === unit.id);
-  if (!him) return { gone: true, swings: [], cells: [], hits: [], hitCells: [], second: [] };
+  const landing = after.units.filter((u) => event.guarded.includes(u.id)).map((u) => ({ ...back(u), come: true }));
+  if (!him) return { landing, gone: true, swings: [], cells: [], hits: [], hitCells: [], second: [] };
   const look = lookAt(after, him);
   return {
+    landing,
     faces: Object.fromEntries(after.units.map((u) => [u.id, u.dir])), // 號令也轉了別人，整盤都畫成轉完的樣子
     swings: look.swings.map(({ swing, marks }) => ({ swing, marks: marks.map(back) })),
     cells: look.cells.map(back),
@@ -232,7 +261,15 @@ function turnedView(unit) {
 // 畫面上看得到的兩波一共幾具（含他自己），以及後面還有沒有。第三波以後有幾具不說
 function sightOf(unit, base = state) {
   const { waves } = chain(base, unit.id);
-  return { count: waves.slice(0, 3).flat().length, more: waves.length > 3, king: waves[0][0].king };
+  const sight = { count: waves.slice(0, 3).flat().length, more: waves.length > 3, king: waves[0][0].king };
+  // 護駕的規則：看得到的兩波裡幾個人砍到國王、照結算會掉幾血；第三波才砍到的只說「＋」
+  const { guards, kingBonus } = rulesOf(base);
+  if (guards && base.king) {
+    sight.kingHits = waves.slice(0, 2).flat().filter((s) => s.king).length;
+    sight.kingDmg = Math.min(base.king.hp, sight.count + kingBonus * sight.kingHits);
+    sight.kingMore = sight.kingDmg < base.king.hp && (sight.more || !!waves[2]?.some((s) => s.king));
+  }
+  return sight;
 }
 // 這回合動了別人、沒有人死：大家前進、被標記的都轉身、新一排進場之後的盤面
 let passedFor = null;
@@ -337,7 +374,7 @@ function render() {
   if (playable && placing) {
     overlay.empties = emptyCells();
     // 桌機還沒放之前，滑到空格就先看；原版維持點了才看
-    const spot = placing.row !== undefined ? placing : state.rules === 2 && hover && !at(hover) ? hover : null;
+    const spot = placing.row !== undefined ? placing : state.rules !== 1 && hover && !at(hover) ? hover : null;
     if (spot) {
       overlay.ghost = true;
       unit = { id: 'ghost', mine: true, type: state.hand[placing.hand].type, row: spot.row, col: spot.col, dir: placing.dir };
@@ -364,7 +401,7 @@ function render() {
       if (unit.mine && state.bones.includes('burst') && !triggersOf(unit).length) {
         Object.assign(overlay, { idle: true, hits: [], hitCells: [], second: [] });
       }
-      if (state.rules === 2 && !unit.mine) overlay.sight = sightOf(unit);
+      if (state.rules !== 1 && !unit.mine) overlay.sight = sightOf(unit);
     }
   }
   const teachKill = !data.taughtKill && state.hint !== null;
@@ -380,8 +417,9 @@ function render() {
   }
   teachingWait = !!overlay.point?.wait && !data.taughtWait && data.taughtOrder && !ruleToTeach();
   // 最下面一列的敵人：這回合不處理就走出去
-  if (idle && state.rules === 2) {
-    const edge = state.units.filter((u) => !u.mine && u.row === ROWS - 1);
+  if (idle && state.king) overlay.leash = state.units.filter((u) => u.guard && targets(state, u).includes('king')).map((u) => u.id);
+  if (idle && state.rules !== 1) {
+    const edge = state.units.filter((u) => !u.mine && !u.guard && u.row === ROWS - 1);
     if (edge.length) overlay.edge = { cells: edge.map(({ row, col }) => ({ row, col })), last: state.lives === 1 };
   }
   const enemy = unit && unit.type !== 'king' && !unit.mine;
@@ -428,7 +466,7 @@ function render() {
 // 「轉」先看結果，再確定
 function askTurn() {
   const unit = picked() || at(hover);
-  if (busy || state.offer || placing || !unit || unit.id === 'king' || unit.mine) return;
+  if (busy || state.offer || placing || !unit || unit.id === 'king' || !canTurn(unit)) return;
   pickedId = unit.id;
   turning = true;
   audio.play('turn');
@@ -557,7 +595,7 @@ function spin() {
 function confirmPlace() {
   if (busy || placing?.row === undefined) return;
   data.taughtHand = true;
-  commit({ type: 'place', ...placing });
+  return commit({ type: 'place', ...placing });
 }
 function cancel() {
   // 取消「轉」只退回選取，人還是選著的
@@ -577,6 +615,15 @@ function tapCell(cell) {
   boneNote = null;
   const unit = at(cell);
   if (placing) {
+    if (unit && unit.id !== 'king' && !unit.mine && placing.row !== undefined) {
+      // 擺好了就直接點敵人：等於先按「放好」，再選他
+      confirmPlace().then(() => {
+        if (busy || state.phase !== 'play' || pickedId !== null) return;
+        pickedId = unit.id;
+        render();
+      });
+      return;
+    }
     if (!cell || unit) return;
     if (placing.row === cell.row && placing.col === cell.col) {
       spin();
@@ -594,26 +641,64 @@ function tapCell(cell) {
       return;
     }
   }
+  // 再按同一人是殺，但要等放開才算：按住滑走只是換人看
   if (unit && unit.id === pickedId && unit.id !== 'king' && !unit.mine) {
-    perform('kill');
+    press.kill = unit.id;
     return;
   }
   pickedId = unit && unit.id !== pickedId ? unit.id : null;
   if (unit) audio.play('pick');
   render();
 }
+// 按住的那根手指：kill 是放開時要殺的人，滑到別人身上就取消
+let press = null;
 $('scene').addEventListener('pointerdown', (e) => {
   audio.init();
-  if (e.button > 0) return;
-  if (busy) view.skip();
-  else tapCell(view.cellAt(e.clientX, e.clientY));
+  if (e.button > 0 || !e.isPrimary || blocked()) return;
+  press = null;
+  if (busy) {
+    view.skip();
+    return;
+  }
+  const cell = view.cellAt(e.clientX, e.clientY);
+  press = { id: e.pointerId, cell, kill: null };
+  tapCell(cell);
 });
 $('scene').addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'mouse' || busy || state.offer) return;
+  if (blocked() || busy || state.offer) return;
   const cell = view.cellAt(e.clientX, e.clientY);
+  if (e.pointerId === press?.id) slide(cell, e);
+  if (e.pointerType !== 'mouse') return;
   if (cell?.row === hover?.row && cell?.col === hover?.col) return;
   hover = cell;
   render();
+});
+// 按住滑動：滑到誰就選誰。要真的進到那格裡面一點才換，手指抖一下不算
+function slide(cell, e) {
+  if (cell?.row === press.cell?.row && cell?.col === press.cell?.col) return;
+  if (cell) {
+    const box = view.cellRect(cell.row, cell.col);
+    const edge = box.size * 0.12;
+    if (e.clientX < box.x + edge || e.clientX > box.x + box.size - edge || e.clientY < box.y + edge || e.clientY > box.y + box.size - edge) return;
+  }
+  press.cell = cell;
+  press.kill = null;
+  const unit = at(cell);
+  if (!unit || placing || state.phase !== 'play' || unit.id === pickedId) return;
+  turning = false;
+  boneNote = null;
+  pickedId = unit.id;
+  audio.play('pick');
+  render();
+}
+addEventListener('pointerup', (e) => {
+  if (e.pointerId !== press?.id) return;
+  const { kill } = press;
+  press = null;
+  if (kill !== null && kill === pickedId && !busy) perform('kill');
+});
+addEventListener('pointercancel', (e) => {
+  if (e.pointerId === press?.id) press = null;
 });
 $('scene').addEventListener('pointerleave', (e) => {
   // 滑到按鈕上時保留最後指著的人，才按得到「殺」；離開視窗才清掉
@@ -644,7 +729,7 @@ function moveCursor(dRow, dCol) {
 }
 const ARROWS = { ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowDown: [1, 0], ArrowLeft: [0, -1] };
 addEventListener('keydown', (e) => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (blocked() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   audio.init();
   const space = e.key === ' ' || e.key === 'Enter';
   if (busy) {
@@ -700,7 +785,7 @@ document.addEventListener('visibilitychange', () => {
     view.stop();
     audio.pause();
   } else {
-    view.start();
+    if (!blocked()) view.start();
     audio.resume();
   }
 });
@@ -711,7 +796,8 @@ view.resize();
 view.sync(state);
 render();
 save(data, state);
-view.start();
+if (title) showTitle();
+else view.start();
 
 // 給測試用：只能讀，cell() 回傳格子在畫面上的位置
 window.__game = {
@@ -735,6 +821,9 @@ window.__game = {
   links: view.links,
   shouts: view.shouts,
   marks: view.marks,
+  landing: view.landing,
+  blows: view.blows,
+  get titleVisible() { return blocked(); },
   bubble: view.bubble,
   ready: true,
 };

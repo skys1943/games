@@ -1,6 +1,7 @@
 // 戰場畫面：整個 canvas 都在這裡畫，不含規則。
 // 單位座標：格子中心 (0,0)、一格寬 100、前方朝上，再依面向旋轉。
 import { COLS, ROWS, rulesOf } from './sim.js';
+import { makeSprites } from './figures.js';
 
 const TAU = Math.PI * 2;
 const DROW = [-1, 0, 1, 0];
@@ -10,6 +11,7 @@ const KING_NAME = { king: '國王', marshal: '號令王' };
 const SOUL = '109,255,220'; // 自己人與魂火
 const EMBER = '255,176,112'; // 敵方兵器
 const BONE = '255,222,150'; // 骨頭多出來的那一下
+const GUARD = '255,196,64'; // 護衛的老金：比骨白金深、只出現在護衛身上與他們的落點
 const ORDER = '255,72,128'; // 號令王的標記：他動、你不能控制的，只有這一種緋紅
 
 // 把 swings 的一下攤開成畫得出來的樣子：
@@ -35,15 +37,9 @@ export function trace(unit, swing) {
   });
 }
 
-const LOOK = {
-  enemy: { rim: '#ff9672', moon: '#ffd9bd', top: '#28141a', bottom: '#0a0507', eye: '#ff6a3a', steel: '#ffc08a', edge: '#b04a30' },
-  mine: { rim: '#7dffe0', top: '#14564d', bottom: '#072826', eye: '#eafff9', steel: '#a6fff0', edge: '#1d8f7e' },
-  dead: { rim: '#6b5560', top: '#241b22', bottom: '#120d12', eye: null, steel: '#7b6468', edge: '#30242a' },
-  king: { rim: '#ff9a62', top: '#7a1a1c', bottom: '#1c0608', eye: '#ffe0a0', steel: '#ffd9a0', edge: '#a53c22' },
-  marshal: { rim: '#ff6f98', top: '#3a0c22', bottom: '#0c0308', eye: '#ffd0dc', steel: '#e8c6b4', edge: '#7c1f3c' },
-  fallen: { rim: '#e8906a', top: '#6a1a1c', bottom: '#220709', eye: null, steel: '#d9b48a', edge: '#8a3a28' },
-  order: { rim: '#ff4880', top: '#5a1230', bottom: '#2a0818', eye: null, steel: '#ff5c8e', edge: '#c02458' },
-};
+const NUMBER = ['', '一', '兩', '三', '四', '五', '六', '七', '八', '九', '十'];
+// 第 n 個死人砍到國王時停多久（毫秒）：第 3 個起是大招
+const KNOCK = (n) => (n > 3 ? 120 : [0, 50, 100, 240][n]);
 
 /* ---------- 小工具 ---------- */
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -81,272 +77,11 @@ function line(g, ...points) {
   g.stroke();
 }
 
-/* ---------- 人：三個兵種加國王的剪影 ---------- */
-const BODY = {
-  // 槍兵：高尖盔、鳶盾、長斗篷
-  spear(g) {
-    poly(g, [[-8, -22], [8, -22], [15, -14], [17, 8], [20, 35], [13, 30], [8, 37], [2, 31], [-4, 37], [-10, 31], [-17, 36], [-18, 8], [-15, -14]]);
-    g.beginPath();
-    g.ellipse(0, -28, 7.5, 9, 0, 0, TAU);
-    g.fill();
-    poly(g, [[-10, -28], [-7, -37], [0, -53], [7, -37], [10, -28]]);
-    poly(g, [[-27, -8], [-18, -13], [-9, -8], [-10, 12], [-18, 26], [-26, 12]]);
-    return -28;
-  },
-  // 弓兵：瘦、垂尖兜帽、箭袋
-  bow(g) {
-    poly(g, [[-7, -20], [7, -20], [11, -10], [11, 10], [15, 33], [8, 29], [4, 36], [-2, 29], [-8, 36], [-13, 31], [-11, 8], [-11, -10]]);
-    g.beginPath();
-    g.moveTo(-10, -17);
-    g.quadraticCurveTo(-13, -39, 2, -42);
-    g.quadraticCurveTo(9, -46, 14, -40);
-    g.quadraticCurveTo(10, -34, 10, -17);
-    g.closePath();
-    g.fill();
-    poly(g, [[-9, -6], [-17, -34], [-11, -37], [-3, -10]]);
-    poly(g, [[-19, -34], [-21, -44], [-15, -40], [-12, -46], [-9, -36]]);
-    return -27;
-  },
-  // 刀兵：矮壯、尖肩甲、牛角盔、雙腿岔開
-  blade(g) {
-    poly(g, [[-12, -20], [12, -20], [25, -15], [20, -2], [13, 8], [16, 18], [20, 35], [9, 35], [2, 18], [-2, 18], [-9, 35], [-20, 35], [-16, 18], [-13, 8], [-20, -2], [-25, -15]]);
-    poly(g, [[-27, -11], [-31, -29], [-20, -21], [-9, -19]]);
-    poly(g, [[27, -11], [31, -29], [20, -21], [9, -19]]);
-    g.beginPath();
-    g.ellipse(0, -26, 9, 9, 0, 0, TAU);
-    g.fill();
-    poly(g, [[-7, -31], [-15, -35], [-18, -47], [-10, -41], [-2, -35]]);
-    poly(g, [[7, -31], [15, -35], [18, -47], [10, -41], [2, -35]]);
-    return -25;
-  },
-  king(g) {
-    poly(g, [[-10, -22], [10, -22], [27, -18], [24, 4], [31, 36], [22, 31], [15, 39], [7, 32], [0, 39], [-7, 32], [-15, 39], [-22, 31], [-31, 36], [-24, 4], [-27, -18]]);
-    poly(g, [[-29, -13], [-35, -31], [-22, -24], [-8, -21]]);
-    poly(g, [[29, -13], [35, -31], [22, -24], [8, -21]]);
-    g.beginPath();
-    g.ellipse(0, -28, 8.5, 10, 0, 0, TAU);
-    g.fill();
-    poly(g, [[-10, -33], [-14, -52], [-6, -42], [0, -58], [6, -42], [14, -52], [10, -33]]);
-    return -28;
-  },
-};
-
-/* ---------- 兵器：方向全靠它，畫得比人還大 ---------- */
-// 號令王：雙角鐵盔、寬披風，站得比第一位更方正
-BODY.marshal = (g) => {
-  poly(g, [[-11, -21], [11, -21], [30, -14], [33, 12], [29, 38], [17, 32], [8, 39], [0, 33], [-8, 39], [-17, 32], [-29, 38], [-33, 12], [-30, -14]]);
-  poly(g, [[-34, -8], [-31, -23], [-12, -22]]);
-  poly(g, [[34, -8], [31, -23], [12, -22]]);
-  poly(g, [[-9, -18], [-10, -33], [-6, -40], [0, -43], [6, -40], [10, -33], [9, -18], [0, -13]]);
-  for (const s of [-1, 1]) {
-    g.beginPath();
-    g.moveTo(s * 7, -31);
-    g.quadraticCurveTo(s * 25, -30, s * 23, -56);
-    g.quadraticCurveTo(s * 14, -42, s * 5, -40);
-    g.closePath();
-    g.fill();
-  }
-  return -28;
-};
-
-const WEAPON = {
-  // 長槍：筆直往前，槍尖伸進前一格
-  spear(g, c) {
-    const shaft = (w, color) => {
-      g.strokeStyle = color;
-      g.lineWidth = w;
-      line(g, [13, 38], [13, -34]);
-    };
-    const head = (grow) => poly(g, [[13, -55 - grow], [21 + grow, -38], [13, -28 + grow], [5 - grow, -38]]);
-    shaft(8, 'rgba(5,2,4,.85)');
-    g.fillStyle = 'rgba(5,2,4,.85)';
-    head(3);
-    shaft(3.6, c.steel);
-    g.fillStyle = c.steel;
-    head(0);
-    g.fillStyle = c.edge;
-    poly(g, [[14, -26], [26, -22], [20, -17], [26, -11], [14, -13]]);
-  },
-  // 弓：一條細箭線，加上往前拱的弓臂
-  bow(g, c) {
-    const stave = (w, color) => {
-      g.strokeStyle = color;
-      g.lineWidth = w;
-      g.beginPath();
-      g.moveTo(-34, -6);
-      g.quadraticCurveTo(-25, -24, 0, -30);
-      g.quadraticCurveTo(25, -24, 34, -6);
-      g.stroke();
-    };
-    stave(9, 'rgba(5,2,4,.85)');
-    stave(4.6, c.steel);
-    g.strokeStyle = c.steel;
-    g.lineWidth = 1.2;
-    line(g, [-34, -6], [0, 13], [34, -6]);
-    g.strokeStyle = 'rgba(5,2,4,.85)';
-    g.lineWidth = 5.5;
-    line(g, [0, 13], [0, -46]);
-    g.strokeStyle = c.steel;
-    g.lineWidth = 2;
-    line(g, [0, 13], [0, -46]);
-    g.fillStyle = c.steel;
-    poly(g, [[0, -56], [6.5, -41], [0, -45], [-6.5, -41]]);
-  },
-  // 雙刀：左右各伸出一把彎刀
-  blade(g, c) {
-    for (const side of [-1, 1]) {
-      g.save();
-      g.scale(side, 1);
-      const shape = () => {
-        g.beginPath();
-        g.moveTo(20, 7);
-        g.quadraticCurveTo(43, 16, 54, -13);
-        g.quadraticCurveTo(40, 1, 21, -3);
-        g.closePath();
-      };
-      g.strokeStyle = 'rgba(5,2,4,.85)';
-      g.lineWidth = 6;
-      shape();
-      g.stroke();
-      g.fillStyle = c.steel;
-      g.fill();
-      g.strokeStyle = c.edge;
-      g.lineWidth = 5;
-      line(g, [20, -9], [19, 13]);
-      g.lineWidth = 4;
-      line(g, [20, 2], [11, 3]);
-      g.restore();
-    }
-  },
-  // 戰旗：旗桿立在身側，破旗往外飄
-  marshal(g, c) {
-    const flag = [[29, -52], [50, -46], [44, -38], [51, -30], [43, -25], [47, -16], [29, -20]];
-    g.strokeStyle = 'rgba(5,2,4,.9)';
-    g.lineWidth = 7;
-    line(g, [28, 38], [28, -57]);
-    g.lineWidth = 5;
-    g.fillStyle = `rgb(${ORDER})`;
-    g.beginPath();
-    flag.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-    g.closePath();
-    g.stroke();
-    g.fill();
-    g.strokeStyle = c.steel;
-    g.lineWidth = 3;
-    line(g, [28, 38], [28, -56]);
-    g.fillStyle = c.steel;
-    poly(g, [[28, -64], [32, -55], [24, -55]]);
-  },
-  king(g, c) {
-    g.fillStyle = 'rgba(5,2,4,.85)';
-    poly(g, [[-5, -14], [0, -21], [5, -14], [9, 32], [0, 42], [-9, 32]]);
-    g.fillStyle = c.steel;
-    poly(g, [[-2.5, 1], [2.5, 1], [5, 30], [0, 37], [-5, 30]]);
-    g.strokeStyle = c.edge;
-    g.lineWidth = 5;
-    line(g, [-13, 0], [13, 0]);
-    line(g, [0, 0], [0, -14]);
-  },
-};
 function faceTo(g, dir) {
   if (dir === 3) {
     g.scale(-1, 1);
     g.rotate(Math.PI / 2);
   } else g.rotate((dir * Math.PI) / 2);
-}
-
-const SPRITE = 200; // 每張圖涵蓋兩格見方
-function makeSprites(cell) {
-  const cache = new Map();
-  const size = (cell * SPRITE) / 100;
-  const k = cell / 100;
-  function blank() {
-    const c = makeCanvas(size, size);
-    const g = c.getContext('2d');
-    g.scale(k, k);
-    g.translate(SPRITE / 2, SPRITE / 2);
-    g.lineCap = g.lineJoin = 'round';
-    return [c, g];
-  }
-  function tinted(image, top, bottom) {
-    const c = makeCanvas(size, size);
-    const g = c.getContext('2d');
-    g.drawImage(image, 0, 0);
-    g.globalCompositeOperation = 'source-in';
-    const q = g.createLinearGradient(0, size * 0.25, 0, size * 0.7);
-    q.addColorStop(0, top);
-    q.addColorStop(1, bottom);
-    g.fillStyle = q;
-    g.fillRect(0, 0, size, size);
-    return c;
-  }
-  function body(type, dir, look) {
-    const c = LOOK[look];
-    const [shape, g] = blank();
-    if (dir === 3) g.scale(-1, 1);
-    if (dir === 1 || dir === 3) g.transform(0.86, 0, -0.08, 1, 0, 0);
-    const eyeY = BODY[type](g);
-    const [out, o] = blank();
-    o.setTransform(1, 0, 0, 1, 0, 0);
-    // 身後一圈微光，把黑色人影從地上托出來
-    const halo = o.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size * 0.25);
-    halo.addColorStop(0, look === 'dead' ? 'rgba(120,100,110,.12)' : `${c.rim}5c`);
-    halo.addColorStop(1, `${c.rim}00`);
-    o.fillStyle = halo;
-    o.fillRect(0, 0, size, size);
-    const rim = tinted(shape, c.rim, look === 'dead' ? c.rim : c.edge);
-    const d = Math.max(1.2, cell / 46);
-    o.globalAlpha = 1;
-    o.drawImage(rim, 0, -d);
-    o.globalAlpha = 0.85;
-    o.drawImage(rim, d, 0);
-    o.drawImage(rim, -d, 0);
-    o.globalAlpha = 1;
-    // 月亮在右上：那一側的輪廓多一道亮邊
-    if (c.moon) o.drawImage(tinted(shape, c.moon, c.rim), d * 0.9, -d * 0.9);
-    o.drawImage(tinted(shape, c.top, c.bottom), 0, 0);
-    if (type === 'king' && look !== 'dead') {
-      o.save();
-      o.scale(k, k);
-      o.translate(SPRITE / 2, SPRITE / 2);
-      o.fillStyle = '#ffcf7a';
-      poly(o, [[-10, -35], [-14, -52], [-6, -42], [0, -58], [6, -42], [14, -52], [10, -35]]);
-      o.restore();
-    }
-    if (c.eye && dir !== 0) {
-      o.scale(k, k);
-      o.translate(SPRITE / 2, SPRITE / 2);
-      const eyes = { 1: [4], 2: [-3.2, 3.2], 3: [-4] }[dir];
-      for (const x of eyes) {
-        const q = o.createRadialGradient(x, eyeY, 0, x, eyeY, 8);
-        q.addColorStop(0, c.eye);
-        q.addColorStop(1, `${c.eye}00`);
-        o.globalAlpha = 0.5;
-        o.fillStyle = q;
-        o.fillRect(x - 8, eyeY - 8, 16, 16);
-        o.globalAlpha = 1;
-        o.fillStyle = '#fff0d8';
-        o.fillRect(x - 1.6, eyeY - 1, 3.2, 2);
-      }
-    }
-    return out;
-  }
-  function weapon(type, look) {
-    const [out, g] = blank();
-    g.scale(0.93, 0.93);
-    WEAPON[type](g, LOOK[look]);
-    return out;
-  }
-  const get = (key, make) => {
-    let v = cache.get(key);
-    if (!v) cache.set(key, (v = make()));
-    return v;
-  };
-  return {
-    size,
-    body: (type, dir, look) => get(`b${type}${dir}${look}`, () => body(type, dir, look)),
-    weapon: (type, look) => get(`w${type}${look}`, () => weapon(type, look)),
-  };
 }
 
 /* ---------- 背景：血月、王城、枯樹、戰場 ---------- */
@@ -456,7 +191,7 @@ function makeBackdrop(L) {
   g.fillRect(0, 0, W, H);
   const sky = Math.max(hz, cell);
   const moonR = Math.min(sky * 0.42, boardW * 0.24);
-  drawMoon(g, cx + boardW * 0.17, hz - moonR * 0.95, moonR);
+  if (!L.wide) drawMoon(g, cx + boardW * 0.17, hz - moonR * 0.95, moonR);
   for (let i = 0; i < 26; i++) {
     const w = W * (0.15 + r() * 0.3);
     g.fillStyle = `rgba(24,10,18,${0.06 + r() * 0.1})`;
@@ -469,7 +204,7 @@ function makeBackdrop(L) {
   for (let i = 0; i <= 40; i++) ridge.push([(i / 40) * W, hz - sky * (0.08 + 0.1 * Math.abs(Math.sin(i * 0.55 + 1)) + r() * 0.03)]);
   ridge.push([W, hz + 5]);
   poly(g, ridge);
-  drawCastle(g, cx - boardW * 0.02, hz - cell * 0.42, Math.min(sky * 0.66, boardW * 0.4), cell * 0.4);
+  if (!L.wide) drawCastle(g, cx - boardW * 0.02, hz - cell * 0.42, Math.min(sky * 0.66, boardW * 0.4), cell * 0.4);
   makeHaze(g, L);
 
   // 地面
@@ -511,11 +246,14 @@ function makeBackdrop(L) {
     g.ellipse(x, y, w * 0.5, cell * 0.014, 0, 0, TAU);
     g.fill();
   }
+  if (L.wide) drawVista(g, L, r);
   // 兩側枯樹
   g.strokeStyle = g.fillStyle = '#120a10';
   const treeH = Math.min(cell * 3.2, H * 0.4);
   const keep = { l: gx + cell * 0.12, r: gx + boardW - cell * 0.12, t: gy - cell * 1.12 };
-  if (gx < cell * 0.6) {
+  if (L.wide) {
+    // 樹已經畫在遠景裡
+  } else if (gx < cell * 0.6) {
     // 直向手機兩側沒有空地：樹退到地平線上，只襯著天空，不壓到預告列
     drawTree(g, r, cell * 0.12, hz - cell * 0.75, treeH * 0.72, 0.04, keep);
     drawTree(g, r, W - cell * 0.12, hz - cell * 0.75, treeH * 0.66, -0.04, keep);
@@ -523,7 +261,7 @@ function makeBackdrop(L) {
     drawTree(g, r, gx - cell * 0.75, gy + cell * 0.7, treeH, 0.14, keep);
     drawTree(g, r, gx + boardW + cell * 0.75, gy + cell * 0.55, treeH, -0.14, keep);
   }
-  if (gx > cell * 3) {
+  if (!L.wide && gx > cell * 3) {
     drawTree(g, r, gx - cell * 2.7, gy + cell * 0.35, treeH * 0.85, 0.1, keep);
     drawTree(g, r, gx + boardW + cell * 2.4, gy + cell * 0.2, treeH * 0.75, -0.12, keep);
   }
@@ -551,6 +289,157 @@ function makeBackdrop(L) {
   g.fillStyle = q;
   g.fillRect(gx, gy + ROWS * cell, boardW, 2 * L.dpr);
   return c;
+}
+
+// 橫向手機：棋盤上緣就頂到天，遠景改放在兩側。右上角沒有字，王城和血月都在那裡
+function drawVista(g, L, r) {
+  const { W, H, cell, gx } = L;
+  const boardW = cell * COLS;
+  const right = gx + boardW;
+  const base = H * 0.45;
+  const v = makeCanvas(W, H);
+  const c = v.getContext('2d');
+  let q = c.createLinearGradient(0, 0, 0, base);
+  q.addColorStop(0, '#0f0a16');
+  q.addColorStop(0.5, '#35161f');
+  q.addColorStop(1, '#8a3f39');
+  c.fillStyle = q;
+  c.fillRect(0, 0, W, base + 2);
+  const cx = (right + W) / 2 + cell * 0.1;
+  const room = W - right;
+  drawMoon(c, cx + room * 0.16, base * 0.44, Math.min(base * 0.33, room * 0.2));
+  for (let i = 0; i < 16; i++) {
+    const w = W * (0.06 + r() * 0.14);
+    c.fillStyle = `rgba(20,8,16,${0.08 + r() * 0.12})`;
+    c.beginPath();
+    c.ellipse(r() * W, base * (0.1 + r() * 0.8), w, w * 0.05 + 3, 0, 0, TAU);
+    c.fill();
+  }
+  c.fillStyle = '#3a1a24';
+  const ridge = [[0, base + 5]];
+  for (let i = 0; i <= 60; i++) ridge.push([(i / 60) * W, base - base * (0.06 + 0.13 * Math.abs(Math.sin(i * 0.41 + 1)) + r() * 0.03)]);
+  ridge.push([W, base + 5]);
+  poly(c, ridge);
+  drawCastle(c, cx - room * 0.06, base, Math.min(base * 1.05, room * 0.72), base * 0.12);
+  // 地平線的紅霧接到兩側的荒原
+  q = c.createLinearGradient(0, base - H * 0.08, 0, base + 2);
+  q.addColorStop(0, 'rgba(140,66,58,0)');
+  q.addColorStop(1, 'rgba(128,62,58,.95)');
+  c.fillStyle = q;
+  c.fillRect(0, base - H * 0.08, W, H * 0.08 + 2);
+  q = c.createLinearGradient(0, base, 0, H);
+  q.addColorStop(0, '#74383a');
+  q.addColorStop(0.25, '#452a34');
+  q.addColorStop(1, '#17101a');
+  c.fillStyle = q;
+  c.fillRect(0, base, W, H - base);
+  for (let i = 0; i < 320; i++) {
+    const d = r() ** 0.8;
+    const len = (2 + r() * 14) * L.dpr * (0.3 + d);
+    c.fillStyle = r() < 0.65 ? `rgba(8,6,12,${0.1 + r() * 0.2})` : `rgba(210,160,150,${r() * 0.07})`;
+    c.fillRect(r() * W, base + d * (H - base), len, Math.max(1, len * 0.09));
+  }
+  c.strokeStyle = c.fillStyle = '#120a10';
+  const keep = { l: gx - cell * 0.3, r: right + cell * 0.3, t: 0 };
+  drawTree(c, r, gx - cell * 1.1, base + H * 0.07, H * 0.42, -0.16, keep);
+  drawTree(c, r, W - cell * 0.35, base + H * 0.05, H * 0.36, -0.1, keep);
+  // 左邊整片是字：壓暗一層
+  q = c.createLinearGradient(0, 0, gx, 0);
+  q.addColorStop(0, 'rgba(8,4,10,.5)');
+  q.addColorStop(1, 'rgba(8,4,10,.2)');
+  c.fillStyle = q;
+  c.fillRect(0, 0, gx, H);
+  // 棋盤那一條留給戰場，兩邊用霧過渡
+  c.globalCompositeOperation = 'destination-out';
+  q = c.createLinearGradient(gx - cell * 1.2, 0, right + cell * 1.2, 0);
+  const k = 1.2 / (COLS + 2.4);
+  q.addColorStop(0, 'rgba(0,0,0,0)');
+  q.addColorStop(k, '#000');
+  q.addColorStop(1 - k, '#000');
+  q.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = q;
+  c.fillRect(gx - cell * 1.2, 0, boardW + cell * 2.4, H);
+  g.drawImage(v, 0, 0);
+}
+
+/* ---------- 結局的旗：掛在鐵矛上的破布。輸是暗紅，贏是青綠 ---------- */
+export function banner(w, h, won) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const c = makeCanvas(w * dpr, h * dpr);
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  const r = random(won ? 23 : 41);
+  const cloth = new Path2D();
+  const [L0, R0, top] = [7, w - 7, 9];
+  cloth.moveTo(L0, top);
+  cloth.lineTo(R0, top);
+  for (let y = top + 16; y < h - 24; y += 13 + r() * 16) cloth.lineTo(R0 - r() * 3.5, y);
+  // 下緣撕破
+  let x = R0;
+  cloth.lineTo(x - 2, h - 12);
+  while (x > L0 + 16) {
+    const step = 9 + r() * 17;
+    cloth.lineTo(x - step * 0.45, h - 2 - r() * 5);
+    cloth.lineTo(x - step, h - 11 - r() * 7);
+    x -= step;
+  }
+  cloth.lineTo(L0 + 1, h - 12);
+  for (let y = h - 26; y > top + 8; y -= 13 + r() * 16) cloth.lineTo(L0 + r() * 3.5, y);
+  cloth.closePath();
+  g.save();
+  g.shadowColor = '#000';
+  g.shadowBlur = 16 * dpr;
+  g.fillStyle = won ? '#072422' : '#2a0c10';
+  g.fill(cloth);
+  g.restore();
+  g.save();
+  g.clip(cloth);
+  let q = g.createLinearGradient(0, 0, 0, h);
+  const tone = won ? ['#14574f', '#0b302f', '#061a1c'] : ['#6a1c1c', '#3a1013', '#1a090d'];
+  tone.forEach((t, i) => q.addColorStop(i / 2, t));
+  g.fillStyle = q;
+  g.fillRect(0, 0, w, h);
+  // 布褶：垂直的明暗
+  for (let i = 0; i < 9; i++) {
+    const [fx, fw] = [r() * w, 14 + r() * 40];
+    q = g.createLinearGradient(fx - fw, 0, fx + fw, 0);
+    q.addColorStop(0, 'rgba(0,0,0,0)');
+    q.addColorStop(0.45, i % 2 ? 'rgba(255,220,190,.05)' : 'rgba(0,0,0,.24)');
+    q.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = q;
+    g.fillRect(fx - fw, 0, fw * 2, h);
+  }
+  for (let i = 0; i < 420; i++) {
+    g.fillStyle = r() < 0.6 ? `rgba(0,0,0,${r() * 0.16})` : `rgba(255,220,190,${r() * 0.05})`;
+    g.fillRect(r() * w, r() * h, 1 + r() * 11, 0.8);
+  }
+  g.strokeStyle = won ? 'rgba(125,255,224,.5)' : 'rgba(255,150,110,.45)';
+  g.lineWidth = 2.4;
+  g.stroke(cloth);
+  g.restore();
+  // 鐵矛當旗桿，兩頭伸出布外；綁繩
+  q = g.createLinearGradient(0, 3, 0, 13);
+  q.addColorStop(0, '#e9c9a4');
+  q.addColorStop(0.35, '#8b6350');
+  q.addColorStop(1, '#241318');
+  g.fillStyle = '#0a0507';
+  g.fillRect(3, 2.5, w - 6, 11);
+  poly(g, [[0, 8], [15, 0], [22, 8], [15, 16]]);
+  poly(g, [[w, 8], [w - 15, 0], [w - 22, 8], [w - 15, 16]]);
+  g.fillStyle = q;
+  g.fillRect(12, 4.5, w - 24, 7);
+  poly(g, [[2, 8], [14, 2], [19, 8], [14, 14]]);
+  poly(g, [[w - 2, 8], [w - 14, 2], [w - 19, 8], [w - 14, 14]]);
+  for (let i = 0; i < 6; i++) {
+    const tx = 34 + (i * (w - 68)) / 5;
+    g.strokeStyle = '#1a0b0c';
+    g.lineWidth = 5;
+    line(g, [tx - 2, 2], [tx + 2, 19]);
+    g.strokeStyle = won ? '#7fc9b6' : '#c08a62';
+    g.lineWidth = 2.6;
+    line(g, [tx - 2, 3], [tx + 2, 18]);
+  }
+  return c.toDataURL();
 }
 
 /* ---------- 骨牌：從墳裡挖出來的骨頭，中間鑿一個暗槽畫招式 ---------- */
@@ -830,6 +719,13 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
   let rules = rulesOf({});
   let order = new Set(); // 號令王標記的人
   let orderAt = 0; // 這批標記蓋下的時間
+  let landing = []; // 下一次前進後護衛會到的位置 {type, dir, row, col, come}
+  let real = 0; // 停格時也照走的時鐘
+  let dark = 0; // 暗場：只剩國王和砍到他的人亮著
+  let darkGoal = 0;
+  let cryRow = 5; // 橫幅放哪一列：棋盤上緣或下緣，避開國王與所有會砍到他的人
+  let cry = null; // 「三刀齊下」{n, t, row}
+  let blows = { hits: [], souls: 0, lost: 0, cry: null, dark: 0, freeze: 0 }; // 這一串國王怎麼掉血的（給測試核對）
   let told = new Set(); // 這一串已經喊過名字的骨頭
   let overlay = {};
   let now = 0;
@@ -856,18 +752,18 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     const box = boardEl.getBoundingClientRect();
     // 高一點的畫面留一段天空給血月和王城，矮的就全給棋盤
     const short = box.height < 420;
-    const rows = ROWS + (box.height > 560 ? 1.7 : short ? 0.76 : 0.9);
+    const rows = ROWS + (box.height > 560 ? 1.7 : short ? 0.92 : 0.9); // 矮的：上面留給預告列，下面留給漏人警示
     const cell = Math.floor(Math.min(box.width / COLS, box.height / rows, 130) * dpr);
     const gx = Math.round((box.left + box.width / 2) * dpr - (cell * COLS) / 2);
     const slack = box.height * dpr - cell * (ROWS + 0.9);
-    const gy = Math.round(box.bottom * dpr - cell * ROWS - Math.min(slack * 0.25, cell * 0.3));
+    const gy = Math.round(box.bottom * dpr - cell * ROWS - (short ? cell * 0.17 : Math.min(slack * 0.25, cell * 0.3)));
     if (W === L.W && H === L.H && cell === L.cell && gx === L.gx && gy === L.gy) return;
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
     if (cell !== L.cell) sprites = makeSprites(cell);
     // 橫向手機高度很珍貴：預告列縮小、靠近棋盤，上面留一點空
     const far = short ? { y: -0.36, size: 0.6 } : { y: -0.47, size: 0.74 };
-    Object.assign(L, { W, H, dpr, cell, gx, gy, far, horizon: Math.round(gy - cell * 0.22) });
+    Object.assign(L, { W, H, dpr, cell, gx, gy, far, wide: short && gx > cell * 2, horizon: Math.round(gy - cell * 0.22) });
     backdrop = makeBackdrop(L);
   }
   // 列可以是小數；-1 是預告列（遠、小、半透明），再往上就看不見
@@ -905,6 +801,9 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     tweens.push({ target, to, from: null, t: now + delay, duration, how });
   }
   function runClock(dt) {
+    real += dt;
+    dark += (darkGoal - dark) * Math.min(1, dt / 70);
+    blows.dark = Math.max(blows.dark, dark);
     if (freeze > 0) {
       freeze -= dt;
       return;
@@ -934,8 +833,8 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
 
   /* ---------- 演員 ---------- */
   const newActor = (u, row = u.row) => ({
-    id: u.id, type: u.type, dir: u.dir, row, col: u.col,
-    look: u.mine ? 'mine' : 'enemy', mine: !!u.mine,
+    guard: !!u.guard, id: u.id, type: u.type, dir: u.dir, row, col: u.col,
+    look: u.mine ? 'mine' : u.guard ? 'guard' : 'enemy', mine: !!u.mine,
     dx: 0, dy: 0, rot: 0, turn: 0, alpha: 1, size: 1, flash: 0, order: 0, badge: 0,
   });
   function sync(state) {
@@ -946,6 +845,10 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     rules = rulesOf(state);
     order = new Set(state.order);
     orderAt = -1e6;
+    // 落點那格這回合正要走進一個人，他就不來（除非那人先倒下）
+    landing = (state.guards || []).map((u) => ({ ...u, come: !state.units.some((x) => x.row === u.row - 1 && x.col === u.col) }));
+    cry = null;
+    dark = darkGoal = 0;
     const kingLook = state.boss === 2 ? 'marshal' : 'king';
     const soon = state.phase === 'play' && state.turn === rules.kingTurn - 1;
     king = null;
@@ -977,6 +880,18 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.06, life: 1, fade: 0.0016 + Math.random() * 0.003, rgb, r: (0.8 + Math.random() * 1.8) * L.dpr });
     }
   }
+  // 大招與「−3」還在時，小標先等一等：同一時間國王附近只留大字
+  let textAt = 0;
+  function holdTexts() {
+    const passed = now - textAt;
+    textAt = now;
+    const blow = effects.find((e) => e.kind === 'blow');
+    for (const e of effects) {
+      if (e.kind !== 'text') continue;
+      e.held = !!cry || (!!blow && Math.abs(e.row - blow.row + 0.6) < 1.9 && Math.abs(e.col - blow.col) < 1.9);
+      if (e.held) e.t += Math.min(passed, now - e.t);
+    }
+  }
   const say = (text, row, col, color, size = 0.3, duration = 900) =>
     effects.push({ kind: 'text', text, row, col, color, size, t: now, duration });
 
@@ -990,6 +905,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
         since: performance.now(),
         finish() {
           playing = null;
+          blows.ms = real - blows.since; // 含停格，整段演了多久
           sync(next);
           if (event.kind !== 'place') orderAt = now; // 新的標記蓋下來
           if (corpse && !event.kingHit) corpse.alpha = 0.4; // 燒乾的只剩一堆灰
@@ -1010,7 +926,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
         return;
       }
       at(t, () => playAdvance(prev, next, event, hooks, sound));
-      const pause = event.leaked.length || event.ordered.length || next.phase === 'lost' ? 620 : 330;
+      const pause = event.leaked.length || event.ordered.length || event.guarded.length || next.phase === 'lost' ? 620 : 330;
       at(t + pause, () => playing?.finish());
     });
   }
@@ -1047,7 +963,17 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
   // 一具一具來：站起來 → 出手 → 被打到的倒下，然後輪到他們站起來。
   function playChain(prev, next, event, hooks, sound) {
     const swings = event.waves.flat();
-    const plan = timing(event.waves);
+    const cuts = rules.guards ? event.kingHits : 0; // 護駕的規則：每個砍到國王的人各扣一次
+    if (cuts) {
+      const rows = [king.row, ...event.waves.flat().filter((s) => s.king).map((s) => prev.units.find((u) => u.id === s.id).row)];
+      const crowd = (at0) => rows.filter((x) => Math.abs(x - at0) < 1).length;
+      const [low, high] = [5.05, -0.1];
+      cryRow = crowd(low) === crowd(high) ? (king.row < 3 ? low : high) : crowd(low) < crowd(high) ? low : high;
+    }
+    let still = 0;
+    for (let n = 1; n <= cuts; n++) still += KNOCK(n);
+    const plan = timing(event.waves, still);
+    blows = { hits: [], souls: 0, lost: 0, cry: null, dark: 0, freeze: 0, since: real, ms: 0, clash: [] };
     const seat = new Map(prev.units.map((u) => [u.id, u]));
     told = new Set();
     jolt = 0;
@@ -1062,10 +988,15 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     const bonus = Math.max(0, event.kingDmg - event.count);
     const firstHit = swings.find((s) => s.king);
     let lost = 0;
-    const drain = (n, heavy) => {
+    const drain = (n, heavy, nth) => {
+      const was = lost;
       lost = Math.min(event.kingDmg, lost + n);
-      hooks.onKingHurt(prev.kingHp - lost, lost, heavy);
+      if (heavy) blows.hits.push(lost - was);
+      else blows.souls += lost - was;
+      blows.lost = lost;
+      hooks.onKingHurt(prev.kingHp - lost, lost, heavy, nth);
     };
+    let nth = 0;
     swings.forEach((s, i) => {
       const { start, pace } = plan[i];
       const a = actors.get(s.id);
@@ -1075,6 +1006,14 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       });
       at(start + SOUL_FLIGHT, () => drain(1, false));
       at(start + 85 * pace, () => strike(a, seat.get(s.id), s, pace, sound, () => {
+        if (cuts) {
+          nth++;
+          // 血快見底時只扣剩下的，數字照實跳
+          const cut = Math.min(rules.kingBonus, event.kingDmg - lost);
+          drain(cut, true, nth);
+          knock(a, nth, cut, sound);
+          return;
+        }
         if (s !== firstHit) return;
         say(bonus ? `砍中國王 −${bonus}` : '砍中國王', king.row - 0.7, king.col, '#ffe08a', 0.34, 1300);
         if (bonus) drain(bonus, true);
@@ -1103,7 +1042,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
   // 回馬：揮空之後，過多久才轉身打第二下
   const TURN_BACK = 210;
   const turnsBack = (s) => s.swings.some((w) => w.kind === 'recoil');
-  function timing(waves) {
+  function timing(waves, still = 0) {
     const out = [];
     let t = 330;
     let n = 0;
@@ -1115,7 +1054,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
         n++;
       }
     }
-    const longest = 2400;
+    const longest = Math.max(1700, 2400 - still); // 停格的時間從這裡省下來
     const total = out.at(-1).start;
     if (total > longest) for (const o of out) Object.assign(o, { start: (o.start * longest) / total, pace: (o.pace * longest) / total });
     return out;
@@ -1141,8 +1080,8 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     combo = { n: order, t: now, record: record && hooks.record > 0 };
     if (order === 10 || (order > 10 && order % 5 === 0)) {
       if (!reduced) {
-        freeze = 130;
-        shake = 13;
+        freeze = Math.max(freeze, 130);
+        shake = Math.max(shake, 13);
         glow = 0.2;
       }
       sound('boom');
@@ -1169,7 +1108,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
           linked.add(v.id);
           links.push({ from: a, to: v, shift: c.shift, bone: c.bone, t: now });
           if (c.bone) shout(c.bone, a);
-          const fresh = v.look === 'enemy' || (v.mine && !v.struck);
+          const fresh = v.look === 'enemy' || v.look === 'guard' || (v.mine && !v.struck);
           v.struck = true;
           if (!fresh) continue;
           const p = spot(v.row, v.col);
@@ -1248,8 +1187,39 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     }
     tween(king, { dx: 0, rot: 0 }, 260, ease.back);
   }
+  // 護駕：第 n 個死人砍到國王。一次比一次重；第 3 個起停格、暗場、喊「三刀齊下」
+  function knock(a, n, cut, sound) {
+    const p = spot(king.row, king.col);
+    a.cutter = true;
+    king.flash = 1;
+    tween(king, { flash: 0 }, 240 + 60 * n);
+    burst(p.x, p.y, '255,90,50', 10 + 10 * Math.min(n, 5), 1 + 0.25 * n);
+    if (!reduced) {
+      const push = Math.sign(king.col - a.col) || (n % 2 ? 1 : -1);
+      king.dx = push * Math.min(0.3, 0.08 + 0.06 * n);
+      king.rot = push * Math.min(0.38, 0.08 + 0.08 * n);
+      freeze = Math.max(freeze, KNOCK(n));
+      shake = Math.max(shake, Math.min(26, 3 + 6 * n));
+      if (n >= 3) glow = Math.max(glow, 0.14);
+    }
+    tween(king, { dx: 0, rot: 0 }, 200 + 60 * n, ease.back);
+    blows.freeze = Math.max(blows.freeze, freeze);
+    effects = effects.filter((e) => e.kind !== 'blow');
+    effects.push({ kind: 'blow', n, cut, row: king.row, col: king.col, side: n % 2 ? 1 : -1, at: real, t: now, duration: 1000 + 150 * Math.min(n, 4) });
+    sound('wound', 3 + 4 * n);
+    if (n >= 2) sound('strike', 7 + 2 * n, 'blade');
+    if (n === 2) darkGoal = 0.35;
+    if (n < 3) return;
+    darkGoal = 0.8;
+    cry = { n, t: real, row: cryRow };
+    blows.cry = `${NUMBER[n] || n}刀齊下`;
+    sound('boom');
+  }
   function killKing(event, sound) {
     const p = spot(king.row, king.col);
+    darkGoal = 0;
+    cry = null;
+    effects = effects.filter((e) => e.kind !== 'blow');
     if (!reduced) {
       freeze = 260;
       shake = 20;
@@ -1321,6 +1291,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       effects.push({ kind: 'miss', cells, t: now, duration: 2000 });
       const near = nearMiss(field, a, s.swings).filter((c) => !seen.has(c.row * COLS + c.col));
       for (const n of near) effects.push({ kind: 'near', ...n, t: now, duration: 2000 });
+      if (cry) continue; // 大招的字還在，不再疊小字
       if (enders.length > 3 && !near.length) continue;
       if (near.length) say('差一格', near[0].row - 0.28, near[0].col, '#ffd9a0', 0.3, 1400);
       else if (!cells.length) say('前面沒人', a.row, a.col, '#c9b3b0', 0.24, 1400);
@@ -1357,7 +1328,9 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
   // 亡靈往下離場；留下的那一具飛進手裡
   function leave(prev, event, hooks, sound) {
     links = [];
-    effects = effects.filter((e) => e.kind === 'text');
+    darkGoal = 0;
+    if (cry) cry.leaving = real;
+    effects = effects.filter((e) => e.kind === 'text' || e.kind === 'blow');
     for (const s of event.waves.flat()) {
       const a = actors.get(s.id);
       a.badge = 0;
@@ -1410,6 +1383,22 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
         }
       });
     }
+    // 護衛跪進落點
+    at(250, () => {
+      landing = [];
+      if (!event.guarded.length) return;
+      sound('order');
+      for (const id of event.guarded) {
+        const u = next.units.find((x) => x.id === id);
+        const a = newActor(u);
+        Object.assign(a, { dy: -0.3, alpha: 0, flash: 1 });
+        actors.set(id, a);
+        tween(a, { dy: 0, alpha: 1 }, 170, ease.in);
+        tween(a, { flash: 0 }, 360, ease.out, 171);
+        const p = spot(u.row, u.col);
+        burst(p.x, p.y + L.cell * 0.3, GUARD, 9, 0.7);
+      }
+    });
     // 走到一半正好跨出底線：燈熄、紅光、聲音都在這一刻
     at(140, () => crossLine(prev, next, event, hooks, sound));
   }
@@ -1454,7 +1443,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       if (a.turn) g.rotate((a.turn * Math.PI) / 2 * (a.dir === 3 ? -1 : 1));
       if (a.look === 'dead') g.globalAlpha = alpha * 0.7;
     }
-    const image = layer === 'body' ? sprites.body(a.type, dir, a.look) : sprites.weapon(a.type, a.look);
+    const image = layer === 'body' ? sprites.body(a.type, dir, a.look, a.guard) : sprites.weapon(a.type, a.look, a.guard);
     g.drawImage(image, -S / 2, -S / 2, S, S);
     if (a.flash > 0.02) {
       g.globalCompositeOperation = 'lighter';
@@ -1697,6 +1686,155 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       }
     }
   }
+  // 護衛的落點：淡金色的跪影，標在前進後會在的格子；旁邊的小王冠是國王下一步站的地方。
+  // 「轉」的預覽整盤退回一列畫，所以落點也由 overlay 另外給
+  function drawLanding() {
+    const list = overlay.landing || landing;
+    if (!list.length) return;
+    const { cell } = L;
+    const quiet = overlay.unit && !overlay.landing ? 0.5 : 1;
+    const standing = [...actors.values(), ...(king ? [king] : [])];
+    if (king && !overlay.landing && !playing && king.row + 1 < ROWS) {
+      const p = spot(king.row + 1, king.col);
+      g.save();
+      g.globalAlpha = 0.55 * quiet;
+      g.translate(p.x, p.y + cell * 0.36);
+      g.strokeStyle = g.fillStyle = `rgb(${GUARD})`;
+      g.lineWidth = cell * 0.018;
+      g.beginPath();
+      g.ellipse(0, 0, cell * 0.24, cell * 0.075, 0, 0, TAU);
+      g.stroke();
+      g.scale(cell / 100, cell / 100);
+      poly(g, [[-10, 3], [-13, -11], [-6, -4], [0, -14], [6, -4], [13, -11], [10, 3]]);
+      g.restore();
+    }
+    for (const u of list) {
+      const p = spot(u.row, u.col);
+      const taken = standing.some((a) => a.look !== 'dead' && a.row === u.row && a.col === u.col);
+      g.save();
+      g.globalAlpha = (u.come ? 1 : 0.45) * quiet * p.alpha;
+      g.translate(p.x, p.y);
+      g.strokeStyle = `rgba(${GUARD},.8)`;
+      g.lineWidth = cell * 0.025;
+      g.lineCap = 'butt';
+      const [m, n] = [cell * 0.45, cell * 0.13];
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) line(g, [sx * (m - n), sy * m], [sx * m, sy * m], [sx * m, sy * (m - n)]);
+      if (u.come && !taken) {
+        const S = sprites.size * 0.94;
+        g.globalAlpha *= 0.42;
+        g.drawImage(sprites.body(u.type, u.dir, 'guard'), -S / 2, -S / 2, S, S);
+        g.globalAlpha *= 1.4;
+        faceTo(g, u.dir);
+        g.drawImage(sprites.weapon(u.type, 'guard'), -S / 2, -S / 2, S, S);
+      } else {
+        // 現在有人站著：只在格邊標出兵器會朝哪
+        g.fillStyle = `rgba(${GUARD},.9)`;
+        for (const way of u.type === 'blade' ? [u.dir + 1, u.dir + 3] : [u.dir]) {
+          g.save();
+          g.rotate((way * Math.PI) / 2);
+          poly(g, [[0, -cell * 0.5], [cell * 0.07, -cell * 0.41], [-cell * 0.07, -cell * 0.41]]);
+          g.restore();
+        }
+      }
+      g.restore();
+    }
+  }
+  // 沒選人時，兵器真的打得到國王的護衛，和他之間有一條很淡的金線
+  function drawLeash() {
+    if (!king || !overlay.leash?.length) return;
+    const { cell } = L;
+    const b = spot(king.row, king.col);
+    g.save();
+    g.lineCap = 'round';
+    for (const id of overlay.leash) {
+      const him = actors.get(id);
+      if (!him) continue;
+      const a = spot(him.row, him.col);
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const [ux, uy] = [(b.x - a.x) / d, (b.y - a.y) / d];
+      const from = [a.x + ux * cell * 0.1, a.y + uy * cell * 0.1];
+      const to = [b.x - ux * cell * 0.2, b.y - uy * cell * 0.2];
+      g.strokeStyle = `rgba(${GUARD},.16)`;
+      g.lineWidth = cell * 0.09;
+      line(g, from, to);
+      g.strokeStyle = `rgba(${GUARD},.6)`;
+      g.lineWidth = cell * 0.02;
+      line(g, from, to);
+    }
+    g.restore();
+  }
+  // 暗場：四周壓黑，只重畫國王、砍到他的人與那幾條線
+  function drawDark() {
+    if (dark < 0.02 || !king) return;
+    const { cell } = L;
+    const p = spot(king.row, king.col);
+    const q = g.createRadialGradient(p.x, p.y, cell * 0.5, p.x, p.y, cell * 3);
+    q.addColorStop(0, `rgba(70,8,10,${dark * 0.5})`);
+    q.addColorStop(1, `rgba(5,1,5,${dark})`);
+    g.fillStyle = q;
+    g.fillRect(-60, -60, L.W + 120, L.H + 120);
+    const lit = [king, ...[...actors.values()].filter((a) => a.cutter)];
+    for (const a of lit) drawActor(a, 'body', 1);
+    for (const a of lit) drawActor(a, 'weapon', 1);
+    drawLinks(true);
+  }
+  const outlined = (text, px, fill, width = 0.13) => {
+    g.lineJoin = 'round';
+    g.lineWidth = px * width;
+    g.strokeStyle = 'rgba(20,2,4,.95)';
+    g.strokeText(text, 0, 0);
+    g.fillStyle = fill;
+    g.fillText(text, 0, 0);
+  };
+  // 國王身上跳的「−3」：一次比一次大、比一次紅
+  function drawBlows() {
+    for (const e of effects) {
+      if (e.kind !== 'blow') continue;
+      const p = clamp((now - e.t) / e.duration);
+      const at0 = spot(e.row, e.col);
+      const size = Math.max(24 * L.dpr, L.cell * (0.36 + 0.22 * Math.min(e.n, 5)));
+      const slam = reduced ? 1 : 1 + 0.9 * (1 - ease.out(clamp((real - e.at) / 130)));
+      g.save();
+      g.globalAlpha = clamp((1 - p) * 4);
+      g.translate(at0.x + e.side * L.cell * 0.16, Math.max(size * 0.7, at0.y - L.cell * (0.52 + 0.1 * p) - size * 0.2));
+      g.rotate(e.side * 0.06);
+      g.scale(slam, slam);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `900 ${size}px Georgia,${SERIF}`;
+      const q = g.createLinearGradient(0, -size / 2, 0, size / 2);
+      q.addColorStop(0, '#fff6dc');
+      q.addColorStop(0.75, ['#ffd36a', '#ffb04a', '#ff6a34'][Math.min(e.n, 3) - 1]);
+      boxes.push({ kind: 'blow', x: at0.x + e.side * L.cell * 0.16 - size * 0.6, y: Math.max(size * 0.7, at0.y - L.cell * (0.52 + 0.1 * p) - size * 0.2) - size * 0.4, w: size * 1.2, h: size * 0.8 });
+      outlined(e.cut ? `−${e.cut}` : '砍中', size, q);
+      g.restore();
+    }
+    if (!cry) return;
+    // 大招的字：橫過棋盤的一道刀痕上，離國王一段距離不蓋住他
+    const size = Math.min(L.cell * (0.8 + 0.06 * Math.min(cry.n - 3, 4)), (L.cell * COLS) / 4.6);
+    const { row } = cry;
+    const p = spot(row, 2);
+    boxes.push({ kind: 'cry', x: p.x - size * 2, y: p.y - size * 0.55, w: size * 4, h: size * 1.1 });
+    for (const a of [king, ...[...actors.values()].filter((x) => x.cutter)]) {
+      if (!cry.leaving && a) boxes.push({ kind: 'man', x: spot(a.row, a.col).x - L.cell * 0.3, y: spot(a.row, a.col).y - L.cell * 0.4, w: L.cell * 0.6, h: L.cell * 0.8 });
+    }
+    const age = real - cry.t;
+    const slam = reduced ? 1 : 1 + 0.8 * (1 - ease.out(clamp(age / 150)));
+    const fade = cry.leaving ? clamp(1 - (real - cry.leaving) / 260) : 1;
+    g.save();
+    g.globalAlpha = fade;
+    g.translate(p.x, p.y);
+    g.rotate(-0.07);
+    const w = L.cell * 2.7 * (reduced ? 1 : ease.out(clamp(age / 120)));
+    g.fillStyle = 'rgba(120,14,14,.88)';
+    poly(g, [[-w, size * 0.1], [w * 0.7, -size * 0.62], [w, -size * 0.2], [-w * 0.75, size * 0.6]]);
+    g.scale(slam, slam);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `900 ${size}px ${SERIF}`;
+    outlined(`${NUMBER[cry.n] || cry.n}刀齊下`, size, '#fff1d0', 0.16);
+    g.restore();
+  }
   // 號令：腳下一圈緋紅的印
   function drawOrder(dim) {
     const stamp = clamp((now - orderAt) / 260);
@@ -1856,9 +1994,10 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     g.restore();
   }
   // 誰打到誰：從出手的人拉一條線到倒下的人，整串留到最後
-  function drawLinks() {
+  function drawLinks(royal = false) {
     g.lineCap = 'round';
     for (const l of links) {
+      if (royal && l.to !== king) continue;
       const a = spot(l.from.row, l.from.col);
       const b = spot(l.to.row, l.to.col);
       const age = now - l.t;
@@ -1907,6 +2046,7 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       g.fillText(a.order, x, y + r * 0.06);
     }
   }
+  let boxes = []; // 這一格畫了哪些大字與小標（給測試核對有沒有疊在一起）
   function label(text, x, y, size, color, back = 'rgba(12,4,7,.86)', border = null) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -1995,13 +2135,16 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     }
   }
   function drawTexts() {
+    holdTexts();
     for (const e of effects) {
-      if (e.kind !== 'text') continue;
+      if (e.kind !== 'text' || e.held) continue;
       const p = clamp((now - e.t) / e.duration);
       const at0 = spot(e.row, e.col);
       const size = Math.max(14 * L.dpr, L.cell * e.size) * (1 + 0.35 * (1 - ease.out(clamp(p * 6))));
       g.globalAlpha = clamp((1 - p) * 4);
       label(e.text, at0.x, at0.y - L.cell * (0.3 + 0.12 * p), size, e.color);
+      const half = (size * (e.text.length + 0.9)) / 2;
+      boxes.push({ kind: 'text', text: e.text, x: at0.x - half, y: at0.y - L.cell * (0.3 + 0.12 * p) - size * 0.78, w: half * 2, h: size * 1.55 });
       g.globalAlpha = 1;
     }
   }
@@ -2111,6 +2254,19 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     sparks = sparks.filter((s) => s.life > 0);
   }
 
+  // 這一格有沒有字疊字：小標、−3、橫幅互相，以及橫幅蓋到國王或正在捅他的人
+  function noteClash() {
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        const kinds = [a.kind, b.kind];
+        if (kinds.every((x) => x === 'text') || (kinds.includes('man') && !kinds.includes('cry'))) continue;
+        const [w, h] = [Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)];
+        if (w > 2 && h > 2 && blows.clash) blows.clash.push(`${a.text || a.kind}×${b.text || b.kind}`);
+      }
+    }
+    boxes = [];
+  }
   function draw(dt) {
     if (!backdrop) return;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -2122,22 +2278,28 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     drawFloor();
     const focus = overlay.unit && !overlay.ghost ? new Set([overlay.unit.id, ...overlay.hits]) : null;
     const later = new Set((overlay.second || []).flatMap((s) => s.ids));
+    if (overlay.sight?.kingHits) later.add('king');
     const dim = (a) => (!focus || focus.has(a.id) ? 1 : later.has(a.id) ? 0.8 : 0.45);
     const cast = [...actors.values()];
     if (king) cast.push(king);
     if (corpse) cast.push(corpse);
     cast.sort((a, b) => a.row - b.row || (a.look === 'dead' ? -1 : 1));
     drawOrder(dim);
+    drawLanding();
     for (const a of cast) drawActor(a, 'body', dim(a));
+    drawLeash();
     for (const a of cast) drawActor(a, 'weapon', dim(a));
     drawOrderArrows();
     drawLinks();
     drawEffects();
     drawSparks(dt);
     drawBadges();
+    drawDark();
     if (combo) drawCombo();
     drawSelection();
     drawTexts();
+    drawBlows();
+    noteClash();
     if (redEdge) {
       const q = g.createLinearGradient(0, L.gy + L.cell * 4, 0, L.gy + L.cell * 6.6);
       q.addColorStop(0, 'rgba(255,50,30,0)');
@@ -2165,14 +2327,15 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
     cellAt,
     cellRect,
     // 結局用的小人像：兵種加方向
-    portrait(type, dir, px) {
+    portrait(type, dir, px, guard = false) {
       const c = makeCanvas(px, px);
       const k = c.getContext('2d');
       const set = makeSprites(px * 0.88);
       k.translate(px / 2, px * 0.52);
-      k.drawImage(set.body(type, dir, 'enemy'), -set.size / 2, -set.size / 2);
+      const look = guard ? 'guard' : 'enemy';
+      k.drawImage(set.body(type, dir, look), -set.size / 2, -set.size / 2);
       faceTo(k, dir);
-      k.drawImage(set.weapon(type, 'enemy'), -set.size / 2, -set.size / 2);
+      k.drawImage(set.weapon(type, look), -set.size / 2, -set.size / 2);
       return c.toDataURL();
     },
     // 給測試核對：鏡頭震動、停頓、閃光，以及畫面上實際站著誰
@@ -2187,7 +2350,9 @@ export function createView(canvas, boardEl, { reduced = false, comboEl } = {}) {
       return { l: (x - w / 2) / L.dpr, t: (y - h / 2) / L.dpr, r: (x + w / 2) / L.dpr, b: (y + h / 2) / L.dpr, font: size / L.dpr, inside: !dr && !dc };
     },
     cast: () => [...actors.values(), ...(king ? [king] : [])]
-      .map(({ id, type, dir, row, col, mine }) => ({ id, type, dir, row, col, mine })),
+      .map(({ id, type, dir, row, col, mine, guard, look }) => ({ id, type, dir, row, col, mine, guard, look })),
+    landing: () => (overlay.landing || landing).map(({ type, dir, row, col }) => ({ type, dir, row, col })),
+    blows: () => blows,
     setOverlay(o) { overlay = o; },
     // 剛開演的一瞬間不算跳過，免得連點兩下就把演出按掉
     skip() {

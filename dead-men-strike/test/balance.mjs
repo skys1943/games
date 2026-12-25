@@ -1,8 +1,8 @@
-// 平衡驗收：固定種子讓機器人對打，2 條執行緒。門檻在 docs/bones.md；rules:1（原版）只印出供參考。
-// 用法：node test/balance.mjs [局數] ['{"kingHp":60}' 暫時覆寫 rules:2 的數值，只供試數值]
+// 平衡驗收：固定種子讓機器人對打，結果和執行緒數無關。第一位國王量 rules:3（護駕）；門檻在 docs/guard.md、bones.md、order.md；rules:1（原版）只印出供參考。
+// 用法：node test/balance.mjs [局數] ['{"kingHp":60}' 暫時覆寫 rules:3 的數值，只供試數值] [執行緒數，預設 4]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { BONES, BONE_INFO, COMBOS, ROWS, COLS, createRun, rulesOf, act, swings, TYPES } from '../src/sim.js';
+import { BONES, BONE_INFO, COMBOS, ROWS, COLS, createRun, rulesOf, act, canTurn, swings, TYPES } from '../src/sim.js';
 
 /* ---------- 機器人自己的亂數（與規則無關） ---------- */
 function rand(seed) {
@@ -54,7 +54,7 @@ function quick(s, u) {
   let wave = bit(u);
   let dead = wave;
   let count = 0;
-  let kingHit = false;
+  let kingHits = 0;
   while (wave) {
     let struck = 0;
     for (let w = wave; w; w &= w - 1) {
@@ -65,18 +65,22 @@ function quick(s, u) {
         if (x.again && hit) break;
         if (x.order) { for (const c of x.order) if (live & c) { hit |= c; break; } } else hit |= live & x.mask;
       }
+      if (hit & king) kingHits++;
       struck |= hit;
     }
-    if (struck & king) kingHit = true;
     wave = struck & ~king;
     live &= ~wave;
     dead |= wave;
   }
   const hp = s.king ? s.king.hp : s.kingHp - 1;
-  const kingDmg = Math.min(hp, count + (kingHit ? rulesOf(s).kingBonus : 0));
-  return { id: u.id, count, kingHit, kingDmg, kingDead: !!s.king && kingDmg === hp, dead };
+  // rules:3 的第一位國王：砍到他的每個人各加一次；其他規則整串只加一次
+  const each = s.rules === 3 && s.boss === 1;
+  const kingHit = kingHits > 0;
+  const kingDmg = Math.min(hp, count + rulesOf(s).kingBonus * (each ? kingHits : +kingHit));
+  return { id: u.id, count, kingHit, kingHits, kingDmg, kingDead: !!s.king && kingDmg === hp, dead };
 }
 const foes = (s) => s.units.filter((u) => !u.mine);
+const leaky = (u) => !u.mine && !u.guard; // 走出底線會扣命的
 function empties(s) {
   const used = new Set(s.units.map((u) => u.row * COLS + u.col));
   if (s.king) used.add(s.king.row * COLS + s.king.col);
@@ -96,7 +100,8 @@ const bots = {
   // 亂點：殺或轉各半，手上亡靈隨機放
   random(s, r) {
     const spot = s.hand.length && r() < 0.5 ? placeRandom(s, r) : null;
-    return [spot || { type: r() < 0.5 ? 'kill' : 'turn', id: one(r, foes(s)).id }];
+    const type = r() < 0.5 || !s.units.some(canTurn) ? 'kill' : 'turn';
+    return [spot || { type, id: one(r, type === 'turn' ? s.units.filter(canTurn) : foes(s)).id }];
   },
   greedy(s, r) {
     const spot = s.hand.length ? placeRandom(s, r) : null;
@@ -133,7 +138,7 @@ function eachPlace(s, f) {
 }
 
 /* ---------- 一般玩家：只看當下，最像真人的基準 ---------- */
-const leaksAfter = (s, dead) => foes(s).filter((u) => u.row === ROWS - 1 && !(dead & bit(u))).length;
+const leaksAfter = (s, dead) => s.units.filter((u) => leaky(u) && u.row === ROWS - 1 && !(dead & bit(u))).length;
 function casualKill(s) {
   let best = null;
   for (const u of foes(s)) {
@@ -167,7 +172,7 @@ function casual(s) {
   let best = casualKill(s);
   if (now <= 2) {
     const leaks = leaksAfter(s, 0) * 4;
-    for (const u of foes(s)) {
+    for (const u of s.units.filter(canTurn)) {
       const v = maxCount({ ...s, units: s.units.map((x) => (x === u ? { ...x, dir: (x.dir + 1) % 4 } : x)) }) - leaks;
       if (v > best.v) best = { v, a: { type: 'turn', id: u.id } };
     }
@@ -194,10 +199,12 @@ function project(s, a) {
   let leaks = 0;
   const next = [];
   for (const u of units) {
-    if (u.row + 1 >= ROWS) { if (!u.mine) leaks++; continue; }
+    if (u.row + 1 >= ROWS) { if (leaky(u)) leaks++; continue; }
     next.push({ ...u, row: u.row + 1, dir: (u.dir + (a.type === 'turn' && u.id === a.id ? 1 : 0) + (s.order.includes(u.id) ? 1 : 0)) % 4 });
   }
   for (const p of s.preview) next.push({ ...p, row: 0, mine: false });
+  // 護衛只看畫面標出來的落點；有人站著就不來
+  for (const g of s.guards) if (!next.some((u) => u.row === g.row && u.col === g.col)) next.push({ ...g, mine: false, guard: true });
   let king = s.king && { ...s.king, row: s.king.row + 1, hp: s.king.hp - dmg };
   if (s.turn + 1 === rulesOf(s).kingTurn) king = { row: 0, col: rulesOf(s).kingCol, hp: s.kingHp - dmg, max: s.kingMax };
   return { win: false, rules: s.rules, boss: s.boss, bones: s.bones, count, dmg, leaks, lives: s.lives - leaks, souls: s.hand.length + gain, units: next, king, kingHp: s.kingHp - dmg };
@@ -208,7 +215,7 @@ const LIFE = 14;
 const HURT = 1.5; // 國王 1 滴血值多少
 function risk(units, dead) {
   let x = 0;
-  for (const u of units) if (!u.mine && !(dead & bit(u))) x += ROW_RISK[u.row];
+  for (const u of units) if (leaky(u) && !(dead & bit(u))) x += ROW_RISK[u.row];
   return x;
 }
 function value(p) {
@@ -223,7 +230,7 @@ function value(p) {
     else {
       const { dead } = c;
       let out = 0;
-      for (const w of p.units) if (!w.mine && w.row === ROWS - 1 && !(dead & bit(w))) out++;
+      for (const w of p.units) if (leaky(w) && w.row === ROWS - 1 && !(dead & bit(w))) out++;
       v = c.count * 0.3 + c.kingDmg * HURT - risk(p.units, dead) - out * LIFE - (out >= p.lives ? 500 : 0)
         + (c.count >= rulesOf(p).keepAt && p.souls < rulesOf(p).handMax ? SOUL * 0.6 : 0);
     }
@@ -235,7 +242,7 @@ function bestThink(s) {
   let best = { v: -Infinity, a: null };
   for (const u of foes(s)) {
     for (const type of ['kill', 'turn']) {
-      if (type === 'turn' && u.row === ROWS - 1) continue;
+      if (type === 'turn' && (!canTurn(u) || u.row === ROWS - 1)) continue;
       const a = { type, id: u.id };
       const v = value(project(s, a));
       if (v > best.v) best = { v, a };
@@ -273,7 +280,7 @@ function think(s, bestMove = bestThink) {
 function play(kind, seed, rules, want = [], boss = 1) {
   const r = rand(seed * 7919 + 13);
   let s = createRun({ seed, rules, boss });
-  const out = { turns: 0, chains: [], kill: 0, turn: 0, place: 0, bone: 0, hits: 0, differ: 0, king: false, leaked: 0 };
+  const out = { turns: 0, chains: [], kill: 0, turn: 0, place: 0, bone: 0, hits: 0, most: 0, differ: 0, king: false, leaked: 0 };
   while (s.phase === 'play') {
     let acts;
     if (s.offer) {
@@ -288,9 +295,10 @@ function play(kind, seed, rules, want = [], boss = 1) {
       const guess = a.type === 'kill' && quick(s, s.units.find((u) => u.id === a.id));
       const { state, event } = act(s, a);
       if (!event) throw new Error(`機器人 ${kind} 走了不合法的一步 ${JSON.stringify(a)}`);
-      if (guess && ['count', 'kingHit', 'kingDmg', 'kingDead'].some((k) => guess[k] !== event[k])) throw new Error(`快算和規則不同 ${JSON.stringify(s)}`);
+      if (guess && ['count', 'kingHit', 'kingHits', 'kingDmg', 'kingDead'].some((k) => guess[k] !== event[k])) throw new Error(`快算和規則不同 ${JSON.stringify(s)}`);
       out[a.type]++;
       if (event.kingHit) out.hits++;
+      out.most = Math.max(out.most, event.kingHits || 0);
       if (a.type === 'kill') out.chains.push(event.count);
       out.leaked += event.leaked.length;
       // 國王走掉後狀態裡沒有他，剩血要在行動當下算
@@ -319,7 +327,7 @@ function seedsFor(n, ok) {
 /* ---------- 同一盤面換不換人 ---------- */
 // 「換人」＝會想的那一手點的人（或殺改轉）不同；另列「最長換人」＝最長的那幾人完全換掉（同長不算）。
 // 屍爆只量手上有亡靈時
-function swapStats(part, games) {
+function swapStats(part, parts, games) {
   const got = Object.fromEntries(BONES.map((b) => [b, { n: 0, swap: 0, long: 0 }]));
   const tops = (s, place) => {
     let max = 0;
@@ -335,7 +343,7 @@ function swapStats(part, games) {
     return ids;
   };
   const plan = (s) => { const a = think(s).at(-1); return a.type + a.id; };
-  for (let i = part; i < games; i += 2) {
+  for (let i = part; i < games; i += parts) {
     let s = createRun({ seed: FIRST + i, rules: 1 });
     while (s.phase === 'play') {
       for (const place of s.hand.length ? [false, true] : [false]) {
@@ -355,42 +363,42 @@ function swapStats(part, games) {
 }
 
 if (!isMainThread) {
-  const { jobs, part, over, swapGames } = workerData;
-  const R2 = rulesOf({ rules: 2 });
-  Object.assign(R2, over);
+  const { jobs, part, threads, over, swapGames } = workerData;
+  Object.assign(rulesOf({ rules: 3, boss: 1 }), over);
   const res = {};
   for (const { name, kind, rules, boss, seeds, want, keepAt } of jobs) {
     const R = rulesOf({ rules, boss });
     const keep = R.keepAt;
     if (keepAt) R.keepAt = keepAt;
-    res[name] = seeds.filter((_, i) => i % 2 === part).map((seed) => play(kind, seed, rules, want, boss));
+    res[name] = seeds.filter((_, i) => i % threads === part).map((seed) => play(kind, seed, rules, want, boss));
     R.keepAt = keep;
   }
-  parentPort.postMessage({ res, swap: swapStats(part, swapGames) });
+  parentPort.postMessage({ res, swap: swapStats(part, threads, swapGames) });
 } else {
   const t0 = Date.now();
   const n = Number(process.argv[2]) || 600;
   const over = process.argv[3] ? JSON.parse(process.argv[3]) : {};
+  const threads = Math.max(1, Number(process.argv[4]) || 4);
   const seeds = (k) => Array.from({ length: k }, (_, i) => FIRST + i);
   const base = [['亂點', 'random'], ['貪心', 'greedy'], ['一般玩家', 'casual'], ['只挑最長', 'long'], ['會想的', 'think'], ['會想的（無留魂）', 'think', 999]];
   const per = Math.ceil(n / 2);
   const ORDER = [['號令 一般玩家', 'casual'], ['號令 只挑最長', 'long'], ['號令 會想的', 'think'], ['號令 會想但不看號令', 'blind']];
   const jobs = [
-    ...base.map(([name, kind, keepAt]) => ({ name, kind, keepAt, rules: 2, seeds: seeds(n) })),
+    ...base.map(([name, kind, keepAt]) => ({ name, kind, keepAt, rules: 3, seeds: seeds(n) })),
     ...base.map(([name, kind, keepAt]) => ({ name: `原版 ${name}`, kind, keepAt, rules: 1, seeds: seeds(per) })),
-    ...ORDER.map(([name, kind]) => ({ name, kind, rules: 2, boss: 2, seeds: seeds(n) })),
+    ...ORDER.map(([name, kind]) => ({ name, kind, rules: 3, boss: 2, seeds: seeds(n) })),
     ...BONES.flatMap((b) => {
       const list = seedsFor(per, ([first]) => first.includes(b));
-      return ['casual', 'think'].map((kind) => ({ name: `先拿 ${b} ${kind}`, kind, rules: 2, seeds: list, want: [b] }));
+      return ['casual', 'think'].map((kind) => ({ name: `先拿 ${b} ${kind}`, kind, rules: 3, seeds: list, want: [b] }));
     }),
     ...COMBOS.map((key) => {
       const want = key.split('+');
-      return { name: `組合 ${key}`, kind: 'think', rules: 2, want,
+      return { name: `組合 ${key}`, kind: 'think', rules: 3, want,
         seeds: seedsFor(per, ([first]) => first.includes(want[0]) !== first.includes(want[1])) };
     }),
   ];
-  const parts = await Promise.all([0, 1].map((part) => new Promise((ok, bad) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { part, jobs, over, swapGames: 60 } });
+  const parts = await Promise.all(Array.from({ length: threads }, (_, part) => new Promise((ok, bad) => {
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { part, threads, jobs, over, swapGames: 60 } });
     w.on('message', ok);
     w.on('error', bad);
   })));
@@ -417,10 +425,16 @@ if (!isMainThread) {
   const g = all['會想的'];
   console.log(`參考：會想的與「殺當下最長」不同的回合 ${pct(add(g, (x) => x.differ) / add(g, (x) => x.turn + x.kill))}%；原版會想的比只挑最長高 ${tidy(stat['原版 會想的'].win - stat['原版 只挑最長'].win)} 點`);
 
+  console.log('一局裡一串最多幾人砍到國王（全部的局；沒見到國王算 0 人）');
+  console.table(Object.fromEntries(base.map(([name]) => {
+    const most = all[name].map((x) => x.most);
+    return [name, { 中位: mid(most), '≥2 人局%': pct(most.filter((x) => x >= 2).length / most.length), '≥3 人局%': pct(most.filter((x) => x >= 3).length / most.length), 最多: Math.max(...most) }];
+  })));
+
   const avg = (C.win + T.win) / 2;
   const rate = (key) => Object.fromEntries(BONES.map((b) => {
-    const [x, y] = parts.map((p) => p.swap[b]);
-    return [b, pct((x[key] + y[key]) / (x.n + y.n))];
+    const sum = (k) => parts.reduce((x, p) => x + p.swap[b][k], 0);
+    return [b, pct(sum(key) / sum('n'))];
   }));
   const swap = rate('swap'), swapLong = rate('long');
   const first = Object.fromEntries(BONES.map((b) => {

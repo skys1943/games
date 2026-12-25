@@ -29,13 +29,20 @@ const RULES2 = {
   boneAt: 25, // 累計倒下幾具（含自己的亡靈）撿第二根骨頭
   twoAt: 10, // 一串幾具以上留兩魂
 };
-// 號令王（boss 2）只寫不同的
+// rules:3（護駕，docs/guard.md）只改第一位國王；rules:2 是舊存檔，數值不可動
+const RULES3 = {
+  ...RULES2,
+  kingHp: 84,
+  guards: 2, // 國王進場後每回合叫幾名護衛；有護衛的規則裡，每個砍到國王的人各多扣 kingBonus
+};
+// 號令王（boss 2）只寫不同的，rules:2 與 3 共用
 const RULES_ORDER = {
   ...RULES2,
   kingHp: 67,
   orderRows: 2, // 每回合標幾排
 };
-export const rulesOf = (state) => (state.rules !== 2 ? RULES : state.boss === 2 ? RULES_ORDER : RULES2);
+const boned = (rules) => rules === 2 || rules === 3; // 有骨頭的規則
+export const rulesOf = (state) => (!boned(state.rules) ? RULES : state.boss === 2 ? RULES_ORDER : state.rules === 3 ? RULES3 : RULES2);
 
 export const BONES = ['recoil', 'whirl', 'wrap', 'long', 'twin', 'burst'];
 export const BONE_INFO = {
@@ -55,6 +62,7 @@ export const COMBOS = BONES.flatMap((a, i) => BONES.slice(i + 1)
 const DR = [-1, 0, 1, 0];
 const DC = [0, 1, 0, -1];
 const ALLY_ID = 9000; // 放下的亡靈編號從這裡起算，不佔用來敵編號
+const GUARD_ID = 8000; // 護衛編號：8000 + 回合*10 + 第幾名
 const inside = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS;
 const isInt = Number.isInteger;
 
@@ -101,7 +109,7 @@ function boneOffer(seed, nth) {
 }
 // 第一根在第一次殺之後，第二根在累計倒下 boneAt 具之後；勝負已定就不給。
 function dealBones(s) {
-  if (s.rules !== 2 || s.phase !== 'play' || s.offer) return;
+  if (!boned(s.rules) || s.phase !== 'play' || s.offer) return;
   const n = s.bones.length;
   if (n === 0 || (n === 1 && s.felled >= rulesOf(s).boneAt)) s.offer = boneOffer(s.seed, n);
 }
@@ -120,13 +128,34 @@ function giveOrder(s) {
   for (let n = 0; n < RULES_ORDER.orderRows && rows.length; n++) s.order.push(...rows.splice(Math.floor(roll(h) * rows.length), 1)[0]);
 }
 
-export function createRun({ seed = 1, rules = 2, boss = 1 } = {}) {
+// 護衛：先算好下一次前進後要來的落點（座標是前進後的），畫面照著標；真的前進時格子有人就不來。
+// 從國王左、右、下抽，抽到出界的就少一名。亂數同號令王另起一組，不碰 s.rng。
+const POSTS = [[0, -1, 1], [0, 1, 3], [1, 0, 0]]; // 列差、欄差、面朝國王的方向
+function callGuards(s) {
+  s.guards = [];
+  const { guards } = rulesOf(s);
+  if (!guards || !s.king || s.king.row + 1 >= ROWS) return;
+  const h = { rng: (Math.imul(s.seed ^ 0x1234567, 0x9e3779b1) + Math.imul(s.turn, 0x85ebca6b)) >>> 0 };
+  const posts = POSTS.slice();
+  for (let n = 0; n < guards; n++) {
+    const [[dr, dc, face]] = posts.splice(Math.floor(roll(h) * posts.length), 1);
+    const type = pick(h, RULES.typeWeight);
+    const row = s.king.row + 1 + dr;
+    const col = s.king.col + dc;
+    // 刀側身，刀口才對著國王
+    if (inside(row, col)) s.guards.push({ id: GUARD_ID + s.turn * 10 + n, type, dir: type === 'blade' ? (face + 1) % 4 : face, row, col });
+  }
+}
+// 自己人不能點；護衛可以點殺，但不能轉
+export const canTurn = (unit) => !!unit && !unit.mine && !unit.guard;
+
+export function createRun({ seed = 1, rules = 3, boss = 1 } = {}) {
   const R = rulesOf({ rules, boss });
   const s = {
     v: 1, seed: seed >>> 0, rng: seed >>> 0, turn: 1, phase: 'play', lives: R.lives,
     units: [], king: null, kingHp: R.kingHp, kingMax: R.kingHp, preview: [], hand: [], best: 0, kills: 0, hint: null, history: [],
-    rules: rules === 2 ? 2 : 1, bones: [], offer: null, felled: 0,
-    boss: rules === 2 && boss === 2 ? 2 : 1, order: [],
+    rules: boned(rules) ? rules : 1, bones: [], offer: null, felled: 0,
+    boss: boned(rules) && boss === 2 ? 2 : 1, order: [], guards: [],
   };
   let found = null;
   let fallback = null;
@@ -220,7 +249,7 @@ const waveOrder = (a, b) => a.row - b.row || b.col - a.col;
 
 export function chain(state, unitId) {
   const first = state.units.find((u) => u.id === unitId);
-  const res = { waves: [], count: 0, kingDead: false, kingHit: false, kingDmg: 0 };
+  const res = { waves: [], count: 0, kingDead: false, kingHit: false, kingHits: 0, kingDmg: 0 };
   if (!first) return res;
   const g = gridOf(state);
   g[first.row * COLS + first.col] = null;
@@ -239,6 +268,7 @@ export function chain(state, unitId) {
         if (t === 'king') {
           king = { hit: true };
           res.kingHit = true;
+          res.kingHits++;
         } else {
           hits.push(t.id);
           struck.set(i, t);
@@ -252,7 +282,8 @@ export function chain(state, unitId) {
   }
   // 整串結束才結算一次；國王在連鎖途中一直站著、照樣擋箭
   const hp = state.king ? state.king.hp : state.kingHp - 1;
-  res.kingDmg = Math.min(hp, res.count + (res.kingHit ? rulesOf(state).kingBonus : 0));
+  const { kingBonus, guards } = rulesOf(state);
+  res.kingDmg = Math.min(hp, res.count + kingBonus * (guards ? res.kingHits : +res.kingHit));
   res.kingDead = !!state.king && res.kingDmg === hp;
   return res;
 }
@@ -283,10 +314,11 @@ export function act(state, action) {
     history: state.history.slice(),
     bones: state.bones.slice(),
     order: state.order.slice(),
+    guards: state.guards.map((u) => ({ ...u })),
   };
   const R = rulesOf(s);
   const event = {
-    kind: action.type, advanced: [], leaked: [], entered: [], kingEntered: false, ordered: [],
+    kind: action.type, advanced: [], leaked: [], entered: [], kingEntered: false, ordered: [], guarded: [], left: [],
     livesBefore: s.lives, livesAfter: s.lives,
   };
 
@@ -316,6 +348,7 @@ export function act(state, action) {
   const unit = s.units.find((u) => u.id === action.id);
   if (!unit || unit.mine) return no;
   if (action.type === 'turn') {
+    if (!canTurn(unit)) return no;
     unit.dir = (unit.dir + 1) % 4;
   } else if (action.type === 'kill') {
     const c = chain(s, unit.id);
@@ -324,6 +357,7 @@ export function act(state, action) {
     event.count = c.count;
     event.kingDead = c.kingDead;
     event.kingHit = c.kingHit;
+    event.kingHits = c.kingHits;
     event.kingDmg = c.kingDmg;
     s.kingHp = (s.king ? s.king.hp : s.kingHp) - c.kingDmg;
     if (s.king) s.king.hp = s.kingHp;
@@ -344,6 +378,7 @@ export function act(state, action) {
     s.king = null;
     s.phase = 'won';
     s.order = [];
+    s.guards = [];
     return { state: s, event };
   }
   advance(s, event);
@@ -358,7 +393,8 @@ function advance(s, event) {
     if (u.row < ROWS) {
       stay.push(u);
       event.advanced.push(u.id);
-    } else if (!u.mine) event.leaked.push(u.id);
+    } else if (u.guard) event.left.push(u.id);
+    else if (!u.mine) event.leaked.push(u.id);
   }
   s.units = stay;
   s.lives = Math.max(0, s.lives - event.leaked.length);
@@ -371,6 +407,7 @@ function advance(s, event) {
   if (kingLeft || s.lives === 0) {
     s.phase = 'lost';
     s.order = [];
+    s.guards = [];
     return;
   }
   for (const u of s.units) {
@@ -387,8 +424,14 @@ function advance(s, event) {
     s.king = { row: 0, col: RULES.kingCol, hp: s.kingHp, max: s.kingMax };
     event.kingEntered = true;
   }
+  for (const u of s.guards) {
+    if (!s.king || s.units.some((x) => x.row === u.row && x.col === u.col)) continue;
+    s.units.push({ ...u, mine: false, guard: true });
+    event.guarded.push(u.id);
+  }
   s.preview = previewFor(s, s.turn + 1);
   giveOrder(s);
+  callGuards(s);
 }
 
 /* ---------- 結算 ---------- */
@@ -402,7 +445,7 @@ function missed(s, a, king) {
     kingDmg: c.kingDmg, sure: c.kingDead,
     miss: {
       turn: s.turn, id: c.u.id, count: c.count,
-      text: `第 ${s.turn} 回合若殺另一名${TYPE_INFO[c.u.type].name}兵，會連 ${c.count} 具${text}`,
+      text: `第 ${s.turn} 回合若殺另一名${c.u.guard ? '護衛' : ''}${TYPE_INFO[c.u.type].name}兵，會連 ${c.count} 具${text}`,
     },
   });
   const kill = top(all, 'kingDead');
@@ -425,7 +468,8 @@ function missed(s, a, king) {
 }
 
 export function summary(state) {
-  const out = { result: state.phase, best: state.best, kills: state.kills, turns: state.turn, tip: '', miss: null, note: '' };
+  const out = { result: state.phase, best: state.best, kills: state.kills, turns: state.turn, tip: '', miss: null, note: '',
+    kingHits: 0 }; // 一串最多幾人砍到國王
   let s = createRun({ seed: state.seed, rules: state.rules, boss: state.boss });
   let leaked = 0;
   let hits = 0; // 有幾串砍到國王
@@ -438,14 +482,15 @@ export function summary(state) {
     const r = act(s, a);
     if (!r.event) break;
     if ((a.type === 'kill' || a.type === 'turn') && state.phase === 'lost') {
-      // 號令王局常要先動別人、等一回合：這一刀不輸給上一步錯過的，就不算可惜
-      const paid = regret && state.boss === 2 && !regret.sure
+      // 號令王局常要先動別人、等一回合，護駕局常要先養護衛：這一刀不輸給上一步錯過的，就不算可惜
+      const paid = regret && (state.boss === 2 || rulesOf(state).guards) && !regret.sure
         && (r.event.count >= regret.miss.count || r.event.kingDmg >= regret.kingDmg);
       if (regret && !paid) out.miss = regret.miss;
       regret = missed(s, a, king);
     }
     leaked += r.event.leaked.length;
     if (r.event.kingHit) hits++;
+    out.kingHits = Math.max(out.kingHits, r.event.kingHits ?? 0);
     if (r.event.kingDead) {
       last = r.event.count;
       struckDown = r.event.kingHit;

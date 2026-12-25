@@ -7,16 +7,16 @@ export const KEY = 'dead-men-strike-v1';
 // combos：每組骨頭的最長連，鍵見 sim.js 的 COMBOS，如 {'recoil+wrap': 12}
 // bossWins：打贏第幾位國王各幾次；舊檔沒有這欄，原本的勝場都算第一位
 // last 是最近打完的一局、before 是再前一局，結局拿來比：{best 最長連鎖, hp 國王剩幾血, boss 第幾位國王（舊檔沒有就當 1）}
-export const fresh = () => ({ v: 1, best: 0, wins: 0, games: 0, muted: false, taughtHand: false, taughtKill: false, taughtTurn: false, taughtDrain: false, taughtBonus: false, taughtLeak: false, taughtBone: false, taughtOrder: false, taughtDoom: false, taughtWait: false, taughtPlus: false, combos: {}, bossWins: { 1: 0, 2: 0 }, last: null, before: null, run: null });
+export const fresh = () => ({ v: 1, best: 0, wins: 0, games: 0, muted: false, taughtHand: false, taughtKill: false, taughtTurn: false, taughtDrain: false, taughtBonus: false, taughtLeak: false, taughtBone: false, taughtOrder: false, taughtDoom: false, taughtWait: false, taughtPlus: false, taughtGuard: false, combos: {}, bossWins: { 1: 0, 2: 0 }, last: null, before: null, run: null });
 
 const count = (x) => (Number.isInteger(x) && x >= 0 && x < 1e9 ? x : 0);
 
 export function replay(run) {
   if (!run || !Number.isInteger(run.seed) || !Array.isArray(run.history)) return null;
   const rules = run.rules ?? 1; // 改版前的存檔沒有這欄
-  if (rules !== 1 && rules !== 2) return null;
+  if (![1, 2, 3].includes(rules)) return null;
   const boss = run.boss ?? 1; // 有號令王之前的存檔沒有這欄
-  if (boss !== 1 && !(boss === 2 && rules === 2)) return null;
+  if (boss !== 1 && !(boss === 2 && rules !== 1)) return null;
   try {
     let state = createRun({ seed: run.seed, rules, boss });
     for (const action of run.history) {
@@ -41,7 +41,7 @@ export function load() {
   data.wins = count(raw.wins);
   data.games = count(raw.games);
   data.muted = raw.muted === true;
-  for (const key of ['taughtHand', 'taughtKill', 'taughtTurn', 'taughtDrain', 'taughtBonus', 'taughtLeak', 'taughtBone', 'taughtOrder', 'taughtDoom', 'taughtWait', 'taughtPlus']) data[key] = raw[key] === true;
+  for (const key of ['taughtHand', 'taughtKill', 'taughtTurn', 'taughtDrain', 'taughtBonus', 'taughtLeak', 'taughtBone', 'taughtOrder', 'taughtDoom', 'taughtWait', 'taughtPlus', 'taughtGuard']) data[key] = raw[key] === true;
   for (const key of ['last', 'before']) {
     if (raw[key] && typeof raw[key] === 'object') data[key] = { best: count(raw[key].best), hp: count(raw[key].hp), boss: raw[key].boss === 2 ? 2 : 1 };
   }
