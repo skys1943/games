@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { rng } from './stage-mats.js';
 import { M, chamfer, rock, bellGeo, chain } from './stage-build.js';
 import { LOOK2 } from './stage-tomb2.js';
+import { LOOK3 } from './stage-tomb3.js';
 
 const L = (o) => ({ moon: [0x9cc4ee, 1.45], hemi: [0x7f9fc4, 0.95], hearth: [0xffa052, 1], back: [0x9fd0ff, 1.2], fire: 0xff8d38, fireK: 1, flame: [1.9, 0.72, 0.18], mist: [0.10, 0.16, 0.22], mistK: 1, floor: 0xb4c6d8, gain: 0.36, mark: 1, wall: 0xa4b8cc, ...o });
 export const LOOK = {
@@ -18,7 +19,7 @@ export const LOOK = {
   crypt: L({ moon: [0xb8cbdc, 1.0], hemi: [0x76848f, 0.8], hearth: [0x9fb4b4, 0.28], back: [0xbfe0d8, 1.1], fire: 0x6cffa0, fireK: 0.2, flame: [0.42, 1.75, 0.62], mist: [0.09, 0.13, 0.13], mistK: 1.3, floor: 0xb4bfca, gain: 0.33, mark: 0, wall: 0xa2acb4 }),
 };
 export const REWARD_COLOR = { bolt: [0.32, 0.85, 1.6], dash: [1.0, 1.1, 1.4], rain: [2.0, 0.6, 0.12], raise: [0.28, 1.3, 0.42], roll: [0.85, 0.5, 1.7], heal: [1.7, 0.12, 0.2], any: [1.9, 1.05, 0.32], boss: [1.7, 0.3, 0.1] };
-export const roomId = (g) => { const k = g.room?.id, T = g.tomb === 2 ? LOOK2 : LOOK; return T[k] ? k : g.tomb === 2 && /^boss/.test(k || g.phase || '') ? 'boss2' : 'hall'; };
+export const roomId = (g) => { const k = g.room?.id, T = g.tomb === 3 ? LOOK3 : g.tomb === 2 ? LOOK2 : LOOK; return T[k] ? k : g.tomb > 1 && /^boss/.test(k || g.phase || '') ? 'boss' + g.tomb : 'hall'; };
 
 const cyl = (a, b, h, s = 12) => new THREE.CylinderGeometry(a, b, h, s);
 // 谷邊到牆：把貼牆那側多挖到牆腳

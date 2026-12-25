@@ -10,6 +10,7 @@ export const SKILLS = {
   toll: { id: 'toll', name: '喪鐘', key: 'R', desc: '巨鐘砸下，連響三圈，震碎所有盾。', cd: 16, act: 0.7, delay: 0.35, gap: 0.35, r: [2.5, 4.5, 6.5], dmg: 40 },
   name2: { id: 'name2', name: '第二個名', key: 'F', desc: '從另一位王身上撕下來的招。', cd: 16, act: 0.3 },
   edict: { id: 'edict', name: '落款', key: 'F', desc: '走過的路留下字，再按一次從頭炸到尾，會破盾。', cd: 16, act: 0.3, dur: 5, step: 0.9, max: 28, gap: 0.04, r: 1.9, dmg: 45, each: 4 },
+  seize: { id: 'seize', name: '奪', key: 'R', desc: '扯下前方敵人的名，變成刀刃繞著你轉，再按一次全部射出。', cd: 15, act: 0.3, r: 7, arc: 1.571, max: 8, min: 3, dmg: 120, orbit: 12, blade: 65, dur: 6, v: 24, fly: 0.75 },
 }
 
 // skill＝改哪一招
@@ -66,6 +67,10 @@ export const KINDS = {
   binder: { id: 'binder', name: '裝訂僧', desc: '用線把兩個同伴綁在一起分擔傷害。斬行切得斷線。', hp: 80, r: 0.55, speed: 3, dmg: 12, windup: 0.8, range: 5.5, recover: 1.4, turn: 5, power: 0.8 },
   bellking: { id: 'bellking', name: '喪鐘王', desc: '頭是一口青銅鐘。', hp: 5200, r: 1.5, speed: 2.6, dmg: 24, windup: 0.9, range: 5, recover: 0.7, turn: 3, power: 0 },
   scribe: { id: 'scribe', name: '抄經王', desc: '四隻手各握一支筆，會抄你最常用的招。', hp: 12500, r: 1.4, speed: 2.5, dmg: 22, windup: 0.8, range: 6, recover: 0.6, turn: 3.2, power: 0 },
+  // t3：動作在 tomb3.js
+  statue: { id: 'statue', name: '無面像', desc: '你看著他，他就是石頭；別過頭，他就衝過來。斬行穿過石頭會打裂。', hp: 110, r: 0.6, speed: 7.5, dmg: 24, windup: 0.6, range: 2.5, recover: 1.1, turn: 12, power: 0.3, t3: true },
+  thief: { id: 'thief', name: '拾名鬼', desc: '不打你，偷走你一招就跑。殺了他，所有招立刻能用。', hp: 40, r: 0.45, speed: 7.5, dmg: 0, windup: 0.35, range: 1.9, recover: 0.7, turn: 10, power: 1, t3: true },
+  nameless: { id: 'nameless', name: '無名王', desc: '上一個奪名者，會撕走你的名拿來打你。', hp: 13500, r: 0.9, speed: 5.6, dmg: 24, windup: 0.6, range: 4, recover: 0.4, turn: 7, power: 0, scale: 1.7 },
 }
 
 export const MOVES = {
@@ -83,13 +88,20 @@ export const MOVES = {
   scrolls: { id: 'scrolls', who: 'scribe', name: '捲軸牆', desc: '兩道捲軸往中間夾，從缺口或翻滾、斬行穿過去。', windup: 1.1, v: 5, gapW: 3.6, dmg: 20 },
   tide: { id: 'tide', who: 'scribe', name: '墨潮', desc: '墨水淹上來，站到紙頁上。', windup: 0.7, warn: 1.8, on: 3.5, r: 1.8, tick: 0.5, dmg: 8 },
   erase: { id: 'erase', who: 'scribe', name: '除名', desc: '封住你最常用的招，打痛他就會解開。', windup: 0.8, dur: 8, need: 0.06 },
+  // 無名王。seize 的 empty＝兩格都沒有名時的傷害；held 的 need＝打掉幾成血就鬆手
+  lunge: { id: 'lunge', who: 'nameless', name: '斬行', desc: '直直衝過來，越到後面連得越多。', windup: 0.6, len: 9, w: 1.6, dmg: 24 },
+  flurry: { id: 'flurry', who: 'nameless', name: '四斬', desc: '連砍三刀，第三刀會停一下。', windup: 0.4, pause: 0.35, stride: 2.4, r: 4, arc: 2.2, hits: [16, 16, 26], dmg: 26 },
+  seize: { id: 'seize', who: 'nameless', name: '奪', desc: '往前一抓，撕走你一個名。斬行穿過他就搶得回來。', windup: 1.1, r: 7, arc: 1.745, dmg: 10, empty: 26 },
+  held: { id: 'held', who: 'nameless', name: '你的名', desc: '拿你的名打你。斬行穿過他，或打痛他，把名搶回來。', windup: 0.9, need: 0.07, guard: 0.2, dmg: 18, ring: 20, blades: 6, fan: 0.3, v: 9, write: 2.6, step: 1.1, fuse: 1.1, r: 1.3, glyph: 20 },
+  banner: { id: 'banner', who: 'nameless', name: '倒影', desc: '分出兩個假身一起斬。真身腳下的影子比較深。', windup: 0.7, lunge: 0.8, dmg: 18 },
+  blank: { id: 'blank', who: 'nameless', name: '抹面', desc: '四周全暗，他繞到你背後斬過來。', windup: 0.8, dur: 6, lunge: 0.7, dmg: 24 },
 }
 
 // 波次、房型、門與掉落在 rooms.js
 export const SHIELD_BACK = 2.6 // 盾被撞開後，幾秒重新舉起
 export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打盾屍只有三成傷害，要換別招收掉
 /** 頭目判斷一律用這個，不要寫死種類 */
-export const isBoss = (e) => e.kind === 'bellking' || e.kind === 'scribe'
+export const isBoss = (e) => e.kind === 'bellking' || e.kind === 'scribe' || e.kind === 'nameless'
 export const MAX_ALIVE = 64
 export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
-export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36, 20, 20, 40], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36, 20, 20, 40, 20, 20, 40], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.5 }

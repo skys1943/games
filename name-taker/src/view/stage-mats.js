@@ -147,6 +147,8 @@ function marks(W) {
 
 // 裂谷的範圍（x0,z0,x1,z1）：地板與貼地特效在這裡面不畫
 export const PITS = Array.from({ length: 4 }, () => new THREE.Vector4(1e4, 1e4, 1e4, 1e4));
+/** 崩階塌掉的塊（6×4）：貼地特效不畫在洞上面 */
+export const HOLES = new Float32Array(24);
 const COMMON = `
 uniform vec3 uTint; uniform float uSat; uniform float uGain; uniform sampler2D uGrime; uniform float uMode; uniform sampler2D uMarks; uniform float uGlow; uniform vec3 uGlowC; uniform float uMark; uniform vec4 uPit[4]; uniform float uVeil; uniform vec4 uHeroS;
 varying vec3 vWp; float gWet; float gCut; float gHeat; float gSoil;`;

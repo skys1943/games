@@ -13,6 +13,7 @@ import binderB from '../../assets/binder.glb'
 import { loadActorTextures, actorMaterial } from './actor-material.js'
 import { parseGlb, makeActor, applyPose, commit, cloth, F, PN } from './actor-rig.js'
 import { CLIPS, basePose, sample } from './actor-moves.js'
+import { BYTES3, BOSS3, K3, setup3, clip3, gait3, live3 } from './actors-tomb3.js'
 
 const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, shield: shieldB, caster: casterB, bellking: bellB, scribe: scribeB, inkling: inklingB, binder: binderB }
 // 兩位王：動作照 e.move 挑，倒地不飛
@@ -31,6 +32,7 @@ const K = {
   binder: { D: 1.3, st: 0.62, lift: 0.07, lean: 0.08, bob: 0.02, arm: 0.03, ref: 2.4, size: 1.08, rim: 0x3a6868, fill: 0xd8dcd0, fillK: 0.8, glow: 0xff4a30, glowK: 2.4, warm: 2 },
 }
 // 命中閃光跟著招式色；沒列的用原本的暖白
+Object.assign(BYTES, BYTES3); Object.assign(BOSS, BOSS3); Object.assign(K, K3)
 const HIT = { bolt: 0x7fb8f0, storm: 0x7fb8f0, web: 0x7fb8f0, wallbolt: 0x7fb8f0, shock: 0x7fb8f0, rod: 0x7fb8f0, orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
 // 巨屍的外身：好幾具屍體縫成一具。綁同一副骨架、用同一套人物材質，只多一次繪製
@@ -82,6 +84,25 @@ function giantGeo(model) {
 }
 const clamp = THREE.MathUtils.clamp, lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => a - TAU * Math.round(a / TAU)
 
+// 黑石地上的倒影：共用同一副骨架上下翻過來再畫一次。只給主角、倒影人與王，一般敵人不畫
+const REFL = () => new THREE.ShaderMaterial({
+  uniforms: { k: { value: 0.5 } }, depthWrite: false, depthFunc: THREE.GreaterDepth, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide, vertexColors: true,
+  vertexShader: `#include <common>
+#include <skinning_pars_vertex>
+varying vec3 vN, vK; varying float vY;
+void main(){
+#include <beginnormal_vertex>
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <begin_vertex>
+#include <skinning_vertex>
+vN = objectNormal; vK = color.rgb; vY = transformed.y; gl_Position = projectionMatrix * viewMatrix * vec4(transformed.x + sin(transformed.y * 9.0 + transformed.z * 4.0) * 0.012, -transformed.y, transformed.z, 1.0); }`,
+  fragmentShader: `uniform float k; varying vec3 vN, vK; varying float vY; void main(){ if (vY < 0.0) discard; vec3 n = normalize(vN + vec3(0.0, 1e-4, 0.0)); float l = 0.35 + 0.65 * max(0.0, dot(n, vec3(-0.3, 0.5, 0.8))); gl_FragColor = vec4(pow(vK, vec3(1.8)) * l * k * exp(-vY * 0.42), 0.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+gl_FragColor.a = 0.0; }`,
+});
+
 export function createActors(scene, { quality = 'high' } = {}) {
   const root = new THREE.Group(); root.name = 'actors'; scene.add(root)
   const hero = new THREE.Group(), bossHead = new THREE.Object3D(); hero.name = 'hero'; root.add(hero, bossHead)
@@ -103,6 +124,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     A.u.uFill.value.multiplyScalar(c.fillK || 0); A.u.uRim.value.multiplyScalar(c.rimK || 1); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
     A.mesh.castShadow = q !== 'low'; A.root.visible = false
     if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'inkling') A.elbowOut = 1; if (kind === 'scribe') { A.kneeOut = 0.35; A.elbowOut = 1.3 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
+    setup3(A)
     return A
   }
   function put(A) { A.root.visible = false; if (!A.root.parent) root.add(A.root); (pool[A.kind] ||= []).push(A) }
@@ -140,6 +162,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       o[F.hd + 1] += Math.sin(t * 0.9) * 0.12; o[F.hd + 2] += Math.sin(t * 0.63) * 0.08
     }
     if (A.kind === 'bellking') { o[F.b + 1] += Math.sin(m > 0.1 ? ph : t * 1.1) * 0.08; o[F.b] += Math.cos(ph * 2) * 0.05 * m }
+    gait3(A, o, m, ph, t)
   }
   function limb(o, f, u, amp, c, m, A) {
     u -= Math.floor(u); let z, y = 0, p = 0
@@ -151,6 +174,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   // ---------- 挑動作 ----------
   function clipOf(A, e) {
     const C = CLIPS[A.kind], a = e.act; if (HOLD.has(a)) return null
+    const c3 = clip3(A, e); if (c3 !== undefined) return c3
     if (A.kind === 'hero') return a === 'dash' && e.__back ? C.dashBack : C[a] || null
     if (BOSS[A.kind]) { const m = e.move; if (a === 'windup') return C[m] || C.mine || null; if (a === 'attack') return C[m + 'Hit'] || C.mineHit || null; if (a === 'recover') return C[m + 'Rec'] || null; return C[a] || null }
     if (a === 'windup' && e.move === 'curse' && C.curse) return C.curse
@@ -203,7 +227,8 @@ export function createActors(scene, { quality = 'high' } = {}) {
     A.busy = kind === 'scribe' && e.writeT > 0 && (e.act === 'walk' || e.act === 'idle')
     if (!iced) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
-    if (A.model.shd >= 0) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
+    live3(A, e, sd, dt)
+    if (A.model.shd >= 0 && !A.t3) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
     if (e.act !== 'spawn' && kind !== 'caster') foot(lerp(e.px, e.x, alpha), lerp(e.pz, e.z, alpha), (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
     const X = lerp(e.px, e.x, alpha), Z = lerp(e.pz, e.z, alpha); finish(A, X, (e.y || 0) + ground(X, Z), Z, A.yaw, e, dt, sd); return A
   }
@@ -217,6 +242,13 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (A.sew) A.sew.visible = on
   }
   // 掉進裂谷：手腳亂揮往下墜，直到被霧吞掉
+  // 倒影網格最多三個，換人時換骨架
+  const refl = []; let rn = 0
+  function reflect(A, k) {
+    if (q === 'low') return
+    let r = refl[rn]; if (!r) { r = refl[rn] = new THREE.SkinnedMesh(A.mesh.geometry, REFL()); r.bindMode = 'detached'; r.frustumCulled = false; r.matrixAutoUpdate = r.matrixWorldAutoUpdate = false; r.renderOrder = -9; scene.add(r) }
+    rn++; if (r.skeleton !== A.mesh.skeleton) { r.geometry = A.mesh.geometry; r.bind(A.mesh.skeleton, new THREE.Matrix4()) } r.visible = true; r.material.uniforms.k.value = k
+  }
   const falls = []
   function drop(e, g) {
     const A = live.get(e.id); if (!A) return; live.delete(e.id)
@@ -244,7 +276,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
 
   return {
     ready, hero, bossHead,
-    update(g, dt, alpha = 1, { menu = false, ground: gy } = {}) {
+    update(g, dt, alpha = 1, { menu = false, ground: gy, black = false } = {}) {
       if (!H) return
       ground = menu || !gy ? () => 0 : gy
       const sd = clamp(g.t - lastT, 0, 0.1) || (menu ? Math.min(dt, 0.1) : 0); lastT = g.t; blob.count = 0; time += g.freeze > 0 ? 0 : Math.min(dt, 0.1); seen++
@@ -256,9 +288,13 @@ export function createActors(scene, { quality = 'high' } = {}) {
       const hx = lerp(p.px ?? p.x, p.x, alpha), hz = lerp(p.pz ?? p.z, p.z, alpha); finish(H, hx, ground(hx, hz), hz, H.yaw, p, dt, sd)
       foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }
       let B = null
-      for (const x of g.enemies) { if (!models[x.kind]) continue; const A = foe(x, x.kind, sd, dt, alpha); if (BOSS[x.kind]) B = A }
+      for (const x of g.enemies) { if (!models[x.kind]) continue; const A = foe(x, x.kind, sd, dt, alpha); if (BOSS[x.kind]) B = A; if (x.veiled !== A.veil) { A.veil = x.veiled; A.u.uRim.value.set(x.veiled ? 0xb690ff : A.cfg.rim).multiplyScalar(x.veiled ? 3.4 : A.cfg.rimK || 1); A.u.uFill.value.set(x.veiled ? 0x6a4cc0 : A.cfg.fill || 0).multiplyScalar(x.veiled ? 0.25 : A.cfg.fillK || 0) } }
       for (const x of g.thralls) foe(x, 'thrall', sd, dt, alpha)
       if (!menu) for (const x of g.decoys || []) { const A = foe({ ...x, act: 'idle', actT: 0, actDur: 0, px: x.x, pz: x.z }, 'hero', sd, dt, alpha); A.u.uRim.value.set(0xb79cff); A.u.uFill.value.set(0xa894d8).multiplyScalar(1.1); A.u.uGlowK.value = 0.2 }
+      if (!menu) for (const x of g.shades || []) { const n = blob.count, A = foe({ ...x, move: 'lunge', act: x.act || 'idle', actT: x.actT || 0, actDur: x.actDur || 0.6, px: x.x, pz: x.z, scale: 1.7, shade: true }, 'nameless', sd, dt, alpha); blob.count = n; foot(x.x, x.z, 0.42); A.u.uCap.value = 0.3 } // 假身的影子又小又淡
+      if (!menu && B && B.kind === 'nameless') for (let i = 0; i < 2; i++) foot(B.root.position.x, B.root.position.z, 1.3 + i * 0.35)
+      let MI = null; if (!menu && g.mirror) { const m = g.mirror; MI = foe({ ...m, id: 'mirror', x: -p.x, z: p.z, px: -(p.px ?? p.x), pz: p.pz ?? p.z }, 'hero', sd, dt, alpha); MI.u.uRim.value.set(0xa884ff).multiplyScalar(1.6); MI.u.uFill.value.set(0x9a82d8).multiplyScalar(0.7); MI.u.uGlowK.value = 1; MI.u.uCap.value = 0.6 }
+      rn = 0; if (black && !menu) { const k = 0.3 * (g.boss?.blank ? 0.4 : 1); reflect(H, k * 1.7); if (MI) reflect(MI, k); if (B) reflect(B, k * 2.2) } for (let i = rn; i < refl.length; i++) refl[i].visible = false
       stepFalls(sd, dt)
       for (const c of g.corpses) if (models[c.kind]) corpse(c, sd, dt)
       blob.instanceMatrix.needsUpdate = true

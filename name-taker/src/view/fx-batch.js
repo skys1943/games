@@ -1,7 +1,7 @@
 // 特效用的四種單次繪製批次：光帶、貼地圖形、直立火卡、貼地音波牆。全部是固定容量，每幀重填。
 import * as THREE from 'three';
 import { HERO, VEIL } from './fx-particles.js';
-import { PITS } from './stage-mats.js';
+import { PITS, HOLES } from './stage-mats.js';
 
 const TAIL = `
 #include <tonemapping_fragment>
@@ -82,15 +82,16 @@ export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK
 export function makeGround(scene, max, time) {
   const plane = new THREE.PlaneGeometry(2, 2); plane.rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
-    ...blend, uniforms: { time, uPit: { value: PITS } }, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    ...blend, uniforms: { time, uPit: { value: PITS }, uHole: { value: HOLES } }, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     // aA: x,z,旋轉,kind  aB: 半寬,半長,t(0..1),參數  aC: rgb,a  aD: y,傾斜,種子,亮度
     vertexShader: `attribute vec4 aA, aB, aC, aD; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS; varying vec3 vW;
 void main(){ vec2 q = position.xz * aB.xy; float s = sin(aA.z), c = cos(aA.z); float ty = q.y * sin(aD.y); q.y *= cos(aD.y); vec3 w = vec3(aA.x + q.x * c + q.y * s, aD.x + ty, aA.y - q.x * s + q.y * c);
  vP = position.xz; vC = aC; vK = vec3(aA.w, aB.z, aB.w); vS = vec4(aB.xy, aD.z, aD.w); vW = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: `uniform float time; uniform vec4 uPit[4]; varying vec3 vW; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS;${NOISE}
+    fragmentShader: `uniform float time; uniform vec4 uPit[4]; uniform float uHole[24]; varying vec3 vW; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS;${NOISE}
 float line(float d, float w){ return smoothstep(w, w * 0.35, abs(d)); }
 void main(){
  if (vW.y < 0.3) for (int i = 0; i < 4; i++) if (vW.x > uPit[i].x && vW.x < uPit[i].z && vW.z > uPit[i].y + 0.1 && vW.z < uPit[i].w - 0.1) discard;
+ if (vW.y < 0.3 && abs(vW.x) < 15.0 && abs(vW.z) < 11.0 && uHole[int((vW.x + 15.0) / 5.0) + 6 * int((vW.z + 11.0) / 5.5)] > 0.5) discard;
  int k = int(vK.x + 0.5); float t = vK.y, p = vK.z, r = length(vP), sd = vS.z; vec2 m = vP * vS.xy; float R = vS.x; float ang = r > 1e-4 ? atan(vP.x, vP.y) : 0.0;
  vec3 col = vec3(0.0); float a = 0.0; float px = fwidth(m.x) + fwidth(m.y);
  if (r > 1.0 && k != 5 && k != 10 && k != 7) discard;

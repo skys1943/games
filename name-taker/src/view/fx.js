@@ -7,6 +7,7 @@ import { pool, bellMesh, spectral, handGeo, shardGeo, chunkGeo, domeMesh, nameMe
 import { makeGhosts } from './fx-ghost.js';
 import { createRoomFx } from './fx-rooms.js';
 import { createGearFx, ECHO, ICE } from './fx-gear.js';
+import { createTomb3Fx, RIP } from './fx-tomb3.js';
 import { createTomb2Fx, JADE, CINN, isBoss } from './fx-tomb2.js';
 
 const R = Math.random, TAU = Math.PI * 2;
@@ -17,9 +18,9 @@ const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 
 const V1 = new THREE.Vector3();
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 const FIRE = [2.3, 0.68, 0.13], FIRE0 = FIRE, GOLD0 = [1.9, 1.02, 0.3], FOEF = [1.15, 0.05, 0.05], BOLT = [0.32, 0.85, 1.55], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
-const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT };
+const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT, seize: RIP, blade: RIP };
 
-const INKY = { inkling: [0.006, 0.026, 0.026], scribe: [0.006, 0.022, 0.022] }; // 墨做的東西流的是墨
+const INKY = { inkling: [0.006, 0.026, 0.026], scribe: [0.006, 0.022, 0.022], statue: [0.16, 0.16, 0.19], nameless: [0.05, 0.03, 0.09] }; // 墨做的東西流的是墨
 
 export function createFx(scene, stage, quality, heroObj) {
   const ghosts = makeGhosts(scene, heroObj);
@@ -106,18 +107,18 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   };
 
   const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, low: () => q === 'low', fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
-  const rooms = createRoomFx(X), gear = createGearFx(X), tomb = createTomb2Fx(X);
+  const rooms = createRoomFx(X), gear = createGearFx(X), tomb = createTomb2Fx(X), tomb3 = createTomb3Fx(X);
 
   function event(e, g, opt) {
     const { x, z } = e, p = g.player;
-    rooms.event(e, g); gear.event(e, g); tomb.event(e, g, opt);
+    rooms.event(e, g); gear.event(e, g); tomb.event(e, g, opt); tomb3.event(e, g);
     switch (e.type) {
       case 'cast': {
         const hx = p.x + Math.sin(p.a) * 0.55, hz = p.z + Math.cos(p.a) * 0.55;
         if (e.skill === 'bolt') { flare(hx, 1.35, hz, BOLT, 0.9, 0.1); }
         else if (e.skill === 'rain') { decal(G.RUNE, p.x, p.z, { sx: 1.5, c: FIRE, dur: 0.6, y: 0.05 }); sparks(p.x, 1.9, p.z, FIRE, 14, 3, 0.09, 0.5, -3); light(p.x, 2, p.z, FIRE, 20, 0.4); }
         else if (e.skill === 'raise') { decal(G.RUNE, p.x, p.z, { sx: 1.5, c: GREEN, dur: 0.6, y: 0.05 }); light(p.x, 1, p.z, GREEN, 18, 0.4); }
-        else if (e.skill === 'name' || e.skill === 'name2') { decal(G.RUNE, p.x, p.z, { sx: 2.4, c: e.id === 'edict' ? JADE : GOLD, dur: 1.5, y: 0.05 }); }
+        else if (e.skill === 'name' || e.skill === 'name2') { decal(G.RUNE, p.x, p.z, { sx: 2.4, c: e.id === 'edict' ? JADE : e.id === 'seize' ? RIP : GOLD, dur: e.id === 'seize' ? 0.5 : 1.5, y: 0.05 }); }
         break;
       }
       case 'bolt': {
@@ -200,7 +201,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       case 'shoot': flare(x, 1.3, z, SOUL, 1.2, 0.16); light(x, 1.5, z, SOUL, 16, 0.3, 8); break;
       case 'land': {
         const r = e.r || 2;
-        if (e.move === 'quill' || e.move === 'hookline') break;
+        if (e.move === 'quill' || e.move === 'hookline' || e.move === 'lunge' || e.move === 'flurry' || e.move === 'seize') break;
         if (e.move === 'leap') { dust(x, z, 0.4, 6, 3); break; }
         if (e.move === 'curse') { explode(x, z, r, SOUL, 0.7); for (let i = 0; i < 4; i++) card(C.FLAME, x + rr(-1, 1), 0, z + rr(-1, 1), { w: 1.1, h: 1.9, c: SOUL, dur: 0.45 }); break; }
         if (e.move === 'sweep') { const b = g.boss || p; decal(G.SLASH, x, z, { rot: b.a, sx: r, c: FOE.map((v) => v * 1.5), dur: 0.34, p: 2.6, y: 1, tilt: 0, lin: 1 }); dust(x + Math.sin(b.a) * r * 0.6, z + Math.cos(b.a) * r * 0.6, 1.5, 14, 4); light(x + Math.sin(b.a) * 3, 1.5, z + Math.cos(b.a) * 3, FOE, 36, 0.3); break; }
@@ -218,7 +219,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       case 'domeBurst': for (let i = 0; i < 3; i++) wave(x, z, 2, 22, 0.8, RED, 3 - i * 0.7, 1, i * 0.09); decal(G.RING, x, z, { sx: 20, c: RED.map((v) => v * 1.4), dur: 0.8, p: 0.2, grow: 1 }); light(x, 4, z, RED, 180, 0.9, 26); sparks(x, 2, z, RED, 70, 16, 0.14, 1); break;
       case 'bossKneel': dust(x, z, 1.4, 26, 5, [0.2, 0.18, 0.17], 0.6, 1.8); if (g.boss?.kind === 'scribe') { wave(x, z, 1, 8, 0.6, JADE, 0.8, 0.7); break; } debris('bronze', x, 3.4, z, 12, 5, 0.26); wave(x, z, 1, 8, 0.6, GOLD, 0.8, 0.7); break;
       case 'taken': {
-        const GOLD = e.id === 'edict' ? JADE : GOLD0, T = tear; T.burst = 1e-4; const X = T.x, Z = T.z;
+        const GOLD = e.id === 'edict' ? JADE : e.id === 'seize' ? RIP : GOLD0, T = tear; T.burst = 1e-4; const X = T.x, Z = T.z;
         for (let i = 0; i < 3; i++) wave(X, Z, 0.5, 9 + i * 5, 0.6 + i * 0.2, GOLD, 2.4 - i * 0.6, 1, i * 0.08);
         decal(G.CRACK, X, Z, { sx: 5, c: GOLD, dur: 5, p: 15, ember: 1 }); decal(G.GLOW, X, Z, { sx: 9, c: GOLD, dur: 0.6, a: 0.45 });
         sparks(X, T.y, Z, GOLD, 110, 15, 0.16, 1.1, 5); flare(X, T.y, Z, GOLD, 5, 0.22); light(X, 3, Z, GOLD, 120, 0.9, 24); dust(X, Z, 1, 30, 9, [0.3, 0.24, 0.16], 0.5, 1.8);
@@ -244,7 +245,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     rib.begin(camera, 1.1 / (scrH * 0.5 * camera.projectionMatrix.elements[5])); gnd.begin(); cards.begin(); waves.begin(); digits.begin(); bells.begin(); bellGhost.begin(); hands.begin(); shards.begin(); chunks.begin();
 
     const FL = stage.look.flame, lit = stage.bright < 0.45 ? Math.max(0, (stage.bright - 0.12) / 0.33) : 1, mu = mist.material.uniforms; mu.ca.value.setRGB(...stage.look.mist);
-    rooms.update(g, dt, opt); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); ash.u.ember.value.setRGB(...(stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]));
+    rooms.update(g, dt, opt); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); tomb3.update(g, dt, alpha, opt, px, pz); ash.u.ember.value.setRGB(...(stage.look.ember || (stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]))); ash.u.rise.value = (g.tomb === 3 ? 1 : 0);
     // 固定火：燭火與火盆
     for (const f of stage.flames) cards.put(C.FLAME, f.x, f.y - 0.03, f.z, f.w, f.h, (f.c || FL)[0], (f.c || FL)[1], (f.c || FL)[2], (opt.dim ? 0.35 : 0.95) * lit, 1, f.s);
     for (const f of stage.braziers) {
@@ -313,12 +314,13 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (e.burn > 0 && !isBoss(e.kind)) { const low = e.kind === 'crawler'; for (let k = 0; k < 3; k++) { const h = hash(e.id * 1.7 + k), a = h * TAU + e.a; cards.put(C.FLAME, x + Math.cos(a) * 0.26 * s, (low ? 0.15 : 0.35 + k * 0.4) * s, z + Math.sin(a) * 0.2 * s, (0.3 + h * 0.18) * s, (low ? 0.5 : 0.62) * (0.8 + h * 0.5) * s, 2, 0.55, 0.08, 0.7, 0.6, h * 9 + k); } if (dt > 0 && R() < dt * 5) parts.emit(x + rr(-0.3, 0.3), (low ? 0.4 : 1.2) * s, z, rr(-0.3, 0.3), rr(1, 2.2), 0, rr(0.4, 0.8), 0.07, 0.02, CELL.GLOW, 4, 1.2, 0.2, 1, 1, -0.4, 0.5); }
       if (!opt.menu && g.phase !== 'taking') { V1.set(x, 0.9, z).project(camera); const m = Math.max(Math.abs(V1.x), Math.abs(V1.y)); if (m > 1.02 && m < 1.9) { V1.x = clamp(V1.x, -0.97, 0.97); V1.y = clamp(V1.y, -0.95, 0.95); V1.z = 0.5; V1.unproject(camera).sub(camera.position); const u = -camera.position.y / Math.min(-0.05, V1.y); gnd.put(G.GLOW, camera.position.x + V1.x * u, camera.position.z + V1.z * u, 0, 0.9, 0.9, 0, 0, RED[0], RED[1], RED[2], (e.act === 'windup' ? 0.95 : 0.5) * sm(1.9, 1.3, m), 0.05); } }
       if (e.elite) { gnd.put(G.RUNE, x, z, 0, 1.25, 1.25, 0, 0, GOLD[0] * 0.8, GOLD[1] * 0.8, GOLD[2] * 0.8, 0.9, 0.04, 0, e.id % 5); if (dt > 0 && R() < dt * 9) parts.emit(x + rr(-0.5, 0.5), rr(0.2, 1), z + rr(-0.5, 0.5), 0, rr(0.8, 1.6), 0, 0.9, 0.09, 0.02, CELL.GLOW, 3.2, 1.7, 0.4, 1, 1, 0, 0.4); }
-      if (e.stun > 0 && e.kind !== 'crawler') { const y = (isBoss(e.kind) ? 5.1 : 2.1 * s); for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.09; parts.emit(x + Math.cos(a) * 0.45 * s, y, z + Math.sin(a) * 0.45 * s, 0, 0, 0, 0.02 + dt, 0.3, 0.3, CELL.STAR, 2.6, 2.1, 1, 0.9, 1, 0, 0); } }
+      if (e.stun > 0 && e.kind !== 'crawler') { const y = (e.kind === 'nameless' ? 3.9 : isBoss(e.kind) ? 5.1 : 2.1 * s); for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.09; parts.emit(x + Math.cos(a) * 0.45 * s, y, z + Math.sin(a) * 0.45 * s, 0, 0, 0, 0.02 + dt, 0.3, 0.3, CELL.STAR, 2.6, 2.1, 1, 0.9, 1, 0, 0); } }
       if (e.kind === 'caster' && e.act === 'windup') { const k = clamp(e.actT / (e.actDur || 1)); parts.emit(x + Math.sin(e.a) * 0.4, 1.75 * s, z + Math.cos(e.a) * 0.4, 0, 0, 0, 0.02 + dt, 0.3 + k * 0.6, 0.3 + k * 0.6, CELL.GLOW, 2.2, 0.18, 0.55, 0.9, 1, 0, 0); }
     }
 
     // 魂彈：深紅紫，跟玩家的顏色分開
     for (const s of g.shots) {
+      if (s.blade) continue; // 無名王的名刃在 fx-tomb3.js
       const x = ix(s), z = iz(s), y = s.y || 1.1;
       parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, 0.95, 0.95, CELL.GLOW, 1.6, 0.12, 0.4, 0.9, 1, 0, 0); parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, 0.36, 0.36, CELL.GLOW, 5, 1.7, 2.2, 1, 1, 0, 0);
       rib.seg(x - s.vx * 0.16, y, z - s.vz * 0.16, x, y, z, 0.02, 0.2, SOUL[0], SOUL[1], SOUL[2], 0, 1.2, 0.4); gnd.put(G.GLOW, x, z, 0, 0.9, 0.9, 0, 0, SOUL[0], SOUL[1], SOUL[2], 0.22);
@@ -392,7 +394,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       const b = g.boss, u = clamp(g.phaseT / (g.phaseDur || 2)), dx = px - b.x, dz = pz - b.z, L = Math.hypot(dx, dz) || 1, cx = b.x + dx / L * 0.8, cz = b.z + dz / L * 0.8, out = sm(0.16, 0.72, u);
       tear.x = lerp(cx, lerp(cx, px, 0.5), out); tear.z = lerp(cz, lerp(cz, pz, 0.5), out); tear.y = lerp(2.1, 3.1, out); tear.burst = 0;
       const shake = (1 - out) * 0.1 + 0.02;
-      tear.set = b.kind === 'scribe' ? 2 : 0; chars.forEach((m0, i0) => { if (i0 < tear.set || i0 > tear.set + 1) { m0.visible = false; return; } const m = m0, i = i0 - tear.set; m.userData.draw(); const s = lerp(0.25, 1.9, out) * (1 + Math.sin(t * 31 + i) * 0.03); m.visible = u > 0.08; m.position.set(tear.x + (i - 0.5) * s * 0.92 + rr(-shake, shake), tear.y + rr(-shake, shake), tear.z); m.scale.setScalar(s); const U = m.material.uniforms; U.a.value = sm(0.08, 0.2, u); U.form.value = lerp(0.3, 1, sm(0.2, 0.7, u)); U.burst.value = 0; });
+      tear.set = b.kind === 'nameless' ? 4 : b.kind === 'scribe' ? 2 : 0; chars.forEach((m0, i0) => { if (i0 < tear.set || i0 > tear.set + 1) { m0.visible = false; return; } const m = m0, i = i0 - tear.set; m.userData.draw(); const s = lerp(0.25, 1.9, out) * (1 + Math.sin(t * 31 + i) * 0.03); m.visible = u > 0.08; m.position.set(tear.x + (i - 0.5) * s * 0.92 + rr(-shake, shake), tear.y + rr(-shake, shake), tear.z); m.scale.setScalar(s); const U = m.material.uniforms; U.a.value = sm(0.08, 0.2, u); U.form.value = lerp(0.3, 1, sm(0.2, 0.7, u)); U.burst.value = 0; });
       // 名字的筋：從胸口拉長、繃斷
       for (let i = 0; i < 12; i++) { const cut = 0.45 + hash(i * 3.7) * 0.42; if (u > cut || u < 0.06) continue; const sx = tear.x + (hash(i) - 0.5) * 2.6 * out, sy = tear.y + (hash(i + 9) - 0.5) * 1.3 * out; zag(cx + (hash(i + 4) - 0.5) * 0.5, 2.1 + (hash(i + 2) - 0.5) * 0.4, cz, sx, sy, tear.z, 0.045 + 0.03 * hash(i), NAMEC, 0.9, i * 11 + Math.floor(t * 9), 0.12 + 0.1 * (1 - u), 0.7); }
       for (let i = 0; i < 4; i++) zag(px, 1.3, pz, tear.x + (hash(i + 40) - 0.5) * out, tear.y - 0.3, tear.z, 0.03, NAMEC, 0.6 * sm(0.1, 0.3, u), i * 7 + frame, 0.18, 0.5);
@@ -442,7 +444,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   return {
     event, update, lights, light,
     setQuality(v) { q = v; lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
-    clear() { ghosts.clear(); rooms.clear(); gear.clear(); tomb.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
+    clear() { ghosts.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
     size(h, tan) { scrH = h; ash.u.s.value = h / (2 * tan) * 0.012; },
   };
 }

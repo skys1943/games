@@ -27,7 +27,7 @@ export function createCamera() {
         let ex = 0, ez = 0, n = 0, far = 0;
         for (const e of g.enemies) { const dx = e.x - px, dz = e.z - pz, d = Math.hypot(dx, dz); if (d > 14 || d < 0.1) continue; const w = 1 / (2 + d); ex += dx * w; ez += dz * w; n += w; if (d > 6.5) far += 1; }
         if (n > 0) { const m = Math.hypot(ex, ez) / n, w = Math.min(1.3, m * 0.24) / (m || 1) / n; x += ex * w; z += ez * w; h += Math.min(1, far * 0.12); }
-        if (g.phase === 'boss' || g.phase === 'bossIntro') { h = 15; const b = g.boss; if (b) { const w = g.phase === 'bossIntro' ? 0.75 : 0.42; x += (b.x - x) * w; z += (b.z - z) * w - 1; if (g.phase === 'bossIntro') { h = 11.5; pitch = 40; y = 1.8; spd = 3; } } }
+        if (g.phase === 'boss' || g.phase === 'bossIntro') { h = g.tomb === 3 ? 12.6 : 15; const b = g.boss; if (b) { const w = g.phase === 'bossIntro' ? 0.75 : 0.42; x += (b.x - x) * w; z += (b.z - z) * w - 1; if (g.phase === 'bossIntro') { h = 11.5; pitch = 40; y = 1.8; spd = 3; } } }
         if ((g.phase === 'take' || g.phase === 'taking') && g.boss) { const w = g.phase === 'taking' ? 0.55 : 0.3; x += (g.boss.x - x) * w; z += (g.boss.z - z) * w; if (g.phase === 'taking') { h = 8.4; pitch = 38; y = 2; spd = 3.2; } else h = 11; }
         if (g.phase === 'door' && g.doors?.length) { h += 1.6; z += (-9 - z) * 0.3; } // 門亮了，往北帶一點
         if (g.phase === 'dead') { h = 9; spd = 1.5; }

@@ -82,9 +82,9 @@ export function nameMeshes(scene, time) {
     x.shadowBlur = 0; x.fillStyle = '#ff0'; x.fillText(ch, 128, 134);
     return new THREE.CanvasTexture(c);
   };
-  return ['喪', '鐘', '落', '款'].map((ch, i) => {
+  return ['喪', '鐘', '落', '款', '奪', '名'].map((ch, i) => {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { time, map: { value: null }, a: { value: 0 }, form: { value: 0 }, burst: { value: 0 }, seed: { value: ch.charCodeAt(0) % 9 }, tint: { value: i < 2 ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3(0.1, 1.05, 1.5) } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { time, map: { value: null }, a: { value: 0 }, form: { value: 0 }, burst: { value: 0 }, seed: { value: ch.charCodeAt(0) % 9 }, tint: { value: i > 3 ? new THREE.Vector3(0.62, 0.72, 2.1) : i < 2 ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3(0.1, 1.05, 1.5) } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); gl_Position = projectionMatrix * mv; }',
       fragmentShader: `uniform sampler2D map; uniform float time, a, form, burst, seed; uniform vec3 tint; varying vec2 vUv;${NOISE}
 void main(){ vec2 u = vUv; u.x += (vn(vec2(u.y * 9.0, time * 7.0 + seed)) - 0.5) * 0.10 * (1.0 - form); vec2 e = u - 0.5; u -= e * burst * 0.3; vec4 t = texture2D(map, u); float n = fbm(vUv * 5.0 + seed); float er = smoothstep(1.0 - form, 1.25 - form, n + 0.25) * (1.0 - smoothstep(burst * 1.3 - 0.25, burst * 1.3, 1.0 - n) * step(0.001, burst));

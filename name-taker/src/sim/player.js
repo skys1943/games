@@ -3,13 +3,14 @@ import { SKILLS, RULES, STEP, COMBOS, RELICS } from './data.js'
 import { cast, isSealed, isBoss, LOS, hyp, dist, clamp, angTo, wrap, emit, id, has, combo, freeze, segDist, segCross, inPoly, confine, damage, multi, areaHit, alive, rnd, fighting, steer, hitProps, boltProps } from './core.js'
 import { GEAR, initGear, stepGear, rollStart, rollTrail, castBeam, leaveOrb, afterSlash, castWave, rainEnd, boom, giantSlam, castLeash, stepLeap } from './gear.js'
 import { castEdict, cutLinks, stepHostileRain, blocked, wet, onInk, nearPick } from './tomb2.js'
+import { castSeize, throwBlades, stepMirrorRain } from './tomb3.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
 export function makePlayer(g, names, relics) {
   const S = SKILLS
   g.player = {
     x: 0, z: 3, px: 0, pz: 3, a: Math.PI, vx: 0, vz: 0, hp: RULES.hp, hpMax: RULES.hp, act: 'idle', actT: 0, actDur: 0, inv: 0,
-    tx: 0, tz: -2, relics: [], combos: [], names: [...names], kx: 0, kz: 0, hurtT: 0, sealed: null, log: [], write: null,
+    tx: 0, tz: -2, relics: [], combos: [], names: [...names], kx: 0, kz: 0, hurtT: 0, sealed: null, stolen: null, robbed: null, blade: null, log: [], write: null,
     cd: {
       bolt: { n: S.bolt.charges, max: S.bolt.charges, t: 0, dur: S.bolt.cd },
       dash: { t: 0, dur: S.dash.cd, again: 0 }, rain: { t: 0, dur: S.rain.cd }, raise: { t: 0, dur: S.raise.cd, again: 0 },
@@ -85,6 +86,8 @@ export function stepPlayer(g, cmd) {
   if (!p.dash && !p.roll) {
     const b = p.buf
     if (p.sealed) { b[p.sealed.skill] = 0; if (p.sealed.skill === 'bolt') p.charge = 0 }
+    if (p.stolen) { b[p.stolen.skill] = 0; if (p.stolen.skill === 'bolt') p.charge = 0 }
+    if (p.robbed) b[p.robbed.slot] = 0
     if (b.roll > 0 && cd.roll.n > 0) {
       const l = hyp(mx, mz), a = l > 0.1 ? Math.atan2(mx, mz) : p.a
       cd.roll.n--; if (cd.roll.n === cd.roll.max - 1) cd.roll.t = cd.roll.dur
@@ -117,10 +120,10 @@ export function stepPlayer(g, cmd) {
 function tryName(g, k) {
   const p = g.player, c = p.cd[k]
   if (!(p.buf[k] > 0) || !c.id) return false
-  if (c.again > 0) { p.buf[k] = 0; if (p.write) p.write.end = true; return true }
+  if (c.again > 0) { p.buf[k] = 0; if (c.id === 'seize') throwBlades(g); else if (p.write) p.write.end = true; return true }
   if (c.t > 0) return false
   p.buf[k] = 0; c.t = c.dur; cast(g, k, { id: c.id })
-  if (c.id === 'edict') { setAct(p, 'name', SKILLS.edict.act); castEdict(g, k) } else castToll(g)
+  if (c.id === 'edict') { setAct(p, 'name', SKILLS.edict.act); castEdict(g, k) } else if (c.id === 'seize') { setAct(p, 'name', SKILLS.seize.act); castSeize(g, k) } else castToll(g)
   return true
 }
 
@@ -286,6 +289,7 @@ export function stepFields(g) {
   const p = g.player, S = SKILLS.rain
   for (const r of g.rains) {
     r.t += STEP; if (r.hostile) { stepHostileRain(g, r); continue }
+    if (r.mirror) { stepMirrorRain(g, r); continue }
     if (r.follow) { r.x = p.x; r.z = p.z }
     const delay = r.small ? 0 : S.delay
     if (r.t < delay) continue
@@ -335,7 +339,7 @@ export function addThrall(g, x, z, big = 0) { // big＞0：巨屍的大小
 }
 export function endThrall(g, t) {
   if (t.dead) return
-  t.dead = true; emit(g, 'thrallDie', t.x, t.z, { id: t.id })
+  t.dead = true; emit(g, 'thrallDie', t.x, t.z, { id: t.id }); if (t.mirror) return
   if (has(g, 'mask')) boom(g, t.x, t.z, t.giant ? 2.4 + t.scale * 0.5 : undefined, t.giant ? 20 + t.scale * 14 : undefined)
 }
 export function stepThralls(g) {
@@ -349,7 +353,7 @@ export function stepThralls(g) {
     let e = null, bd = 9
     for (const o of g.enemies) if (alive(o)) { const d = dist(o, t) - o.r; if (d < bd) { bd = d; e = o } }
     if (t.act === 'attack' && t.actT < t.actDur && t.giant) { if (!t.bit && t.actT > GEAR.giant.hit) { t.bit = true; giantSlam(g, t) } continue }
-    if (t.act === 'attack' && t.actT < t.actDur) { if (!t.bit && t.actT > 0.2) { t.bit = true; const o = g.enemies.find((q) => q.id === t.target); if (o && alive(o) && dist(o, t) < o.r + 1.6) damage(g, o, S.dmg, { source: 'thrall', sx: t.x, sz: t.z }) } continue }
+    if (t.act === 'attack' && t.actT < t.actDur) { if (!t.bit && t.actT > 0.2) { t.bit = true; const o = g.enemies.find((q) => q.id === t.target); if (o && alive(o) && dist(o, t) < o.r + 1.6) damage(g, o, S.dmg, { source: 'thrall', sx: t.x, sz: t.z, mirror: t.mirror }) } continue }
     let want = 'idle'
     if (e) {
       t.a = angTo(t, e)
@@ -386,6 +390,6 @@ export function stepToll(g, b) {
   while (b.n < 3 && b.t >= S.delay + S.gap * b.n - 1e-6) {
     b.n++
     emit(g, 'toll', b.x, b.z, { n: b.n, hostile: false }); hitProps(g, { x: b.x, z: b.z, r: S.r[b.n - 1] }, 'toll', S.dmg); freeze(g, 0.05)
-    g.rings.push({ id: id(g), x: b.x, z: b.z, r: 0.3, rMax: S.r[b.n - 1], w: 0.8, v: S.r[b.n - 1] / 0.25, hostile: false, hit: new Set(), n: b.n, c: 0 })
+    g.rings.push({ id: id(g), x: b.x, z: b.z, r: 0.3, rMax: S.r[b.n - 1], w: 0.8, v: S.r[b.n - 1] / 0.25, hostile: false, hit: new Set(), n: b.n, c: 0, mirror: b.mirror })
   }
 }

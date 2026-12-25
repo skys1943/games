@@ -12,7 +12,7 @@ const R = Math.random, TAU = Math.PI * 2, rr = (a, b) => a + R() * (b - a), lerp
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 export const JADE = [0.16, 1.35, 1.0], CINN = [1.75, 0.15, 0.055], PAPER = [1.25, 1.15, 0.85];
-export const isBoss = (k) => k === 'bellking' || k === 'scribe';
+export const isBoss = (k) => k === 'bellking' || k === 'scribe' || k === 'nameless';
 const SKILL = { bolt: [0.32, 0.85, 1.55], dash: [0.95, 1.08, 1.35], rain: [2.3, 0.68, 0.13], raise: [0.28, 1.15, 0.38], name: [1.9, 1.02, 0.3], name2: JADE, toll: [1.9, 1.02, 0.3], edict: JADE, roll: [0.8, 0.6, 1.5] };
 const SH = 2.9, HEAD = 5.3;
 

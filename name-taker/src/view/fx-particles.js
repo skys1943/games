@@ -95,11 +95,11 @@ export function makeAsh(scene, n) {
   const g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), r = rng(8);
   for (let i = 0; i < n * 3; i++) p[i] = r();
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  const u = { t: { value: 0 }, c: { value: new THREE.Vector3() }, s: { value: 6 }, ember: { value: new THREE.Color(3.2, 1.0, 0.22) } };
+  const u = { t: { value: 0 }, c: { value: new THREE.Vector3() }, s: { value: 6 }, ember: { value: new THREE.Color(3.2, 1.0, 0.22) }, rise: { value: 0 } };
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false,
-    vertexShader: `uniform float t; uniform vec3 c; uniform float s; varying float vD; varying float vF;
-void main(){ vec3 box = vec3(32.0, 9.0, 26.0); vec3 q = position * box; float up = step(0.8, position.z); q += vec3(t*0.3 + sin(t*0.6 + position.y*20.0)*0.6, mix(-t*(0.16 + position.x*0.2), t*0.55, up), t*0.16 + cos(t*0.5 + position.x*30.0)*0.5);
+    vertexShader: `uniform float t; uniform vec3 c; uniform float s, rise; varying float vD; varying float vF;
+void main(){ vec3 box = vec3(32.0, 9.0, 26.0); vec3 q = position * box; float up = step(0.8, position.z); q += vec3(t*0.3 + sin(t*0.6 + position.y*20.0)*0.6, mix(mix(-t, t*1.6, rise)*(0.16 + position.x*0.2), t*0.55, up), t*0.16 + cos(t*0.5 + position.x*30.0)*0.5);
  q = mod(q - c + box*0.5, box) - box*0.5 + c; q.y = mod(q.y, box.y);
  vec4 mv = viewMatrix * vec4(q, 1.0); gl_Position = projectionMatrix * mv; vD = up; vF = 0.55 + 0.45 * sin(t * 3.0 + position.x * 60.0); gl_PointSize = clamp(s * (0.35 + position.x) * mix(1.0, 0.75, up) * 10.0 / max(0.5, -mv.z), 1.5, s * 1.1); }`,
     fragmentShader: `uniform vec3 ember; varying float vD; varying float vF; void main(){ vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.1, length(d * vec2(1.0, 1.5))); gl_FragColor = vec4(mix(vec3(0.42, 0.5, 0.6), ember, vD), a * mix(0.42, vF, vD)); }`,

@@ -6,13 +6,16 @@ import { stepBoss } from './boss.js'
 import { stepToll } from './player.js'
 import { stepScribe } from './scribe.js'
 import { bindTwo } from './tomb2.js'
+import { init3, step3 } from './tomb3.js'
+import { stepNameless } from './nameless.js'
 
 export function spawn(g, kind, x, z, o = {}) {
   const K = KINDS[kind], hp = o.elite ? ELITE_HP[kind] : o.hp ?? K.hp
   const e = { id: id(g), kind, x, z, px: x, pz: z, y: 0, a: angTo({ x, z }, g.player), hp, hpMax: hp, r: K.r * (o.elite ? 1.4 : 1), act: 'spawn', actT: 0, actDur: o.dur ?? 0.55,
-    move: null, stun: 0, burn: 0, frozen: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: isBoss({ kind }) ? 2.6 : o.elite ? 1.45 : o.child ? 0.8 : 1, child: !!o.child, link: 0,
+    move: null, stun: 0, burn: 0, frozen: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: isBoss({ kind }) ? K.scale || 2.6 : o.elite ? 1.45 : o.child ? 0.8 : 1, child: !!o.child, link: 0,
     kx: 0, kz: 0, cool: 0.3 + rnd(g) * 0.8, side: rnd(g) < 0.5 ? -1 : 1, sp: 0.9 + rnd(g) * 0.2, blockT: 0, bt: 0, dead: false, fall: false, downT: 0, n: 0, w: null, leap: null, aim: null, winT: 0,
     phase: 0, dome: 0, gap: 0, last: null, since: 0, q: null, ringN: 0 }
+  if (K.t3) init3(e); if (o.veiled) e.veiled = true
   confine(g, e, e.r); e.px = e.x; e.pz = e.z; g.enemies.push(e); emit(g, 'spawn', e.x, e.z, { id: e.id, kind }); return e
 }
 const FAR = { caster: 1, binder: 1 } // 站遠的
@@ -56,14 +59,15 @@ export function stepEnemies(g) {
     e.flash = Math.max(0, e.flash - STEP * 7); e.blockT -= STEP; e.actT += STEP; e.cool -= STEP
     if (e.burn > 0) { e.burn = Math.max(0, e.burn - STEP); e.bt -= STEP; if (e.bt <= 0) { e.bt = 0.5; damage(g, e, 3, { source: 'burn' }); if (e.dead) continue } }
     e.x += e.kx * STEP; e.z += e.kz * STEP; e.kx *= 0.88; e.kz *= 0.88
-    if (isBoss(e)) { if (e.kind === 'scribe') stepScribe(g, e); else stepBoss(g, e); confine(g, e, e.r); continue }
+    if (isBoss(e)) { if (e.kind === 'nameless') stepNameless(g, e); else if (e.kind === 'scribe') stepScribe(g, e); else stepBoss(g, e); confine(g, e, e.r); continue }
     const K = KINDS[e.kind]
     if (!e.elite && inPit(g, e.x, e.z, hyp(e.kx, e.kz) > 0.5 ? 0.08 - e.r : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
     if (e.downT > 0) { e.downT -= STEP; if (e.downT <= 0) e.shieldUp = true }
     if (e.stun > 0) { e.y = 0; e.stun = Math.max(0, e.stun - STEP); if (e.act !== 'stun') setAct(e, 'stun', e.stun); if (e.stun <= 0) { setAct(e, 'walk', 0); e.cool = 0.4 } confine(g, e, e.r); continue }
     if (e.frozen > 0 && e.act !== 'spawn') { e.y = 0; confine(g, e, e.r); continue } // 凍住：倒數與碎裂在 gear.js
     const T = targetOf(g, e), d = dist(e, T), want = angTo(e, T), way = steer(g, e, T, e.r), round = way !== T
-    if (e.act === 'spawn' || e.act === 'hurt' || e.act === 'recover') { if (e.act !== 'spawn') e.a = turn(e.a, want, K.turn * 0.5 * STEP); if (e.actT >= e.actDur) setAct(e, 'walk', 0) }
+    if (K.t3) step3(g, e, K, T, melee < meleeMax)
+    else if (e.act === 'spawn' || e.act === 'hurt' || e.act === 'recover') { if (e.act !== 'spawn') e.a = turn(e.a, want, K.turn * 0.5 * STEP); if (e.actT >= e.actDur) setAct(e, 'walk', 0) }
     else if (e.act === 'windup') windup(g, e, K, T)
     else if (e.act === 'attack') attack(g, e, K)
     else {
@@ -181,7 +185,7 @@ export function stepHazards(g) {
       const d = dist(p, r)
       if (!r.done && Math.abs(d - r.r) < r.w / 2 + 0.15) { if (hurtPlayer(g, r.dmg, r.by || 'rings', r.x, r.z)) r.done = true }
       for (const t of g.thralls) if (!r.hit.has(t.id) && Math.abs(dist(t, r) - r.r) < 0.5) { r.hit.add(t.id); t.hp -= 12 }
-    } else for (const e of g.enemies) if (alive(e) && !r.hit.has(e.id) && dist(e, r) <= r.r + e.r) { r.hit.add(e.id); if (damage(g, e, 40, { source: 'toll', sx: r.x, sz: r.z, push: 9, power: 3 }) > 0) r.c++ }
+    } else for (const e of g.enemies) if (alive(e) && !r.hit.has(e.id) && dist(e, r) <= r.r + e.r) { r.hit.add(e.id); if (damage(g, e, r.mirror ? 24 : 40, { source: 'toll', sx: r.x, sz: r.z, push: 9, power: 3, mirror: r.mirror }) > 0) r.c++ }
     if (r.r >= r.rMax) { r.gone = true; if (!r.hostile) multi(g, r.c, 'toll', r.x, r.z) }
   }
   if (g.rings.length) g.rings = g.rings.filter((r) => !r.gone)

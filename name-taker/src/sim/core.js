@@ -1,6 +1,7 @@
 // 共用：亂數、幾何、傷害、放電、爆炸
 import { KINDS, RULES, STEP, SHIELD_BACK, SHIELD_DASH, MOVES, isBoss } from './data.js'
 import { FIRE, burnInks, touchShelf, wet, conduct, linkOf, LOS } from './tomb2.js'
+import { hit3, mirrorCast, popShades, stealBack, steerTiles, nearSolid } from './tomb3.js'
 export { isBoss, LOS }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
@@ -19,8 +20,9 @@ export function rnd(g) { // mulberry32
 export const id = (g) => ++g.nid
 export const emit = (g, type, x, z, more) => { g.events.push({ type, x, z, ...more }) }
 /** 出招：送事件並記下來（抄經王會看最近十秒） */
-export function cast(g, skill, more) { const p = g.player; emit(g, 'cast', p.x, p.z, { skill, ...more }); p.log.push({ t: g.t, skill }); if (p.log.length > 60) p.log.shift() }
-export const isSealed = (p, k) => !!p.sealed && p.sealed.skill === k
+export function cast(g, skill, more) { const p = g.player; emit(g, 'cast', p.x, p.z, { skill, ...more }); p.log.push({ t: g.t, skill }); if (p.log.length > 60) p.log.shift(); if (g.mirror) mirrorCast(g, skill, more) }
+/** 這招現在不能用：被除名、被偷走、整格被撕走 */
+export const isSealed = (p, k) => (!!p.sealed && p.sealed.skill === k) || (!!p.stolen && p.stolen.skill === k) || (!!p.robbed && p.robbed.slot === k)
 export const has = (g, r) => g.player.relics.includes(r)
 export const combo = (g, c) => g.player.combos.includes(c)
 export const freeze = (g, s) => { g.freeze = Math.min(0.12, Math.max(g.freeze, s)) }
@@ -51,6 +53,7 @@ export const airborne = (g, o) => o === g.player ? !!(o.roll || o.dash) : !!(o.l
 /** 擋在牆、柱、機關、谷邊。落在谷上時推到最近的岸；airborne 的不推 */
 export function confine(g, o, r = 0.5) {
   const A = g.arena
+  if (g.tiles.length && !airborne(g, o) && inPit(g, o.x, o.z)) { const s = nearSolid(g, o, r); o.x = s.x; o.z = s.z } // 崩階的洞會相連，直接找最近的實地
   if (A.pits && A.pits.length && !airborne(g, o)) for (const q of A.pits) {
     if (o.x <= q.x0 - r || o.x >= q.x1 + r || o.z <= q.z0 - r || o.z >= q.z1 + r) continue
     const nx = o.x - clamp(o.x, q.x0, q.x1), nz = o.z - clamp(o.z, q.z0, q.z1), nd = hyp(nx, nz)
@@ -68,6 +71,7 @@ export function confine(g, o, r = 0.5) {
 }
 /** 要走去 to，下一步該朝哪裡走：隔著裂谷就先走到橋頭，再過橋 */
 export function steer(g, from, to, r = 0.5) {
+  if (g.tiles.length) return steerTiles(g, from, to)
   let best = null, bd = 1e9
   for (const b of g.arena.bridges || []) {
     const above = from.z <= b.z0 - r + 1e-6, below = from.z >= b.z1 + r - 1e-6
@@ -85,7 +89,7 @@ export function steer(g, from, to, r = 0.5) {
 /** 掉進裂谷：算擊殺，沒有屍體 */
 export function fall(g, e) {
   if (e.dead) return
-  e.dead = true; dropWarns(g, e.id); g.kills++; g.combo++; g.comboT = 2.5
+  e.dead = true; dropWarns(g, e.id); g.kills++; g.combo++; g.comboT = 2.5; if (e.loot) stealBack(g, e)
   emit(g, 'fall', e.x, e.z, { id: e.id, kind: e.kind })
 }
 /** 直接搬動敵人（火浪推、拖屍鉤、灰燼冠）用這個：被弄到谷邊站不住就掉下去，回傳 false＝掉了。菁英與頭目不會掉 */
@@ -103,6 +107,7 @@ const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1 } /
  *  可以每一步都呼叫：同一來源 0.2 秒內只算一次（持續傷害照跳數算）。回傳打中幾個。 */
 export function hitProps(g, s, source, dmg = 0) {
   if (g.inks.length && FIRE[source]) burnInks(g, s)
+  if (g.shades.length) popShades(g, s)
   const P = g.arena.props; if (!P || !P.length) return 0
   let n = 0
   for (const p of P) {
@@ -124,7 +129,7 @@ export function hitProps(g, s, source, dmg = 0) {
   return n
 }
 /** 鏈雷可以當跳躍節點的機關（鐘；冷卻中也能導電）。物件有 prop:true，打中請呼叫 hitProps，不要 damage() */
-export const boltProps = (g) => (g.arena.props || []).filter((p) => p.kind === 'bell' && !p.dead)
+export const boltProps = (g) => [...(g.arena.props || []).filter((p) => p.kind === 'bell' && !p.dead), ...g.shades.filter((s) => !s.dead)]
 
 export const inWarn = (w, x, z, r = 0) => {
   const dx = x - w.x, dz = z - w.z, d = hyp(dx, dz)
@@ -176,6 +181,7 @@ const DOT = { rain: 1, burn: 1, wall: 1, web: 1, thrall: 1 }
 export function damage(g, e, dmg, o) {
   if (e.dead || e.act === 'kneel') return 0
   const sx = o.sx ?? g.player.x, sz = o.sz ?? g.player.z, src = o.source
+  dmg = hit3(g, e, dmg, src, o); if (!(dmg > 0)) return 0
   let dx = e.x - sx, dz = e.z - sz; const d = hyp(dx, dz) || 1; dx /= d; dz /= d
   if (e.dome > 0) {
     if (src === 'dash' || src === 'toll') {
@@ -228,6 +234,7 @@ export function kill(g, e, dx, dz, power, source) {
   if (e.kind === 'inkling' && !e.child) { g.inks.push({ id: id(g), x: e.x, z: e.z, r: 1.1, t: 0, dur: 8 }); if (g.inks.length > 30) g.inks.shift() }
   g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })
+  if (e.loot) stealBack(g, e)
   if (e.elite) freeze(g, 0.1)
 }
 export function multi(g, n, source, x, z) { if (n >= 4) { emit(g, 'multi', x, z, { n, source }); freeze(g, 0.05) } }
