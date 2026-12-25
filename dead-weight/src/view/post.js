@@ -15,7 +15,7 @@ export class Post {
     this.vig = mk(`varying vec2 vUv; uniform float hurt; uniform float flash; uniform float left;
 void main(){ vec2 d = (vUv - vec2(0.5, 0.52)) * vec2(1.05, 1.0); float v = smoothstep(0.34, 0.86, length(d));
  vec3 c = mix(vec3(0.05, 0.05, 0.065), vec3(0.33, 0.0, 0.0), hurt); float a = v * 0.62 + hurt * v * 0.55;
- a = max(a, left * smoothstep(0.62, 0.0, vUv.x) * 0.30);
+ a = max(a, left * smoothstep(0.66, 0.08, vUv.x) * 0.66);
  c = mix(c, vec3(1.0, 0.95, 0.88), flash); a = max(a, flash * 0.55); gl_FragColor = vec4(c, a); }`,
     { hurt: { value: 0 }, flash: { value: 0 }, left: { value: 0 } }, { transparent: true });
     this.bright = mk(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px;

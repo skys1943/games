@@ -15,7 +15,7 @@ export function createHud(root, api) {
     <div id="corner"><button data-do="fullscreen" aria-label="全螢幕">${FULL}</button><button data-do="pause" aria-label="暫停">${PAUSE}</button></div>
     <div id="boss" hidden><b></b><i><u></u><s></s></i></div>
     <div id="tags"></div>
-    <div id="yank"><i></i><span>扯</span><small>滿扯</small></div>
+    <div id="yank"><i></i><span>扯</span></div>
     <div id="note"></div>
     <div id="lesson" hidden><p></p></div>
     <div id="call"><b></b><span></span></div>
@@ -35,7 +35,9 @@ export function createHud(root, api) {
 
   $('#corner').addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (b) api[b.dataset.do]();
+    if (!b) return;
+    api.sound('click');
+    api[b.dataset.do]();
   });
   $('#corner').addEventListener('pointerdown', (e) => e.preventDefault());
 
@@ -99,6 +101,7 @@ export function createHud(root, api) {
       html += `<div data-id="${c.id}" class="slot c${crack} ${tail ? 'tail' : ''} ${c.relic ? 'relic' : ''} ${c.fresh > 0 ? 'fresh' : ''} ${old.has(String(c.id)) ? '' : 'new'}">
         ${corpseIcon(kind, crack)}${c.relic ? relicIcon(c.relic, nameOf(api.data.RELICS, c.relic)) : ''}</div>`;
     }
+    box.style.setProperty('--cap', cap);
     chainEl.innerHTML = html;
     chainEl.classList.toggle('full', g.corpses.length >= cap);
   }

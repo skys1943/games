@@ -199,7 +199,7 @@ export class Actors {
     // 倒地時以身體中心為準
     const back = r.fallen * 0.95 * scale;
     this.stand(e.x + Math.sin(e.a) * back + jx, y, e.z + Math.cos(e.a) * back, e.a, scale, tilt);
-    this.drawHuman(e.kind, r, relic, true, 0);
+    this.drawHuman(e.kind, r, relic, !(e.kind === 'butcher' && g.shots.some((s) => s.kind === 'axe')), 0);
   }
 
   // 屍體。px,pz：靠手那一側的位置
@@ -208,7 +208,7 @@ export class Actors {
     const D = DIMS[c.kind];
     const big = c.kind === 'butcher';
     const relic = relicType(c.relic);
-    const S = D.scale * (big ? 0.86 : 0.94) * (relic ? 1.1 : 1);
+    const S = (opt.scale || 1) * D.scale * (big ? 0.86 : 0.94) * (relic ? 1.1 : 1);
     const seed = c.id % 101;
     const feet = !big && c.kind !== 'bloat' && seed % 5 > 2;
     let dx = x - px, dy = (y - py) * 0.7, dz = z - pz;

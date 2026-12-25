@@ -1,6 +1,6 @@
 // 〈死人很重〉畫面層入口。只讀 g 與事件，不改任何規則狀態。
 import * as THREE from 'three';
-import { SUN, FOG, clamp, angDiff, heatColor, relicType, RELIC_COLOR, lin, smooth } from './palette.js';
+import { SUN, SUN_FIELD, SUN_TITLE, FOG, clamp, angDiff, heatColor, relicType, RELIC_COLOR, lin, smooth } from './palette.js';
 import { Ground } from './ground.js';
 import { Arena, makeForeground } from './arena.js';
 import { Actors } from './actors.js';
@@ -53,13 +53,13 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const post = new Post(renderer);
 
   // 掃過的殘影：墨黑的筆觸，外緣燒紅
-  const trail = new Ribbon(scene, 40, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
+  const trail = new Ribbon(scene, 100, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
  float body = smoothstep(0.0, 0.5, v) * smoothstep(1.0, 0.93, v); float brk = smoothstep(age * 1.25 - 0.25, age * 1.25 + 0.15, s);
  float rim = smoothstep(0.80, 0.93, v) * smoothstep(1.0, 0.95, v);
- a = body * brk * vD.z * (0.62 + rim * 0.38) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(2.9, 0.55, 0.05), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
+ a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(2.9, 0.55, 0.05), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
   const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
- a = (ed * 0.8 + chev * 0.30 + 0.07) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
+ a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
   const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(3.0, 0.62, 0.07); add = 0.72;`, 13);
 
   const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
@@ -68,7 +68,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const pts = new Float32Array(MAXPTS * 3);
   const heat3 = [0, 0, 0];
   const hist = [];
-  for (let i = 0; i < 22; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 });
+  for (let i = 0; i < 96; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 });
+  const lastArc = { on: false, px: 0, pz: 0, ang: 0, r0: 0, r1: 0, y0: 0, y1: 0, x0: 0, z0: 0, x1: 0, z1: 0 };
   let histHead = 0;
   let histLive = 0;
   let heat = 0;
@@ -101,7 +102,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     renderer.setSize(cur.w, cur.h);
     camera.aspect = cur.w / cur.h;
     const tan = Math.tan((FOV * Math.PI) / 360);
-    const wide = camera.aspect > 1.2 ? 18.4 : 12.5;
+    const wide = camera.aspect > 1.2 ? 21 : 13.5;
     cur.dist = Math.max(wide / 2 / (tan * camera.aspect), 13.6);
     numbers.resize(cur.w, cur.h);
     post.size(Math.round(cur.w * pr), Math.round(cur.h * pr), SETTINGS[q].bloom);
@@ -249,23 +250,48 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     for (const s of hist) s.t += dt;
     const act = g.player.act;
     const fast = (c.speed || 0) > 8.5 && act !== 'idle' && act !== 'run';
+    const L = lastArc;
     if (fast && N > 2 && dt > 0) {
-      const a = c.nodes[N - 1], m = c.nodes[Math.max(1, Math.floor(N * 0.42))];
-      let dx = a.x - m.x, dy = a.y - m.y, dz = a.z - m.z;
-      const l = Math.hypot(dx, dy, dz) || 1;
-      dx /= l; dy /= l; dz /= l;
-      const s = hist[histHead];
-      histHead = (histHead + 1) % hist.length;
-      histLive = Math.min(hist.length, histLive + 1);
-      s.t = 0;
-      s.x0 = m.x; s.y0 = Math.max(0.1, m.y); s.z0 = m.z;
-      s.x1 = a.x + dx * 0.55; s.y1 = Math.max(0.12, a.y + dy * 0.55); s.z1 = a.z + dz * 0.55;
-    } else if (!fast && histLive && hist[(histHead + hist.length - 1) % hist.length].t > 0.3) histLive = 0;
+      const p = g.player;
+      const e = c.nodes[N - 1], m = c.nodes[Math.max(1, Math.floor(N * 0.58))];
+      const dx = e.x - p.x, dz = e.z - p.z;
+      const r1 = Math.hypot(dx, dz) + 0.5, r0 = Math.hypot(m.x - p.x, m.z - p.z);
+      const ang = Math.atan2(dx, dz);
+      const k1 = 1 + 0.5 / Math.max(0.3, r1);
+      const now = { x0: m.x, z0: m.z, x1: p.x + dx * k1, z1: p.z + dz * k1, y0: Math.max(0.1, m.y), y1: Math.max(0.12, e.y) };
+      let d = L.on ? angDiff(ang, L.ang) : 0;
+      // 掃的方向固定，掉幀跳過半圈時也不會繞錯邊
+      if (act === 'sweep' && Math.abs(d) > 1.2 && Math.sign(d) === p.side) d -= p.side * Math.PI * 2;
+      const polar = act === 'sweep' && Math.abs(d) < 3.6;
+      const steps = L.on ? clamp(polar ? Math.ceil(Math.abs(d) / 0.09) : 3, 1, 42) : 1;
+      for (let i = 1; i <= steps; i++) {
+        const k = i / steps;
+        const s = hist[histHead];
+        histHead = (histHead + 1) % hist.length;
+        histLive = Math.min(hist.length, histLive + 1);
+        s.t = L.on ? dt * (1 - k) : 0;
+        if (polar && L.on) {
+          const a = L.ang + d * k, cx = L.px + (p.x - L.px) * k, cz = L.pz + (p.z - L.pz) * k;
+          const q0 = L.r0 + (r0 - L.r0) * k, q1 = L.r1 + (r1 - L.r1) * k;
+          s.x0 = cx + Math.sin(a) * q0; s.z0 = cz + Math.cos(a) * q0;
+          s.x1 = cx + Math.sin(a) * q1; s.z1 = cz + Math.cos(a) * q1;
+        } else {
+          const f = L.on ? k : 1;
+          for (const key of ['x0', 'z0', 'x1', 'z1']) s[key] = L.on ? L[key] + (now[key] - L[key]) * f : now[key];
+        }
+        s.y0 = L.on ? L.y0 + (now.y0 - L.y0) * k : now.y0;
+        s.y1 = L.on ? L.y1 + (now.y1 - L.y1) * k : now.y1;
+      }
+      Object.assign(L, now, { on: true, px: p.x, pz: p.z, ang, r0, r1 });
+    } else if (!fast) {
+      L.on = false;
+      if (histLive && hist[(histHead + hist.length - 1) % hist.length].t > 0.3) histLive = 0;
+    }
     const DUR = 0.26;
     for (let i = 0; i < histLive; i++) {
       const s = hist[(histHead - histLive + i + hist.length * 2) % hist.length];
       if (s.t > DUR) continue;
-      trail.push(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, i, 1 - s.t / DUR);
+      trail.push(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, i * 0.2, 1 - s.t / DUR);
     }
   }
 
@@ -329,7 +355,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     const dx = c.x - r.sx, dz = c.z - r.sz, d = Math.hypot(dx, dz);
     if (d < 0.34) return;
     if (d < 3) {
-      const k = 0.1 + 0.34 * r.bleed;
+      const k = 0.17 + 0.42 * r.bleed;
       ground.smear(c.x - dx * 0.5, c.z - dz * 0.5, Math.atan2(dx, dz), d + 1.0, width * (0.8 + 0.5 * Math.random()), k);
       if (Math.random() < 0.07) ground.splat(c.x, c.z, Math.random() * 6.28, 0.5 + Math.random() * 0.7, 0.5 * r.bleed);
       if (Math.random() < 0.10) ground.crackLine(c.x, c.z, Math.atan2(dx, dz), d + 0.9, 0.5, 0.22);
@@ -406,6 +432,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       if (!glow.n) glowAlong(n, 0.32 * fx.yank, fx.yank * 0.9, fx.yank * 0.9);
     }
     fx.ambient(g, dt, N);
+    arena.occlude(g, dt);
     fx.update(dt, gfx);
     gameCamera(g, dt, opt.shake ?? 1);
   }
@@ -421,25 +448,25 @@ export function createView(canvas, { quality = 'mid' } = {}) {
 
   // 標題：巨人背影拖著一整串死人走進霧裡
   const TITLE = [
-    { kind: 'bone', d: 4.6 }, { kind: 'spear', d: 6.4 }, { kind: 'bloat', d: 8.6 }, { kind: 'bone', d: 10.8 }, { kind: 'shield', d: 13 }, { kind: 'archer', d: 15.4 },
+    { kind: 'bone', d: 4.4 }, { kind: 'archer', d: 7.6 }, { kind: 'bloat', d: 11 }, { kind: 'bone', d: 14.4 }, { kind: 'spear', d: 17.6 }, { kind: 'shield', d: 21 },
   ];
   const titleNodes = [];
   for (let i = 0; i < 24; i++) titleNodes.push({ x: 0, y: 0, z: 0 });
   function titlePoint(d, t) {
     // 從手往畫面左後方遠去的曲線
     const sway = Math.sin(d * 0.55 - t * 0.5) * 0.1;
-    return [3.1 - d * 0.42 - Math.sin(d * 0.24) * 1.5 + sway, 1.2 - d * 1.02];
+    return [2.5 - d * 0.6 - Math.sin(d * 0.17) * 1.2 + sway, 3.4 - d * 0.66 + Math.cos(d * 0.26) * 0.8];
   }
 
   function drawTitleScene(dt) {
     titleT += dt;
     const t = titleT;
     const A = actors;
-    const S = 1.9;
-    A.drawTitle(t, dt, { x: 4.05, z: 2.1 }, S, 0.62);
+    const S = 2.25;
+    A.drawTitle(t, dt, { x: 4.3, z: 2.2 }, S, 0.75);
     const h = A.hand;
     for (let i = 1; i < titleNodes.length; i++) {
-      const d = i * 0.75;
+      const d = i * 1.0;
       const [x, z] = titlePoint(d, t);
       const n = titleNodes[i];
       const k = Math.min(1, d / 2.6);
@@ -456,15 +483,15 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       const o = TITLE[i];
       const [x, z] = titlePoint(o.d, t), [x0, z0] = titlePoint(o.d - 0.8, t);
       const c = { id: i * 3 + 1, kind: o.kind, a: 0, shield: true, hp: 1, hpMax: 1, relic: null };
-      A.drawCorpse(c, A.titleRecs[i], x0, 0.1, z0, x, 0.1, z, dt, t, {});
+      A.drawCorpse(c, A.titleRecs[i], x0, 0.1, z0, x, 0.1, z, dt, t, { scale: 1.75 });
     }
     fx.update(dt, gfx);
     camera.up.set(0, 1, 0);
     const wide = camera.aspect > 1.2;
     const dx = Math.sin(t * 0.13) * 0.28, dy = Math.sin(t * 0.17) * 0.1;
     if (wide) {
-      camera.position.set(0.9 + dx, 1.25 + dy, 10.4);
-      tmpV.set(0.55 + dx * 0.4, 2.5, 0);
+      camera.position.set(0.9 + dx, 3.5 + dy, 11.6);
+      tmpV.set(0.55 + dx * 0.4, 2.1, 0);
     } else {
       camera.position.set(3.6 + dx, 1.5 + dy, 15.5);
       tmpV.set(2.4, 3.6, 0);
@@ -482,6 +509,10 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     if (menu !== wasMenu) {
       cur.ready = false;
       wasMenu = menu;
+      SUN.copy(menu ? SUN_TITLE : SUN_FIELD);
+      renderer.toneMappingExposure = menu ? 0.84 : 1.06;
+      actors.fig.uni.uFill.value = menu ? 0.3 : 0.9;
+      sun.shadow.normalBias = menu ? 0.09 : 0.03;
       histLive = 0;
       if (menu) {
         game = null;

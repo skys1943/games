@@ -66,7 +66,7 @@ export class Figures {
     this.data = new Float32Array(TEXW * ROWS * 4);
     this.tex = new THREE.DataTexture(this.data, TEXW, ROWS, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
-    this.uni = { uBones: { value: this.tex }, uRim: { value: new THREE.Color(0xcfd2da) } };
+    this.uni = { uBones: { value: this.tex }, uRim: { value: new THREE.Color(0xcfd2da) }, uFill: { value: 0.9 } };
     this.mat = this.makeMaterial();
     this.depth = this.makeDepth();
     this.planar = planarShadowMaterial(COMMON, 'vec4 p = skinM() * vec4(position, 1.0);', this.uni);
@@ -117,11 +117,14 @@ vEm += fc.rgb * 0.10 * step(0.001, fc.r + fc.g + fc.b);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = (bm * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform vec3 uRim; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx;`)
+uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx;`)
         .replace('#include <color_fragment>', `diffuseColor.rgb *= vCol;
 if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm;')
-        .replace('#include <opaque_fragment>', `float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
+        .replace('#include <opaque_fragment>', `outgoingLight += vCol * vec3(0.95, 0.98, 1.08) * (0.30 + 0.75 * clamp(normal.z, 0.0, 1.0)) * uFill;
+float ink = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.6);
+outgoingLight *= 1.0 - 0.8 * ink * smoothstep(0.08, 0.3, vCol.r); // 淺色零件壓一圈墨邊，才不會跟骨白地面混在一起
+float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
 outgoingLight += uRim * fr * (0.15 + 0.85 * clamp(normal.y * 0.7 + 0.3, 0.0, 1.0)) * 0.55;
 outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
 #include <opaque_fragment>`);
@@ -187,11 +190,18 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
     j(B.LLR, B.ULR, 0, -D.leg1, 0);
     j(B.CAPE, B.CHEST, 0, D.torso - 0.02, -0.1);
     j(B.CAPE2, B.CAPE, 0, -0.5, 0);
-    j(B.WEAPON, B.LAR, 0, -D.arm2 - 0.04, 0.01);
-    j(B.OFF, B.LAL, 0, -D.arm2 - 0.02, 0.02);
+    this.held(o, B.WEAPON, B.LAR, -D.arm2 - 0.04, M, s);
+    this.held(o, B.OFF, B.LAL, -D.arm2 - 0.02, M, s);
     j(B.SKIRT, 0, 0, 0, 0);
     this.params(o, fx);
     return o;
+  }
+
+  // 手持物：位置跟手，方向跟身體
+  held(o, b, hand, ly, M, s) {
+    const d = this.data, w = o + b * 12, h = o + hand * 12;
+    mulTR(d, w, M, 0, 0, 0, 0, s[b * 3], s[b * 3 + 1], s[b * 3 + 2]);
+    for (let i = 0; i < 12; i += 4) d[w + i + 3] = d[h + i + 1] * ly + d[h + i + 3];
   }
 
   hideBone(o, b) {

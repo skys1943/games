@@ -29,8 +29,8 @@ const PROPS = {
     const h = 1.7 + r() * 1.6;
     m.cyl(0, p.r * 1.3, p.r * 1.42, 0.34, 8, { p: [p.x, 0.17, p.z], c: ST2, rough: 0.05 });
     m.add(0, new THREE.CylinderGeometry(p.r * 0.94, p.r, h, 9, 4), {
-      p: [p.x, h / 2 + 0.3, p.z], r: [0, r() * 3, 0], c: ST, rough: 0.04,
-      shape: (v) => { if (v.y > h * 0.45) v.y += Math.sin(Math.atan2(v.z, v.x) * 2 + 1) * 0.34 + (v.x > 0 ? 0.3 : -0.25); },
+      p: [p.x, h / 2 + 0.3, p.z], r: [0, r() * 3, 0], c: ST, rough: 0.02,
+      shape: (v) => { if (v.y > h * 0.45) v.y += Math.sin(Math.atan2(v.z, v.x) * 2 + 1) * 0.16 + (v.x > 0 ? 0.16 : -0.14); },
     });
     for (let i = 0; i < 6; i++) {
       const a = r() * 6.28, d = p.r + 0.3 + r() * 0.8, s = 0.12 + r() * 0.24;
@@ -121,13 +121,13 @@ function outskirts(hw, hh) {
 // 遠景城牆：平塗剪影，兩層，越遠越淡
 function skyline() {
   const g = new THREE.Group();
-  const layer = (z, base, amp, col, seed, step) => {
+  const layer = (z, base, amp, col, seed, step, gap) => {
     const r = rng(seed);
     const sh = new THREE.Shape();
     sh.moveTo(-130, -2);
     let x = -130;
     while (x < 130) {
-      const tower = r() < 0.2;
+      const tower = r() < 0.24 && !(x > gap - 13 && x < gap + 15);
       const w = tower ? step * 0.7 : step * (1 + r());
       const h = base + (tower ? amp * (0.7 + r()) : r() * amp * 0.12);
       if (tower) {
@@ -158,8 +158,9 @@ void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
     mesh.position.z = z;
     g.add(mesh);
   };
-  layer(-62, 15, 14, 0x8f8f90, 3, 9);
-  layer(-46, 7.5, 9, 0x6e6e71, 11, 7);
+  // 太陽前面不放塔樓，讓人影壓在日輪上
+  layer(-62, 12, 15, 0x8a8a8c, 5, 9, 28);
+  layer(-46, 6.5, 9, 0x626266, 14, 7, 21);
   return g;
 }
 
@@ -199,7 +200,7 @@ export function makeForeground(camera) {
     s.lineTo(128, 160);
     s.arc(98, 172, 38, -0.3, 2.7);
     s.stroke();
-  }, 7);
+  }, 4);
   const branchTex = blurTex((s) => {
     const br = (x, y, a, l, w) => {
       if (l < 9) return;
@@ -213,27 +214,28 @@ export function makeForeground(camera) {
       br(nx, ny, a - 0.5, l * 0.64, w * 0.6);
     };
     br(4, 30, 0.45, 70, 14);
-  }, 6);
+  }, 4);
   const mk = (tex, w, h, o) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, color: 0x121115, transparent: true, opacity: o, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
     m.renderOrder = 90;
     grp.add(m);
     return m;
   };
-  const hook = mk(hookTex, 0.22, 0.22, 0.62);
-  const hook2 = mk(hookTex, 0.13, 0.13, 0.5);
-  const branch = mk(branchTex, 0.3, 0.3, 0.55);
+  const hook = mk(hookTex, 0.15, 0.15, 0.8);
+  const hook2 = mk(hookTex, 0.09, 0.09, 0.7);
+  const branch = mk(branchTex, 0.2, 0.2, 0.75);
   camera.add(grp);
   return {
     grp,
     layout(halfW, halfH, menu) {
-      const s = menu ? 1.5 : 1;
+      const s = menu ? 1.7 : 1;
       hook.scale.setScalar(s);
       hook2.scale.setScalar(s);
       branch.scale.setScalar(s);
-      hook.position.set(halfW * 0.955, halfH - (menu ? 0.1 : 0.05), -1);
-      hook2.position.set(halfW * (menu ? 0.84 : 0.87), halfH - (menu ? 0.05 : 0.02), -1);
-      branch.position.set(-halfW + 0.1 * s, halfH - 0.09 * s, -1);
+      // 戰鬥時避開左上、右上的介面：鐵鉤掛在上緣中間偏右，枯枝伸在左緣中段
+      hook.position.set(halfW * (menu ? 0.95 : 0.42), halfH - (menu ? 0.1 : 0.035), -1);
+      hook2.position.set(halfW * (menu ? 0.84 : 0.37), halfH - (menu ? 0.05 : 0.012), -1);
+      branch.position.set(-halfW + 0.07 * s - (menu ? 0 : 0.035), menu ? halfH - 0.05 * s : halfH * 0.2, -1);
     },
     update(t) {
       hook.rotation.z = Math.sin(t * 0.7) * 0.05;
@@ -251,10 +253,10 @@ function sky() {
     fragmentShader: `uniform vec3 b; varying vec2 p;
 float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
-void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = length(s);
+void main(){ float y = p.y + 62.0; vec2 s = p - vec2(37.0, -28.0); float d = length(s);
  float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
- vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(8.0, 62.0, y + (cl - 0.5) * 34.0));
- c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.045) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(8.4, 7.9, d) * 0.85);
+ vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(2.0, 48.0, y + (cl - 0.5) * 30.0 - s.x * 0.10));
+ c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(17.4, 16.8, d) * 0.8);
  gl_FragColor = vec4(c, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -276,6 +278,19 @@ export class Arena {
     this.out.receiveShadow = true;
     scene.add(this.out, skyline(), sky());
     this.key = '';
+    // 道具各自淡出：頂點帶編號，著色器用網點溶掉
+    this.fades = new Float32Array(16).fill(1);
+    this.boxes = [];
+    this.propMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.propMat.onBeforeCompile = (s) => {
+      s.uniforms.uFade = { value: this.fades };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProp; uniform float uFade[16]; varying float vFade;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = uFade[int(aProp + 0.5)];');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) & 1) * 8 + (q.y & 1) * 4 + (((q.x >> 1) ^ (q.y >> 1)) & 1) * 2 + ((q.y >> 1) & 1);
+ if ((float(b) + 0.5) / 16.0 > vFade) discard; }`);
+    };
     this.props = null;
   }
 
@@ -288,15 +303,42 @@ export class Arena {
     this.props?.geometry.dispose();
     const m = new Mesher();
     const r = rng(17);
-    for (const p of list) (PROPS[p.kind] || PROPS.stump)(m, p, r);
+    const ids = [];
+    this.boxes = [];
+    this.fades.fill(1);
+    list.forEach((p, i) => {
+      (PROPS[p.kind] || PROPS.stump)(m, p, r);
+      const k = Math.min(15, i);
+      while (ids.length < m.pos.length / 3) ids.push(k);
+      const dir = Math.abs(p.x) > 1 ? -Math.sign(p.x) : 1;
+      const tall = { gallows: 4.4, pillar: 3.2, cage: 3, stump: 1.2 }[p.kind] || 1.5;
+      const w = p.kind === 'gallows' ? 1.7 : (p.r || 0.6) + 0.5;
+      this.boxes.push({ x: p.x + (p.kind === 'gallows' ? dir * 1.0 : 0), z: p.z, w, tall });
+    });
     if (!m.pos.length) { this.props = null; return; }
-    this.props = new THREE.Mesh(m.build(false), this.mat);
+    const geo = m.build(false);
+    geo.setAttribute('aProp', new THREE.Float32BufferAttribute(ids, 1));
+    this.props = new THREE.Mesh(geo, this.propMat);
     this.props.castShadow = this.props.receiveShadow = true;
     this.props.frustumCulled = false;
     this.propShadow = new THREE.Mesh(this.props.geometry, this.planar);
     this.propShadow.renderOrder = 2;
     this.propShadow.frustumCulled = false;
     this.scene.add(this.props, this.propShadow);
+  }
+
+  // 人站在道具後面（螢幕上被蓋住）時，把那件道具溶成剪影
+  occlude(g, dt) {
+    const k = 1 - Math.exp(-9 * dt);
+    const n = Math.min(16, this.boxes.length);
+    for (let i = 0; i < n; i++) {
+      const b = this.boxes[i];
+      const hid = (o, pad) => o.z < b.z + 0.1 && o.z > b.z - b.tall * 0.95 - pad && Math.abs(o.x - b.x) < b.w + pad;
+      let on = hid(g.player, 0.35);
+      for (let j = 0; j < g.enemies.length && !on; j++) on = hid(g.enemies[j], 0.1);
+      for (let j = 0; j < g.corpses.length && !on; j++) on = hid(g.corpses[j], 0);
+      this.fades[i] += ((on ? 0.3 : 1) - this.fades[i]) * k;
+    }
   }
 
   update(menu, flat) {

@@ -91,8 +91,8 @@ function player() {
   // 肩上的破毛領
   m.cyl(B.CHEST, 0.15, 0.4, 0.2, 9, { p: [0, d.torso - 0.05, -0.03], c: 0x3a343a, open: true, rough: 0.045 });
   // 斗篷：長、寬、撕成條
-  m.cloth(B.CAPE, B.CAPE2, 0.62, 1.12, 1.34, { p: [0, 0.03, -0.05], c: 0x322c35, cols: 11, rows: 6, curve: 0.55, rag: 0.4, seed: 4, shade: down(0, -1.3, 1.1, 0.65) });
-  m.cloth(B.CAPE, B.CAPE2, 0.46, 0.66, 0.92, { p: [0, 0.05, -0.12], c: 0x453b44, cols: 7, rows: 4, curve: 0.3, rag: 0.5, seed: 9 });
+  m.cloth(B.CAPE, B.CAPE2, 0.62, 1.12, 1.34, { p: [0, 0.03, -0.05], c: 0x302c30, cols: 17, rows: 6, curve: 0.55, rag: 0.55, seed: 4, shade: down(0, -1.3, 1.1, 0.65) });
+  m.cloth(B.CAPE, B.CAPE2, 0.46, 0.66, 0.92, { p: [0, 0.05, -0.12], c: 0x453e40, cols: 11, rows: 4, curve: 0.3, rag: 0.5, seed: 9 });
   skirt(m, 0.17, 0.26, 0.5, C.cloth2, { rag: 0.4 });
   // 焊在右手腕的手鐐
   m.cyl(B.LAR, 0.095, 0.095, 0.15, 8, { p: [0, -d.arm2 + 0.04, 0], c: 0x2a2523, em: 1, rough: 0.004 });
@@ -105,7 +105,10 @@ function player() {
 function bone() {
   const d = DIMS.bone;
   const m = new Mesher();
-  limbs(m, d, { c: C.boneDark, thick: 0.68, fore: C.bone, shin: C.bone, hand: C.bone, foot: C.boneDark });
+  limbs(m, d, { c: 0x2a262a, thick: 0.74, fore: 0x8f8676, shin: 0x5e574c, hand: C.bone, foot: 0x2a2624 });
+  m.cloth(B.CAPE, B.CAPE2, 0.44, 0.6, 0.86, { p: [0, 0.03, -0.02], c: 0x201d22, cols: 9, rows: 4, curve: 0.5, rag: 0.7, seed: 12 });
+  m.cyl(B.CHEST, 0.12, 0.33, 0.2, 8, { p: [0, d.torso - 0.02, -0.02], c: 0x252127, open: true, rough: 0.04 });
+  m.cyl(B.HEAD, 0.05, 0.19, 0.24, 7, { p: [0, 0.2, -0.06], r: [-0.35, 0, 0], c: 0x201d22, rough: 0.02 });
   m.box(B.PELVIS, 0.24, 0.12, 0.14, { p: [0, 0.02, 0], c: C.boneDark });
   m.box(B.CHEST, 0.06, d.torso, 0.06, { p: [0, d.torso / 2, -0.04], c: C.boneDark });
   for (let i = 0; i < 4; i++) m.box(B.CHEST, 0.3 + i * 0.035, 0.042, 0.19 + i * 0.008, { p: [0, 0.17 + i * 0.095, 0.01], c: i % 2 ? C.bone : C.boneDark });
@@ -177,12 +180,12 @@ function archer() {
   m.box(B.PELVIS, 0.2, 0.18, 0.15, { p: [0, 0.03, 0], c: C.cloth });
   m.box(B.CHEST, 0.21, d.torso, 0.16, { p: [0, d.torso / 2, 0], c: 0x2a272d, taper: 1.5 });
   // 大寬帽：俯視時一眼就是一個圓盤
-  m.cyl(B.HEAD, 0.05, 0.46, 0.13, 9, { p: [0, 0.2, 0], r: [0.1, 0, 0], c: 0x35302f, rough: 0.02 });
+  m.cyl(B.HEAD, 0.05, 0.46, 0.13, 9, { p: [0, 0.2, 0], r: [0.1, 0, 0], c: 0x1e1b1e, rough: 0.02 });
   m.cyl(B.HEAD, 0.1, 0.15, 0.17, 7, { p: [0, 0.31, -0.01], r: [0.1, 0, 0], c: 0x1f1c20 });
   m.box(B.HEAD, 0.16, 0.22, 0.16, { p: [0, 0.06, 0.01], c: C.pale, taper: 1.1 });
   m.box(B.HEAD, 0.18, 0.12, 0.18, { p: [0, 0.0, 0.015], c: C.ink });
   skirt(m, 0.14, 0.24, 0.62, 0x232027, { rag: 0.45 });
-  m.cloth(B.CAPE, B.CAPE2, 0.34, 0.42, 0.7, { p: [0, 0, -0.02], c: 0x2e2a30, cols: 5, seed: 7 });
+  m.cloth(B.CAPE, B.CAPE2, 0.34, 0.42, 0.7, { p: [0, 0, -0.02], c: 0x1c1a1f, cols: 7, seed: 7 });
   // 箭筒
   m.cyl(B.CHEST, 0.075, 0.06, 0.52, 6, { p: [-0.1, 0.38, -0.17], r: [0, 0, -0.42], c: C.wood });
   for (let i = 0; i < 4; i++) m.box(B.CHEST, 0.02, 0.2, 0.05, { p: [-0.26 + i * 0.035, 0.7 + (i % 2) * 0.03, -0.17], r: [0, 0, -0.42], c: C.bone, rough: 0 });

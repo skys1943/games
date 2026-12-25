@@ -265,8 +265,13 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
 
   await touch('touchStart', [[...sweep, 4]]);
   await touch('touchMove', [[sweep[0] - 60, sweep[1], 4]]);
-  await step(8);
-  const left = await page.evaluate(() => Math.sin(__dw.g.player.a));
+  // 繪圖很慢時，按下與拖曳之間可能已經先自動瞄準打了一下；看拖曳之後新出的那幾下
+  const before = await page.evaluate(() => window.seenEvents.length);
+  await step(75);
+  const left = await page.evaluate((k) => {
+    const swings = window.seenEvents.slice(k).filter((e) => e.type === 'sweep' || e.type === 'slam');
+    return swings.length ? Math.max(...swings.map((e) => Math.sin(e.a))) : 9;
+  }, before);
   check('拖掃會朝拖的方向', left < -0.7 && await page.locator('.act.sweep.aim').count() === 1, { left });
   await shot('aim');
   await touch('touchEnd', []);

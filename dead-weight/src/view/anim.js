@@ -9,14 +9,12 @@ function s(b, x, y = 0, z = 0) {
   P[b * 3 + 1] = y;
   P[b * 3 + 2] = z;
 }
-const X = (b) => P[b * 3];
-
-// 武器在世界裡的俯仰：0＝朝上、PI/2＝朝前、PI＝朝下
+// 武器角度以身體為準（不跟著手臂轉，避免亂指）：0＝朝上、PI/2＝朝前、PI＝朝下
 function weapon(pitch, yaw = 0, roll = 0) {
-  s(B.WEAPON, pitch - X(B.UAR) - X(B.LAR) - X(B.CHEST) - X(B.PELVIS), yaw, roll);
+  s(B.WEAPON, pitch, yaw, roll);
 }
 function offhand(pitch, yaw = 0, roll = 0) {
-  s(B.OFF, pitch - X(B.UAL) - X(B.LAL) - X(B.CHEST) - X(B.PELVIS), yaw, roll);
+  s(B.OFF, pitch, yaw, roll);
 }
 function root(x, y, z) {
   P[48] = x;
@@ -93,7 +91,7 @@ export function posePlayer(out, st) {
     s(B.UAL, -0.9, -0.4, 0.3);
     s(B.LAL, -1.1);
     legs('player', 1.5, 0.95, 0.35);
-    cape(1.5, t, 0.5);
+    cape(0.9, t, 0.3);
   } else if (act === 'hurl') {
     const e = smooth(0.1, 0.55, k);
     s(B.PELVIS, 0.1 + e * 0.2, lerp(-0.7, 0.4, e), 0);
@@ -173,14 +171,14 @@ export function poseEnemy(out, kind, st) {
     s(B.UAL, lerp(-0.95, -1.35, wind + atk * 0.4), 0.55, 0);
     s(B.LAL, -0.45);
     const lvl = Math.max(wind, atk);
-    weapon(lerp(0.42, 1.54, lvl) + shiver, (0.7 + wind * 0.35 - atk * 0.7) * lvl, 0);
+    weapon(lerp(0.16, 1.54, lvl) + shiver, 0, lerp(0.1, 0, lvl));
     if (lvl) legs(kind, 1.3, 0.55 * lvl, 0.2);
   } else if (kind === 'shield') {
     s(B.CHEST, 0.2 + wind * 0.2 + atk * 0.35, 0.25 - wind * 0.3, 0);
     s(B.HEAD, 0.02, -0.2, 0);
     s(B.UAL, -0.75 - atk * 0.55 + wind * 0.35, -0.55, 0);
     s(B.LAL, -0.75 + atk * 0.5 - wind * 0.4, -0.1, 0);
-    offhand(0.02 + atk * 0.2, 0.35);
+    offhand(0.02 + atk * 0.2 - wind * 0.15, 0.12);
     s(B.UAR, 0.3 - wind * 0.4, 0, -0.35);
     s(B.LAR, -0.8);
     weapon(0.7);
@@ -194,7 +192,6 @@ export function poseEnemy(out, kind, st) {
     offhand(lerp(0.7, 0.02, dr), 0, 0);
     s(B.UAR, lerp(-0.3, -1.45, dr), lerp(0, 0.2, dr), -0.3 - dr * 0.4);
     s(B.LAR, lerp(-0.6, -2.0, wind));
-    s(B.WEAPON, 0);
   } else if (kind === 'bloat') {
     s(B.PELVIS, -0.12 - wind * 0.2 + atk * 0.25, 0, Math.sin(ph) * 0.13 * run);
     s(B.CHEST, 0.05 - wind * 0.35 + atk * 0.65, 0, Math.sin(ph) * 0.1 + shiver);
@@ -259,7 +256,7 @@ function poseButcher(st, wind, atk, shiver) {
     s(B.LAL, -1.2);
     s(B.UAR, 0.75, 0, -0.35);
     s(B.LAR, -0.4);
-    weapon(2.3);
+    weapon(-2.2, 0.4);
     return;
   }
   if (/chop|slam/.test(m) && (wind || atk)) {
@@ -285,16 +282,16 @@ function poseButcher(st, wind, atk, shiver) {
     s(B.LAR, -0.3);
     s(B.UAL, -1.2, -0.3, 0);
     s(B.LAL, -0.7);
-    weapon(1.55, 0, Math.PI / 2);
+    weapon(0.12, lerp(-0.75 * wind, 2.3, atk), 1.5);
     legs('butcher', 1.3, 0.55, 0.3);
     return;
   }
   // 走路：斧頭拖在身後
   s(B.CHEST, 0.4 + Math.sin(t * 1.5) * 0.04, 0.18, Math.sin(st.ph) * 0.1);
   s(B.HEAD, -0.3, -0.15, 0);
-  s(B.UAR, 0.5, 0, -0.3);
+  s(B.UAR, 0.25, 0, -0.42);
   s(B.LAR, -0.25);
-  weapon(2.55);
+  weapon(-2.2, 1.0);
   s(B.UAL, -0.15 - Math.sin(st.ph) * 0.35 * st.run, 0, 0.4);
   s(B.LAL, -0.55);
 }

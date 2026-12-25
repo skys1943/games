@@ -43,6 +43,17 @@ export function slamTiming(g) {
   return { windup, backTime, dur: windup + backTime + 0.2 + 0.012 * w }
 }
 
+/** 連招左右交替；第一下，或轉身後交替會繞太遠時，從鏈子所在的那一側出手 */
+function pickSide(g) {
+  const p = g.player
+  const tail = g.chain.nodes.at(-1)
+  const rel = wrap(angleOf(tail.x - p.x, tail.z - p.z) - p.dir)
+  const near = rel >= 0 ? 1 : -1
+  if (p.step === 0) return near
+  const swing = Math.abs(wrap(rel + p.side * (PLAYER.sweepArc / 2)))
+  return swing > 1.6 ? near : -p.side
+}
+
 function beginSwing(g) {
   const p = g.player
   p.buf.swing = 0
@@ -58,11 +69,7 @@ function beginSwing(g) {
     p.step = 0
     return
   }
-  if (p.step === 0) {
-    // 第一下從鏈子現在所在的那一側出手，不用先繞一大圈
-    const tail = g.chain.nodes.at(-1)
-    p.side = wrap(angleOf(tail.x - p.x, tail.z - p.z) - p.dir) >= 0 ? 1 : -1
-  } else p.side = -p.side
+  p.side = pickSide(g)
   const t = sweepTiming(g)
   setAct(p, 'sweep', t.dur)
   p.plan = t

@@ -4,6 +4,7 @@ import { clamp, collideWorld, hasGear, lerp, segDist, smooth, wrap, TAU } from '
 
 const MAX_ROPE_SPEED = 13
 const ROPE_DRAG = 7
+const MAX_MOVE_SPEED = 135 // 鏈子打結時起手會繞太快，封頂後下一步再追上
 
 /** 第 i 個節點離手的距離 */
 export const nodeDist = (i) =>
@@ -167,10 +168,13 @@ function followMove(g, move, dt) {
   const { nodes } = g.chain
   const len = chainLength(g)
   move.t += dt
+  const max = MAX_MOVE_SPEED * dt
   for (let i = 1; i < nodes.length; i++) {
     const q = POSES[move.type](move, i, nodeDist(i), len)
-    nodes[i].x = g.player.x + q.x
-    nodes[i].z = g.player.z + q.z
+    const dx = g.player.x + q.x - nodes[i].x, dz = g.player.z + q.z - nodes[i].z
+    const k = Math.min(1, max / Math.max(1e-6, Math.hypot(dx, dz)))
+    nodes[i].x += dx * k
+    nodes[i].z += dz * k
     nodes[i].y = q.y
   }
   if (move.t >= move.dur) endMove(g)

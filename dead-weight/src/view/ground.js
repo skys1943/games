@@ -160,7 +160,9 @@ function bakeStamps() {
     x.fill();
   });
   for (let i = 12; i < 14; i++) cell(i, () => {
-    for (let k = 0; k < 3; k++) crack(-118, (k - 1) * 12, 0, 240, 6 - k, 2);
+    crack(-118, 0, 0, 236, 8, 1);
+    crack(-60, 12, 0.1, 150, 4, 0);
+    for (let k = 0; k < 6; k++) crack(-90 + k * 34, (r() - 0.5) * 20, (r() < 0.5 ? 1 : -1) * (0.7 + r() * 0.5), 26 + r() * 34, 3, 0);
   });
   const soft = (a) => {
     const g = x.createRadialGradient(0, 0, 4, 0, 0, 122);

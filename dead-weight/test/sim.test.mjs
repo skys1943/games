@@ -198,6 +198,28 @@ test('收招後段可以用扯取消', () => {
   assert.equal(g.player.act, 'yank')
 })
 
+test('連招途中轉身：從鏈子近的那側出手，不會暴衝', () => {
+  const g = arena(['bone', 'bone', 'bone'])
+  const dur = Math.round(sweepTiming(g).dur * 60)
+  run(g, dur + 1, tap('swing'))
+  let worst = 0, prev = null
+  run(g, 40, (i, s) => {
+    const n = s.chain.nodes.at(-1)
+    if (prev) worst = Math.max(worst, Math.hypot(n.x - prev[0], n.z - prev[1]))
+    prev = [n.x, n.z]
+    return { ax: 0, az: -1, swing: i === 0 }
+  })
+  assert.ok(worst > 0.5 && worst < 2.4, `單步 ${worst}`)
+})
+
+test('甩出場外的屍體會滑回場內，撿得到', () => {
+  const g = arena(['bone', 'bone', 'bone'])
+  killEnemy(g, dummy(g, 'spear', 0, g.arena.hh - g.player.z + 2))
+  assert.equal(g.loose.length, 1)
+  run(g, 60)
+  assert.ok(Math.abs(g.loose[0].z) < g.arena.hh)
+})
+
 test('擊退、擊倒，撞到別人也會倒', () => {
   const g = arena(['bloat', 'bloat'])
   const a = dummy(g, 'bone', 0, 4.6, { hp: 1e5 })

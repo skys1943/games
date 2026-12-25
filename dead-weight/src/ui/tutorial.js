@@ -27,8 +27,8 @@ export const STEPS = [
 ];
 
 const WALK = 3; // 公尺
-const SHOW = 1.2; // 每句至少留在畫面上的秒數
-const OUTRO = 0.7; // 做到之後打勾停留
+const SHOW = 0.6; // 每句至少留在畫面上的秒數
+const OUTRO = 0.35; // 做到之後打勾停留
 
 export function createTutorial(saved, onChange) {
   let step = saved.done ? STEPS.length : Math.min(saved.step, STEPS.length);

@@ -1,7 +1,10 @@
 // 色票與共用小工具。規則：地面骨白、人物近黑、鐵鏈燒紅、血紅只給預警、名器才有第五色。
 import * as THREE from 'three';
 
+// 會在標題與戰場之間切換方向，所有影子共用同一個向量
 export const SUN = new THREE.Vector3(-0.66, 0.50, -0.60).normalize(); // 指向太陽
+export const SUN_FIELD = SUN.clone();
+export const SUN_TITLE = new THREE.Vector3(0.36, 0.30, -0.88).normalize();
 export const FOG = 0xaeaca8;
 
 export const RELIC_COLOR = {

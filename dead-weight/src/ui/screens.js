@@ -11,15 +11,15 @@ function logo() {
   for (let i = 0; i < 24; i++) {
     const y = 195 - i * 27;
     chain += i % 2
-      ? `<path d="M1290 ${y - 15}v30" stroke-width="15"/>`
-      : `<ellipse cx="1290" cy="${y}" rx="15" ry="20" stroke-width="10"/>`;
+      ? `<path d="M1392 ${y - 15}v30" stroke-width="15"/>`
+      : `<ellipse cx="1392" cy="${y}" rx="15" ry="20" stroke-width="10"/>`;
   }
-  return `<svg class="logo" viewBox="0 0 1660 790" role="img" aria-label="死人很重">
+  return `<svg class="logo" viewBox="0 0 1764 790" role="img" aria-label="死人很重">
     <defs><linearGradient id="iron" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffb163"/><stop offset=".22" stop-color="#ee5a1e"/><stop offset=".62" stop-color="#a82a0d"/><stop offset="1" stop-color="#4c160b"/>
     </linearGradient></defs>
     <g class="bonefill">${at('死', 0, 410, 0.47)}${at('人', 400, 415, 0.39)}${at('很', 740, 420, 0.4)}</g>
-    <g class="weight"><g class="logochain">${chain}</g>${at('重', 928, 712, 0.72, 'fill="url(#iron)"')}</g>
+    <g class="weight"><g class="logochain">${chain}</g>${at('重', 1032, 712, 0.72, 'fill="url(#iron)"')}</g>
   </svg>`;
 }
 
@@ -113,6 +113,7 @@ export function createScreens(root, api) {
   let previous = null;
   let openedAt = 0;
   let pressedInside = false;
+  let quiet = false;
 
   const guarded = () => performance.now() - openedAt < (GUARD[current] ?? 0);
   const items = () => [...(section(current)?.querySelectorAll('button, input') ?? [])].filter((e) => e.offsetParent);
@@ -142,7 +143,9 @@ export function createScreens(root, api) {
       return;
     }
     fill[name]?.(data);
+    quiet = true; // 換畫面時的自動對焦不算「移到按鈕上」
     section(name).querySelector('[data-first]')?.focus({ preventScroll: true });
+    quiet = false;
   }
 
   const tally = (el, list) => {
@@ -199,7 +202,9 @@ export function createScreens(root, api) {
   function pick(i) {
     if (current !== 'choose' || guarded()) return;
     const card = $(`[data-pick="${i}"]`);
-    if (card) api.pick(i);
+    if (!card) return;
+    api.sound('click');
+    api.pick(i);
   }
 
   function back() {
@@ -217,6 +222,7 @@ export function createScreens(root, api) {
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || guarded() || (!pressedInside && e.detail > 0)) return;
+    if (!b.dataset.pick) api.sound('click');
     if (b.dataset.pick) pick(+b.dataset.pick);
     else if (b.dataset.set) {
       const v = b.dataset.value;
@@ -228,6 +234,9 @@ export function createScreens(root, api) {
     if (!e.target.dataset.set) return;
     api.setting(e.target.dataset.set, +e.target.value);
     refreshSettings();
+  });
+  box.addEventListener('focusin', (e) => {
+    if (!quiet && !guarded() && e.target.matches('button')) api.sound('hover');
   });
   box.addEventListener('pointerover', (e) => {
     if (e.pointerType === 'mouse') e.target.closest?.('button')?.focus({ preventScroll: true });

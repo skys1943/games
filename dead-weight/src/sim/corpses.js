@@ -1,7 +1,7 @@
 // 屍體：掛上鏈、換屍、碎裂、脫鏈、地上的屍體。
 import { CHAIN, DAMAGE, KINDS } from './data.js'
 import { chainLength, refreshLoad, resizeChain } from './chain.js'
-import { dist, emit, hasGear, nextId, segDist } from './util.js'
+import { collideWorld, dist, emit, hasGear, nextId, segDist } from './util.js'
 import { burstAt } from './burst.js'
 
 const HOOK_FREEZE = 0.03
@@ -142,6 +142,7 @@ export function updateLoose(g, dt, onRise) {
   for (let i = g.loose.length - 1; i >= 0; i--) {
     const l = g.loose[i]
     l.t += dt
+    collideWorld(g, l, 0.6, 0.15) // 甩出場外的屍體滑回場內，才撿得到
     if (l.t >= l.dur) {
       g.loose.splice(i, 1)
       if (l.rise) onRise(g, l)

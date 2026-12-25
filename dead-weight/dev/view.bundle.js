@@ -136,6 +136,7 @@
   // src/sim/chain.js
   var MAX_ROPE_SPEED = 13;
   var ROPE_DRAG = 7;
+  var MAX_MOVE_SPEED = 135;
   var nodeDist = (i) => i <= CHAIN.baseSegs ? i * CHAIN.base / CHAIN.baseSegs : CHAIN.base + (i - CHAIN.baseSegs) * CHAIN.per / CHAIN.perSegs;
   var chainLength = (g2) => CHAIN.base + CHAIN.per * g2.corpses.length;
   var nodeCount = (n2) => CHAIN.baseSegs + 1 + CHAIN.perSegs * n2;
@@ -278,10 +279,13 @@
     const { nodes } = g2.chain;
     const len = chainLength(g2);
     move.t += dt;
+    const max = MAX_MOVE_SPEED * dt;
     for (let i = 1; i < nodes.length; i++) {
       const q = POSES[move.type](move, i, nodeDist(i), len);
-      nodes[i].x = g2.player.x + q.x;
-      nodes[i].z = g2.player.z + q.z;
+      const dx = g2.player.x + q.x - nodes[i].x, dz = g2.player.z + q.z - nodes[i].z;
+      const k = Math.min(1, max / Math.max(1e-6, Math.hypot(dx, dz)));
+      nodes[i].x += dx * k;
+      nodes[i].z += dz * k;
       nodes[i].y = q.y;
     }
     if (move.t >= move.dur) endMove(g2);
@@ -533,6 +537,7 @@
     for (let i = g2.loose.length - 1; i >= 0; i--) {
       const l = g2.loose[i];
       l.t += dt;
+      collideWorld(g2, l, 0.6, 0.15);
       if (l.t >= l.dur) {
         g2.loose.splice(i, 1);
         if (l.rise) onRise(g2, l);
@@ -1061,6 +1066,15 @@
     const backTime = hasGear(g2, "twin") ? 0.24 : 0;
     return { windup: windup3, backTime, dur: windup3 + backTime + 0.2 + 0.012 * w };
   }
+  function pickSide(g2) {
+    const p = g2.player;
+    const tail = g2.chain.nodes.at(-1);
+    const rel = wrap(angleOf(tail.x - p.x, tail.z - p.z) - p.dir);
+    const near = rel >= 0 ? 1 : -1;
+    if (p.step === 0) return near;
+    const swing = Math.abs(wrap(rel + p.side * (PLAYER.sweepArc / 2)));
+    return swing > 1.6 ? near : -p.side;
+  }
   function beginSwing(g2) {
     const p = g2.player;
     p.buf.swing = 0;
@@ -1076,10 +1090,7 @@
       p.step = 0;
       return;
     }
-    if (p.step === 0) {
-      const tail = g2.chain.nodes.at(-1);
-      p.side = wrap(angleOf(tail.x - p.x, tail.z - p.z) - p.dir) >= 0 ? 1 : -1;
-    } else p.side = -p.side;
+    p.side = pickSide(g2);
     const t = sweepTiming(g2);
     setAct(p, "sweep", t.dur);
     p.plan = t;
@@ -1484,7 +1495,7 @@
         e.x += e.vx * dt;
         e.z += e.vz * dt;
       }
-      if (e.act !== "spawn") collideWorld(g2, e, e.r);
+      if (e.act !== "spawn" && !e.held) collideWorld(g2, e, e.r, 0.3);
     }
     separate(g2);
   }
@@ -1498,6 +1509,7 @@
       e.vz = (nz - e.z) / dt;
       e.x = nx;
       e.z = nz;
+      e.y = Math.max(0, c.y - 0.6);
     }
     if (c && e.held.t > 0) return;
     const sp = Math.hypot(e.vx, e.vz), k = sp > 7 ? 7 / sp : 1;
@@ -1518,9 +1530,11 @@
     e.vx *= k;
     e.vz *= k;
     if (e.y < 0) e.y = Math.min(0, e.y + dt * 3);
+    else if (e.y > 0) e.y = Math.max(0, e.y - dt * 9);
     if (e.stun <= 0) {
       e.stun = 0;
       e.down = 0;
+      e.y = Math.min(0, e.y);
       e.move = null;
       setAct3(e, "walk", 0);
       e.cd = Math.max(e.cd, 0.25);
@@ -1696,7 +1710,7 @@
       if (g2.chain.move || isBoss(e) || e.y < -0.5) continue;
       for (const c of g2.corpses) shove(e, c.x, c.z, 0.4 + e.r, 0.25);
     }
-    for (const e of list) if (e.act !== "spawn") collideWorld(g2, e, e.r);
+    for (const e of list) if (e.act !== "spawn") collideWorld(g2, e, e.r, 0.3);
     collideWorld(g2, p, PLAYER.r);
   }
   function shove(e, x, z, min, share, other) {
@@ -32236,6 +32250,8 @@ void main() {
 
   // src/view/palette.js
   var SUN = new Vector3(-0.66, 0.5, -0.6).normalize();
+  var SUN_FIELD = SUN.clone();
+  var SUN_TITLE = new Vector3(0.36, 0.3, -0.88).normalize();
   var FOG = 11447464;
   var RELIC_COLOR = {
     guillotine: 8374527,
@@ -32446,7 +32462,9 @@ void main() {
       x.fill();
     });
     for (let i = 12; i < 14; i++) cell(i, () => {
-      for (let k = 0; k < 3; k++) crack(-118, (k - 1) * 12, 0, 240, 6 - k, 2);
+      crack(-118, 0, 0, 236, 8, 1);
+      crack(-60, 12, 0.1, 150, 4, 0);
+      for (let k = 0; k < 6; k++) crack(-90 + k * 34, (r() - 0.5) * 20, (r() < 0.5 ? 1 : -1) * (0.7 + r() * 0.5), 26 + r() * 34, 3, 0);
     });
     const soft = (a) => {
       const g2 = x.createRadialGradient(0, 0, 4, 0, 0, 122);
@@ -32852,8 +32870,8 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
     for (const x of [-0.042, 0.042]) m.box(B.HEAD, 0.05, 0.022, 0.03, { p: [x, 0.105, 0.156], r: [0, 0, x * 6], c: C.hole, rough: 0 });
     m.cyl(B.CHEST, 0.125, 0.17, 0.07, 8, { p: [0, d.torso + 0, 0.03], c: C.hot, em: 2, rough: 4e-3 });
     m.cyl(B.CHEST, 0.15, 0.4, 0.2, 9, { p: [0, d.torso - 0.05, -0.03], c: 3814458, open: true, rough: 0.045 });
-    m.cloth(B.CAPE, B.CAPE2, 0.62, 1.12, 1.34, { p: [0, 0.03, -0.05], c: 3288117, cols: 11, rows: 6, curve: 0.55, rag: 0.4, seed: 4, shade: down(0, -1.3, 1.1, 0.65) });
-    m.cloth(B.CAPE, B.CAPE2, 0.46, 0.66, 0.92, { p: [0, 0.05, -0.12], c: 4537156, cols: 7, rows: 4, curve: 0.3, rag: 0.5, seed: 9 });
+    m.cloth(B.CAPE, B.CAPE2, 0.62, 1.12, 1.34, { p: [0, 0.03, -0.05], c: 3157040, cols: 17, rows: 6, curve: 0.55, rag: 0.55, seed: 4, shade: down(0, -1.3, 1.1, 0.65) });
+    m.cloth(B.CAPE, B.CAPE2, 0.46, 0.66, 0.92, { p: [0, 0.05, -0.12], c: 4537920, cols: 11, rows: 4, curve: 0.3, rag: 0.5, seed: 9 });
     skirt(m, 0.17, 0.26, 0.5, C.cloth2, { rag: 0.4 });
     m.cyl(B.LAR, 0.095, 0.095, 0.15, 8, { p: [0, -d.arm2 + 0.04, 0], c: 2762019, em: 1, rough: 4e-3 });
     m.cyl(B.LAR, 0.115, 0.115, 0.035, 8, { p: [0, -d.arm2 + 0.12, 0], c: 2762019, em: 1, rough: 0 });
@@ -32864,7 +32882,10 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
   function bone() {
     const d = DIMS.bone;
     const m = new Mesher();
-    limbs(m, d, { c: C.boneDark, thick: 0.68, fore: C.bone, shin: C.bone, hand: C.bone, foot: C.boneDark });
+    limbs(m, d, { c: 2762282, thick: 0.74, fore: 9406070, shin: 6182732, hand: C.bone, foot: 2762276 });
+    m.cloth(B.CAPE, B.CAPE2, 0.44, 0.6, 0.86, { p: [0, 0.03, -0.02], c: 2104610, cols: 9, rows: 4, curve: 0.5, rag: 0.7, seed: 12 });
+    m.cyl(B.CHEST, 0.12, 0.33, 0.2, 8, { p: [0, d.torso - 0.02, -0.02], c: 2433319, open: true, rough: 0.04 });
+    m.cyl(B.HEAD, 0.05, 0.19, 0.24, 7, { p: [0, 0.2, -0.06], r: [-0.35, 0, 0], c: 2104610, rough: 0.02 });
     m.box(B.PELVIS, 0.24, 0.12, 0.14, { p: [0, 0.02, 0], c: C.boneDark });
     m.box(B.CHEST, 0.06, d.torso, 0.06, { p: [0, d.torso / 2, -0.04], c: C.boneDark });
     for (let i = 0; i < 4; i++) m.box(B.CHEST, 0.3 + i * 0.035, 0.042, 0.19 + i * 8e-3, { p: [0, 0.17 + i * 0.095, 0.01], c: i % 2 ? C.bone : C.boneDark });
@@ -32932,12 +32953,12 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
     limbs(m, d, { thick: 0.8, c: 2433834 });
     m.box(B.PELVIS, 0.2, 0.18, 0.15, { p: [0, 0.03, 0], c: C.cloth });
     m.box(B.CHEST, 0.21, d.torso, 0.16, { p: [0, d.torso / 2, 0], c: 2762541, taper: 1.5 });
-    m.cyl(B.HEAD, 0.05, 0.46, 0.13, 9, { p: [0, 0.2, 0], r: [0.1, 0, 0], c: 3485743, rough: 0.02 });
+    m.cyl(B.HEAD, 0.05, 0.46, 0.13, 9, { p: [0, 0.2, 0], r: [0.1, 0, 0], c: 1973022, rough: 0.02 });
     m.cyl(B.HEAD, 0.1, 0.15, 0.17, 7, { p: [0, 0.31, -0.01], r: [0.1, 0, 0], c: 2038816 });
     m.box(B.HEAD, 0.16, 0.22, 0.16, { p: [0, 0.06, 0.01], c: C.pale, taper: 1.1 });
     m.box(B.HEAD, 0.18, 0.12, 0.18, { p: [0, 0, 0.015], c: C.ink });
     skirt(m, 0.14, 0.24, 0.62, 2301991, { rag: 0.45 });
-    m.cloth(B.CAPE, B.CAPE2, 0.34, 0.42, 0.7, { p: [0, 0, -0.02], c: 3025456, cols: 5, seed: 7 });
+    m.cloth(B.CAPE, B.CAPE2, 0.34, 0.42, 0.7, { p: [0, 0, -0.02], c: 1841695, cols: 7, seed: 7 });
     m.cyl(B.CHEST, 0.075, 0.06, 0.52, 6, { p: [-0.1, 0.38, -0.17], r: [0, 0, -0.42], c: C.wood });
     for (let i = 0; i < 4; i++) m.box(B.CHEST, 0.02, 0.2, 0.05, { p: [-0.26 + i * 0.035, 0.7 + i % 2 * 0.03, -0.17], r: [0, 0, -0.42], c: C.bone, rough: 0 });
     for (const s2 of [1, -1]) {
@@ -33162,7 +33183,7 @@ void main(){
       this.data = new Float32Array(TEXW * ROWS * 4);
       this.tex = new DataTexture(this.data, TEXW, ROWS, RGBAFormat, FloatType);
       this.tex.needsUpdate = true;
-      this.uni = { uBones: { value: this.tex }, uRim: { value: new Color(13619930) } };
+      this.uni = { uBones: { value: this.tex }, uRim: { value: new Color(13619930) }, uFill: { value: 0.9 } };
       this.mat = this.makeMaterial();
       this.depth = this.makeDepth();
       this.planar = planarShadowMaterial(COMMON, "vec4 p = skinM() * vec4(position, 1.0);", this.uni);
@@ -33209,8 +33230,11 @@ else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
 else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * h * 2.4, h * h * h * 0.42 + max(0.0, h - 0.82) * 1.5, max(0.0, h - 0.86) * 0.9); }
 vEm += fc.rgb * 0.10 * step(0.001, fc.r + fc.g + fc.b);`).replace("#include <begin_vertex>", "vec3 transformed = (bm * vec4(position, 1.0)).xyz;");
         s2.fragmentShader = s2.fragmentShader.replace("#include <common>", `#include <common>
-uniform vec3 uRim; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx;`).replace("#include <color_fragment>", `diffuseColor.rgb *= vCol;
-if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`).replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vEm;").replace("#include <opaque_fragment>", `float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
+uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx;`).replace("#include <color_fragment>", `diffuseColor.rgb *= vCol;
+if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`).replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vEm;").replace("#include <opaque_fragment>", `outgoingLight += vCol * vec3(0.95, 0.98, 1.08) * (0.30 + 0.75 * clamp(normal.z, 0.0, 1.0)) * uFill;
+float ink = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.6);
+outgoingLight *= 1.0 - 0.8 * ink * smoothstep(0.08, 0.3, vCol.r); // \u6DFA\u8272\u96F6\u4EF6\u58D3\u4E00\u5708\u58A8\u908A\uFF0C\u624D\u4E0D\u6703\u8DDF\u9AA8\u767D\u5730\u9762\u6DF7\u5728\u4E00\u8D77
+float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
 outgoingLight += uRim * fr * (0.15 + 0.85 * clamp(normal.y * 0.7 + 0.3, 0.0, 1.0)) * 0.55;
 outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
 #include <opaque_fragment>`);
@@ -33275,11 +33299,17 @@ ${COMMON}`).replace("#include <begin_vertex>", "vec3 transformed = (skinM() * ve
       j(B.LLR, B.ULR, 0, -D.leg1, 0);
       j(B.CAPE, B.CHEST, 0, D.torso - 0.02, -0.1);
       j(B.CAPE2, B.CAPE, 0, -0.5, 0);
-      j(B.WEAPON, B.LAR, 0, -D.arm2 - 0.04, 0.01);
-      j(B.OFF, B.LAL, 0, -D.arm2 - 0.02, 0.02);
+      this.held(o, B.WEAPON, B.LAR, -D.arm2 - 0.04, M, s2);
+      this.held(o, B.OFF, B.LAL, -D.arm2 - 0.02, M, s2);
       j(B.SKIRT, 0, 0, 0, 0);
       this.params(o, fx);
       return o;
+    }
+    // 手持物：位置跟手，方向跟身體
+    held(o, b, hand, ly, M, s2) {
+      const d = this.data, w = o + b * 12, h = o + hand * 12;
+      mulTR(d, w, M, 0, 0, 0, 0, s2[b * 3], s2[b * 3 + 1], s2[b * 3 + 2]);
+      for (let i = 0; i < 12; i += 4) d[w + i + 3] = d[h + i + 1] * ly + d[h + i + 3];
     }
     hideBone(o, b) {
       this.data.fill(0, o + b * 12, o + b * 12 + 12);
@@ -33337,9 +33367,9 @@ ${COMMON}`).replace("#include <begin_vertex>", "vec3 transformed = (skinM() * ve
         p: [p.x, h / 2 + 0.3, p.z],
         r: [0, r() * 3, 0],
         c: ST,
-        rough: 0.04,
+        rough: 0.02,
         shape: (v) => {
-          if (v.y > h * 0.45) v.y += Math.sin(Math.atan2(v.z, v.x) * 2 + 1) * 0.34 + (v.x > 0 ? 0.3 : -0.25);
+          if (v.y > h * 0.45) v.y += Math.sin(Math.atan2(v.z, v.x) * 2 + 1) * 0.16 + (v.x > 0 ? 0.16 : -0.14);
         }
       });
       for (let i = 0; i < 6; i++) {
@@ -33384,10 +33414,10 @@ ${COMMON}`).replace("#include <begin_vertex>", "vec3 transformed = (skinM() * ve
   function outskirts(hw, hh) {
     const m = new Mesher();
     const r = rng(99);
-    const X2 = hw + 1.3, Z = hh + 1.3;
+    const X = hw + 1.3, Z = hh + 1.3;
     const per = [];
-    for (let x = -X2; x <= X2; x += 0.62) per.push([x, -Z, 0], [x, Z, 1]);
-    for (let z = -Z; z <= Z; z += 0.62) per.push([-X2, z, 2], [X2, z, 2]);
+    for (let x = -X; x <= X; x += 0.62) per.push([x, -Z, 0], [x, Z, 1]);
+    for (let z = -Z; z <= Z; z += 0.62) per.push([-X, z, 2], [X, z, 2]);
     for (const [x, z, side] of per) {
       if (r() < 0.13) continue;
       const near = side === 1;
@@ -33398,7 +33428,7 @@ ${COMMON}`).replace("#include <begin_vertex>", "vec3 transformed = (skinM() * ve
     }
     for (let i = 0; i < 46; i++) {
       const far = i % 3 !== 0;
-      const x = (r() - 0.5) * 2 * (X2 + 6), z = far ? -Z - 0.8 - r() * 4 : Z + 0.6 + r() * 2;
+      const x = (r() - 0.5) * 2 * (X + 6), z = far ? -Z - 0.8 - r() * 4 : Z + 0.6 + r() * 2;
       const s2 = 0.3 + r() * 0.8;
       m.box(0, s2 * 1.7, s2, s2 * 1.2, { p: [x, s2 * 0.3, z], r: [r() * 0.5, r() * 6, r() * 0.5], c: r() < 0.5 ? ST : ST2, rough: 0.09 });
     }
@@ -33411,10 +33441,10 @@ ${COMMON}`).replace("#include <begin_vertex>", "vec3 transformed = (skinM() * ve
         hanged(m, x + 0.8, 6.3, z, r() * 6, 0.95);
       } else PROPS2.gallows(m, { x, z, a: 0 }, r);
     }
-    for (const s2 of [-1, 1]) for (let i = 0; i < 3; i++) PROPS2.gallows(m, { x: s2 * (X2 + 4 + r() * 3), z: -8 + i * 8 + r() * 2, a: 0 }, r);
+    for (const s2 of [-1, 1]) for (let i = 0; i < 3; i++) PROPS2.gallows(m, { x: s2 * (X + 4 + r() * 3), z: -8 + i * 8 + r() * 2, a: 0 }, r);
     for (let i = 0; i < 26; i++) {
       const side = i % 2 ? 1 : -1;
-      const x = side * (X2 + 1.6 + r() * 1.6), z = (r() - 0.5) * 20;
+      const x = side * (X + 1.6 + r() * 1.6), z = (r() - 0.5) * 20;
       m.box(0, 0.36, 1.3, 0.24, { p: [x, 0.2 + r() * 0.4, z], r: [1.5, r() * 6, 0], c: 2565162, taper: 0.6, rough: 0.05 });
       m.ball(0, 0.12, 0.13, 0.13, { p: [x + r() - 0.5, 0.35 + r() * 0.3, z + r() - 0.5], c: BONE });
       m.box(0, 0.07, 0.7, 0.07, { p: [x + r() - 0.5, 0.5, z], r: [r() - 0.5, 0, r() * 2 - 1], c: 9142898 });
@@ -33423,13 +33453,13 @@ ${COMMON}`).replace("#include <begin_vertex>", "vec3 transformed = (skinM() * ve
   }
   function skyline() {
     const g2 = new Group();
-    const layer = (z, base, amp, col, seed, step2) => {
+    const layer = (z, base, amp, col, seed, step2, gap) => {
       const r = rng(seed);
       const sh = new Shape();
       sh.moveTo(-130, -2);
       let x = -130;
       while (x < 130) {
-        const tower = r() < 0.2;
+        const tower = r() < 0.24 && !(x > gap - 13 && x < gap + 15);
         const w = tower ? step2 * 0.7 : step2 * (1 + r());
         const h = base + (tower ? amp * (0.7 + r()) : r() * amp * 0.12);
         if (tower) {
@@ -33461,8 +33491,8 @@ void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
       mesh.position.z = z;
       g2.add(mesh);
     };
-    layer(-62, 15, 14, 9408400, 3, 9);
-    layer(-46, 7.5, 9, 7237233, 11, 7);
+    layer(-62, 12, 15, 9079436, 5, 9, 28);
+    layer(-46, 6.5, 9, 6447718, 14, 7, 21);
     return g2;
   }
   function blurTex(draw, blur) {
@@ -33499,7 +33529,7 @@ void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
       s2.lineTo(128, 160);
       s2.arc(98, 172, 38, -0.3, 2.7);
       s2.stroke();
-    }, 7);
+    }, 4);
     const branchTex = blurTex((s2) => {
       const br = (x, y, a, l, w) => {
         if (l < 9) return;
@@ -33513,27 +33543,27 @@ void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
         br(nx, ny, a - 0.5, l * 0.64, w * 0.6);
       };
       br(4, 30, 0.45, 70, 14);
-    }, 6);
+    }, 4);
     const mk = (tex, w, h, o) => {
       const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: tex, color: 1184021, transparent: true, opacity: o, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
       m.renderOrder = 90;
       grp.add(m);
       return m;
     };
-    const hook2 = mk(hookTex, 0.22, 0.22, 0.62);
-    const hook22 = mk(hookTex, 0.13, 0.13, 0.5);
-    const branch = mk(branchTex, 0.3, 0.3, 0.55);
+    const hook2 = mk(hookTex, 0.15, 0.15, 0.8);
+    const hook22 = mk(hookTex, 0.09, 0.09, 0.7);
+    const branch = mk(branchTex, 0.2, 0.2, 0.75);
     camera.add(grp);
     return {
       grp,
       layout(halfW, halfH, menu2) {
-        const s2 = menu2 ? 1.5 : 1;
+        const s2 = menu2 ? 1.7 : 1;
         hook2.scale.setScalar(s2);
         hook22.scale.setScalar(s2);
         branch.scale.setScalar(s2);
-        hook2.position.set(halfW * 0.955, halfH - (menu2 ? 0.1 : 0.05), -1);
-        hook22.position.set(halfW * (menu2 ? 0.84 : 0.87), halfH - (menu2 ? 0.05 : 0.02), -1);
-        branch.position.set(-halfW + 0.1 * s2, halfH - 0.09 * s2, -1);
+        hook2.position.set(halfW * (menu2 ? 0.95 : 0.42), halfH - (menu2 ? 0.1 : 0.035), -1);
+        hook22.position.set(halfW * (menu2 ? 0.84 : 0.37), halfH - (menu2 ? 0.05 : 0.012), -1);
+        branch.position.set(-halfW + 0.07 * s2 - (menu2 ? 0 : 0.035), menu2 ? halfH - 0.05 * s2 : halfH * 0.2, -1);
       },
       update(t) {
         hook2.rotation.z = Math.sin(t * 0.7) * 0.05;
@@ -33550,10 +33580,10 @@ void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
       fragmentShader: `uniform vec3 b; varying vec2 p;
 float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
-void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = length(s);
+void main(){ float y = p.y + 62.0; vec2 s = p - vec2(37.0, -28.0); float d = length(s);
  float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
- vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(8.0, 62.0, y + (cl - 0.5) * 34.0));
- c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.045) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(8.4, 7.9, d) * 0.85);
+ vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(2.0, 48.0, y + (cl - 0.5) * 30.0 - s.x * 0.10));
+ c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(17.4, 16.8, d) * 0.8);
  gl_FragColor = vec4(c, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -33574,6 +33604,16 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       this.out.receiveShadow = true;
       scene.add(this.out, skyline(), sky());
       this.key = "";
+      this.fades = new Float32Array(16).fill(1);
+      this.boxes = [];
+      this.propMat = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
+      this.propMat.onBeforeCompile = (s2) => {
+        s2.uniforms.uFade = { value: this.fades };
+        s2.vertexShader = s2.vertexShader.replace("#include <common>", "#include <common>\nattribute float aProp; uniform float uFade[16]; varying float vFade;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFade = uFade[int(aProp + 0.5)];");
+        s2.fragmentShader = s2.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFade;").replace("#include <color_fragment>", `#include <color_fragment>
+if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) & 1) * 8 + (q.y & 1) * 4 + (((q.x >> 1) ^ (q.y >> 1)) & 1) * 2 + ((q.y >> 1) & 1);
+ if ((float(b) + 0.5) / 16.0 > vFade) discard; }`);
+      };
       this.props = null;
     }
     setProps(arena) {
@@ -33585,18 +33625,44 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       this.props?.geometry.dispose();
       const m = new Mesher();
       const r = rng(17);
-      for (const p of list) (PROPS2[p.kind] || PROPS2.stump)(m, p, r);
+      const ids = [];
+      this.boxes = [];
+      this.fades.fill(1);
+      list.forEach((p, i) => {
+        (PROPS2[p.kind] || PROPS2.stump)(m, p, r);
+        const k = Math.min(15, i);
+        while (ids.length < m.pos.length / 3) ids.push(k);
+        const dir = Math.abs(p.x) > 1 ? -Math.sign(p.x) : 1;
+        const tall = { gallows: 4.4, pillar: 3.2, cage: 3, stump: 1.2 }[p.kind] || 1.5;
+        const w = p.kind === "gallows" ? 1.7 : (p.r || 0.6) + 0.5;
+        this.boxes.push({ x: p.x + (p.kind === "gallows" ? dir * 1 : 0), z: p.z, w, tall });
+      });
       if (!m.pos.length) {
         this.props = null;
         return;
       }
-      this.props = new Mesh(m.build(false), this.mat);
+      const geo = m.build(false);
+      geo.setAttribute("aProp", new Float32BufferAttribute(ids, 1));
+      this.props = new Mesh(geo, this.propMat);
       this.props.castShadow = this.props.receiveShadow = true;
       this.props.frustumCulled = false;
       this.propShadow = new Mesh(this.props.geometry, this.planar);
       this.propShadow.renderOrder = 2;
       this.propShadow.frustumCulled = false;
       this.scene.add(this.props, this.propShadow);
+    }
+    // 人站在道具後面（螢幕上被蓋住）時，把那件道具溶成剪影
+    occlude(g2, dt) {
+      const k = 1 - Math.exp(-9 * dt);
+      const n2 = Math.min(16, this.boxes.length);
+      for (let i = 0; i < n2; i++) {
+        const b = this.boxes[i];
+        const hid = (o, pad) => o.z < b.z + 0.1 && o.z > b.z - b.tall * 0.95 - pad && Math.abs(o.x - b.x) < b.w + pad;
+        let on = hid(g2.player, 0.35);
+        for (let j = 0; j < g2.enemies.length && !on; j++) on = hid(g2.enemies[j], 0.1);
+        for (let j = 0; j < g2.corpses.length && !on; j++) on = hid(g2.corpses[j], 0);
+        this.fades[i] += ((on ? 0.3 : 1) - this.fades[i]) * k;
+      }
     }
     update(menu2, flat) {
       if (this.props) {
@@ -33613,12 +33679,11 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
     P[b * 3 + 1] = y;
     P[b * 3 + 2] = z;
   }
-  var X = (b) => P[b * 3];
   function weapon(pitch, yaw = 0, roll = 0) {
-    s(B.WEAPON, pitch - X(B.UAR) - X(B.LAR) - X(B.CHEST) - X(B.PELVIS), yaw, roll);
+    s(B.WEAPON, pitch, yaw, roll);
   }
   function offhand(pitch, yaw = 0, roll = 0) {
-    s(B.OFF, pitch - X(B.UAL) - X(B.LAL) - X(B.CHEST) - X(B.PELVIS), yaw, roll);
+    s(B.OFF, pitch, yaw, roll);
   }
   function root(x, y, z) {
     P[48] = x;
@@ -33690,7 +33755,7 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       s(B.UAL, -0.9, -0.4, 0.3);
       s(B.LAL, -1.1);
       legs("player", 1.5, 0.95, 0.35);
-      cape(1.5, t, 0.5);
+      cape(0.9, t, 0.3);
     } else if (act === "hurl") {
       const e = smooth2(0.1, 0.55, k);
       s(B.PELVIS, 0.1 + e * 0.2, lerp3(-0.7, 0.4, e), 0);
@@ -33766,14 +33831,14 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       s(B.UAL, lerp3(-0.95, -1.35, wind + atk * 0.4), 0.55, 0);
       s(B.LAL, -0.45);
       const lvl = Math.max(wind, atk);
-      weapon(lerp3(0.42, 1.54, lvl) + shiver, (0.7 + wind * 0.35 - atk * 0.7) * lvl, 0);
+      weapon(lerp3(0.16, 1.54, lvl) + shiver, 0, lerp3(0.1, 0, lvl));
       if (lvl) legs(kind, 1.3, 0.55 * lvl, 0.2);
     } else if (kind === "shield") {
       s(B.CHEST, 0.2 + wind * 0.2 + atk * 0.35, 0.25 - wind * 0.3, 0);
       s(B.HEAD, 0.02, -0.2, 0);
       s(B.UAL, -0.75 - atk * 0.55 + wind * 0.35, -0.55, 0);
       s(B.LAL, -0.75 + atk * 0.5 - wind * 0.4, -0.1, 0);
-      offhand(0.02 + atk * 0.2, 0.35);
+      offhand(0.02 + atk * 0.2 - wind * 0.15, 0.12);
       s(B.UAR, 0.3 - wind * 0.4, 0, -0.35);
       s(B.LAR, -0.8);
       weapon(0.7);
@@ -33787,7 +33852,6 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       offhand(lerp3(0.7, 0.02, dr), 0, 0);
       s(B.UAR, lerp3(-0.3, -1.45, dr), lerp3(0, 0.2, dr), -0.3 - dr * 0.4);
       s(B.LAR, lerp3(-0.6, -2, wind));
-      s(B.WEAPON, 0);
     } else if (kind === "bloat") {
       s(B.PELVIS, -0.12 - wind * 0.2 + atk * 0.25, 0, Math.sin(ph) * 0.13 * run);
       s(B.CHEST, 0.05 - wind * 0.35 + atk * 0.65, 0, Math.sin(ph) * 0.1 + shiver);
@@ -33850,7 +33914,7 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       s(B.LAL, -1.2);
       s(B.UAR, 0.75, 0, -0.35);
       s(B.LAR, -0.4);
-      weapon(2.3);
+      weapon(-2.2, 0.4);
       return;
     }
     if (/chop|slam/.test(m) && (wind || atk)) {
@@ -33875,15 +33939,15 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       s(B.LAR, -0.3);
       s(B.UAL, -1.2, -0.3, 0);
       s(B.LAL, -0.7);
-      weapon(1.55, 0, Math.PI / 2);
+      weapon(0.12, lerp3(-0.75 * wind, 2.3, atk), 1.5);
       legs("butcher", 1.3, 0.55, 0.3);
       return;
     }
     s(B.CHEST, 0.4 + Math.sin(t * 1.5) * 0.04, 0.18, Math.sin(st.ph) * 0.1);
     s(B.HEAD, -0.3, -0.15, 0);
-    s(B.UAR, 0.5, 0, -0.3);
+    s(B.UAR, 0.25, 0, -0.42);
     s(B.LAR, -0.25);
-    weapon(2.55);
+    weapon(-2.2, 1);
     s(B.UAL, -0.15 - Math.sin(st.ph) * 0.35 * st.run, 0, 0.4);
     s(B.LAL, -0.55);
   }
@@ -34149,7 +34213,7 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       const jx = e.stun > 0 && !down2 ? Math.sin(g2.t * 70) * 0.03 : 0;
       const back = r.fallen * 0.95 * scale;
       this.stand(e.x + Math.sin(e.a) * back + jx, y, e.z + Math.cos(e.a) * back, e.a, scale, tilt);
-      this.drawHuman(e.kind, r, relic, true, 0);
+      this.drawHuman(e.kind, r, relic, !(e.kind === "butcher" && g2.shots.some((s2) => s2.kind === "axe")), 0);
     }
     // 屍體。px,pz：靠手那一側的位置
     drawCorpse(c, r, px2, py2, pz2, x, y, z, dt, t, opt2 = {}) {
@@ -34157,7 +34221,7 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = leng
       const D = DIMS[c.kind];
       const big = c.kind === "butcher";
       const relic = relicType(c.relic);
-      const S = D.scale * (big ? 0.86 : 0.94) * (relic ? 1.1 : 1);
+      const S = (opt2.scale || 1) * D.scale * (big ? 0.86 : 0.94) * (relic ? 1.1 : 1);
       const seed = c.id % 101;
       const feet = !big && c.kind !== "bloat" && seed % 5 > 2;
       let dx = x - px2, dy = (y - py2) * 0.7, dz = z - pz2;
@@ -34653,13 +34717,14 @@ void main(){
   else if (vT < 1.5) { d = min((1.0 - abs(vP.x)) * vB.x, (1.0 - abs(vP.y)) * vB.y) * 0.5; fill = step(vP.y * 0.5 + 0.5, k); }
   else { float an = abs(atan(vP.x, vP.y)); d = min((1.0 - r) * vB.x * 0.5, (vB.w - an) * r * vB.x * 0.5); fill = step(r, k); }
   if (d < 0.0) discard;
-  float edge = 1.0 - smoothstep(0.05, 0.11, d);
+  float edge = 1.0 - smoothstep(0.09, 0.15, d); float front = vT < 1.5 && vT > 0.5 ? (k - vP.y * 0.5 - 0.5) * vB.y : (k - r) * vB.x * 0.5;
+  front = fill * (1.0 - smoothstep(0.0, 0.5, front));
   float hatch = smoothstep(0.35, 0.6, abs(fract((m.x + m.y) * 1.5) - 0.5) * 2.0);
   float late = smoothstep(0.78, 1.0, k);
-  a = max(edge * 0.95, fill * (0.36 + 0.14 * hatch) + 0.10 + hatch * 0.05);
-  a = mix(a, max(a, 0.72), late * (0.6 + 0.4 * sin(t * 50.0)));
+  a = max(edge * 0.95, fill * (0.50 + 0.10 * hatch) + 0.15 + hatch * 0.06 + front * 0.35);
+  a = mix(a, max(a, 0.90), late);
   a *= smoothstep(0.0, 0.05, k + 0.02);
-  col = mix(vec3(0.60, 0.008, 0.012), vec3(1.0, 0.05, 0.03), max(edge, late));
+  col = mix(vec3(0.50, 0.0, 0.004), vec3(0.95, 0.004, 0.006), max(edge, front)); col = mix(col, vec3(2.4, 0.03, 0.02), late * (0.7 + 0.3 * sin(t * 50.0)));
  } else if (vT < 3.5) {
   float w = 0.05 + 0.22 * (1.0 - k); float e = 1.0 - k; float an = atan(vP.x, vP.y);
   float rr = r + (n(vec2(an * 6.0, vB.w)) - 0.5) * 0.12;
@@ -35179,7 +35244,7 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
         `varying vec2 vUv; uniform float hurt; uniform float flash; uniform float left;
 void main(){ vec2 d = (vUv - vec2(0.5, 0.52)) * vec2(1.05, 1.0); float v = smoothstep(0.34, 0.86, length(d));
  vec3 c = mix(vec3(0.05, 0.05, 0.065), vec3(0.33, 0.0, 0.0), hurt); float a = v * 0.62 + hurt * v * 0.55;
- a = max(a, left * smoothstep(0.62, 0.0, vUv.x) * 0.30);
+ a = max(a, left * smoothstep(0.66, 0.08, vUv.x) * 0.66);
  c = mix(c, vec3(1.0, 0.95, 0.88), flash); a = max(a, flash * 0.55); gl_FragColor = vec4(c, a); }`,
         { hurt: { value: 0 }, flash: { value: 0 }, left: { value: 0 } },
         { transparent: true }
@@ -35296,13 +35361,13 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
     const numbers = new Numbers(scene);
     const fx = new Effects(parts, ground, numbers, actors);
     const post = new Post(renderer);
-    const trail = new Ribbon(scene, 40, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
+    const trail = new Ribbon(scene, 100, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
  float body = smoothstep(0.0, 0.5, v) * smoothstep(1.0, 0.93, v); float brk = smoothstep(age * 1.25 - 0.25, age * 1.25 + 0.15, s);
  float rim = smoothstep(0.80, 0.93, v) * smoothstep(1.0, 0.95, v);
- a = body * brk * vD.z * (0.62 + rim * 0.38) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(2.9, 0.55, 0.05), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
+ a = body * brk * vD.z * (0.40 + rim * 0.55) * k; col = mix(vec3(0.022, 0.018, 0.02), vec3(2.9, 0.55, 0.05), max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
     const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
- a = (ed * 0.8 + chev * 0.30 + 0.07) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
+ a = (ed * 0.42 + chev * 0.17 + 0.03) * vD.z; col = mix(vec3(0.03, 0.02, 0.02), vec3(1.5, 0.30, 0.03), 0.72);`, 5);
     const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(3.0, 0.62, 0.07); add = 0.72;`, 13);
     const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
     const tmpV = new Vector3();
@@ -35310,7 +35375,8 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
     const pts = new Float32Array(MAXPTS * 3);
     const heat3 = [0, 0, 0];
     const hist = [];
-    for (let i = 0; i < 22; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 });
+    for (let i = 0; i < 96; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 });
+    const lastArc = { on: false, px: 0, pz: 0, ang: 0, r0: 0, r1: 0, y0: 0, y1: 0, x0: 0, z0: 0, x1: 0, z1: 0 };
     let histHead = 0;
     let histLive = 0;
     let heat = 0;
@@ -35341,7 +35407,7 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
       renderer.setSize(cur.w, cur.h);
       camera.aspect = cur.w / cur.h;
       const tan = Math.tan(FOV * Math.PI / 360);
-      const wide = camera.aspect > 1.2 ? 18.4 : 12.5;
+      const wide = camera.aspect > 1.2 ? 21 : 13.5;
       cur.dist = Math.max(wide / 2 / (tan * camera.aspect), 13.6);
       numbers.resize(cur.w, cur.h);
       post.size(Math.round(cur.w * pr), Math.round(cur.h * pr), SETTINGS[q].bloom);
@@ -35489,29 +35555,49 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
       for (const s2 of hist) s2.t += dt;
       const act = g2.player.act;
       const fast = (c.speed || 0) > 8.5 && act !== "idle" && act !== "run";
+      const L = lastArc;
       if (fast && N > 2 && dt > 0) {
-        const a = c.nodes[N - 1], m = c.nodes[Math.max(1, Math.floor(N * 0.42))];
-        let dx = a.x - m.x, dy = a.y - m.y, dz = a.z - m.z;
-        const l = Math.hypot(dx, dy, dz) || 1;
-        dx /= l;
-        dy /= l;
-        dz /= l;
-        const s2 = hist[histHead];
-        histHead = (histHead + 1) % hist.length;
-        histLive = Math.min(hist.length, histLive + 1);
-        s2.t = 0;
-        s2.x0 = m.x;
-        s2.y0 = Math.max(0.1, m.y);
-        s2.z0 = m.z;
-        s2.x1 = a.x + dx * 0.55;
-        s2.y1 = Math.max(0.12, a.y + dy * 0.55);
-        s2.z1 = a.z + dz * 0.55;
-      } else if (!fast && histLive && hist[(histHead + hist.length - 1) % hist.length].t > 0.3) histLive = 0;
+        const p = g2.player;
+        const e = c.nodes[N - 1], m = c.nodes[Math.max(1, Math.floor(N * 0.58))];
+        const dx = e.x - p.x, dz = e.z - p.z;
+        const r1 = Math.hypot(dx, dz) + 0.5, r0 = Math.hypot(m.x - p.x, m.z - p.z);
+        const ang = Math.atan2(dx, dz);
+        const k1 = 1 + 0.5 / Math.max(0.3, r1);
+        const now = { x0: m.x, z0: m.z, x1: p.x + dx * k1, z1: p.z + dz * k1, y0: Math.max(0.1, m.y), y1: Math.max(0.12, e.y) };
+        let d = L.on ? angDiff(ang, L.ang) : 0;
+        if (act === "sweep" && Math.abs(d) > 1.2 && Math.sign(d) === p.side) d -= p.side * Math.PI * 2;
+        const polar = act === "sweep" && Math.abs(d) < 3.6;
+        const steps = L.on ? clamp3(polar ? Math.ceil(Math.abs(d) / 0.09) : 3, 1, 42) : 1;
+        for (let i = 1; i <= steps; i++) {
+          const k = i / steps;
+          const s2 = hist[histHead];
+          histHead = (histHead + 1) % hist.length;
+          histLive = Math.min(hist.length, histLive + 1);
+          s2.t = L.on ? dt * (1 - k) : 0;
+          if (polar && L.on) {
+            const a = L.ang + d * k, cx = L.px + (p.x - L.px) * k, cz = L.pz + (p.z - L.pz) * k;
+            const q0 = L.r0 + (r0 - L.r0) * k, q1 = L.r1 + (r1 - L.r1) * k;
+            s2.x0 = cx + Math.sin(a) * q0;
+            s2.z0 = cz + Math.cos(a) * q0;
+            s2.x1 = cx + Math.sin(a) * q1;
+            s2.z1 = cz + Math.cos(a) * q1;
+          } else {
+            const f = L.on ? k : 1;
+            for (const key of ["x0", "z0", "x1", "z1"]) s2[key] = L.on ? L[key] + (now[key] - L[key]) * f : now[key];
+          }
+          s2.y0 = L.on ? L.y0 + (now.y0 - L.y0) * k : now.y0;
+          s2.y1 = L.on ? L.y1 + (now.y1 - L.y1) * k : now.y1;
+        }
+        Object.assign(L, now, { on: true, px: p.x, pz: p.z, ang, r0, r1 });
+      } else if (!fast) {
+        L.on = false;
+        if (histLive && hist[(histHead + hist.length - 1) % hist.length].t > 0.3) histLive = 0;
+      }
       const DUR = 0.26;
       for (let i = 0; i < histLive; i++) {
         const s2 = hist[(histHead - histLive + i + hist.length * 2) % hist.length];
         if (s2.t > DUR) continue;
-        trail.push(s2.x0, s2.y0, s2.z0, s2.x1, s2.y1, s2.z1, i, 1 - s2.t / DUR);
+        trail.push(s2.x0, s2.y0, s2.z0, s2.x1, s2.y1, s2.z1, i * 0.2, 1 - s2.t / DUR);
       }
     }
     function drawPreview(g2) {
@@ -35576,7 +35662,7 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
       const dx = c.x - r.sx, dz = c.z - r.sz, d = Math.hypot(dx, dz);
       if (d < 0.34) return;
       if (d < 3) {
-        const k = 0.1 + 0.34 * r.bleed;
+        const k = 0.17 + 0.42 * r.bleed;
         ground.smear(c.x - dx * 0.5, c.z - dz * 0.5, Math.atan2(dx, dz), d + 1, width * (0.8 + 0.5 * Math.random()), k);
         if (Math.random() < 0.07) ground.splat(c.x, c.z, Math.random() * 6.28, 0.5 + Math.random() * 0.7, 0.5 * r.bleed);
         if (Math.random() < 0.1) ground.crackLine(c.x, c.z, Math.atan2(dx, dz), d + 0.9, 0.5, 0.22);
@@ -35657,6 +35743,7 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
         if (!glow.n) glowAlong(n2, 0.32 * fx.yank, fx.yank * 0.9, fx.yank * 0.9);
       }
       fx.ambient(g2, dt, N);
+      arena.occlude(g2, dt);
       fx.update(dt, gfx);
       gameCamera(g2, dt, opt2.shake ?? 1);
     }
@@ -35674,28 +35761,28 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
       M[10] = c;
     }
     const TITLE = [
-      { kind: "bone", d: 4.6 },
-      { kind: "spear", d: 6.4 },
-      { kind: "bloat", d: 8.6 },
-      { kind: "bone", d: 10.8 },
-      { kind: "shield", d: 13 },
-      { kind: "archer", d: 15.4 }
+      { kind: "bone", d: 4.4 },
+      { kind: "archer", d: 7.6 },
+      { kind: "bloat", d: 11 },
+      { kind: "bone", d: 14.4 },
+      { kind: "spear", d: 17.6 },
+      { kind: "shield", d: 21 }
     ];
     const titleNodes = [];
     for (let i = 0; i < 24; i++) titleNodes.push({ x: 0, y: 0, z: 0 });
     function titlePoint(d, t) {
       const sway = Math.sin(d * 0.55 - t * 0.5) * 0.1;
-      return [3.1 - d * 0.42 - Math.sin(d * 0.24) * 1.5 + sway, 1.2 - d * 1.02];
+      return [2.5 - d * 0.6 - Math.sin(d * 0.17) * 1.2 + sway, 3.4 - d * 0.66 + Math.cos(d * 0.26) * 0.8];
     }
     function drawTitleScene(dt) {
       titleT += dt;
       const t = titleT;
       const A = actors;
-      const S = 1.9;
-      A.drawTitle(t, dt, { x: 4.05, z: 2.1 }, S, 0.62);
+      const S = 2.25;
+      A.drawTitle(t, dt, { x: 4.3, z: 2.2 }, S, 0.75);
       const h = A.hand;
       for (let i = 1; i < titleNodes.length; i++) {
-        const d = i * 0.75;
+        const d = i * 1;
         const [x, z] = titlePoint(d, t);
         const n3 = titleNodes[i];
         const k = Math.min(1, d / 2.6);
@@ -35712,15 +35799,15 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
         const o = TITLE[i];
         const [x, z] = titlePoint(o.d, t), [x0, z0] = titlePoint(o.d - 0.8, t);
         const c = { id: i * 3 + 1, kind: o.kind, a: 0, shield: true, hp: 1, hpMax: 1, relic: null };
-        A.drawCorpse(c, A.titleRecs[i], x0, 0.1, z0, x, 0.1, z, dt, t, {});
+        A.drawCorpse(c, A.titleRecs[i], x0, 0.1, z0, x, 0.1, z, dt, t, { scale: 1.75 });
       }
       fx.update(dt, gfx);
       camera.up.set(0, 1, 0);
       const wide = camera.aspect > 1.2;
       const dx = Math.sin(t * 0.13) * 0.28, dy = Math.sin(t * 0.17) * 0.1;
       if (wide) {
-        camera.position.set(0.9 + dx, 1.25 + dy, 10.4);
-        tmpV.set(0.55 + dx * 0.4, 2.5, 0);
+        camera.position.set(0.9 + dx, 3.5 + dy, 11.6);
+        tmpV.set(0.55 + dx * 0.4, 2.1, 0);
       } else {
         camera.position.set(3.6 + dx, 1.5 + dy, 15.5);
         tmpV.set(2.4, 3.6, 0);
@@ -35737,6 +35824,10 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
       if (menu2 !== wasMenu) {
         cur.ready = false;
         wasMenu = menu2;
+        SUN.copy(menu2 ? SUN_TITLE : SUN_FIELD);
+        renderer.toneMappingExposure = menu2 ? 0.84 : 1.06;
+        actors.fig.uni.uFill.value = menu2 ? 0.3 : 0.9;
+        sun.shadow.normalBias = menu2 ? 0.09 : 0.03;
         histLive = 0;
         if (menu2) {
           game = null;

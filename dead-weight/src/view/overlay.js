@@ -46,13 +46,14 @@ void main(){
   else if (vT < 1.5) { d = min((1.0 - abs(vP.x)) * vB.x, (1.0 - abs(vP.y)) * vB.y) * 0.5; fill = step(vP.y * 0.5 + 0.5, k); }
   else { float an = abs(atan(vP.x, vP.y)); d = min((1.0 - r) * vB.x * 0.5, (vB.w - an) * r * vB.x * 0.5); fill = step(r, k); }
   if (d < 0.0) discard;
-  float edge = 1.0 - smoothstep(0.05, 0.11, d);
+  float edge = 1.0 - smoothstep(0.09, 0.15, d); float front = vT < 1.5 && vT > 0.5 ? (k - vP.y * 0.5 - 0.5) * vB.y : (k - r) * vB.x * 0.5;
+  front = fill * (1.0 - smoothstep(0.0, 0.5, front));
   float hatch = smoothstep(0.35, 0.6, abs(fract((m.x + m.y) * 1.5) - 0.5) * 2.0);
   float late = smoothstep(0.78, 1.0, k);
-  a = max(edge * 0.95, fill * (0.36 + 0.14 * hatch) + 0.10 + hatch * 0.05);
-  a = mix(a, max(a, 0.72), late * (0.6 + 0.4 * sin(t * 50.0)));
+  a = max(edge * 0.95, fill * (0.50 + 0.10 * hatch) + 0.15 + hatch * 0.06 + front * 0.35);
+  a = mix(a, max(a, 0.90), late);
   a *= smoothstep(0.0, 0.05, k + 0.02);
-  col = mix(vec3(0.60, 0.008, 0.012), vec3(1.0, 0.05, 0.03), max(edge, late));
+  col = mix(vec3(0.50, 0.0, 0.004), vec3(0.95, 0.004, 0.006), max(edge, front)); col = mix(col, vec3(2.4, 0.03, 0.02), late * (0.7 + 0.3 * sin(t * 50.0)));
  } else if (vT < 3.5) {
   float w = 0.05 + 0.22 * (1.0 - k); float e = 1.0 - k; float an = atan(vP.x, vP.y);
   float rr = r + (n(vec2(an * 6.0, vB.w)) - 0.5) * 0.12;

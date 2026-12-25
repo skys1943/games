@@ -3,7 +3,7 @@ const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
 const PICK = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 };
 const STICK = 52; // 搖桿推到底的像素
 const DRAG = 16; // 拖超過這個距離才算指定方向
-const HOLD = 60; // 按住這麼久還沒拖，就當成自動瞄準開打（毫秒）
+const HOLD = 100; // 按住這麼久還沒拖，就當成自動瞄準開打（毫秒）
 const DEAD = 0.22; // 手把死區
 
 const unit = (x, z) => {

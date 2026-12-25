@@ -72,6 +72,7 @@ async function main() {
     input,
     data: { GEAR, KINDS, RELICS },
     gesture: () => audio.unlock(),
+    sound: (type) => audio.event({ type }, g),
     start: () => start(),
     restart: () => start(),
     resume,
@@ -160,6 +161,7 @@ async function main() {
   function setState(next) {
     state = next;
     input.setPlaying(next === 'play');
+    audio.pause(next === 'pause');
     acc = 0;
   }
   function start(opts = {}) {
@@ -190,11 +192,9 @@ async function main() {
     resumeTo = state;
     setState('pause');
     ui.screens.show('pause');
-    audio.mute(true);
   }
   function resume() {
     if (state !== 'pause' || document.body.classList.contains('portrait')) return;
-    audio.mute(false);
     setState(resumeTo);
     ui.screens.show(null);
   }

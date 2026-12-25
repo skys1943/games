@@ -111,7 +111,7 @@ export function updateEnemies(g, dt) {
     else if (e.stun > 0) updateStunned(g, e, dt)
     else think(g, e, dt)
     if (!e.held) { e.x += e.vx * dt; e.z += e.vz * dt }
-    if (e.act !== 'spawn') collideWorld(g, e, e.r)
+    if (e.act !== 'spawn' && !e.held) collideWorld(g, e, e.r, 0.3)
   }
   separate(g)
 }
@@ -126,6 +126,7 @@ function updateHeld(g, e, dt) {
     e.vz = (nz - e.z) / dt
     e.x = nx
     e.z = nz
+    e.y = Math.max(0, c.y - 0.6) // 跟著屍體離地
   }
   if (c && e.held.t > 0) return
   const sp = Math.hypot(e.vx, e.vz), k = sp > 7 ? 7 / sp : 1
@@ -147,7 +148,8 @@ function updateStunned(g, e, dt) {
   e.vx *= k
   e.vz *= k
   if (e.y < 0) e.y = Math.min(0, e.y + dt * 3)
-  if (e.stun <= 0) { e.stun = 0; e.down = 0; e.move = null; setAct(e, 'walk', 0); e.cd = Math.max(e.cd, 0.25) }
+  else if (e.y > 0) e.y = Math.max(0, e.y - dt * 9)
+  if (e.stun <= 0) { e.stun = 0; e.down = 0; e.y = Math.min(0, e.y); e.move = null; setAct(e, 'walk', 0); e.cd = Math.max(e.cd, 0.25) }
 }
 
 /** 被打飛的人撞倒其他人 */
@@ -321,7 +323,7 @@ function separate(g) {
     if (g.chain.move || isBoss(e) || e.y < -0.5) continue
     for (const c of g.corpses) shove(e, c.x, c.z, 0.4 + e.r, 0.25)
   }
-  for (const e of list) if (e.act !== 'spawn') collideWorld(g, e, e.r)
+  for (const e of list) if (e.act !== 'spawn') collideWorld(g, e, e.r, 0.3)
   collideWorld(g, p, PLAYER.r)
 }
 
