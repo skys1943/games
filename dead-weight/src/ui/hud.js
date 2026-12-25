@@ -249,8 +249,10 @@ export function createHud(root, api) {
     if (zoneT > 0) return;
     zoneT = 0.5;
     zones = [...root.querySelectorAll('#life, #row, #wave, #corner, #boss, #lesson, #worn, #exit, #touch .act')]
-      .map((e) => e.getBoundingClientRect())
-      .filter((r) => r.width);
+      .map((e) => [e.getBoundingClientRect(), e.classList.contains('act') ? 8 : 0])
+      .filter(([r]) => r.width)
+      // 戰鬥按鈕會脈動放大，範圍留寬一點
+      .map(([r, m]) => ({ left: r.left - m, top: r.top - m, right: r.right + m, bottom: r.bottom + m, width: r.width + m * 2, height: r.height + m * 2 }));
   }
   function tag(id, cls, html) {
     let t = tags.get(id);

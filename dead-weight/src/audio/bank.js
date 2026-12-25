@@ -1,69 +1,7 @@
 // 音色庫：每個名字對應一段事先算好的波形。遊戲中只播放緩衝，手機負擔低。
 import { SR, rng, buf, noise, filter, decay, shape, sweep, modes, add, drive, finish, sustained } from './dsp.js';
-
-const gauss = (f, c, w) => Math.exp(-(((f - c) / w) ** 2));
-
-// 單一鐵環：不成倍數的高頻模態
-function link(r, size = 1) {
-  const f = (1500 + r() * 1300) / size;
-  return [1, 1.47, 2.09, 2.56, 3.31, 4.2].map((m, i) => [
-    f * m * (0.97 + r() * 0.06), (0.4 + r() * 0.6) / (1 + i * 0.35), (0.028 + r() * 0.06) * size / (1 + i * 0.25),
-  ]);
-}
-
-function clinks(sec, count, r, { size = 1, front = 1.6, loud = 0.5 } = {}) {
-  const b = buf(sec);
-  for (let i = 0; i < count; i++) {
-    const at = (r() ** front) * sec * 0.82;
-    modes(b, at, (loud + r() * (1 - loud)) * (1 - (at / sec) * 0.7), link(r, size * (0.8 + r() * 0.5)), r);
-  }
-  return b;
-}
-
-function crack(r, count, sec) {
-  const b = buf(sec);
-  for (let i = 0; i < count; i++) {
-    const at = (r() ** 2) * sec * 0.5;
-    const f = 600 + r() * 2000;
-    modes(b, at, 0.4 + r() * 0.6, [[f, 1, 0.007], [f * 1.7, 0.7, 0.005], [f * 2.6, 0.4, 0.003]], r);
-    add(b, decay(noise(0.012, r), 0, 0.0025), 0.7, at);
-  }
-  return filter(b, 'hp', 260);
-}
-
-// 不規則顆粒：布、肉、碎石
-function grains(sec, r, rate, lenS) {
-  const env = buf(sec);
-  let v = 0;
-  const k = Math.exp(-1 / (lenS * SR));
-  for (let i = 0; i < env.length; i++) {
-    if (r() < rate / SR) v = Math.min(1.4, v + 0.3 + r() * 0.8);
-    v *= k;
-    env[i] = v;
-  }
-  return env;
-}
-function granular(sec, r, rate, lenS) {
-  const env = grains(sec, r, rate, lenS);
-  const b = noise(sec, r);
-  for (let i = 0; i < b.length; i++) b[i] *= env[i];
-  return b;
-}
-
-// 喉嚨：不穩的低頻脈衝串經過母音共鳴
-function throat(sec, r, pitch, forms, rough) {
-  const src = buf(sec);
-  let ph = 0, wob = 0;
-  for (let i = 0; i < src.length; i++) {
-    if ((i & 63) === 0) wob = wob * 0.9 + (r() - 0.5) * rough;
-    ph += (pitch(i / src.length) * (1 + wob)) / SR;
-    if (ph >= 1) ph -= 1;
-    src[i] = (1 - ph) ** 5 - 0.166 + (r() - 0.5) * 0.25 * (1 - ph);
-  }
-  const out = buf(sec);
-  for (const [f, q, g] of forms) add(out, filter(src.slice(), 'bp', f, q), g);
-  return drive(out, 2.5);
-}
+import { gauss, link, clinks, crack, granular, throat } from './parts.js';
+import { worldOne, worldLoops } from './bank-world.js';
 
 const BELL = [[0.5, 0.7, 1.6], [1, 0.8, 1.2], [1.19, 0.65, 0.95], [1.5, 0.35, 0.7], [2, 0.75, 0.6], [2.52, 0.3, 0.35], [3.01, 0.26, 0.28], [4.1, 0.2, 0.2], [5.43, 0.13, 0.12]];
 
@@ -232,9 +170,11 @@ const loops = {
 };
 
 /** 循環音色的原始音高，供換算播放速度。 */
-export const BASE = { pluck: 73.5, cello: 73.5, strings: 294, choir: 147, brass: 110, bell: 220, anvil: 587, taiko: 55, tom: 108 };
-export const LOOPS = new Set(Object.keys(loops));
-export const NAMES = [...Object.keys(one), ...Object.keys(loops)];
+export const BASE = { pluck: 73.5, cello: 73.5, strings: 294, choir: 147, brass: 110, bell: 220, anvil: 587, taiko: 55, tom: 108, dent: 147, drip: 1176, chime: 588, gold: 294, strain: 294 };
+export const LOOPS = new Set([...Object.keys(loops), ...Object.keys(worldLoops)]);
+// 新音色一律接在後面：亂數種子跟順序有關，插隊會改掉舊音色
+export const NAMES = [...Object.keys(one), ...Object.keys(loops), ...Object.keys(worldOne), ...Object.keys(worldLoops)];
+const recipes = { ...one, ...loops, ...worldOne, ...worldLoops };
 
 const cache = new Map();
 /** 取得（必要時才計算）某個音色。 */
@@ -242,7 +182,7 @@ export function sample(name) {
   let b = cache.get(name);
   if (!b) {
     const isLoop = LOOPS.has(name);
-    const make = isLoop ? loops[name] : one[name];
+    const make = recipes[name];
     if (!make) throw new Error('沒有這個音色：' + name);
     b = finish(make(rng(977 + NAMES.indexOf(name) * 7919)), 0.9, isLoop);
     cache.set(name, b);

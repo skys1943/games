@@ -4,6 +4,7 @@ import { MINE, TAIL_COLOR, tailKind, SUN, SUN_TITLE, FOG, clamp, angDiff, relicT
 import { Ground } from './ground.js';
 import { Arena, makeForeground } from './arena.js';
 import { Actors } from './actors.js';
+import { SHADE } from './figures.js';
 import { Links } from './links.js';
 import { Particles, makeAsh, CELL } from './particles.js';
 import { GroundFx, Ribbon, Beams, Numbers, G } from './overlay.js';
@@ -496,6 +497,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     hemi.groundColor.set(L.bounce);
     hemi.intensity = L.hemi;
     sun.shadow.intensity = L.shade ?? 0.92; // 影子濃度，暗場景放淡
+    SHADE.value = 0.66 * (L.shade ?? 0.92);
     actors.foeGain = L.foe ?? 1;
     scene.fog.color.set(L.fog);
     scene.background.set(L.fog);

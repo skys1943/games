@@ -58,6 +58,15 @@ test('滿蓄一瞬放開算順勢，每一種都一樣', () => {
   }
 })
 
+test('骨兵：掄圓碰到正面的盾一樣會被彈回，想破盾要換人', () => {
+  const g = arena('bone')
+  charge(g, 60)
+  const e = put(g, 'shield', 0, 3.4)
+  const ev = run(g, 40, DOWN)
+  assert.equal(of(ev, 'block').length, 1)
+  assert.equal(lost(e), 0)
+})
+
 test('槍兵：人衝出 4～7 公尺，直線貫穿，破盾', () => {
   const g = arena('spear')
   const z = g.player.z

@@ -179,7 +179,8 @@ function specialAim(g) {
   const near = (x, z, r) => g.enemies.filter((e) => Math.hypot(e.x - x, e.z - z) < r + e.r).length
   let best = { n: 0, a: p.aim, ar: 1 }
   const boss = g.enemies.find((e) => e.kind === 'butcher')
-  if (kind === 'bone' || kind === 'butcher') best.n = near(p.x, p.z, kind === 'bone' ? len : 30)
+  if (kind === 'bone') best.n = g.enemies.some((e) => e.shield && range(e, p) < len + 1) ? 0 : near(p.x, p.z, len) // 骨兵掄圓會被盾彈回
+  else if (kind === 'butcher') best.n = near(p.x, p.z, 30)
   else if (kind === 'fire') best.n = near(p.x, p.z, 4.6)
   else for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2

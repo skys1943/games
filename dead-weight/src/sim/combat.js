@@ -159,7 +159,7 @@ export function strikeChain(g, strike) {
       e.shield = false
       emit(g, 'shieldBreak', e.x, e.z, { id: e.id })
     }
-    if (!yank && !strike.special && !tail.noBounce && shieldBlocks(g, e)) {
+    if (!yank && !tail.noBounce && shieldBlocks(g, e)) {
       emit(g, 'block', e.x, e.z, { id: e.id })
       strike.blocked = true
       continue

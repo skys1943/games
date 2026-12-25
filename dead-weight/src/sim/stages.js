@@ -110,7 +110,7 @@ export const STAGES = {
   // 前兩波讓你把鏈子掛滿，再打砍鏈人；兩具吊著的是被砍斷後的補給
   block: {
     id: 'block', index: 3, name: '斬首台', sub: '他一次只砍一個。鏈子也算一個。', tip: '斧頭高舉就把鏈子收走；他劈空卡住時全力打', theme: 'block', hw: 17, hh: 12, spawn: { x: 0, z: 7 },
-    gates: [{ x: 0 }], next: [null], boss: { kind: 'butcher', hp: 0.8, dmg: 0.55 }, mirror: true,
+    gates: [{ x: 0 }], next: [null], boss: { kind: 'butcher', hp: 0.75, dmg: 0.5 }, mirror: true,
     props: [pillar(-11.8, -6.4), pillar(11.8, -6.4), gibbet(-9, 3.6, 'spear'), gibbet(9, 3.6, 'shield'), stump(-5.6, -9, 0.6), stump(12.6, 8.4, 0.2)],
     hazards: [], bodies: ['spear', 'shield'],
     risk: '砍鏈人在等你。',

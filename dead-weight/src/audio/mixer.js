@@ -174,7 +174,7 @@ export function createMixer(ctx) {
   }
 
   return {
-    ctx, gain, play, spot, sweep, dropped, duckMusic, buffer, sfx, music, musicSend,
+    ctx, gain, play, spot, sweep, dropped, duckMusic, buffer, sfx, sfxSend, music, musicSend,
     setVolumes(v) { Object.assign(vol, v); apply(); },
     mute(b) { muted = b; apply(); },
     muffle(on) {

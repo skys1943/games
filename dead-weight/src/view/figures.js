@@ -45,9 +45,10 @@ export function mulTR(out, o, p, po, tx, ty, tz, rx, ry, rz) {
   }
 }
 
+export const SHADE = { value: 0.62 }; // 低畫質壓平影子的濃度，跟著場景走
 export function planarShadowMaterial(vertexHead, positionCode, uniforms) {
   return new THREE.ShaderMaterial({
-    uniforms: { uSun: { value: null }, ...uniforms },
+    uniforms: { uSun: { value: null }, uShade: SHADE, ...uniforms },
     vertexShader: `${vertexHead}
 uniform vec3 uSun;
 void main(){
@@ -57,7 +58,7 @@ void main(){
   p.y = 0.03;
   gl_Position = projectionMatrix * viewMatrix * p;
 }`,
-    fragmentShader: 'void main(){ gl_FragColor = vec4(0.05, 0.05, 0.07, 0.62); }',
+    fragmentShader: 'uniform float uShade; void main(){ gl_FragColor = vec4(0.05, 0.05, 0.07, uShade); }',
     transparent: true, depthWrite: false,
     stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp,
     side: THREE.DoubleSide,
