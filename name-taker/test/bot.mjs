@@ -14,12 +14,12 @@ const inShape = (w, x, z, m) => {
 }
 function rng(seed) { let s = seed | 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 const ups = (g) => g.enemies.filter((e) => e.act !== 'kneel')
-const PREF = { bolt: ['fork', 'rod', 'orb', 'beam'], dash: ['hilt', 'echo', 'boots', 'hook'], rain: ['wave', 'crown', 'cloak'], raise: ['mask', 'giant', 'leash', 'rod'], mash: [], mix: [],
-  thunder: ['fork', 'rod', 'beam', 'orb', 'frost', 'wave'], fire: ['cloak', 'boots', 'wave', 'crown', 'hilt', 'echo'], thrall: ['mask', 'giant', 'rod', 'leash', 'decoy', 'crown'] }
+const PREF = { bolt: ['fork', 'rod', 'orb', 'beam', 'nail'], dash: ['hilt', 'echo', 'boots', 'hook', 'moon'], rain: ['wave', 'crown', 'cloak', 'coal'], raise: ['mask', 'giant', 'leash', 'rod', 'bind'], mash: [], mix: [],
+  thunder: ['fork', 'rod', 'beam', 'orb', 'tongue', 'frost', 'nail', 'wave'], fire: ['cloak', 'boots', 'moon', 'wave', 'crown', 'loop', 'coal', 'hilt', 'echo'], thrall: ['mask', 'giant', 'rod', 'bind', 'leash', 'pall', 'decoy', 'margin', 'crown'] }
 /** 直接從後面開始打時，照平常的掉落與喜好給 n 件裝備 */
 export function kit(seed, kind = 'mix', n = 5) {
   const g = createGame({ seed: seed * 31 + 5 }), r = rng(seed * 101 + 3), own = g.player.relics
-  for (let i = 0; i < n; i++) { g.wave = i + 1; const L = pickLoot(g, null); if (L.length) own.push(pickRelic(kind, own, L, r)) }
+  for (let i = 0; i < n; i++) { g.wave = i + 1; if (i === 5) g.player.names.push('toll'); const L = pickLoot(g, null); if (L.length) own.push(pickRelic(kind, own, L, r)) }
   return [...own]
 }
 /** 門的喜好：打法想要的那一招優先，血少時想補血 */
@@ -85,6 +85,7 @@ function move(g, m, react, keep) {
     if (A.pits.length && inPit(g, x, z, -0.4)) c += 9
     for (const r of g.rains) if (r.hostile && r.t > react && hyp(r.x - x, r.z - z) < r.r + 0.5) c += 16
     for (const k of g.inks) if (hyp(k.x - x, k.z - z) < k.r) c += 1.2
+    for (const k of g.coals) if (hyp(k.x - x, k.z - z) < 1) { c -= 4; break } // 火種順路就踩
     if (tide) { let q = 99; for (const k of g.tide.pages) q = Math.min(q, hyp(k.x - x, k.z - z) - k.r + 0.3); if (q > 0) c += 8 + q * 6 }
     return c
   }
@@ -161,7 +162,7 @@ export function makeBot(kind, seed = 1) {
     if (kind === 'raise') { if (cd.raise.t <= 0 && nd < 9) { aim(cmd, { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }); cmd.raise = true } return cmd }
 
     // ── 會玩的：依場合 ──
-    aim(cmd, near)
+    aim(cmd, near); const own = (q) => p.relics.includes(q)
     if (boss && boss.copying > 0.2 && m.brk) { // 舉筆：斬過去打斷
       const d = hyp(boss.x - p.x, boss.z - p.z)
       if (d < 7 && (cd.dash.t <= 0 || cd.dash.again > 0)) { aim(cmd, boss); cmd.dash = true }
@@ -169,8 +170,11 @@ export function makeBot(kind, seed = 1) {
     }
     for (const k of ['name', 'name2']) if (cd[k].id === 'edict') {
       const c = cd[k], hits = (q) => E.filter((e) => hyp(e.x - q.x, e.z - q.z) < 1.9 + e.r).length
-      if (c.again > 0) { if (g.glyphs.length > 5 && g.glyphs.reduce((a, q) => a + (hits(q) ? 1 : 0), 0) >= 4) { cmd[k] = true; return cmd } }
-      else if (c.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 7).length >= 5 || (boss && nd < 6))) { cmd[k] = true; return cmd }
+      if (c.again > 0 && own('loop')) { // 圈赦筆：繞一圈回到起點再按
+        const s = p.write.pts[0], d = hyp(s.x - p.x, s.z - p.z); if (p.write.n >= 10 && d < 1.7) { cmd[k] = true; return cmd }
+        if (!cmd.roll) { const o = m.ring, a = Math.atan2(p.x - o.x, p.z - o.z), q = hyp(p.x - o.x, p.z - o.z) - 2.7, x = Math.cos(a) - Math.sin(a) * q, z = -Math.sin(a) - Math.cos(a) * q, l = hyp(x, z) || 1; cmd.mx = x / l; cmd.mz = z / l }
+      } else if (c.again > 0) { if (g.glyphs.length > 5 && g.glyphs.reduce((a, q) => a + (hits(q) ? 1 : 0), 0) >= 4) { cmd[k] = true; return cmd } }
+      else if (c.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 7).length >= 5 || (boss && nd < 6))) { const d = nd || 1; m.ring = { x: p.x + ((near.x - p.x) / d) * 2.7, z: p.z + ((near.z - p.z) / d) * 2.7 }; cmd[k] = true; return cmd }
     }
     if (cd.name.id === 'toll' && cd.name.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 6).length >= 5 || (boss && (boss.dome > 0 || boss.stun > 0 || g.tomb === 2) && hyp(boss.x - p.x, boss.z - p.z) < 6) || (g.phase === 'finale' && nd < 3))) { cmd.name = true; return cmd }
     if (boss && boss.dome > 0.5) {
@@ -180,7 +184,7 @@ export function makeBot(kind, seed = 1) {
     }
     m.think -= 1 / 60; if (m.think > 0) return cmd
     const act = (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait + r() * 0.12; return cmd }
-    const c = cluster(E, 3), close = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 4.5).length, own = (q) => p.relics.includes(q)
+    const c = cluster(E, 3), close = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 4.5).length
     const sh = E.find((e) => e.shieldUp && hyp(e.x - p.x, e.z - p.z) < 6)
     if (cd.dash.again > 0 && cd.dash.again < 0.95) { const back = E.filter((e) => segDist(e.x, e.z, p.x, p.z, p.home.x, p.home.z) < 1.6).length; if (back >= 1 || own('boots')) return act('dash', near) }
     if (cof && kind !== 'mash') { // 棺先拆：斬得到就斬，不然落火
@@ -195,6 +199,7 @@ export function makeBot(kind, seed = 1) {
         if (E.filter((e) => segDist(e.x, e.z, q.x, q.z, q.x + (dx / d) * 4, q.z + (dz / d) * 4) < 1.2 + e.r).length >= 3) return act('dash', q)
       }
     }
+    if (cd.bolt.n > 0 && !wet(g, p)) { const b = g.bells.find((q) => q.stay && q.left > 0 && q.t > q.next && hyp(q.x - p.x, q.z - p.z) < 11 && (E.filter((e) => hyp(e.x - q.x, e.z - q.z) < 5).length >= 3 || (boss && hyp(boss.x - q.x, boss.z - q.z) < 6))); if (b) return act('bolt', b) } // 對留著的鐘補招
     if (own('leash') && cd.raise.again > 0 && cd.raise.again < 5.6 && c.n >= 3 && hyp(c.e.x - p.x, c.e.z - p.z) < 13) return act('raise', c.e)
     if (own('beam') && !wet(g, p) && cd.bolt.n === cd.bolt.max && nd < 11 && nd > 2.5 && (boss || E.length >= 6)) { m.hold = 32; return cmd }
     // 打自己的亡僕

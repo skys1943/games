@@ -42,10 +42,11 @@ export function createEngine(ctx, { seed = 1, missing } = {}) {
       }
       tick();
     },
-    scene(name) {
+    scene(name, g) {
       scene = name;
+      if (g?.tomb) tomb = g.tomb;
       if (name !== 'boss') music.phase = 1;
-      music.play(name === 'boss' && tomb === 2 ? 'scribe' : name);
+      music.play(songFor(name, { tomb }));
       music.tick();
     },
     pause(on) {

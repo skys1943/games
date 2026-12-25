@@ -61,7 +61,7 @@ export function stepEnemies(g) {
     if (!e.elite && inPit(g, e.x, e.z, hyp(e.kx, e.kz) > 0.5 ? 0.08 - e.r : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
     if (e.downT > 0) { e.downT -= STEP; if (e.downT <= 0) e.shieldUp = true }
     if (e.stun > 0) { e.y = 0; e.stun = Math.max(0, e.stun - STEP); if (e.act !== 'stun') setAct(e, 'stun', e.stun); if (e.stun <= 0) { setAct(e, 'walk', 0); e.cool = 0.4 } confine(g, e, e.r); continue }
-    if (e.frozen > 0 && e.act !== 'spawn') { e.y = 0; confine(g, e, e.r); continue } // 凍住：倒數與碎裂在 gear.js
+    if ((e.frozen > 0 || e.nail > 0) && e.act !== 'spawn') { e.y = 0; confine(g, e, e.r); continue } // 凍住（gear.js）或被釘住（gear2.js）：不動也不出手
     const T = targetOf(g, e), d = dist(e, T), want = angTo(e, T), way = steer(g, e, T, e.r), round = way !== T
     if (e.act === 'spawn' || e.act === 'hurt' || e.act === 'recover') { if (e.act !== 'spawn') e.a = turn(e.a, want, K.turn * 0.5 * STEP); if (e.actT >= e.actDur) setAct(e, 'walk', 0) }
     else if (e.act === 'windup') windup(g, e, K, T)

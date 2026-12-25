@@ -3,7 +3,7 @@ import { rng } from './dsp.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const semi = (n) => 2 ** (n / 12);
-const HEAVY = { crawler: 0.8, ghoul: 1.1, shield: 1.8, caster: 1, bellking: 5, inkling: 0.8, binder: 1, scribe: 5 };
+const HEAVY = { crawler: 0.8, ghoul: 1.1, shield: 1.8, caster: 1, bellking: 5, statue: 2.4, thief: 0.8, nameless: 4, inkling: 0.8, binder: 1, scribe: 5 };
 const DOT = new Set(['rain', 'wall', 'web', 'inferno']);
 
 // 各事件的相對音量，依離線量測的響度調整：常響的小聲，重要的大聲
@@ -19,7 +19,7 @@ const TRIM = {
   'land:curse': 0.66, wave: 0.58, clear: 0.63, drop: 0.92, relic: 0.73, combo: 0.62, boss: 0.84,
   bossPhase: 0.68, domeBreak: 0.48, domeBurst: 0.87, bossKneel: 0.71, take: 0.87, taken: 0.85,
   'warn:quill': 0.7, 'warn:inscribe': 0.6, 'warn:copy': 0.6, 'warn:mine': 0.65, 'warn:scrolls': 0.6, 'warn:tide': 0.58, 'warn:erase': 0.6,
-  tomb: 0.6, copied: 0.7, copyBreak: 0.85, loopBoom: 0.85, water: 0.7,
+  tomb: 0.6, tomb3: 0.26, boss3: 0.36, stone: 0.7, fallHurt: 0.85, copied: 0.7, copyBreak: 0.85, stealBack: 0.68, seized: 0.78, takeBack: 0.75, seizeCast: 0.85, bladeFly: 0.9, crackStone: 0.9, blank: 0.75, 'warn:lunge': 0.75, 'warn:flurry': 0.7, 'warn:seize': 0.65, 'warn:held': 0.52, 'warn:banner': 0.45, 'warn:blank': 0.65, 'cast:seize': 0.8, loopBoom: 0.85, water: 0.7,
   finale: 0.46, win: 0.61, dead: 0.95, click: 1.23,
 };
 
@@ -122,6 +122,16 @@ export function createSfx(mix, seed = 1) {
     erase(out, t) { play('rip', out, { t, gain: 0.9, rate: 1.4 }); play('chant', out, { t, gain: 0.9, rate: 0.55 }); },
     hookline(out, t) { play('chain', out, { t, gain: 0.8, rate: 1.3, prio: 0.85 }); play('creak', out, { t, gain: 0.5, rate: 1.3, prio: 0.8 }); },
   });
+  // 無名王：跟你一樣快，每一招起手只有一個乾淨的提示音
+  const NAMELESS = new Set(['lunge', 'flurry', 'seize', 'held', 'banner', 'blank']);
+  Object.assign(WARNS, {
+    lunge(out, t) { play('scrape', out, { t, gain: 0.9, rate: 1.7 }); play('blade', out, { t, gain: 0.8, rate: 0.6 }); play('sub', out, { t, gain: 0.6, rate: 1.1 }); },
+    flurry(out, t) { play('blade', out, { t, gain: 0.8, rate: 1.25 }); play('snarl', out, { t, gain: 0.8, rate: 0.7 }); play('clang', out, { t, gain: 0.4, rate: 1.2 }); },
+    seize(out, t) { play('revbell', out, { t, gain: 1, rate: 1.9 }); play('whisper', out, { t, gain: 1.1, rate: 1.1 }); play('suck', out, { t: t + 0.4, gain: 0.9, rate: 0.75 }); play('sub', out, { t, gain: 0.7, rate: 0.8 }); },
+    held(out, t) { play('whisper', out, { t, gain: 0.9, rate: 0.8 }); play('bell', out, { t, gain: 0.6, rate: 0.71, dur: 0.8, release: 0.5 }); play('chant', out, { t, gain: 1, rate: 0.65 }); },
+    banner(out, t) { play('gritstring', out, { t, gain: 0.3, rate: 1.4 }); [0, 0.12, 0.24].forEach((d, i) => play('blade', out, { t: t + d, gain: 0.7, rate: 0.7 + i * 0.12 })); play('soul', out, { t, gain: 0.45, rate: 0.7 }); },
+    blank(out, t) { play('revbell', out, { t, gain: 0.8, rate: 1.4 }); play('skin', out, { t, gain: 1, rate: 0.5 }); play('chant', out, { t, gain: 0.9, rate: 0.5 }); },
+  });
   const LANDS = {
     slam(out, t) { mix.duckMusic(0.25, 0.2, 0.3); play('boom', out, { t, gain: 1, rate: 0.95 }); play('stone', out, { t, gain: 0.8, rate: 0.8 }); play('great', out, { t, gain: 0.35, rate: 1.12, dur: 0.8, release: 0.7 }); },
     sweep(out, t) { play('whoosh', out, { t, gain: 1.4, rate: 0.8 }); play('sub', out, { t: t + 0.04, gain: 0.8 }); play('scrape', out, { t, gain: 0.7, rate: 1.5 }); },
@@ -139,6 +149,13 @@ export function createSfx(mix, seed = 1) {
     mine(out, t) { play('boom', out, { t, gain: 0.7, rate: 1.1 }); play('thunder', out, { t, gain: 0.5 }); },
   });
   LANDS.inscribe = LANDS.glyph;
+  Object.assign(LANDS, {
+    lunge(out, t) { play('blade', out, { t, gain: 1, rate: 0.85 }); play('slice', out, { t: t + 0.05, gain: 0.8, rate: 0.75 }); play('sub', out, { t, gain: 0.7, rate: 1.1 }); },
+    flurry(out, t) { if (!gate('flurryland', 0.1, 2)) return; play('slice', out, { t, gain: 0.9, rate: jit(0.1) }); play('whoosh', out, { t, gain: 1, rate: 1.3 }); play('thud', out, { t, gain: 0.7 }); },
+    seize(out, t) { play('whoosh', out, { t, gain: 1.3, rate: 0.7 }); play('skin', out, { t, gain: 0.9, rate: 0.9 }); play('sub', out, { t, gain: 0.7 }); },
+    statue(out, t) { play('stone', out, { t, gain: 0.8 }); play('sub', out, { t, gain: 0.8, rate: 0.9 }); },
+  });
+  LANDS.held = LANDS.seize;
 
   // 喪鐘三響：一響比一響低、長、大聲；其他聲音全部讓路
   const TOLL = [{ g: 0.36, rate: 1.06 }, { g: 0.62, rate: 0.94 }, { g: 1.3, rate: 0.75 }];
@@ -156,12 +173,19 @@ export function createSfx(mix, seed = 1) {
     boss(out, t) { play('great', out, { t, gain: 0.4, rate: 0.5 }); play('sub', out, { t, gain: 0.7, rate: 0.7 }); },
   };
 
+  Object.assign(ROOMS, {
+    mirror(out, t) { [1, 1.5, 1.19].forEach((k, i) => { play('chime', out, { t: t + i * 0.16, gain: 0.3, rate: k }); play('revbell', out, { t: t + 0.1 + i * 0.16, gain: 0.25, rate: 3 * k }); }); },
+    crumble(out, t) { [0, 0.18, 0.3].forEach((d, i) => play('stone', out, { t: t + d, gain: 0.5 + i * 0.15, rate: 0.9 - i * 0.12 })); play('wind', out, { t: t + 0.2, gain: 0.7, rate: 1.1, dur: 1.1, attack: 0.3, release: 0.7 }); },
+    boss3(out, t) { play('whisper', out, { t, gain: 0.9, rate: 0.7 }); play('gritstring', out, { t, gain: 0.7, rate: 0.7 }); play('great', out, { t: t + 0.2, gain: 0.3, rate: 0.55, dur: 1.2, release: 0.9 }); },
+  });
+
   const on = {
     // ---- 五招 ----
     cast(e) { // 起手的身體聲；招式本體由各自的事件負責
       const out = at(e);
       if (e.skill === 'rain') play('suck', out, { gain: 0.5, rate: 1.6, prio: 0.8 });
       else if (e.skill === 'raise') { play('chant', out, { gain: 0.5, rate: 0.7, prio: 0.8 }); play('stone', out, { gain: 0.3, rate: 1.2, prio: 0.7 }); }
+      else if (e.id === 'seize') { play('suck', out, { gain: 0.8, rate: 1.9 }); play('whisper', out, { gain: 0.5, rate: 1.6, prio: 0.8 }); }
       else if (e.id === 'edict') { play('scrape', out, { gain: 0.6, rate: 2.2 }); play('chant', out, { gain: 0.6, rate: 1.3 }); }
       else if (e.skill === 'name' || e.skill === 'name2') { play('suck', out, { gain: 0.9, rate: 1.3 }); play('scrape', out, { gain: 0.4, rate: 1.6 }); }
       else play('whoosh', out, { gain: 0.35, rate: 1.6 * jit(0.06), prio: 0.6 });
@@ -540,7 +564,7 @@ export function createSfx(mix, seed = 1) {
     // ---- 敵人招式 ----
     warn(e) {
       const move = Object.hasOwn(WARNS, e.move) ? e.move : 'smash';
-      const boss = SCRIBE.has(move) || ['slam', 'sweep', 'rings', 'bells', 'dome', 'knock'].includes(move);
+      const boss = SCRIBE.has(move) || NAMELESS.has(move) || ['slam', 'sweep', 'rings', 'bells', 'dome', 'knock'].includes(move);
       if (!gate('warn' + move, move === 'bite' ? 0.4 : 0.15, boss ? 1 : 2)) return;
       if (boss) { mix.duckMusic(0.45, 0.45, 0.35); mix.duckCrowd(0.7, 0.35, 0.2); }
       WARNS[move](boss ? mix.spot({ big: true, gain: trim }) : at(e), ctx.currentTime);
@@ -570,7 +594,18 @@ export function createSfx(mix, seed = 1) {
       play('stone', out, { t: t + 0.08, gain: 0.6, rate: 0.7 });
     },
     // ---- 浸書墓 ----
-    tomb() { const t = ctx.currentTime, out = front({ big: true }); mix.duckMusic(0.1, 1.4, 1); play('stone', out, { t, gain: 0.8, rate: 0.5 }); play('wind', out, { t, gain: 1, rate: 0.6, dur: 2, attack: 0.4, release: 1 }); play('great', out, { t: t + 0.5, gain: 0.35, rate: 0.5 }); play('groan', out, { t: t + 0.9, gain: 0.6, rate: 0.6 }); },
+    tomb(e) {
+      if (e.n === 3) { // 沒有石門、沒有水聲：聲音倒著被抽走，剩一句聽不清的話
+        const t = ctx.currentTime, out = front({ big: true });
+        mix.duckMusic(0.05, 1.8, 1.2);
+        play('revbell', out, { t, gain: 0.9, rate: 0.8 });
+        play('gritstring', out, { t: t + 0.4, gain: 0.7, rate: 0.6 });
+        play('whisper', out, { t: t + 0.9, gain: 0.9, rate: 0.8 });
+        play('sub', out, { t: t + 1.9, gain: 0.8, rate: 0.6 });
+        return;
+      }
+      const t = ctx.currentTime, out = front({ big: true }); mix.duckMusic(0.1, 1.4, 1); play('stone', out, { t, gain: 0.8, rate: 0.5 }); play('wind', out, { t, gain: 1, rate: 0.6, dur: 2, attack: 0.4, release: 1 }); play('great', out, { t: t + 0.5, gain: 0.35, rate: 0.5 }); play('groan', out, { t: t + 0.9, gain: 0.6, rate: 0.6 });
+    },
     water(e) { const t = ctx.currentTime, out = front({ wet: 0.4 }); play('wind', out, { t, gain: 0.9, rate: e.rising ? 0.8 : 0.5, dur: 1.2, attack: 0.3, release: 0.6 }); play('domehum', out, { t, gain: 0.35, rate: e.rising ? 0.7 : 0.5, dur: 1, attack: 0.3, release: 0.5 }); if (e.rising) play('bell', out, { t, gain: 0.35, rate: 0.7, dur: 1, release: 0.8 }); },
     shock(e) { if (!gate('shock', 0.1)) return; const t = ctx.currentTime, out = e.self ? front({ wet: 0.3 }) : at(e, { wet: 0.4 }); play('zap3', out, { t, gain: 0.8, rate: 0.6 }); play('sizzle', out, { t, gain: 0.7 }); play('thunder', out, { t: t + 0.03, gain: 0.5, rate: 1.3 }); if (e.self) play('grunt', out, { t, gain: 0.5 }); },
     shelfFall(e) { const t = ctx.currentTime, out = at(e, { wet: 0.4 }); play('creak', out, { t, gain: 0.9, rate: 0.6 }); play('splinter', out, { t: t + 0.12, gain: 0.8, rate: 0.7 }); play('boom', out, { t: t + 0.16, gain: 0.7, rate: 1.1 }); play('skin', out, { t: t + 0.2, gain: 0.6, rate: 1.4 }); if (e.fire) play('fireburst', out, { t: t + 0.1, gain: 0.5 }); },
@@ -603,6 +638,88 @@ export function createSfx(mix, seed = 1) {
     moon(e) { const out = at(e); play('blade', out, { gain: 0.9, rate: 0.75 }); play('whoosh', out, { gain: 0.9, rate: 0.8 }); },
     coal(e) { if (gate('coal', 0.12, 2)) play('ember', at(e), { gain: 0.7, rate: 0.8, prio: 0.55 }); },
     bindHurt(e) { if (gate('bindHurt', 0.12, 2)) play('chain', at(e), { gain: 0.4, rate: 2, prio: 0.6 }); },
+    // ---- 無面墓 ----
+    mirrorCast(e) { // 倒影的招：同一下，但聲音是倒著的、薄的
+      if (!gate('mirrorCast', 0.08, 2)) return;
+      const out = at(e, { wet: 0.5 });
+      play('revbell', out, { gain: 0.3, rate: 5 * jit(0.05), prio: 0.6 });
+      play(e.skill === 'dash' ? 'blade' : e.skill === 'bolt' ? 'zap2' : 'soul', out, { gain: 0.4, rate: 0.75, prio: 0.6 });
+    },
+    veilBlock(e) { if (gate('veilBlock', 0.14)) { const out = at(e); play('skin', out, { gain: 0.9, rate: 0.8 }); play('dull', out, { gain: 0.8, rate: 0.7 }); } },
+    tileCrack(e) { if (gate('tileCrack', 0.1, 3)) { const out = at(e, { wet: 0.35 }); play('stone', out, { gain: 0.6, rate: 1.4 * jit(0.12), dur: 0.35, prio: 0.8 }); play('bone1', out, { gain: 0.8, rate: 0.5, prio: 0.75 }); } },
+    tileDown(e) { if (gate('tileDown', 0.12, 3)) { const t = ctx.currentTime, out = at(e, { wet: 0.45 }); play('stone', out, { t, gain: 0.8, rate: 0.6 * jit(0.08), prio: 0.85 }); play('sub', out, { t: t + 0.04, gain: 0.7, rate: 0.7, prio: 0.85 }); } },
+    tileRise(e) { if (gate('tileRise', 0.2, 2)) play('scrape', at(e, { wet: 0.35 }), { gain: 0.5, rate: 0.6 * jit(0.06), dur: 0.7, prio: 0.6 }); },
+    fallHurt() { const t = ctx.currentTime, out = front({ big: true }); play('fall', out, { t, gain: 0.7, rate: 1.4, dur: 0.3, release: 0.08 }); play('grunt', out, { t: t + 0.05, gain: 0.9, rate: 0.85 }); play('thud', out, { t: t + 0.3, gain: 1, rate: 0.7 }); play('stone', out, { t: t + 0.32, gain: 0.6 }); },
+    stone(e) { if (!gate('stone' + !!e.on, 0.25, 2)) return; const out = at(e, { wet: 0.35 }); if (e.on) play('stone', out, { gain: 0.5, rate: 0.55, dur: 0.3, prio: 0.7 }); else play('gritstring', out, { gain: 0.55, rate: 1.8, dur: 0.35, release: 0.1, prio: 0.8 }); },
+    crackStone(e) { const t = ctx.currentTime, out = at(e, { wet: 0.45 }); mix.duckMusic(0.3, 0.25, 0.35); play('shatter', out, { t, gain: 0.8, rate: 0.7 }); play('stone', out, { t, gain: 1, rate: 0.8 }); play('boom', out, { t, gain: 0.6, rate: 1.1 }); play('gasp', out, { t: t + 0.08, gain: 0.6, rate: 0.7 }); },
+    steal(e) { // 手伸進來，一抽，跑掉
+      const t = ctx.currentTime, out = front({ wet: 0.35 });
+      mix.duckMusic(0.3, 0.4, 0.5);
+      play('rip', out, { t, gain: 0.8, rate: 1.7 });
+      play('whisper', out, { t, gain: 1, rate: 1.7 });
+      play('dull', out, { t: t + 0.12, gain: 1, rate: 0.6 });
+      play('snarl', at(e), { t: t + 0.15, gain: 0.8, rate: 1.8 });
+    },
+    stealBack() { // 拿回來：倒放的鐘正著響完，所有招一起亮
+      const t = ctx.currentTime, out = front({ big: true });
+      mix.duckMusic(0.2, 0.5, 0.5);
+      play('revbell', out, { t, gain: 0.5, rate: 6 });
+      [0, 7, 12, 19].forEach((s, i) => play('bell', out, { t: t + 0.1 + i * 0.05, gain: 0.36, rate: semi(s), dur: 1, release: 0.8 }));
+      play('sub', out, { t: t + 0.1, gain: 0.8 });
+      play('glint', out, { t: t + 0.26, gain: 0.5 });
+    },
+    seized() { // 你的名被撕走：撕裂、一口氣抽乾、全場悶住
+      const t = ctx.currentTime, out = front({ big: true });
+      mix.duckMusic(0.02, 1.1, 0.9);
+      mix.duckCrowd(0.2, 0.9, 0.6);
+      play('rip', out, { t, gain: 1.1, rate: 0.75 });
+      play('grunt', out, { t: t + 0.02, gain: 0.9, rate: 0.75 });
+      play('boom', out, { t: t + 0.05, gain: 0.7, rate: 0.9 });
+      play('crackbell', out, { t: t + 0.05, gain: 0.45, rate: 0.7, dur: 0.9, release: 0.5 });
+      play('choir', out, { t: t + 0.1, gain: 0.45, rate: semi(6), rateTo: semi(-9), dur: 1.1, attack: 0.03, release: 0.5 });
+      play('whisper', out, { t: t + 0.5, gain: 0.9, rate: 0.7 });
+    },
+    takeBack() { // 搶回來：同一聲撕裂，這次是往上的，名字正著響
+      const t = ctx.currentTime, out = front({ big: true });
+      mix.duckMusic(0.04, 1, 0.7);
+      mix.duckCrowd(0.3, 0.6, 0.4);
+      play('blade', out, { t, gain: 1, rate: 0.9 });
+      play('rip', out, { t, gain: 0.9, rate: 1.5 });
+      play('boom', out, { t: t + 0.06, gain: 0.9, rate: 0.9 });
+      play('great', out, { t: t + 0.06, gain: 0.5, rate: 1.12, dur: 1.4, release: 0.8 });
+      [0, 7, 12, 16].forEach((s, i) => play('choir', out, { t: t + 0.08 + i * 0.05, gain: 0.32, rate: semi(s), dur: 1, attack: 0.04, release: 0.9 }));
+      play('glint', out, { t: t + 0.35, gain: 0.5 });
+    },
+    held(e) { const t = ctx.currentTime, out = at(e, { wet: 0.5 }); mix.duckMusic(0.3, 0.4, 0.4); play('whisper', out, { t, gain: 0.8, rate: 0.9 }); play('great', out, { t, gain: 0.35, rate: 1.4, dur: 0.7, release: 0.6 }); play('chant', out, { t, gain: 0.8, rate: 0.6 }); },
+    shades(e) { const t = ctx.currentTime, out = at(e, { wet: 0.5 }); [0, 0.09, 0.18].forEach((d, i) => play('soul', out, { t: t + d, gain: 0.55, rate: 0.6 + i * 0.12 })); play('skin', out, { t, gain: 0.8, rate: 0.7 }); },
+    shadeBreak(e) { if (gate('shadeBreak', 0.08, 2)) { const out = at(e, { wet: 0.45 }); play('skin', out, { gain: 0.9, rate: 1.4 }); play('glass', out, { gain: 0.5, rate: 0.8 }); play('soul', out, { gain: 0.4, rate: 1.5 }); } },
+    blank(e) {
+      const t = ctx.currentTime, out = front({ big: true });
+      if (!e.on) { play('revbell', out, { t, gain: 0.5, rate: 4 }); play('ember', out, { t: t + 0.4, gain: 0.8 }); return; }
+      mix.duckMusic(0.12, 5, 1); // 燈全暗，只聽得到他的腳步
+      play('domehum', out, { t, gain: 0.5, rate: 1, rateTo: 0.4, dur: 1.4, attack: 0.05, release: 0.6 });
+      play('whisper', out, { t: t + 0.2, gain: 1, rate: 0.75 });
+      play('heart', out, { t: t + 1, gain: 0.9, rate: 0.85 });
+    },
+    // 奪：抓一把（撕）、繞（beds）、甩出去（一片一聲，越來越高）
+    seizeCast(e) {
+      const t = ctx.currentTime, n = clamp(e.n || 3, 1, 8), out = front({ big: true });
+      mix.duckMusic(0.12, 0.5, 0.4);
+      mix.duckCrowd(0.4, 0.3, 0.2);
+      play('rip', out, { t, gain: 0.9, rate: 1.15 });
+      play('boom', out, { t: t + 0.03, gain: 0.45 + n * 0.05, rate: 1.1 });
+      play('choir', out, { t, gain: 0.35, rate: semi(-5), rateTo: semi(3), dur: 0.5, attack: 0.02, release: 0.3 });
+      for (let i = 0; i < n; i++) play('blade', out, { t: t + 0.12 + i * 0.045, gain: 0.42, rate: 0.8 * semi([0, 3, 7, 10, 12, 15, 19, 22][i]), prio: 0.8 });
+    },
+    bladeFly(e) {
+      const t = ctx.currentTime, n = clamp(e.n || 3, 1, 8), out = front({ wet: 0.4 });
+      mix.duckMusic(0.25, 0.3, 0.3);
+      play('whoosh', out, { t, gain: 1.3, rate: 0.8 });
+      play('suck', out, { t, gain: 0.5, rate: 3 });
+      for (let i = 0; i < n; i++) play('slice', out, { t: t + i * 0.022, gain: 0.55, rate: 0.7 + i * 0.07, prio: 0.85 });
+      play('blade', out, { t: t + 0.02, gain: 0.9, rate: 0.7 });
+    },
+    bladeHit(e) { if (gate('bladeHit', 0.07, 3)) { const out = at(e, { wet: 0.3 }); play('slice', out, { gain: 0.8, rate: 1.1 * jit(0.12), prio: 0.75 }); play('flesh1', out, { gain: 0.6, rate: jit(0.12), prio: 0.65 }); } },
     // ---- 流程 ----
     wave(e) {
       const t = ctx.currentTime;
@@ -720,7 +837,7 @@ export function createSfx(mix, seed = 1) {
     listen(p) { if (Number.isFinite(p.x) && Number.isFinite(p.z)) ear = { x: p.x, z: p.z }; },
     event(e) {
       if (!Object.hasOwn(on, e.type)) return;
-      trim = TRIM[e.type === 'toll' && e.hostile ? 'tollHostile' : e.type === 'warn' || e.type === 'land' ? `${e.type}:${e.move}` : e.type] ?? 1;
+      trim = TRIM[e.type === 'toll' && e.hostile ? 'tollHostile' : e.type === 'warn' || e.type === 'land' ? `${e.type}:${e.move}` : e.type === 'cast' && e.id === 'seize' ? 'cast:seize' : e.type === 'tomb' && e.n === 3 ? 'tomb3' : e.type === 'room' && e.room === 'boss3' ? 'boss3' : e.type] ?? 1;
       on[e.type](e);
       trim = 1;
     },

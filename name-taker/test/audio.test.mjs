@@ -31,6 +31,13 @@ const EVENTS = [
   ...['flood', 'shelves', 'boss2'].map((room) => ({ type: 'room', room })), { type: 'cast', skill: 'name2', id: 'edict' }, { type: 'taken', id: 'edict' },
   ...['tomb', 'shelfFall', 'split', 'inkBurn', 'link', 'linkCut', 'copied', 'copyBreak', 'erase', 'unseal', 'edictEnd', 'loopBoom', 'bellAgain', 'pallBreak', 'nail', 'moon', 'coal', 'bindHurt'].map((type) => ({ type, id: 1, n: 2 })),
   { type: 'water', rising: true }, { type: 'water', rising: false }, { type: 'shock', self: true, pts: [] }, { type: 'tide', on: true }, { type: 'glyph', n: 3 }, { type: 'glyph', n: 3, hostile: true }, { type: 'glyphBoom', r: 1.9, n: 0 }, { type: 'glyphBoom', r: 1.9, n: 27 }, { type: 'glyphBoom', r: 1.1, hostile: true },
+  // 無面墓與無名王
+  ...['lunge', 'flurry', 'seize', 'held', 'banner', 'blank'].map((move) => ({ type: 'warn', move })), ...['lunge', 'flurry', 'seize', 'held'].map((move) => ({ type: 'land', move, r: 2 })),
+  ...['mirror', 'crumble', 'boss3'].map((room) => ({ type: 'room', room })), { type: 'tomb', n: 3 }, { type: 'cast', skill: 'name', id: 'seize' },
+  { type: 'mirrorCast', skill: 'bolt' }, { type: 'mirrorCast', skill: 'dash' }, ...['veilBlock', 'tileCrack', 'tileDown', 'tileRise', 'fallHurt', 'crackStone', 'shades', 'shadeBreak', 'bladeHit'].map((type) => ({ type, id: 1 })),
+  { type: 'stone', id: 1, on: true }, { type: 'stone', id: 1, on: false }, { type: 'steal', id: 1, skill: 'dash' }, { type: 'stealBack', id: 1, skill: 'dash' },
+  { type: 'seized', id: 'toll' }, { type: 'takeBack', id: 'toll' }, { type: 'held', id: 'toll' }, { type: 'blank', on: true }, { type: 'blank', on: false },
+  { type: 'seizeCast', n: 3 }, { type: 'seizeCast', n: 8 }, { type: 'bladeFly', n: 8 },
 ].map((e) => ({ x: 2, z: 1, ...e }));
 const SILENT = new Set(['bossMove', 'mine', 'scrolls']); // 招式聲由同時送出的 warn 負責
 const label = (e) => [e.type, e.skill, e.source, e.move, e.room, e.n, e.hostile && 'boss', e.back && 'back', e.elite && 'elite'].filter(Boolean).join(':');
@@ -47,6 +54,10 @@ test('契約裡的每個事件都有對應', async () => {
   const names = [...part.matchAll(/`([a-zA-Z]+)`/g)].map((m) => m[1]);
   // 文件之外，也看規則實際送出什麼
   for (const f of await readdir(new URL('../src/sim/', import.meta.url))) names.push(...[...(await read('../src/sim/' + f)).matchAll(/emit\(g, '(\w+)'/g)].map((m) => m[1]));
+  const m4 = await read('../docs/m4-contract.md');
+  const added = m4.slice(m4.indexOf('## 事件新增'), m4.indexOf('；`tomb`'));
+  names.push(...[...added.matchAll(/`([a-zA-Z]+)`/g)].map((m) => m[1]));
+  assert.ok(names.includes('bladeFly') && names.includes('mirrorCast'));
   assert.ok(names.length > 90, `只讀到 ${names.length} 個`);
   const have = new Set(EVENTS.map((e) => e.type));
   assert.deepEqual(names.filter((n) => !have.has(n) && !SILENT.has(n)), []);
@@ -114,6 +125,11 @@ test('樂譜：音符合法；頭目曲逐段加快加厚', () => {
   assert.ok(count(1) < count(2) && count(2) < count(3));
   const verse = (phase) => Array.from({ length: 24 }, (_, b) => barNotes('scribe', b, { phase }).length).reduce((a, b) => a + b);
   assert.ok(verse(1) < verse(2) && verse(2) < verse(3));
+  const duel = (phase) => Array.from({ length: 24 }, (_, b) => barNotes('nameless', b, { phase }).length).reduce((a, b) => a + b);
+  assert.ok(duel(1) * 1.4 < duel(2) && duel(2) < duel(3));
+  // 無面墓比第一座稀疏，而且有倒放的鐘
+  const base = (song) => Array.from({ length: 16 }, (_, b) => barNotes(song, b)).flat().filter((n) => n.l === 'base');
+  assert.ok(base('faceless').length < base('battle').length * 0.6 && base('faceless').some((n) => n.i === 'swell'));
   assert.ok(tempo('boss', 1) < tempo('boss', 2) && tempo('boss', 2) < tempo('boss', 3));
 });
 
@@ -124,14 +140,17 @@ test('戰鬥音樂：波數與敵人數越高層數越多；撕名、屍潮自�
   assert.ok(layers({ wave: 1, enemies: foes(6) }) < layers({ wave: 1, enemies: foes(20) }));
   assert.ok(layers({ wave: 1, enemies: foes(12) }) < layers({ wave: 3, enemies: foes(12) }));
   assert.equal(layers({ wave: 5, enemies: foes(25) }), LAYERS.length);
-  const rooms = ['hall', 'pit', 'bells', 'hold', 'crypt', 'flood', 'shelves'].map((room) => JSON.stringify(Array.from({ length: 4 }, (_, b) => barNotes('battle', b, { room })).flat().filter((n) => n.l === 'room')));
-  assert.equal(new Set(rooms).size, 7);
+  const rooms = ['hall', 'pit', 'bells', 'hold', 'crypt', 'flood', 'shelves', 'mirror', 'crumble'].map((room) => JSON.stringify(Array.from({ length: 4 }, (_, b) => barNotes('battle', b, { room })).flat().filter((n) => n.l === 'room')));
+  assert.equal(new Set(rooms).size, 9);
   const hold = (goal) => { const g = game({ room: { id: 'hold', goal } }); return barNotes('battle', 0, { room: 'hold', tension: tension(g) }).filter((n) => n.i === 'tock').length; };
   assert.ok(hold(35) < hold(18) && hold(18) < hold(3), '守燈倒數要越來越密');
   assert.equal(songFor('boss', { phase: 'taking' }), 'kneel');
   assert.equal(songFor('battle', { phase: 'finale' }), 'finale');
   assert.equal(songFor('boss', { phase: 'boss', tomb: 2 }), 'scribe');
   assert.equal(songFor('boss', { phase: 'boss', tomb: 1 }), 'boss');
+  assert.equal(songFor('boss', { phase: 'boss', tomb: 3 }), 'nameless');
+  assert.equal(songFor('battle', { phase: 'wave', tomb: 3 }), 'faceless');
+  assert.equal(songFor('battle', { phase: 'wave', tomb: 2 }), 'battle');
   assert.equal(songFor('title', { phase: 'finale' }), 'title');
 });
 
@@ -190,7 +209,7 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
       return out;
     }, list);
     const songPlan = [
-      ['title'], ['battle', { wave: 1, n: 4 }], ['battle', { wave: 5, n: 25 }], ...['pit', 'bells', 'hold', 'crypt', 'flood', 'shelves'].map((room) => ['battle', { wave: 2, n: 4, room }]), ['boss', { phase: 1 }], ['boss', { phase: 2 }], ['boss', { phase: 3 }], ['scribe', { phase: 1 }], ['scribe', { phase: 2 }], ['scribe', { phase: 3 }], ['kneel'], ['finale'], ['win'], ['dead'],
+      ['title'], ['battle', { wave: 1, n: 4 }], ['battle', { wave: 5, n: 25 }], ...['pit', 'bells', 'hold', 'crypt', 'flood', 'shelves'].map((room) => ['battle', { wave: 2, n: 4, room }]), ['boss', { phase: 1 }], ['boss', { phase: 2 }], ['boss', { phase: 3 }], ['scribe', { phase: 1 }], ['scribe', { phase: 2 }], ['scribe', { phase: 3 }], ['faceless', { wave: 9, n: 4, room: 'mirror' }], ['faceless', { wave: 11, n: 25, room: 'crumble' }], ['nameless', { phase: 1 }], ['nameless', { phase: 2 }], ['nameless', { phase: 3 }], ['kneel'], ['finale'], ['win'], ['dead'],
     ];
     const songs = async (page, plan) => page.evaluate(async (plan) => {
       const out = [];
@@ -262,7 +281,7 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
       }, o); };
       const base = mid(await boss());
       const warns = {};
-      for (const move of ['slam', 'sweep', 'rings', 'bells', 'dome', 'knock', 'quill', 'inscribe', 'copy', 'mine', 'scrolls', 'tide', 'erase']) {
+      for (const move of ['slam', 'sweep', 'rings', 'bells', 'dome', 'knock', 'quill', 'inscribe', 'copy', 'mine', 'scrolls', 'tide', 'erase', 'lunge', 'flurry', 'seize', 'held', 'banner', 'blank']) {
         const w = mid(await boss({ type: 'warn', move, x: 0, z: 0 }));
         warns[move] = Math.max(...w.slice(40, 48).map((v, i) => v - base[40 + i]));
       }
@@ -322,6 +341,8 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
     assert.ok(song('battle:25').rms > song('battle:4').rms + 1.5, '敵人多時要更滿');
     assert.ok(song('boss:1').rms < song('boss:2').rms && song('boss:2').rms < song('boss:3').rms, '頭目逐段加厚');
     assert.ok(song('scribe:1').rms < song('scribe:2').rms && song('scribe:2').rms < song('scribe:3').rms, '抄經王逐段加厚');
+    assert.ok(song('nameless:1').rms + 1 < song('nameless:2').rms && song('nameless:2').rms + 0.8 < song('nameless:3').rms, `無名王逐段加厚 ${[1, 2, 3].map((n) => song('nameless:' + n).rms)}`);
+    assert.ok(song('faceless:mirror:4').rms < song('faceless:crumble:25').rms - 1.5, '無面墓敵人多時要更滿');
 
     for (const [move, d] of Object.entries(rest.rel.warns)) assert.ok(d > 3, `${move} 預警只比音樂大 ${d} dB`);
     assert.ok(rest.rel.shut < rest.rel.open * 0.4, '暫停要變悶');

@@ -98,10 +98,11 @@ export function createAudio() {
     update(g, dt) {
       if (engine && ctx.state === 'running') safe(() => engine.update(g, dt));
     },
-    scene(name) {
+    /** g 可不給；給了就依第幾座墓選曲。 */
+    scene(name, g) {
       if (!SCENES.has(name)) return;
       scene = name;
-      if (engine) safe(() => engine.scene(name));
+      if (engine) safe(() => engine.scene(name, g));
     },
     mute(b) {
       muted = !!b;

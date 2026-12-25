@@ -272,8 +272,8 @@ const EVENTS = {
   wave: 'n max', clear: 'n', drop: 'relic', relic: 'id', combo: 'id', boss: '', bossMove: 'move', bossPhase: 'n', domeBreak: '', domeBurst: '', bossKneel: '', take: 'id', taken: 'id', finale: '', win: '', dead: 'by',
   room: 'room', doors: '', enter: 'room', clear: 'n', bellHit: 'id', coffinHit: 'id', coffinBreak: 'id', lampHit: 'hp', lampOut: '', fall: 'id kind', heal: 'n',
 }
-/** 新裝備的事件與物件在 gear.test.mjs 驗、第二座墓的在 tomb2.test.mjs 驗，這裡只要求出現時不算錯 */
-const GEAR_EVENTS = new Set('freeze shatter orb beam echoDash hook wave2 implode giantSlam leash decoy decoyEnd tomb water shock shelfFall split inkBurn link linkCut copied copyBreak mine scrolls tide erase unseal glyph glyphBoom edictEnd'.split(' '))
+/** 新裝備的事件與物件在 gear.test.mjs 驗、第二批裝備在 gear2.test.mjs、第二座墓的在 tomb2.test.mjs 驗，這裡只要求出現時不算錯 */
+const GEAR_EVENTS = new Set('freeze shatter orb beam echoDash hook wave2 implode giantSlam leash decoy decoyEnd tomb water shock shelfFall split inkBurn link linkCut copied copyBreak mine scrolls tide erase unseal glyph glyphBoom edictEnd loopBoom bellAgain pallBreak nail moon coal bindHurt'.split(' '))
 test('契約：g 的欄位、每一種物件與事件都真的出現而且欄位齊全', () => {
   const seenO = new Set(), seenE = new Set(), ACTS = new Set(['idle', 'run', 'bolt', 'dash', 'rain', 'raise', 'name', 'roll', 'hurt', 'take', 'dead']), EACT = new Set(['spawn', 'walk', 'idle', 'windup', 'attack', 'recover', 'hurt', 'stun', 'kneel'])
   const G = 't freeze phase phaseT phaseDur wave waveMax kills combo comboT arena player boss'.split(' '), P = 'x z px pz a hp hpMax act actT actDur inv tx tz vx vz relics combos cd'.split(' ')

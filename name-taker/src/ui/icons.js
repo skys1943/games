@@ -23,6 +23,8 @@ const SKILL = {
   toll: c(BELL) + `<path class="cut" d="M13 28h22M18 14l3 8"/>` + f('M20 39h8c0 6-8 6-8 0z') + cl('M6 14c-3 4-3 9-1 13M42 14c3 4 3 9 1 13'),
   // 一支筆，身後拖著一行會炸的字
   edict: f('M44 3L28 12 17 28l-3 8 8-4 15-12z') + '<path class="cut" d="M40 7L20 30"/>' + c('M14 36c-1 4-4 5-8 5 3-2 3-6 5-8z') + cl('M4 46h7M16 44h9M30 41h6M40 36h5') + l('M31 28l9 3M35 23l8 1'),
+  // 一隻手抓住一塊名，四周繞著撕下來的刃
+  seize: c('M17 12h14v14l-7 7-7-7z') + '<path class="cut" d="M21 16l6 7M27 16l-6 7"/>' + f('M8 27l4-3 6 8h12l6-8 4 3-6 13-3 7H17l-3-7z') + cl('M5 20C5 10 11 4 19 3M43 20C43 10 37 4 29 3') + f('M1 17l8 1-5 7zM47 17l-8 1 5 7z'),
 };
 
 const RELIC = {
@@ -86,9 +88,38 @@ const ROOM = {
   boss: c(BELL) + f('M4 14l7 4-3-9zM44 14l-7 4 3-9zM20 39h8c0 6-8 6-8 0z') + '<path class="hole" d="M16 20l7 3-2 5-4-2zM32 20l-7 3 2 5 4-2z"/>',
   // 書堆露出水面
   flood: f('M13 17h22v5H13zM10 23h27v5H10zM15 11h17v5H15z') + '<path class="cut" d="M17 17v5M33 23v5M19 11v5"/>' + c('M2 33c5-5 9-5 14 0s10 5 15 0 10-4 15 0v12H2z') + cl('M6 39c4-3 7-3 11 0M27 41c4-3 8-3 12 0'),
+  // 中間一道光，左邊是你，右邊是倒影
+  mirror: '<path class="cl" d="M24 2v44"/>' + f('M12 6a5 5 0 1 0 .1 0zM6 18h12l3 13-4 1v13H8V32l-5-1z') + '<path class="l dash" d="M36 6a5 5 0 1 0 .1 0zM30 18h12l3 13-5 1v13h-9V32l-4-1z"/>',
+  // 一塊一塊往下掉的地板
+  crumble: f('M3 6h13v11H3zM18 6h13v11H18zM3 19h13v11H3z') + '<path class="cut" d="M9 6l2 5-3 6M20 13l5-2 6 3"/>' + f('M35 11l11 3-4 9-10-4zM21 24l11 4-5 9-10-5zM37 30l8 5-5 7-8-5z') + cl('M39 26v2M23 40v5M11 34v7M34 44v2'),
+  // 沒有臉的人，胸前掛著撕來的名牌
+  boss3: f('M24 2c8 0 11 6 10 13l-4 8H18l-4-8C13 8 16 2 24 2zM15 24h18l11 21H4z') + '<path class="hole" d="M18 9h12l-1 8-5 4-5-4z"/>' + c('M11 30h7v8l-3.5 3-3.5-3zM21 27h7v9l-3.5 3-3.5-3zM31 31h7v8l-3.5 3-3.5-3z'),
   // 兩座書架，一座正在倒
   shelves: f('M4 4h16v40H4z') + '<path class="cut" d="M4 17h16M4 30h16M9 4v13M14 17v13M9 30v14"/>' + f('M27 12l14-7 6 13-16 25-6-6z') + '<path class="cut" d="M31 20l12 5"/>' + cl('M23 8l-1 7M25 45h18'),
   boss2: f('M17 3h14l3 14-10 8-10-8z') + '<path class="hole" d="M18 11l5 2-2 4-3-2zM30 11l-5 2 2 4 3-2z"/>' + f('M14 22l10 7 10-7 4 22-6-4-4 6-4-5-4 5-4-6-6 4z') + l('M12 24L2 8M36 24L46 8M12 30L1 28M36 30l11-2') + c('M2 8l-1-6 4 4zM46 8l1-6-4 4z'),
+};
+// 敵人：圖錄用的半身像，看輪廓就認得出是誰
+const HEAD = (x, y, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path class="f" d="M12 0c8 0 12 5 12 11 0 4-2 7-4 8v5H4v-5c-2-1-4-4-4-8C0 5 4 0 12 0z"/><path class="hole" d="M5 10l5 2-2 4-4-1zM19 10l-5 2 2 4 4-1z"/></g>`;
+const KIND = {
+  // 貼地爬，一隻手往前抓
+  crawler: HEAD(3, 14, 0.85) + f('M20 26c10-6 20-4 25 6l-3 10h-6l1-8-9 1-3 9h-6l1-9-8 1z') + l('M12 36l-8 6M4 42l-2-5M4 42l5 2'),
+  // 蹲著，嘴裂到耳邊
+  ghoul: f('M10 8L6 1l9 4c6-3 12-3 18 0l9-4-4 7c4 7 3 15-3 19l7 18h-9l-4-10h-10l-4 10H6l7-18C7 23 6 15 10 8z') + '<path class="hole" d="M14 12l7 3-3 4-5-2zM34 12l-7 3 3 4 5-2zM13 22h22l-5 6H18z"/>' + '<path class="l thin" d="M17 22l2 4 2-4 3 4 3-4 2 4 2-4"/>',
+  // 半張臉躲在一面大盾後面
+  shield: HEAD(12, 0, 1) + f('M4 17h32v14c0 8-8 13-16 16C12 44 4 39 4 31z') + '<path class="cut" d="M20 18v27M5 28h30"/>' + '<path class="l" d="M43 6v38M39 12l4-7 4 7"/>',
+  // 兜帽與一圈咒
+  caster: f('M22 3c9 1 14 9 14 18l6 24H4l6-24C10 12 14 3 22 3z') + '<path class="hole" d="M16 14c0-5 14-5 14 0l-2 9h-10z"/>' + '<circle class="cl" cx="38" cy="10" r="7"/>' + c('M38 6l2 4-2 4-2-4zM19 16h3v2h-3zM25 16h3v2h-3z'),
+  // 滴著墨的小人
+  inkling: f('M24 6c8 0 12 6 12 13 0 5-1 8-3 11l4 12c-3 4-5 0-6-3-1 5-5 6-6 1-1 6-6 6-7 0-2 4-6 3-5-1l2-10c-2-3-3-6-3-10 0-7 4-13 12-13z') + '<path class="hole" d="M18 17h4v5h-4zM27 17h4v5h-4z"/>' + c('M9 39c3 0 4 6 0 7-4-1-3-7 0-7zM41 37c3 0 4 7 0 8-4-1-3-8 0-8zM24 1l2 4h-4z'),
+  // 低頭的僧，手裡一根針一條線
+  binder: f('M20 4c7 0 11 5 11 12l8 29H4l6-29C10 8 14 4 20 4z') + '<path class="hole" d="M14 14h13l-2 7h-9z"/>' + '<path class="cl" d="M44 4L32 28M32 28c-6 8-14-2-20 6s6 9 14 6"/>' + '<path class="cut" d="M14 27l15 3"/>',
+  bellking: ROOM.boss,
+  scribe: ROOM.boss2,
+  // 沒有臉的石像，裂了一道
+  statue: f('M24 2c8 0 11 6 10 13-1 5-4 8-6 9l12 5v10H8V29l12-5c-2-1-5-4-6-9C13 8 16 2 24 2zM5 41h38v5H5z') + '<path class="cut" d="M26 3l-3 8 5 5-5 7M14 32l6 6M34 30l-4 8"/>',
+  // 細長的影子，懷裡抱著一塊名
+  thief: f('M28 2c6 0 8 4 7 9l-3 6 7 29-7-3-4 4-5-5-6 4-6-3 9-25c-2-3-1-6 0-9 1-4 4-7 8-7z') + '<path class="hole" d="M25 8h3v3h-3zM31 8h3v3h-3z"/>' + c('M4 17h13v13l-6.5 6L4 30z') + '<path class="cut" d="M8 21l5 5M13 21l-5 5"/>' + l('M22 20l-6 4M25 25l-9 4'),
+  nameless: ROOM.boss3,
 };
 const REWARD = {
   heal: c('M24 3c9 12 14 19 14 27a14 14 0 0 1-28 0c0-8 5-15 14-27z') + '<path class="cut" d="M24 21v16M16 29h16" style="stroke-width:4"/>',
@@ -97,6 +128,7 @@ const REWARD = {
 
 const SIGN = {
   use: f('M8 28l5-3 5 5V10h5v14l2-1V8h5v15l2-1V11h5v13l2-1v14l-6 9H20z'),
+  steal: c('M14 3h20v24l-10 9-10-9z') + '<path class="cut" d="M19 11l10 11M29 11L19 22"/>' + l('M3 45l7-13M45 45l-7-13M10 32l4 8M38 32l-4 8'),
   pause: f('M13 9h8v30h-8zM27 9h8v30h-8z'),
   elite: f('M24 3c11 0 17 7 17 16 0 6-3 9-6 11v7H13v-7c-3-2-6-5-6-11C7 10 13 3 24 3z') + '<path class="hole" d="M13 18l9 3-3 7-6-3zM35 18l-9 3 3 7 6-3zM24 28l3 5h-6z"/>' + l('M17 38v7M24 38v7M31 38v7'),
   full: l('M7 17V7h10M31 7h10v10M41 31v10H31M17 41H7V31'),
@@ -111,6 +143,7 @@ export const comboIcon = (id) => {
   const half = (r, at) => `<g class="r-${r}" transform="${at} scale(.6)">${RELIC[r] ?? RELIC.mask}</g>`;
   return `<svg class="ico duo" viewBox="0 0 48 48" aria-hidden="true"><path class="link" d="M34 6h8v8M14 42H6v-8"/>${half(a, 'translate(-1 -1)')}${half(b, 'translate(20 20)')}</svg>`;
 };
+export const kindIcon = (id) => svg(KIND[id] ?? KIND.crawler, `k-${id}`);
 export const roomIcon = (id) => svg(ROOM[id] ?? ROOM.hall, `m-${id}`);
 /** 獎賞：改哪一招就用那一招的圖示。 */
 export const rewardIcon = (id) => (REWARD[id] ? svg(REWARD[id], `w-${id}`) : skillIcon(id));

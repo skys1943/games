@@ -49,8 +49,8 @@ test('缺欄位、型別錯、沒有版本號、版本比較新的檔都讀得�
   const next = normalize({ v: 99, names: ['toll', 'toll', 3, null], best: { kills: 12, time: -4, wave: NaN }, seen: { relics: { fork: 2, bad: 'x' }, other: {} }, extra: 1 });
   assert.equal(next.v, VERSION);
   assert.deepEqual(next.names, ['toll']);
-  assert.deepEqual(next.best, { runs: 0, wins: 0, wave: 0, kills: 12, time: 0, bell: 0 });
-  assert.deepEqual(next.seen, { relics: { fork: 2 }, combos: {} });
+  assert.deepEqual(next.best, { runs: 0, wins: 0, wave: 0, kills: 12, time: 0, bell: 0, two: 0 });
+  assert.deepEqual(next.seen, { relics: { fork: 2 }, combos: {}, kinds: {}, rooms: {} });
 });
 
 test('不能寫入時照樣能玩', () => {
@@ -66,7 +66,7 @@ test('紀錄：第一場不標新紀錄，獲勝記最快時間', () => {
   assert.deepEqual(a.finish({ wave: 2, kills: 30, time: 80 }), []);
   assert.deepEqual(a.finish({ wave: 3, kills: 20, time: 200, win: true }), ['time', 'wave']);
   assert.deepEqual(a.finish({ wave: 3, kills: 20, time: 260, win: true }), []);
-  assert.deepEqual(a.data.best, { runs: 3, wins: 2, wave: 3, kills: 30, time: 200, bell: 0 });
+  assert.deepEqual(a.data.best, { runs: 3, wins: 2, wave: 3, kills: 30, time: 200, bell: 0, two: 0 });
 });
 
 test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；新的存得回去', () => {
@@ -75,7 +75,7 @@ test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；�
   const s = box({ [KEY]: JSON.stringify(old) });
   const a = createSave(s);
   assert.equal(a.recovered, false);
-  assert.deepEqual(a.data, { ...old, v: VERSION, best: { ...old.best, time: 0, bell: 212.5 }, last: [] });
+  assert.deepEqual(a.data, { ...old, v: VERSION, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 } } });
   a.carry(['orb', 'beam', 'orb', 3]);
   assert.deepEqual(createSave(s).recent(), ['orb', 'beam']);
   assert.deepEqual(normalize({ last: 'fork' }).last, []);
@@ -105,7 +105,7 @@ test('數得出還有幾件裝備、幾種共鳴沒拿過', async () => {
   const all = unseen({ relics: {}, combos: {} });
   assert.deepEqual(all, { relics: Object.keys(RELICS).length, combos: Object.keys(COMBOS).length });
   assert.deepEqual(unseen({ relics: { fork: 1, gone: 3 }, combos: { 'boots+fork': 2 } }), { relics: all.relics - 1, combos: all.combos - 1 });
-  for (const id in RELICS) assert.match(skillOf(id).name, /^(鏈雷|斬行|火雨|起屍|翻滾)$/);
+  for (const id in RELICS) assert.match(skillOf(id).name, /^(鏈雷|斬行|火雨|起屍|翻滾|喪鐘|落款)$/);
 });
 
 test('每件裝備、每種房型都有自己的圖示', async () => {
@@ -201,6 +201,44 @@ test('教學句：雷打到石棺才教雷打不動，打盾不算', () => {
   assert.deepEqual(learned, ['coffin']);
 });
 
+test('教學句：招被偷、名被奪、蒙面的人與奪，都在用得到時才教', () => {
+  const learned = [];
+  const l = createLessons(['move', 'mirror'], (id) => learned.push(id));
+  const g = world({ room: { id: 'mirror', t: 1 } });
+  const step = (events = []) => { l.update(g, events, 1); l.update(g, [], 1); };
+  g.enemies = [{ id: 1, kind: 'shield', act: 'walk', veiled: true, x: 3, z: 0 }];
+  step();
+  assert.equal(l.current, 'veil');
+  g.player.stolen = { skill: 'dash', t: 0, dur: 8, by: 4 };
+  step();
+  assert.equal(l.current, 'thief', '招被偷要插隊');
+  g.player.stolen = null;
+  step([{ type: 'stealBack' }]);
+  g.player.robbed = { slot: 'name', id: 'toll' };
+  step();
+  assert.equal(l.current, 'robbed');
+  g.player.robbed = null;
+  g.enemies = [];
+  step([{ type: 'takeBack' }]);
+  Object.assign(g, { phase: 'finale', tomb: 3 });
+  g.player.cd.name2 = { id: 'seize' };
+  step();
+  assert.equal(l.current, 'seize');
+  assert.deepEqual(learned.sort(), ['robbed', 'thief', 'veil']);
+});
+
+test('自動瞄準：石像不盯著打、斬行斬石頭、先追偷招的鬼、名刃甩向一群', async () => {
+  const { autoAim } = await import('../src/ui/aim.js');
+  const foe = (id, kind, x, z, more = {}) => ({ id, kind, act: 'walk', hp: 9, x, z, ...more });
+  const g = { player: { x: 0, z: 0, a: 0, cd: { name: { id: 'seize', again: 3 } } }, boss: null, enemies: [foe(1, 'statue', 5, 0, { stone: 1 }), foe(2, 'crawler', 0, 7), foe(3, 'crawler', 0, 7.5)] };
+  assert.equal(autoAim(g, 'bolt').z, 7);
+  assert.equal(autoAim(g, 'dash').x, 5);
+  assert.ok(autoAim(g, 'name').z > 7);
+  g.enemies.push(foe(4, 'thief', -8, 0), foe(5, 'shield', 1, 0, { veiled: true }));
+  g.player.stolen = { by: 4 };
+  assert.equal(autoAim(g, 'bolt').x, -8);
+});
+
 test('教學句：學過的不再出現', () => {
   const l = createLessons(['move', 'rain', 'dash', 'raise', 'roll', 'relic', 'dome', 'take', 'toll'], () => assert.fail('不該再記'));
   l.update(world({ phase: 'take' }), [{ type: 'taken' }], 1);
@@ -211,7 +249,7 @@ test('大字用到的字都在筆刷字表裡', async () => {
   const { readFileSync } = await import('node:fs');
   const { RELICS, COMBOS, MOVES, KINDS, ROOMS } = await import('../src/sim/index.js');
   const chars = readFileSync(new URL('../tools/font-chars.txt', import.meta.url), 'utf8');
-  const big = ['奪名者', '開始', '返回', '繼續', '再來一場', '設定', '操作', '暫停', '喪鐘', '喪鐘王', '鐘罩破', '死在手下之下你倒下了', '第一二三波', '燈滅了', '燈快滅了', '燈還亮著', '棺全破了',
+  const big = ['奪名者', '開始', '返回', '繼續', '再來一場', '設定', '操作', '暫停', '喪鐘', '喪鐘王', '鐘罩破', '死在手下之下你倒下了', '第一二三波', '燈滅了', '燈快滅了', '燈還亮著', '棺全破了', '圖錄', '無面墓', '無名王', '搶回來了', '拿回來了', '封失奪', '第十一間',
     ...[RELICS, COMBOS, MOVES, KINDS, ROOMS].flatMap((t) => Object.values(t).map((o) => o.name))];
   const missing = [...new Set(big.join(''))].filter((c) => !chars.includes(c));
   assert.deepEqual(missing, []);
@@ -255,8 +293,72 @@ test('自動瞄準：鏈雷有別人可打時不打舉著的盾', async () => {
 
 test('第一版存檔的最快秒數變成打倒喪鐘王的紀錄，再讀一次不會又搬', () => {
   const old = normalize({ v: 1, names: ['toll'], best: { runs: 9, wins: 2, wave: 5, kills: 400, time: 320 } });
-  assert.deepEqual(old.best, { runs: 9, wins: 2, wave: 5, kills: 400, time: 0, bell: 320 });
+  assert.deepEqual(old.best, { runs: 9, wins: 2, wave: 5, kills: 400, time: 0, bell: 320, two: 0 });
   assert.deepEqual(normalize({ ...old, best: { ...old.best, time: 600 } }).best, { ...old.best, time: 600 });
+});
+
+test('第二版存檔：破兩座墓的最快秒數搬到 two，名與裝備都在，帶前兩個名', () => {
+  const old = { v: 2, settings: { master: 0.5 }, lessons: ['move'], names: ['toll', 'edict'], best: { runs: 20, wins: 3, wave: 8, kills: 900, time: 610, bell: 280 }, seen: { relics: { fork: 4 }, combos: { 'boots+fork': 2 } }, last: [['fork']] };
+  const s = box({ [KEY]: JSON.stringify(old) });
+  const a = createSave(s);
+  assert.deepEqual(a.data.best, { runs: 20, wins: 3, wave: 8, kills: 900, time: 0, bell: 280, two: 610 });
+  assert.deepEqual([a.data.names, a.data.carry, a.data.last, a.data.lessons], [['toll', 'edict'], ['toll', 'edict'], [['fork']], ['move']]);
+  assert.deepEqual(a.data.seen, { relics: { fork: 4 }, combos: { 'boots+fork': 2 }, kinds: { bellking: 1, scribe: 1 }, rooms: { boss: 1, boss2: 1 } });
+  a.write();
+  assert.deepEqual(createSave(s).data, a.data, '再讀一次不會又搬');
+});
+
+test('破兩座墓與破三座墓的紀錄分開記', () => {
+  const s = box();
+  const a = createSave(s);
+  a.finish({ wave: 8, kills: 1, time: 700, win: true, tombs: 2 });
+  assert.deepEqual([a.data.best.two, a.data.best.time], [700, 0]);
+  a.passTwo(800);
+  a.passTwo(650);
+  assert.deepEqual(a.finish({ wave: 8, kills: 1, time: 900, win: true, tombs: 3 }), ['time']);
+  const b = createSave(s).data.best;
+  assert.deepEqual([b.two, b.time, b.wins], [650, 900, 2]);
+});
+
+test('帶哪兩個名：新的自動補進空格，滿了要自己選；再點帶著的就對調', () => {
+  const s = box();
+  const a = createSave(s);
+  for (const id of ['toll', 'edict', 'seize']) a.take(id);
+  assert.deepEqual(a.data.carry, ['toll', 'edict']);
+  a.bring('seize');
+  assert.deepEqual(a.data.carry, ['edict', 'seize']);
+  a.bring('edict');
+  assert.deepEqual(a.data.carry, ['seize', 'edict']);
+  a.bring('沒有的名');
+  assert.deepEqual(createSave(s).data.carry, ['seize', 'edict']);
+  assert.deepEqual(normalize({ v: 3, names: ['toll'], carry: ['edict', 'toll', 'toll'] }).carry, ['toll']);
+  assert.deepEqual(normalize({ v: 3, names: ['toll'], carry: [] }).carry, []);
+});
+
+test('圖錄：規則裡有的都在，沒見過的不透露名稱，只列這個版本玩得到的', async () => {
+  const { codexPages } = await import('../src/ui/codex.js');
+  const { TOMB_COUNT, playable, NAMES } = await import('../src/ui/names.js');
+  const { RELICS, COMBOS, KINDS, ROOMS } = await import('../src/sim/index.js');
+  const none = codexPages({ relics: {}, combos: {}, kinds: {}, rooms: {} }, []);
+  const tables = [RELICS, COMBOS, NAMES, KINDS, ROOMS];
+  none.forEach((p, i) => assert.deepEqual(p.items.map((o) => o.id), Object.keys(tables[i]).filter(playable), p.name));
+  for (const p of none) {
+    assert.equal(p.got, 0);
+    for (const o of p.items) {
+      assert.equal(o.name, '？');
+      assert.ok(o.desc.length > 4);
+      const real = tables[none.indexOf(p)][o.id];
+      assert.ok(!o.desc.includes(real.name), `${o.id} 洩漏名稱`);
+    }
+  }
+  const all = (t) => Object.fromEntries(Object.keys(t).map((k) => [k, 1]));
+  const full = codexPages({ relics: all(RELICS), combos: all(COMBOS), kinds: all(KINDS), rooms: all(ROOMS) }, Object.keys(NAMES));
+  for (const p of full) {
+    assert.equal(p.got, p.items.length);
+    assert.equal(new Set(p.items.map((o) => o.icon.replace(/class="ico [^"]*"/, ''))).size, p.items.length, `${p.name} 圖示重複`);
+    for (const o of p.items) assert.ok(o.name && o.desc, o.id);
+  }
+  if (TOMB_COUNT < 3) for (const word of ['無名王', '無面', '拾名鬼', '鏡廊', '崩階']) assert.ok(!JSON.stringify([none, full].flat().map((p) => p.items.map((o) => [o.name, o.desc, o.tag]))).includes(word), word);
 });
 
 test('撕到喪鐘時記下最快秒數，落款不算', () => {

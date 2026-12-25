@@ -31,6 +31,8 @@ export function autoAim(g, skill, move) {
   if (box && (skill === 'dash' ? !inside.some((o) => o.d < 2.5) : inside.length < 6)) return { x: box.o.x, z: box.o.z };
   const ahead = move ?? { x: Math.sin(p.a), z: Math.cos(p.a) };
   const front = (r) => ({ x: p.x + ahead.x * r, z: p.z + ahead.z * r });
+  // 奪來的名刃還在繞：甩向最密的一群，看得遠一點
+  if ((skill === 'name' || skill === 'name2') && p.cd?.[skill]?.id === 'seize' && p.cd[skill].again > 0) return autoAim({ ...g, player: { ...p, cd: null } }, 'leash', move);
   if (!inside.length) return skill === 'bolt' && near.length ? { x: near[0].e.x, z: near[0].e.z } : front(skill === 'dash' ? 6.5 : 4);
 
   if (skill in SPREAD) {
@@ -44,10 +46,13 @@ export function autoAim(g, skill, move) {
     return { x: best.x, z: best.z };
   }
   // 斬行破得了盾與鐘罩、打得斷抄錄，附近有的話先斬它
-  const guard = skill === 'dash' && inside.find((o) => (o.e === g.boss || o.e.kind === 'bellking' ? g.boss?.dome > 0 || g.boss?.copying > 0 : o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)));
+  const guard = skill === 'dash' && inside.find((o) => (o.e.kind === 'statue' ? o.e.stone > 0.5 : o.e.kind === 'nameless' ? !!o.e.held : o.e === g.boss || o.e.kind === 'bellking' ? g.boss?.dome > 0 || g.boss?.copying > 0 : o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)));
   // 雷打在舉著的盾上會彈回自己，有別人可打就先打別人
-  const bare = skill === 'bolt' && inside.find((o) => !(o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)) && !hidden(g, p, o.e));
-  const { e, d } = guard || bare || inside[0];
+  const bare = skill === 'bolt' && inside.find((o) => !(o.e.kind === 'shield' && o.e.shieldUp && !(o.e.stun > 0)) && !hidden(g, p, o.e)
+    && !o.e.veiled && !(o.e.kind === 'statue' && o.d > 4.5)); // 蒙面的只有倒影打得傷；石像盯著打沒用，逼近了才看住他
+  // 帶著贓物的拾名鬼最優先
+  const loot = (skill === 'bolt' || skill === 'dash') && p.stolen && inside.find((o) => o.e.id === p.stolen.by);
+  const { e, d } = guard || loot || bare || inside[0];
   if (skill === 'raise') {
     // 亡僕放在自己和敵人中間，才擋得住
     const k = Math.min(0.6, 2.5 / Math.max(d, 0.1));

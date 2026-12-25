@@ -194,6 +194,7 @@ export function createInput(canvas) {
       if (!e.repeat) emit('confirm');
     }
     if (code === 'KeyR' && !e.repeat) emit('again');
+    if ((code === 'KeyQ' || code === 'KeyE') && !e.repeat) emit('page', code === 'KeyQ' ? -1 : 1);
   });
   addEventListener('keyup', (e) => {
     keys.delete(e.code);
@@ -230,6 +231,7 @@ export function createInput(canvas) {
     }
     if (edge[0]) emit('confirm');
     if (edge[1]) emit('back');
+    if (edge[4] || edge[5]) emit('page', edge[4] ? -1 : 1);
     const dx = down[14] ? -1 : down[15] ? 1 : Math.abs(padNow.lx) > 0.6 ? Math.sign(padNow.lx) : 0;
     const dy = down[12] ? -1 : down[13] ? 1 : Math.abs(padNow.ly) > 0.6 ? Math.sign(padNow.ly) : 0;
     if (!dx && !dy) padNav = 0;

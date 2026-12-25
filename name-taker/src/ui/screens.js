@@ -1,15 +1,16 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
 import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon } from './icons.js';
-import { NAMES, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, unseen } from './names.js';
+import { codexPages } from './codex.js';
+import { NAMES, TOMB_COUNT, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, unseen } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
   ['bolt', '鏈雷', { mouse: '左鍵按住', touch: '按住', pad: 'RT 按住' }, '跳三個敵人，存三發。打在盾上會彈回來。'],
-  ['dash', '斬行', { mouse: '右鍵', touch: '點或拖', pad: 'RB' }, '穿過敵人不會受傷，破盾、破鐘罩。殺了人就更快能再斬。'],
+  ['dash', '斬行', { mouse: '右鍵', touch: '點或拖', pad: 'RB' }, '穿過敵人不會受傷，破盾、破鐘罩。殺人就更快再斬。'],
   ['rain', '火雨', { mouse: 'Q', touch: '點或拖', pad: 'X' }, '一塊地燒四秒，盾也擋不住。'],
   ['raise', '起屍', { mouse: 'E', touch: '點或拖', pad: 'Y' }, '叫亡僕替你挨打。附近越多新屍體，爬出來越多。'],
   ['empty', '奪來的名', { mouse: 'R', touch: '點或拖', pad: 'B' }, '打倒王，撕下他的名字，他的招就放進這格。'],
-  ['edict', '第二個名', { mouse: 'F', touch: '點一下', pad: 'LB' }, '第二位王的招。附近有東西可撿時，同一鍵先撿。'],
+  ['edict', '第二個名', { mouse: 'F', touch: '點一下', pad: 'LB' }, '第二個帶著的名。附近有東西可撿時，同一鍵先撿。'],
   ['roll', '翻滾', { mouse: '空白', touch: '點一下', pad: 'A' }, '往走的方向滾，不會受傷。存兩次。'],
 ];
 const SETTINGS = [
@@ -36,6 +37,7 @@ export function createScreens(root, api) {
         <p class="pitch">殺了王，他的招就是你的</p>
         <nav class="menu">
           <button class="key main" data-do="start" data-first>開始</button>
+          <button class="key" data-do="codex">圖錄</button>
           <button class="key" data-do="settings">設定</button>
           <button class="key" data-do="how">操作</button>
           <button class="key" data-do="fullscreen">全螢幕</button>
@@ -44,6 +46,13 @@ export function createScreens(root, api) {
         <p class="record"></p>
       </div>
     </section>
+    <section data-screen="codex" class="dim"><div class="plate wide codex">
+      <header><h2>圖錄</h2><p class="total"></p></header>
+      <nav class="tabs"></nav>
+      <div class="grid"></div>
+      <div class="about"><div class="pic"></div><div><h3></h3><small></small><p></p></div></div>
+      <nav class="row"><button class="key" data-turn hidden></button><button class="key main" data-do="back">返回</button></nav>
+    </div></section>
     <section data-screen="how" class="dim"><div class="plate wide">
       <h2>操作</h2>
       <div class="how">${HOW.map(([icon, name], i) => `<div>${icon ? skillIcon(icon) : '<svg class="ico" viewBox="0 0 48 48"><path class="l" d="M24 5v38M5 24h38M18 11l6-6 6 6M18 37l6 6 6-6M11 18l-6 6 6 6M37 18l6 6-6 6"/></svg>'}<p><b>${name}</b><kbd data-how="${i}"></kbd><span data-note="${i}"></span></p></div>`).join('')}</div>
@@ -94,18 +103,73 @@ export function createScreens(root, api) {
   let previous = null;
   let openedAt = 0;
 
+  /* ---------- 圖錄 ---------- */
+  const PER = 28; // 一頁放得下的格數（七乘四；直向手機五乘六）
+  const book = { tab: 0, turn: 0, pick: 0, pages: [] };
+  const pickMine = () => {
+    const page = book.pages[book.tab];
+    return page.items[book.turn * PER + book.pick];
+  };
+  function about() {
+    const el = section('codex').querySelector('.about');
+    const o = pickMine();
+    el.classList.toggle('unseen', !o.seen);
+    el.querySelector('.pic').innerHTML = o.icon;
+    el.querySelector('h3').textContent = o.name;
+    el.querySelector('small').textContent = o.tag;
+    el.querySelector('p').textContent = o.desc;
+    section('codex').querySelectorAll('.grid button').forEach((b, i) => b.classList.toggle('on', i === book.pick));
+  }
+  function openTab(tab, turn = 0) {
+    Object.assign(book, { tab, turn, pick: 0 });
+    const el = section('codex');
+    const page = book.pages[tab];
+    const list = page.items.slice(turn * PER, (turn + 1) * PER);
+    el.querySelectorAll('.tabs button').forEach((b, i) => b.setAttribute('aria-pressed', i === tab));
+    el.querySelector('.grid').innerHTML = list.map((o, i) => `<button data-cell="${i}" class="${o.seen ? '' : 'unseen'}" aria-label="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('');
+    const turns = Math.ceil(page.items.length / PER);
+    const more = el.querySelector('[data-turn]');
+    more.hidden = turns < 2;
+    more.textContent = `換頁 ${turn + 1}／${turns}`;
+    about();
+  }
+  function fillCodex() {
+    const el = section('codex');
+    book.pages = codexPages(api.save.data.seen, api.save.data.names);
+    const got = book.pages.reduce((s, p) => s + p.got, 0);
+    const all = book.pages.reduce((s, p) => s + p.items.length, 0);
+    el.querySelector('.total').innerHTML = `<span>收集 <b>${got}</b>／${all}</span><i><s style="width:${(got / all) * 100}%"></s></i>`;
+    el.querySelector('.tabs').innerHTML = book.pages.map((p, i) => `<button data-tab="${i}"${i ? '' : ' data-first'}>${p.name}<small>${p.got}／${p.items.length}</small></button>`).join('');
+    openTab(0);
+  }
+  /** Q／E、LB／RB：換一類。 */
+  function page(d) {
+    if (current !== 'codex') return;
+    api.sound('click');
+    openTab((book.tab + d + book.pages.length) % book.pages.length);
+    section('codex').querySelectorAll('.tabs button')[book.tab].focus({ preventScroll: true });
+  }
+
   function fill(name, data) {
     const el = section(name);
     const { save, input } = api;
+    if (name === 'codex') fillCodex();
     if (name === 'title') {
       const id = save.data.names.at(-1);
       el.querySelector('.brand').classList.toggle('has', !!id);
       const all = save.data.names.filter((n) => NAMES[n]);
-      el.querySelector('.notch').innerHTML = all.length ? all.map(nameIcon).join('') : nameIcon(id);
-      el.querySelector('.brand b').textContent = all.length ? all.map(nameOf).join('・') : '還沒有名字';
-      el.querySelector('.brand span').textContent = all.length > 1 ? '兩位王的招，開場就能用' : id ? `從${NAMES[id]?.owner ?? '王'}身上奪來，開場就能用` : '打倒王，這裡會刻上他的名';
+      const carry = save.data.carry;
+      const choose = all.length > 2; // 名比格子多，才要選
+      const slotName = { mouse: ['R', 'F'], pad: ['B', 'LB'], touch: ['一', '二'] }[input.mode];
+      el.querySelector('.brand').classList.toggle('pick', choose);
+      el.querySelector('.notch').innerHTML = choose
+        ? all.map((n) => `<button data-bring="${n}" aria-pressed="${carry.includes(n)}" aria-label="${nameOf(n)}">${nameIcon(n)}${carry.includes(n) ? `<small>${slotName[carry.indexOf(n)]}</small>` : ''}</button>`).join('')
+        : all.length ? carry.map(nameIcon).join('') : nameIcon(id);
+      el.querySelector('.brand b').textContent = all.length ? (choose ? carry : all).map(nameOf).join('・') : '還沒有名字';
+      el.querySelector('.brand span').textContent = choose ? '點名牌選這場帶哪兩個，再點一次對調' : all.length > 1 ? '兩位王的招，開場就能用' : id ? `從${NAMES[id]?.owner ?? '王'}身上奪來，開場就能用` : '打倒王，這裡會刻上他的名';
       const b = save.data.best;
-      el.querySelector('.record').textContent = b.time ? `破兩座墓最快 ${clock(b.time)}　勝 ${b.wins} 場` : b.bell ? `喪鐘王最快 ${clock(b.bell)}　還有一座墓沒破` : b.runs ? `已闖 ${b.runs} 場　最多擊殺 ${b.kills}` : '';
+      const three = TOMB_COUNT > 2;
+      el.querySelector('.record').textContent = three && b.time ? `破三座墓最快 ${clock(b.time)}　勝 ${b.wins} 場` : b.two ? `破兩座墓最快 ${clock(b.two)}　${three ? '還有一座墓沒破' : `勝 ${b.wins} 場`}` : b.bell ? `喪鐘王最快 ${clock(b.bell)}　還有${three ? '兩' : '一'}座墓沒破` : b.runs ? `已闖 ${b.runs} 場　最多擊殺 ${b.kills}` : '';
     }
     if (name === 'how') {
       const pick = (o) => (typeof o === 'string' ? o : o[input.mode]);
@@ -133,10 +197,10 @@ export function createScreens(root, api) {
         if (em) em.textContent = what || who;
         el.querySelector('.hint').textContent = hintOf(by);
       } else {
-        const id = p.cd.name2?.id ?? p.cd.name.id ?? save.data.names.at(-1);
+        const id = trip.names.at(-1) ?? p.cd.name2?.id ?? p.cd.name.id ?? save.data.names.at(-1);
         el.querySelector('.seal').innerHTML = nameIcon(id);
         el.querySelector('h2').textContent = nameOf(id);
-        el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上，下一場開始就能用。`;
+        el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上，${save.data.carry.includes(id) || !save.data.names.includes(id) ? '下一場開始就能用' : '在標題選了就能帶'}。`;
       }
       const fresh = (has) => (has ? '<u>第一次</u>' : '');
       el.querySelector('.haul').innerHTML = p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
@@ -154,7 +218,7 @@ export function createScreens(root, api) {
   const focusables = () => (current ? [...section(current).querySelectorAll('button, input')].filter((e) => e.offsetParent) : []);
   function show(name, data) {
     if (current) section(current).classList.remove('on');
-    previous = name === 'settings' || name === 'how' ? current : null;
+    previous = ['settings', 'how', 'codex'].includes(name) ? current : null;
     current = name;
     openedAt = performance.now();
     document.body.dataset.screen = name ?? 'play';
@@ -172,7 +236,7 @@ export function createScreens(root, api) {
   function act(name) {
     if (!ready()) return;
     api.sound('click');
-    if (name === 'settings' || name === 'how') show(name);
+    if (['settings', 'how', 'codex'].includes(name)) show(name);
     else if (name === 'back') goBack();
     else if (name === 'restart') api.start();
     else api[name]();
@@ -187,13 +251,38 @@ export function createScreens(root, api) {
     if (!b) return;
     api.gesture();
     if (b.dataset.do) act(b.dataset.do);
-    else if (b.dataset.set) {
+    else if (b.dataset.tab) {
+      api.sound('click');
+      openTab(Number(b.dataset.tab));
+    } else if (b.dataset.cell) {
+      api.sound('click');
+      book.pick = Number(b.dataset.cell);
+      about();
+    } else if ('turn' in b.dataset) {
+      api.sound('click');
+      openTab(book.tab, (book.turn + 1) % Math.ceil(book.pages[book.tab].items.length / PER));
+    } else if (b.dataset.bring) {
+      api.sound('click');
+      const { bring } = b.dataset;
+      api.bring(bring);
+      fill('title');
+      if (api.input.mode !== 'touch') box.querySelector(`[data-bring="${bring}"]`)?.focus();
+    } else if (b.dataset.set) {
       const v = b.dataset.value;
       api.setting(b.dataset.set, v === 'true' ? true : v === 'false' ? false : v);
       api.sound('click');
       fill('settings');
     }
   });
+  // 鍵盤手把走到哪一格，就說明哪一格；滑鼠指到也一樣
+  const look = (e) => {
+    const b = e.target.closest?.('[data-cell]');
+    if (!b || Number(b.dataset.cell) === book.pick) return;
+    book.pick = Number(b.dataset.cell);
+    about();
+  };
+  box.addEventListener('focusin', look);
+  box.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && look(e));
   box.addEventListener('input', (e) => {
     const i = e.target.closest('input');
     if (!i) return;
@@ -208,6 +297,7 @@ export function createScreens(root, api) {
     get current() { return current; },
     show,
     back: goBack,
+    page,
     again() {
       if (current === 'dead' || current === 'win') act('restart');
     },
@@ -217,9 +307,15 @@ export function createScreens(root, api) {
       target?.click();
     },
     nav(x, y) {
-      const list = focusables();
+      let list = focusables();
       const el = document.activeElement;
       if (!list.length) return;
+      // 圖錄：分類往下一定進格子；格子左右只在格子與返回之間走
+      if (el?.dataset?.tab && y > 0) {
+        section(current).querySelector('[data-cell]').focus();
+        return;
+      }
+      if (el?.dataset?.cell && x) list = list.filter((o) => !o.dataset.tab);
       if (!list.includes(el)) {
         (section(current).querySelector('[data-first]') ?? list[0]).focus();
         return;

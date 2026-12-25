@@ -297,10 +297,28 @@ const loops = {
   flute: (r) => add(sustained(2, 392, 6, [{ detune: 0, vib: 4.5, depth: 0.05, gain: 1 }], (p) => [0, 1, 0.28, 0.16, 0.05, 0.03, 0.01][p], r), filter(noise(2, r), 'bp', 1150, 1.2, true), 0.3),
 };
 
+// 第三座墓的音色。放在最後，前面音色的亂數種子才不會跟著變
+const late = {
+  revbell: (r) => shape(bronze(2.4, 262, 1.1, r, 0.8).reverse(), (p) => p ** 1.4 * Math.min(1, (1 - p) * 26)), // 倒放的鐘：由無到有，然後被掐斷
+  gritstring(r) { // 弓死死壓著低弦刮過去，音高幾乎壓碎
+    const b = sustained(1.9, 65, 46, [{ detune: 0, vib: 1, depth: 0, gain: 1 }, { detune: 2.6, vib: 3, depth: 0.03, gain: 0.8 }], (p, f) => (1 / p ** 0.5) * (0.15 + gauss(f, 420, 260) + 0.9 * gauss(f, 1900, 700)), r);
+    const g = granular(1.9, r, 520, 0.0035);
+    let env = 0;
+    for (let i = 0; i < b.length; i++) { env += (Math.abs(g[i]) - env) * 0.02; b[i] *= 0.25 + env * 5; }
+    add(b, filter(g, 'bp', 1500, 1.4), 5);
+    return drive(shape(b, hump(0.55, 0.8)), 1.2);
+  },
+  whisper(r) { // 很多人湊在耳邊唸一個聽不清的名字
+    const b = buf(1.5);
+    for (const [f, q, g, sp] of [[520, 5, 1, 7.1], [1250, 6, 0.9, 5.3], [2700, 7, 0.7, 8.7]]) add(b, shape(filter(noise(1.5, r), 'bp', (p) => f * (1 + 0.25 * Math.sin(p * sp * 3)), q), (p) => Math.max(0, Math.sin(p * Math.PI * sp)) ** 1.5), g);
+    return shape(b, hump(0.8, 0.8));
+  },
+};
+
 /** 有音高音色的原始頻率，供換算播放速度。 */
-export const BASE = { chop: 65, bass: 65, strings: 262, choir: 131, horn: 98, flute: 392, bell: 262, chime: 494, great: 131, drum: 49, frame: 132 };
+export const BASE = { chop: 65, bass: 65, strings: 262, choir: 131, horn: 98, flute: 392, bell: 262, chime: 494, great: 131, drum: 49, frame: 132, revbell: 262, gritstring: 65 };
 export const LOOPS = new Set(Object.keys(loops));
-export const NAMES = [...Object.keys(one), ...Object.keys(loops)];
+export const NAMES = [...Object.keys(one), ...Object.keys(loops), ...Object.keys(late)];
 /** 分批算的順序：先介面與標題曲，再來是第一場馬上要用的。 */
 export const WARM = [...new Set(['tick', 'wind', 'bass', 'flute', 'bell', 'choir', 'drum', 'chop', 'zap1', 'thud', 'flesh1', 'blade', 'slice', ...NAMES])];
 
@@ -313,7 +331,7 @@ export function work(name) {
   const isLoop = LOOPS.has(name);
   let job = jobs.get(name);
   if (!job) {
-    const make = isLoop ? loops[name] : one[name];
+    const make = isLoop ? loops[name] : one[name] ?? late[name];
     if (!make) throw new Error('沒有這個音色：' + name);
     job = make(rng(1471 + NAMES.indexOf(name) * 6101));
     if (typeof job.next === 'function') { jobs.set(name, job); return false; }
