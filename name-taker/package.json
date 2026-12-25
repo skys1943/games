@@ -1,0 +1,14 @@
+{
+  "name": "name-taker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "balance": "node test/balance.mjs",
+    "browser": "node test/browser.mjs"
+  },
+  "dependencies": { "three": "0.187.0" },
+  "devDependencies": { "esbuild": "0.28.2", "playwright-core": "^1.50.0" }
+}
