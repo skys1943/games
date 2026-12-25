@@ -6,15 +6,14 @@ import { rng } from './palette.js';
 const W = 0x2e2826, W2 = 0x3d3530, ST = 0x9a968d, ST2 = 0x7d7a73, ST3 = 0x55534f, IR = 0x2c2d32, BONE = 0xc9bfaa, CHAR = 0x1c1816;
 
 // pattern：0 裂地、1 長條石板、2 灰土、3 焦土餘燼、4 環形石板、5 大方石
-// pool：[光的方向 x, z, 光帶疏密, 相位]；tone：[亮處, 暗處, 場邊壓暗]；wet：積水多寡
 export const THEMES = {
-  field: { gain: 0.8, sun: 0xeef2fa, sunI: 3.3, dir: [-0.66, 0.5, -0.6], sky: 0x9fb0c8, bounce: 0x4c4e55, hemi: 1.0, fog: 0x7f8a98, tint: [0.96, 1.0, 1.06], sand: 0.25, pattern: 0, pool: [0.74, 0.67, 0.30, 0.4], tone: [1.05, 0.5, 0.7], wet: 0.15 },
-  ash: { gain: 0.85, sun: 0xf4f6fb, sunI: 3.4, dir: [-0.7, 0.44, -0.6], sky: 0xa3b4cb, bounce: 0x50525a, hemi: 1.0, fog: 0x8792a0, tint: [0.99, 1.02, 1.07], sand: 0.75, pattern: 2, pool: [0.76, 0.65, 0.26, 0.9], tone: [1.12, 0.52, 0.7], wet: 0.1 },
-  cage: { gain: 0.62, shade: 0.86, foe: 1.2, sun: 0xe6eefb, sunI: 3.3, dir: [-0.38, 0.86, -0.36], sky: 0x8a9cb8, bounce: 0x3c3f47, hemi: 1.0, fog: 0x49525f, tint: [0.94, 1.0, 1.08], sand: 0.08, pattern: 1, pool: [0.5, 0.86, 0.42, 1.2], tone: [0.86, 0.26, 0.9], wet: 0.62 },
-  gallows: { gain: 0.7, shade: 0.8, foe: 1.1, sun: 0xffeedb, sunI: 3.3, dir: [-0.74, 0.36, -0.56], sky: 0x8c9db8, bounce: 0x45464c, hemi: 1.0, fog: 0x6f7987, tint: [0.96, 0.99, 1.03], sand: 0.5, pattern: 2, pool: [0.8, 0.6, 0.34, 0.2], tone: [0.96, 0.38, 0.85], wet: 0.3 },
-  firepit: { gain: 0.62, shade: 0.85, foe: 1.7, sun: 0xc9d8f4, sunI: 2.7, dir: [-0.6, 0.55, -0.58], sky: 0x74839c, bounce: 0xb0501f, hemi: 1.05, fog: 0x3f4048, tint: [0.90, 0.92, 0.98], sand: 0.12, pattern: 3, pool: [0.66, 0.75, 0.3, 2.2], tone: [0.80, 0.30, 0.9], wet: 0.05 },
-  well: { gain: 0.66, shade: 0.9, foe: 1.1, sun: 0xe4edfa, sunI: 3.1, dir: [-0.5, 0.66, -0.56], sky: 0x90a3bd, bounce: 0x43474f, hemi: 1.0, fog: 0x66717e, tint: [0.92, 0.99, 1.08], sand: 0.12, pattern: 4, pool: [0.62, 0.78, 0.34, 0.5], tone: [0.92, 0.32, 0.9], wet: 0.55 },
-  block: { gain: 0.6, shade: 0.9, foe: 1.15, sun: 0xffe9d2, sunI: 3.4, dir: [0.68, 0.46, -0.57], sky: 0x8797b2, bounce: 0x43424a, hemi: 0.9, fog: 0x5d6572, tint: [0.96, 0.98, 1.03], sand: 0.05, pattern: 5, pool: [-0.7, 0.71, 0.32, 1.5], tone: [0.88, 0.28, 0.95], wet: 0.4 },
+  field: { sun: 0xfff0da, sunI: 3.5, dir: [-0.66, 0.5, -0.6], sky: 0xb9c2d2, bounce: 0x6e665c, hemi: 1.15, fog: 0xaeaca8, tint: [1, 1, 1], sand: 0, pattern: 0 },
+  ash: { sun: 0xfff4e4, sunI: 3.5, dir: [-0.7, 0.44, -0.6], sky: 0xc4cbd6, bounce: 0x7c766c, hemi: 1.2, fog: 0xbab8b3, tint: [1.07, 1.06, 1.05], sand: 0.72, pattern: 2 },
+  cage: { shade: 0.72, sun: 0xfaf3e6, sunI: 3.7, dir: [-0.38, 0.86, -0.36], sky: 0xb4bdca, bounce: 0x6a655f, hemi: 1.45, fog: 0x97999c, tint: [1.12, 1.11, 1.10], sand: 0.12, pattern: 1 },
+  gallows: { shade: 0.62, sun: 0xffeccd, sunI: 3.7, dir: [-0.74, 0.36, -0.56], sky: 0xa9b2c2, bounce: 0x5f584e, hemi: 1.3, fog: 0xa3a19b, tint: [1.03, 1.0, 0.95], sand: 0.5, pattern: 2 },
+  firepit: { shade: 0.8, foe: 1.7, sun: 0xdde2ee, sunI: 2.9, dir: [-0.6, 0.55, -0.58], sky: 0x8d97aa, bounce: 0xe0672c, hemi: 1.35, fog: 0x777170, tint: [0.86, 0.82, 0.79], sand: 0.12, pattern: 3 },
+  well: { sun: 0xeef0f2, sunI: 2.9, dir: [-0.5, 0.66, -0.56], sky: 0xc3ccd6, bounce: 0x67645f, hemi: 1.4, fog: 0xa4a8ab, tint: [0.92, 0.95, 0.97], sand: 0.2, pattern: 4 },
+  block: { sun: 0xffe6c4, sunI: 3.9, dir: [0.68, 0.46, -0.57], sky: 0xaab2c4, bounce: 0x6a5f55, hemi: 1.0, fog: 0x9c9994, tint: [1.02, 0.99, 0.95], sand: 0, pattern: 5 },
 };
 const ALIAS = { plain: 'ash', cages: 'cage', gibbets: 'gallows', fires: 'firepit' };
 export function themeOf(name) {
@@ -34,7 +33,7 @@ function stake(m, r, x, z, h, c = W) {
   m.cyl(0, 0.02, 0.13 + r() * 0.06, h, 5, { p: [x, h / 2, z], r: [jag(r, 0.35), 0, jag(r, 0.35)], c, rough: 0.02 });
 }
 function chainDown(m, x, y, z, len, s = 1) {
-  for (let i = 0; i * 0.17 * s < len; i++) m.box(0, 0.08 * s, 0.15 * s, 0.035 * s, { p: [x, y - i * 0.17 * s, z], r: [0, (i % 2) * 1.57, 0], c: IR, em: 0.25, rough: 0 });
+  for (let i = 0; i * 0.17 * s < len; i++) m.box(0, 0.08 * s, 0.15 * s, 0.035 * s, { p: [x, y - i * 0.17 * s, z], r: [0, (i % 2) * 1.57, 0], c: IR, rough: 0 });
 }
 function gallowsBig(m, x, z, h, dir) {
   m.box(0, h * 0.06, h, h * 0.06, { p: [x, h / 2, z], c: W, taper: 0.8, rough: 0.05 });
@@ -48,11 +47,11 @@ function doorFrames(m, doors, hh) {
     for (const s of [1, -1]) {
       m.box(0, 0.75, 5.0, 1.0, { p: [d.x + s * 2.55, 2.5, d.z - 0.35], c: ST3, taper: 0.9, rough: 0.05 });
       m.box(0, 1.05, 0.5, 1.3, { p: [d.x + s * 2.55, 0.25, d.z - 0.3], c: ST2, rough: 0.05 });
-      m.cyl(0, 0.01, 0.16, 0.9, 5, { p: [d.x + s * 2.55, 5.5, d.z - 0.35], c: IR, em: 0.25, rough: 0 });
+      m.cyl(0, 0.01, 0.16, 0.9, 5, { p: [d.x + s * 2.55, 5.5, d.z - 0.35], c: IR, rough: 0 });
       chainDown(m, d.x + s * 2.5, 4.4, d.z + 0.22, 2.2);
     }
     m.box(0, 6.1, 0.62, 1.05, { p: [d.x, 4.95, d.z - 0.35], c: ST3, rough: 0.06 });
-    for (let i = -3; i <= 3; i++) m.cyl(0, 0.008, 0.07, 0.5, 4, { p: [d.x + i * 0.62, 4.45, d.z - 0.02], r: [Math.PI, 0, 0], c: IR, em: 0.25, rough: 0 });
+    for (let i = -3; i <= 3; i++) m.cyl(0, 0.008, 0.07, 0.5, 4, { p: [d.x + i * 0.62, 4.45, d.z - 0.02], r: [Math.PI, 0, 0], c: IR, rough: 0 });
   }
   return hh;
 }
@@ -75,7 +74,7 @@ const BUILD = {
       const s = 1.8 + r() * 2.6, side = i % 3;
       const x = side === 0 ? jag(r, 2 * hw + 14) : (side === 1 ? 1 : -1) * (hw + 2.5 + r() * 5);
       const z = side === 0 ? -hh - 4 - r() * 5 : jag(r, 2 * hh);
-      m.ball(0, s * 1.7, s * 0.34, s, { p: [x, -0.05, z], r: [0, r() * 3, 0], c: 0x8d9097, rough: 0.03, detail: 2 });
+      m.ball(0, s * 1.7, s * 0.34, s, { p: [x, -0.05, z], r: [0, r() * 3, 0], c: 0xa8a49b, rough: 0.06 });
     }
     gallowsBig(m, -hw * 0.62, -hh - 4.5, 11, 1);
     gallowsBig(m, hw * 0.12, -hh - 7.5, 13, -1);
@@ -96,13 +95,13 @@ const BUILD = {
       for (let y = 0; y < 5; y++) {
         const px = x + (y % 2) * 0.85;
         if (nearDoor(doors, px, 3.1) && y < 5) continue;
-        m.box(0, 1.64, 1.16, 1.2, { p: [px, 0.58 + y * 1.2, zw + jag(r, 0.14)], c: [0x6b6965, 0x5b5a57, 0x4c4d50, 0x76716a][Math.floor(r() * 4)], rough: 0.05 });
+        m.box(0, 1.64, 1.16, 1.2, { p: [px, 0.58 + y * 1.2, zw + jag(r, 0.14)], c: r() < 0.4 ? 0x6b6965 : 0x5b5a57, rough: 0.035 });
       }
     }
     for (let x = -hw; x <= hw; x += 5.5) {
       if (nearDoor(doors, x, 3.8)) continue;
       m.box(0, 0.95, 6.6, 0.8, { p: [x, 3.3, zw + 0.75], c: 0x4a4947, taper: 0.8, rough: 0.05 });
-      m.box(0, 0.16, 0.16, 2.2, { p: [x, 6.1, zw + 1.6], c: IR, em: 0.25, rough: 0 });
+      m.box(0, 0.16, 0.16, 2.2, { p: [x, 6.1, zw + 1.6], c: IR, rough: 0 });
       out.cages.push([x, 6.0, zw + 2.4, 1.6 + r() * 1.2]);
     }
     for (let x = -hw - 2; x <= hw + 2; x += 1.5) m.box(0, 1.44, 0.62 + r() * 0.2, 0.7, { p: [x, 0.3, hh + 1.0 + jag(r, 0.1)], c: 0x5b5a57, rough: 0.04 });
@@ -157,7 +156,7 @@ const BUILD = {
     for (const x of [-hw * 0.38, hw * 0.98]) {
       if (nearDoor(doors, x, 3.5)) continue;
       m.cyl(0, 1.0, 1.7, 6.5, 8, { p: [x, 3.2, -hh - 4.4], c: 0x2b2725, rough: 0.08 });
-      m.cyl(0, 1.15, 1.1, 0.4, 8, { p: [x, 6.4, -hh - 4.4], c: IR, em: 0.25, rough: 0.02 });
+      m.cyl(0, 1.15, 1.1, 0.4, 8, { p: [x, 6.4, -hh - 4.4], c: IR, rough: 0.02 });
       out.fires.push([x, 6.6, -hh - 4.4, 1.0]);
     }
     rocks(m, r, 26, -hw - 5, hw + 5, -hh - 6, -hh - 1.4, 0.2, 0.8, [0x3a3532, CHAR]);
@@ -219,8 +218,8 @@ const BUILD = {
     for (const s of [1, -1]) {
       const x = s * (hw - 3.2), z = -hh - 2.9;
       m.cyl(0, 1.5, 1.8, 2.9, 11, { p: [x, Y + 1.45, z], c: 0x4a3f36, rough: 0.09 });
-      m.add(0, new THREE.BoxGeometry(3.0, 2.5, 0.4), { p: [x, 2.4, z], r: [0, 0, s * 0.1], c: 0x5f6169, em: 0.25, rough: 0.05, shape: (v) => { if (v.y < 0) v.x *= 1.25; } });
-      m.box(0, 3.7, 0.24, 0.16, { p: [x, 1.2, z], r: [0, 0, s * 0.1], c: 0xb9bbc0, em: 0.25, rough: 0.03 });
+      m.add(0, new THREE.BoxGeometry(3.0, 2.5, 0.4), { p: [x, 2.4, z], r: [0, 0, s * 0.1], c: 0x5f6169, rough: 0.05, shape: (v) => { if (v.y < 0) v.x *= 1.25; } });
+      m.box(0, 3.7, 0.24, 0.16, { p: [x, 1.2, z], r: [0, 0, s * 0.1], c: 0xb9bbc0, rough: 0.03 });
       m.cyl(0, 0.17, 0.2, 5.4, 7, { p: [x + s * 1.9, 5.0, z], r: [0, 0, -s * 0.72], c: W2, rough: 0.03 });
     }
     for (const x of [-hw * 0.48, hw * 0.48, -hw - 1.6, hw + 1.6]) {
@@ -253,10 +252,10 @@ export function hazardTrim(m, hazards) {
       }
       if (h.kind === 'pit') for (let i = 0; i < 5; i++) {
         const a = i * 1.257 + 0.5, x = h.x + Math.sin(a) * (h.r + 0.5), z = h.z + Math.cos(a) * (h.r + 0.5);
-        m.cyl(0, 0.1, 0.13, 0.75, 6, { p: [x, 0.37, z], c: IR, em: 0.25, rough: 0.01 });
+        m.cyl(0, 0.1, 0.13, 0.75, 6, { p: [x, 0.37, z], c: IR, rough: 0.01 });
         for (let k = 0; k < 16; k++) {
           const q = k * 0.17, over = Math.max(0, q - 0.8);
-          m.box(0, 0.08, 0.05, 0.16, { p: [x - Math.sin(a) * Math.min(q, 0.86), 0.62 - Math.min(q, 0.8) * 0.35 - over, z - Math.cos(a) * Math.min(q, 0.86)], r: [over ? 1.4 : 0.4, a, (k % 2) * 1.57], c: IR, em: 0.25, rough: 0 });
+          m.box(0, 0.08, 0.05, 0.16, { p: [x - Math.sin(a) * Math.min(q, 0.86), 0.62 - Math.min(q, 0.8) * 0.35 - over, z - Math.cos(a) * Math.min(q, 0.86)], r: [over ? 1.4 : 0.4, a, (k % 2) * 1.57], c: IR, rough: 0 });
         }
       }
     } else if (h.kind === 'firetrench') {

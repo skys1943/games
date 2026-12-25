@@ -1,6 +1,6 @@
 // 音樂播放：提前一小段時間排音符，各層音量跟著戰況走，換場時交叉淡化。
 import { BASE } from './bank.js';
-import { SONGS, STYLES, barNotes, layerGain } from './score.js';
+import { SONGS, barNotes, layerGain } from './score.js';
 import { rng } from './dsp.js';
 
 const LOOKAHEAD = 0.32;
@@ -20,11 +20,6 @@ const VOICES = {
   anvil: { s: 'anvil', g: 0.4 },
   bell: { s: 'bell', g: 0.4 },
   chain: { s: 'rattle1', g: 0.22 },
-  cage: { s: 'dent', g: 0.3 },
-  creak: { s: 'creak', g: 0.5 },
-  drip: { s: 'drip', g: 0.35 },
-  blaze: { s: 'ignite', g: 0.3 },
-  march: { s: 'snare', g: 0.3 },
 };
 const hz = (m) => 73.5 * 2 ** ((m - 38) / 12);
 
@@ -34,12 +29,9 @@ export function createMusic(mix) {
   let deck = null; // 現在這首
   let heat = 0;
   let phase = 1;
-  let theme = null; // 場景：決定戰鬥曲的調、速度與打擊組
-  let resting = false; // 清場後退場，只剩環境聲
 
   function open(name) {
-    const style = (name === 'battle' && STYLES[theme]) || null;
-    const song = style ? { ...SONGS[name], bpm: style.bpm, wet: style.wet } : SONGS[name];
+    const song = SONGS[name];
     const t = ctx.currentTime;
     const bus = mix.gain(0, mix.music);
     const send = mix.gain(song.wet, mix.musicSend);
@@ -47,7 +39,7 @@ export function createMusic(mix) {
     bus.gain.setTargetAtTime(1, t, name === 'title' ? 0.5 : 0.06);
     const layers = {};
     for (const l of LAYERS) layers[l] = mix.gain(l === 'base' ? 1 : 0, bus);
-    return { name, song, style: style ? theme : null, bus, send, layers, level: { base: 1 }, start: t + (deck ? FADE[name] * 0.5 : 0.08), beat: 0, queue: [], bar: 0, nodes: new Set() };
+    return { name, song, bus, send, layers, level: { base: 1 }, start: t + (deck ? FADE[name] * 0.5 : 0.08), beat: 0, queue: [], bar: 0, nodes: new Set() };
   }
 
   function close(d, fade) {
@@ -64,25 +56,7 @@ export function createMusic(mix) {
     const prev = deck;
     if (prev) close(prev, FADE[name]);
     deck = open(name);
-    if (name === 'boss') { phase = 1; resting = false; }
-  }
-
-  function setTheme(v) {
-    if (v === theme) return;
-    theme = v;
-    if (deck?.name === 'battle' && deck.style !== v && !resting) reopen();
-  }
-  function reopen(fade = FADE[deck.name]) {
-    close(deck, fade);
-    deck = open(deck.name);
-  }
-  function rest(on) {
-    if (on === resting || !deck || (deck.name !== 'battle' && deck.name !== 'boss')) return;
-    resting = on;
-    if (on) {
-      deck.bus.gain.setTargetAtTime(0, ctx.currentTime, 0.9);
-      heat = 0;
-    } else reopen();
+    if (name === 'boss') phase = 1;
   }
 
   function note(d, n, t) {
@@ -118,11 +92,6 @@ export function createMusic(mix) {
     });
     const d = deck;
     if (!d) return;
-    if (resting) {
-      // 尾音淡完就好；拍子不用再排
-      d.queue = [];
-      return;
-    }
     const layered = d.name === 'battle';
     for (const l of LAYERS) {
       const target = l === 'base' ? 1 : layered ? layerGain(l, heat) : 0;
@@ -139,7 +108,7 @@ export function createMusic(mix) {
       if (!d.queue.length) {
         const barAt = d.start + d.bar * spb * d.song.beats;
         if (barAt > now + LOOKAHEAD) break;
-        d.queue = barNotes(d.name, d.bar, { phase, style: d.style }).map((n) => ({ n, at: barAt + n.t * spb }));
+        d.queue = barNotes(d.name, d.bar, { phase }).map((n) => ({ n, at: barAt + n.t * spb }));
         d.bar++;
       }
       const next = d.queue[0];
@@ -151,9 +120,7 @@ export function createMusic(mix) {
   }
 
   return {
-    play, tick, rest,
-    get resting() { return resting; },
-    set theme(v) { setTheme(v); },
+    play, tick,
     /** 升得快、退得慢，免得殺光一批人音樂就斷掉。 */
     follow(v, dt) { heat += (v - heat) * (1 - Math.exp(-dt / (v > heat ? 0.25 : 2.2))); },
     set phase(v) { phase = v; },

@@ -1,9 +1,7 @@
 // 貼地特效（預警、衝擊環、毒、火、熱光、玩家腳圈）與動態帶狀網格、傷害數字。
 import * as THREE from 'three';
-import { SAFE } from './safe.js';
-import { grime } from './grime.js';
 
-export const G = { CIRCLE: 0, LINE: 1, CONE: 2, RING: 3, POISON: 4, FIRE: 5, GLOW: 6, MARK: 7, AURA: 8, STREAK: 9, WAVE: 10, GHOST: 11, LAVA: 12, WEDGE: 13, FOOT: 14, TAIL: 15 };
+export const G = { CIRCLE: 0, LINE: 1, CONE: 2, RING: 3, POISON: 4, FIRE: 5, GLOW: 6, MARK: 7, AURA: 8, STREAK: 9, WAVE: 10, GHOST: 11, LAVA: 12, WEDGE: 13 };
 
 const quad = () => {
   const q = new THREE.InstancedBufferGeometry();
@@ -28,7 +26,7 @@ export class GroundFx {
     q.setAttribute('aB', this.B);
     q.setAttribute('aC', this.C);
     this.geo = q;
-    this.u = { uGr: { value: grime() }, t: { value: 0 }, top: { value: top ? 1 : 0 } };
+    this.u = { t: { value: 0 }, top: { value: top ? 1 : 0 } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, depthTest: !top, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -37,62 +35,45 @@ export class GroundFx {
 void main(){ float c = cos(aA.z), s = sin(aA.z); vec2 q = position.xy * aB.xy; vT = aA.w; vP = position.xy * 2.0; vB = aB; vC = aC;
  float y = vT == 6.0 ? 0.06 : vT < 2.5 ? 0.05 : 0.035;
  vec3 w = vec3(aA.x + q.x*c + q.y*s, y, aA.y - q.x*s + q.y*c); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-      fragmentShader: SAFE + `uniform float t; uniform float top; uniform sampler2D uGr; varying vec2 vP; varying vec4 vB; varying vec4 vC; varying float vT;
+      fragmentShader: `uniform float t; uniform float top; varying vec2 vP; varying vec4 vB; varying vec4 vC; varying float vT;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
 void main(){
  float r = length(vP), k = vB.z, a = 0.0; vec3 col = vC.rgb; float add = 0.0; vec2 m = vP * vB.xy * 0.5;
  if (vT < 2.5) {
-  // 預警：地面燒開的裂痕與潑出去的暗紅墨。d＝離真正邊界的距離（畫在界內，界外一律不畫），s＝蔓延方向 0..1
-  float d; float s; float L;
-  if (vT < 0.5) { d = (1.0 - r) * vB.x * 0.5; s = r; L = vB.x * 0.5; }
-  else if (vT < 1.5) { d = min((1.0 - abs(vP.x)) * vB.x, (1.0 - abs(vP.y)) * vB.y) * 0.5; s = vP.y * 0.5 + 0.5; L = vB.y; }
-  else { float an = abs(ang(vP)); d = min((1.0 - r) * vB.x * 0.5, (vB.w - an) * r * vB.x * 0.5); s = r; L = vB.x * 0.5; }
+  // 預警：外框固定、內部填滿時就打下來
+  float d; float fill;
+  if (vT < 0.5) { d = (1.0 - r) * vB.x * 0.5; fill = step(r, k); }
+  else if (vT < 1.5) { d = min((1.0 - abs(vP.x)) * vB.x, (1.0 - abs(vP.y)) * vB.y) * 0.5; fill = step(vP.y * 0.5 + 0.5, k); }
+  else { float an = abs(atan(vP.x, vP.y)); d = min((1.0 - r) * vB.x * 0.5, (vB.w - an) * r * vB.x * 0.5); fill = step(r, k); }
   if (d < 0.0) discard;
-  vec2 q = m + vC.rg * 3.7; vec4 g1 = texture2D(uGr, q * 0.16), g2 = texture2D(uGr, q * 0.47 + 0.4);
-  float late = smoothstep(0.76, 0.98, k), beat = 0.5 + 0.5 * sin(t * 46.0);
-  float fr = (k + (g1.r - 0.5 + (g2.g - 0.5) * 0.4) * 0.42 * (1.0 - k) * min(1.0, k * 8.0) - s) * L; // 前緣參差，填滿那一刻剛好對齊邊界
-  float fill = smoothstep(-0.03, 0.03, fr), lip = fill * fall(0.0, 0.42, fr);
-  float vein = max(smoothstep(0.30, 0.75, texture2D(uGr, q * 0.21 + 0.17).b), smoothstep(0.45, 0.85, g2.b) * 0.8);
-  if (vT > 0.5 && vT < 1.5 && vB.x < 0.5) {
-   // 弓手瞄準線：細、斷續；快射時接成一條實線
-   float x = abs(vP.x) + (g2.g - 0.5) * 0.5; float dash = mix(smoothstep(0.30, 0.42, abs(fract(s * L * 0.85 - t * 0.6) - 0.5) * 2.0), 1.0, late);
-   float w = mix(0.26 + 0.22 * fill, 0.95, late); a = fall(w * 0.6, w, x) * dash * mix(0.42 + 0.35 * fill, 1.0, late) * (0.55 + 0.45 * smoothstep(0.0, 0.10, s));
-   float core = fall(0.05, 0.45, x); col = mix(vec3(0.42, 0.006, 0.010), mix(vec3(1.5, 0.03, 0.02), vec3(3.0, 0.55, 0.16), core * (0.4 + 0.6 * beat)), max(late, fill * 0.35)); if (top > 0.5) a *= 0.55;
-  } else {
-   float rag = 0.05 + 0.10 * g2.g + 0.05 * g1.r; float edge = fall(rag, rag + 0.07, d) * (0.45 + 0.55 * smoothstep(0.25, 0.5, g1.g)); float scorch = fall(0.1, 0.75, d + (g1.r - 0.5) * 0.5);
-   float blot = smoothstep(0.30, 0.62, g1.r * 0.7 + g2.r * 0.45);
-   a = max(0.36 + 0.20 * blot + 0.22 * scorch, fill * (0.74 + 0.16 * blot)); col = mix(vec3(0.075, 0.004, 0.007), vec3(0.24, 0.006, 0.010), blot * (0.4 + 0.6 * fill));
-   float hot = max(vein * (0.16 + 0.84 * fill), max(lip * (0.55 + 0.45 * g2.r), edge * (0.62 + 0.38 * fill))); hot = max(hot, late * (0.30 + 0.45 * vein + 0.25 * beat));
-   col = mix(col, mix(vec3(1.25, 0.018, 0.016), vec3(2.9, 0.42, 0.10), smoothstep(0.55, 1.0, hot)), smoothstep(0.08, 0.62, hot)); a = max(a, hot * 0.96); a = mix(a, 0.96, late * 0.7);
-   if (top > 0.5) a = max(edge * 0.55, max(lip * 0.45, fill * late * 0.34 * (0.4 + 0.6 * vein)));
-  }
-  a *= smoothstep(0.0, 0.06, k + 0.015);
+  float edge = 1.0 - smoothstep(0.15, 0.21, d); float front = vT < 1.5 && vT > 0.5 ? (k - vP.y * 0.5 - 0.5) * vB.y : (k - r) * vB.x * 0.5;
+  front = fill * (1.0 - smoothstep(0.0, 0.5, front));
+  float hatch = smoothstep(0.35, 0.6, abs(fract((m.x + m.y) * 1.5) - 0.5) * 2.0);
+  float late = smoothstep(0.78, 1.0, k);
+  a = max(edge * 0.95, fill * (0.72 + 0.08 * hatch) + 0.30 + hatch * 0.08 + front * 0.3);
+  a = mix(a, max(a, 0.90), late);
+  if (top > 0.5) a = max((1.0 - smoothstep(0.14, 0.19, d)) * 0.96, max(front * 0.7, fill * (0.24 + 0.36 * late) + 0.05));
+  a *= smoothstep(0.0, 0.05, k + 0.02);
+  col = mix(vec3(0.50, 0.0, 0.004), vec3(0.95, 0.004, 0.006), max(edge, front)); col = mix(col, vec3(2.4, 0.03, 0.02), late * (0.7 + 0.3 * sin(t * 50.0)));
+  col *= mix(0.12, 1.0, smoothstep(0.02, 0.055, d)); // 最外一圈深色描邊，淺地深地都看得到
  } else if (vT < 3.5) {
-  // 衝擊環：一筆圓。外緣利、內緣拖飛白，粗細隨角度變
-  float e = 1.0 - k, f = 0.97 * (1.0 - spow(e, 3.0)); float u = ang(vP) * 0.15915; float st = texture2D(uGr, vec2(u * 2.0 + vB.w * 0.13, r * 0.42 + vB.w * 0.07)).a; float th = texture2D(uGr, vec2(u, 0.31 + vB.w * 0.11)).r;
-  float w = (0.10 + 0.34 * th) * (0.25 + 0.75 * e); float rr = r + (th - 0.5) * 0.03;
-  a = ss(f - w, f - w * 0.12, rr) * fall(f, f + 0.014, rr) * ss(k * 0.75 - 0.10, k * 0.75 + 0.22, st) * ssqrt(e) * vC.a * 0.92;
+  float w = 0.05 + 0.22 * (1.0 - k); float e = 1.0 - k; float an = atan(vP.x, vP.y);
+  float rr = r + (n(vec2(an * 6.0, vB.w)) - 0.5) * 0.05;
+  a = smoothstep(e * 0.0 + (0.96 * (1.0 - pow(1.0 - k, 3.0))) - w, 0.96 * (1.0 - pow(1.0 - k, 3.0)), rr) * (1.0 - smoothstep(0.96 * (1.0 - pow(1.0 - k, 3.0)), 0.98 * (1.0 - pow(1.0 - k, 3.0)) + 0.02, rr)) * e * vC.a;
  } else if (vT < 4.5) {
   float q = n(m * 1.4 + vec2(t * 0.25, -t * 0.2) + vB.w) * 0.6 + n(m * 3.1 - t * 0.3) * 0.4; float e = 1.0 - smoothstep(0.62, 1.0, r + (q - 0.5) * 0.42);
   a = e * (0.5 + 0.4 * q) * vC.a; col = mix(vec3(0.045, 0.055, 0.02), vec3(0.33, 0.36, 0.10), smoothstep(0.45, 0.8, q)); col += smoothstep(0.75, 0.8, n(m * 5.0 + t)) * 0.12;
  } else if (vT < 5.5) {
   float q = n(m * 2.2 + vec2(0.0, -t * 1.6) + vB.w) * 0.6 + n(m * 5.0 + vec2(t * 0.7, -t * 2.6)) * 0.4; float e = 1.0 - smoothstep(0.45, 1.0, r + (q - 0.5) * 0.5);
   a = e * vC.a * 0.95; col = mix(vec3(0.10, 0.012, 0.004), vec3(2.2, 0.55, 0.06), smoothstep(0.38, 0.75, q * e + 0.12)); 
- } else if (vT < 6.5) { a = spow(max(0.0, 1.0 - r), 1.8) * vC.a; add = 0.45 * smoothstep(0.02, 0.2, max(col.r, col.g)); }
- else if (vT < 7.5) { float an = ang(vP); a = smoothstep(0.80, 0.86, r) * (1.0 - smoothstep(0.93, 0.98, r)) * smoothstep(-0.2, 0.1, sin(an * 3.0 + t * 0.8)) * vC.a + spow(max(0.0, 1.0 - r), 1.2) * 0.16; }
- else if (vT < 8.5) { float an = ang(vP); float q = n(vec2(an * 3.0 + t, r * 4.0 - t * 1.5)); a = spow(max(0.0, 1.0 - r), 0.8) * (0.25 + 0.75 * q) * vC.a; add = 0.35; }
- else if (vT < 9.5) { float e = 1.0 - k; float core = fall(0.0, e * 0.55 + 0.02, abs(vP.x)); a = max(core, spow(1.0 - abs(vP.x), 3.0) * 0.4) * fall(0.86, 1.0, vP.y) * smoothstep(-1.0, -0.8, vP.y) * vC.a * e; add = 0.35; }
- else if (vT < 10.5) { float an = ang(vP); float w = fall(vB.w * 0.7, vB.w, abs(an)); float f = 1.0 - spow(1.0 - k, 2.6);
-float st = texture2D(uGr, vec2(an * 0.32, r * 0.5 + 0.2)).a; float th = texture2D(uGr, vec2(an * 0.13 + 0.4, 0.6)).r; float ww = 0.16 + 0.42 * th; a = w * ss(f - ww, f - 0.03, r) * fall(f, f + 0.02, r) * ss(k * 0.8 - 0.12, k * 0.8 + 0.2, st) * ssqrt(1.0 - k) * vC.a; }
- else if (vT > 14.5) { float an = ang(vP); a = smoothstep(0.80, 0.85, r) * fall(0.92, 0.97, r) * smoothstep(0.35, 0.45, abs(fract(an * 1.9099 + t * 0.12) - 0.5) * 2.0) * vC.a; }
- else if (vT > 13.5) {
-  // 主角腳下：實心亮圈＋黑襯邊＋面向的楔形，不轉、不閃，永遠在
-  float ringD = abs(r - 0.76); float tip = max(abs(vP.x) * 1.5 + (vP.y - 0.62) - 0.36, 0.80 - vP.y);
-  float core = max(fall(0.035, 0.06, ringD), fall(-0.01, 0.02, tip)); float bed = max(fall(0.08, 0.15, ringD), fall(0.05, 0.10, tip));
-  a = max(core, bed * 0.72) * vC.a; col = mix(vec3(0.012, 0.010, 0.010), vC.rgb, core); a = max(a, fall(0.2, 0.76, r) * 0.30);
- }
- else if (vT > 12.5) { float s = 1.0 - (vP.y * 0.5 + 0.5); float w = abs(vP.x) / (0.62 + 0.38 * (1.0 - s)); a = fall(0.72, 1.0, w) * spow(s, 1.3) * vC.a; add = 0.5; }
+ } else if (vT < 6.5) { a = pow(max(0.0, 1.0 - r), 1.8) * vC.a; add = 0.45 * smoothstep(0.02, 0.2, max(col.r, col.g)); }
+ else if (vT < 7.5) { float an = atan(vP.x, vP.y); a = smoothstep(0.80, 0.86, r) * (1.0 - smoothstep(0.93, 0.98, r)) * smoothstep(-0.2, 0.1, sin(an * 3.0 + t * 0.8)) * vC.a + pow(max(0.0, 1.0 - r), 1.2) * 0.16; }
+ else if (vT < 8.5) { float an = atan(vP.x, vP.y); float q = n(vec2(an * 3.0 + t, r * 4.0 - t * 1.5)); a = pow(max(0.0, 1.0 - r), 0.8) * (0.25 + 0.75 * q) * vC.a; add = 0.35; }
+ else if (vT < 9.5) { float e = 1.0 - k; float core = smoothstep(e * 0.55 + 0.02, 0.0, abs(vP.x)); a = max(core, pow(1.0 - abs(vP.x), 3.0) * 0.4) * smoothstep(1.0, 0.86, vP.y) * smoothstep(-1.0, -0.8, vP.y) * vC.a * e; add = 0.35; }
+ else if (vT < 10.5) { float an = atan(vP.x, vP.y); float w = smoothstep(vB.w, vB.w * 0.7, abs(an)); float f = 1.0 - pow(1.0 - k, 2.6);
+  float rr = r + (n(vec2(an * 7.0, 3.0)) - 0.5) * 0.10; a = w * smoothstep(f - 0.42, f, rr) * (1.0 - smoothstep(f, f + 0.03, rr)) * (1.0 - k) * vC.a; }
+ else if (vT > 12.5) { float s = 1.0 - (vP.y * 0.5 + 0.5); float w = abs(vP.x) / (0.62 + 0.38 * (1.0 - s)); a = smoothstep(1.0, 0.72, w) * pow(s, 1.3) * vC.a; add = 0.5; }
  else if (vT > 11.5) {
   // 熔紅的炭火：深色硬殼、裂縫透光
   float d = vB.z > 0.5 ? min((1.0 - abs(vP.x)) * vB.x, (1.0 - abs(vP.y)) * vB.y) * 0.5 : (1.0 - r) * vB.x * 0.5; if (d < 0.0) discard;
@@ -108,8 +89,8 @@ float st = texture2D(uGr, vec2(an * 0.32, r * 0.5 + 0.2)).a; float th = texture2
   CAP(vec2(0.0, 0.42), vec2(0.0, 0.0), 0.24) CAP(vec2(0.25, 0.46), vec2(0.62, 0.62), 0.085) CAP(vec2(0.12, -0.05), vec2(0.27, -0.82), 0.11)
   a = (1.0 - smoothstep(-0.02, 0.03, d)) * 0.55 + (1.0 - smoothstep(0.015, 0.06, abs(d))) * 0.85; a *= vC.a; col = mix(vec3(0.02), vC.rgb, 1.0 - smoothstep(0.015, 0.06, abs(d)));
  }
- a = oka(a); add = clamp(add, 0.0, 1.0); if (a < 0.004) discard;
- gl_FragColor = vec4(okc(col), 1.0);
+ if (a < 0.004) discard;
+ gl_FragColor = vec4(col, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - add)); }`,
@@ -152,16 +133,16 @@ export class Ribbon {
     this.geo.setAttribute('position', this.pos);
     this.geo.setAttribute('aD', this.dat);
     this.geo.setIndex(idx);
-    this.u = { uGr: { value: grime() }, t: { value: 0 }, k: { value: 1 }, tint: { value: new THREE.Vector3(1.9, 0.2, 0.012) }, mode: { value: 0 } };
+    this.u = { t: { value: 0 }, k: { value: 1 }, tint: { value: new THREE.Vector3(1.9, 0.2, 0.012) }, mode: { value: 0 } };
     this.mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'attribute vec3 aD; varying vec3 vD; void main(){ vD = aD; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: SAFE + `uniform float t; uniform float k; uniform vec3 tint; uniform float mode; uniform sampler2D uGr; varying vec3 vD;
+      fragmentShader: `uniform float t; uniform float k; uniform vec3 tint; uniform float mode; varying vec3 vD;
 float h(float p){ return fract(sin(p * 127.1) * 43758.5); }
 float n1(float p){ float i = floor(p), f = fract(p); return mix(h(i), h(i + 1.0), f*f*(3.0-2.0*f)); }
 void main(){ vec3 col = vec3(1.0); float a = 1.0; float add = 0.0; ${fragment}
- a = oka(a); add = clamp(add, 0.0, 1.0); if (a < 0.004) discard; gl_FragColor = vec4(okc(col), 1.0);
+ if (a < 0.004) discard; gl_FragColor = vec4(col, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - add)); }`,
@@ -212,11 +193,11 @@ export class Beams {
       uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'attribute vec4 aP; attribute vec4 aS; attribute vec4 aC; varying vec2 v; varying vec4 vC; varying float k; void main(){ v = position.xy + 0.5; vC = aC; k = aS.z; gl_Position = projectionMatrix * viewMatrix * vec4(aP.x + position.x * aS.x, aP.y + v.y * aS.y, aP.z, 1.0); }',
-      fragmentShader: SAFE + `varying vec2 v; varying vec4 vC; varying float k; uniform float t;
+      fragmentShader: `varying vec2 v; varying vec4 vC; varying float k; uniform float t;
 void main(){ float x = abs(v.x - 0.5) * 2.0; float a;
- if (k > 0.5) a = fall(0.8, 1.0, x) * fall(0.75, 1.0, v.y);
- else a = (spow(1.0 - x, 2.4) * 0.8 + fall(0.0, 0.22, x) * 0.55) * spow(1.0 - v.y, 1.35) * (0.85 + 0.15 * sin(v.y * 22.0 - t * 5.0));
- a *= vC.a; a = oka(a); if (a < 0.004) discard; gl_FragColor = vec4(okc(vC.rgb), 1.0);
+ if (k > 0.5) a = smoothstep(1.0, 0.8, x) * smoothstep(1.0, 0.75, v.y);
+ else a = (pow(1.0 - x, 2.4) * 0.8 + smoothstep(0.22, 0.0, x) * 0.55) * pow(1.0 - v.y, 1.35) * (0.85 + 0.15 * sin(v.y * 22.0 - t * 5.0));
+ a *= vC.a; a = min(a, 1.0); if (a < 0.004) discard; gl_FragColor = vec4(vC.rgb, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (k > 0.5 ? 0.9 : 0.62)); }`,
@@ -285,7 +266,7 @@ export class Numbers {
       vertexShader: `attribute vec4 aP; attribute vec4 aQ; attribute vec4 aC; uniform vec2 px; varying vec2 vUv; varying vec4 vC;
 void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy += (position.xy * aQ.y + aQ.zw) * px * c.w; gl_Position = c;
  vUv = (vec2(mod(aQ.x, 5.0), 1.0 - floor(aQ.x / 5.0)) + position.xy * 0.98 + 0.5) * vec2(0.2, 0.5); vC = aC; }`,
-      fragmentShader: SAFE + `uniform sampler2D map; varying vec2 vUv; varying vec4 vC; void main(){ vec4 s = texture2D(map, vUv); if (s.a * vC.a < 0.01) discard; gl_FragColor = vec4(okc(vC.rgb * s.r), oka(s.a * vC.a)); }`,
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec4 vC; void main(){ vec4 s = texture2D(map, vUv); if (s.a * vC.a < 0.01) discard; gl_FragColor = vec4(vC.rgb * s.r, s.a * vC.a); }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 60;

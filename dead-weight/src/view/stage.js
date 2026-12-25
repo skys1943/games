@@ -1,6 +1,5 @@
 // 場景的動態部分：可破壞物、門、井與火溝、掉落裝備、吊屍搖晃、鳥、旗、碎片、墜落。
 import * as THREE from 'three';
-import { SAFE } from './safe.js';
 import { mulTR } from './figures.js';
 import { DIMS } from './bodies.js';
 import { poseLimp } from './anim.js';
@@ -28,16 +27,16 @@ function makePit() {
     uniforms: u, depthWrite: false,
     vertexShader: 'varying vec3 w; void main(){ vec4 q = modelMatrix * vec4(position, 1.0); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }',
     // 視線與井壁求交，畫出真的深度
-    fragmentShader: SAFE + `varying vec3 w; uniform vec3 c; uniform vec3 sun;
+    fragmentShader: `varying vec3 w; uniform vec3 c; uniform vec3 sun;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
-void main(){ vec3 d = nrm(w - cameraPosition); vec2 p = w.xz - c.xy; float R = c.z;
- float a = dot(d.xz, d.xz), b = dot(p, d.xz); float t = (-b + ssqrt(b*b - a*(dot(p,p) - R*R))) / max(a, 1e-5);
- float y = -d.y * t; vec2 q = p + d.xz * t; float an = ang(q);
+void main(){ vec3 d = normalize(w - cameraPosition); vec2 p = w.xz - c.xy; float R = c.z;
+ float a = dot(d.xz, d.xz), b = dot(p, d.xz); float t = (-b + sqrt(max(0.0, b*b - a*(dot(p,p) - R*R)))) / a;
+ float y = -d.y * t; vec2 q = p + d.xz * t; float an = atan(q.x, q.y);
  float row = floor(y / 0.42); float col = an / 6.2832 * 26.0 + mod(row, 2.0) * 0.5; vec2 f = vec2(fract(col), fract(y / 0.42));
- float joint = smoothstep(0.0, 0.08, f.x) * fall(0.92, 1.0, f.x) * smoothstep(0.0, 0.12, f.y);
- float lit = max(0.0, dot(-nrm2(q), nrm2(sun.xz))) ; float edge = fall(lit * 2.4 - 0.5, lit * 2.4 + 0.1, y);
+ float joint = smoothstep(0.0, 0.08, f.x) * smoothstep(1.0, 0.92, f.x) * smoothstep(0.0, 0.12, f.y);
+ float lit = max(0.0, dot(-normalize(q), normalize(sun.xz))) ; float edge = smoothstep(lit * 2.4 + 0.1, lit * 2.4 - 0.5, y);
  vec3 s = vec3(0.30, 0.292, 0.28) * (0.65 + 0.5 * h(vec2(row, floor(col)))) * (0.25 + 0.75 * joint);
- vec3 col3 = s * (0.16 + 1.5 * lit * edge) * exp(-y * 0.52); gl_FragColor = vec4(okc(col3), 1.0);
+ vec3 col3 = s * (0.16 + 1.5 * lit * edge) * exp(-y * 0.52); gl_FragColor = vec4(col3, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -152,7 +151,7 @@ export class Stage {
         for (let i = 0; i < 9; i++) this.throwBit('bar', p.x + rnd(-0.6, 0.6), rnd(0.6, 2), p.z + rnd(-0.6, 0.6), rnd(0, 6.28), 6, 5, 1);
         fx.sparks(p.x, 1.3, p.z, 0, 3.1, 34, 9);
         fx.dust(p.x, p.z, 10, 3.5, 0.9, 0.4);
-        fx.ring(p.x, p.z, 2.6, 0.35, [0.02, 0.02, 0.025], 1);
+        fx.ring(p.x, p.z, 2.6, 0.35, [0.04, 0.04, 0.045], 1);
         fx.shake(0.35);
         fx.punch = Math.max(fx.punch, 0.35);
       } else if (p.kind === 'gibbet') {
@@ -199,9 +198,10 @@ export class Stage {
       const hid = (o) => o.z < p.z - 0.1 && o.z > p.z - h * 0.95 && Math.abs(o.x - p.x) < w;
       let on = !s.broken && hid(g.player);
       for (let j = 0; j < g.enemies.length && !on && !s.broken; j++) on = hid(g.enemies[j]);
-      s.alpha += ((on ? 0.4 : 1) - s.alpha) * (1 - Math.exp(-9 * dt));
+      s.alpha += ((on ? 0.3 : 1) - s.alpha) * (1 - Math.exp(-9 * dt));
       if (!on && s.alpha > 0.98) s.alpha = 1;
       A.setFx(s.hit > 0.8 ? 0.5 : 0, 0, 1, s.alpha, null, 1);
+      if (p.kind === 'cage') A.fx.ash = 0.72; // 籠子退成灰，跟牆一起當背景
       if (p.kind === 'gibbet') {
         A.stand(p.x, 0, p.z, 0, 1);
         F.object('gibbetPost', A.M, A.fx);
@@ -358,7 +358,7 @@ export class Stage {
       if (gear.tier === 'relic') this.gfx.add(G.GLOW, d.x, d.z, 0, 8, 8, 0, 0, 0.03, 0.02, 0.01, 0.8); // 壓暗周圍，金光才跳得出來
       const pul = 0.85 + Math.sin(t * 2.4 + d.id) * 0.15;
       this.beams.add(d.x, 0, d.z - 0.05, gear.tier === 'relic' ? 2.1 : 1.0, T.h, T.c[0], T.c[1], T.c[2], T.beam * pul * (near ? 1.3 : 1), 0);
-      this.gfx.add(G.AURA, d.x, d.z, 0, 3.2, 3.2, 0, 0, T.c[0], T.c[1], T.c[2], T.ring * 0.32);
+      this.gfx.add(G.AURA, d.x, d.z, 0, 3.2, 3.2, 0, 0, T.c[0], T.c[1], T.c[2], T.ring * 0.8);
       this.gfx.add(G.MARK, d.x, d.z, 0, near ? 2.6 : 1.9, near ? 2.6 : 1.9, 0, 0, T.c[0], T.c[1], T.c[2], near ? 1 : 0.5 * T.ring + 0.15);
       if (gear.tier === 'relic' && Math.random() < dt * 16) this.parts.emit(d.x + rnd(-0.6, 0.6), 0.1, d.z + rnd(-0.4, 0.4), 0, rnd(1, 2.6), 0, rnd(0.9, 1.6), 0.1, 0.03, CELL.GLOW, 3, 1.9, 0.5, 1, 0.55, 0, 0.2);
     }

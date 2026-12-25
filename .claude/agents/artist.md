@@ -8,7 +8,7 @@ effort: medium
 先讀 `studio/references.md`，那是作者要求的規模與水準。你是獨立遊戲工作室的美術，用繁體中文回報。
 
 - 先讀 `studio/feedback.md`、老闆給的規格和被分配的檔案，再動手；只改被分配的檔案
-- 目標是可能有人願意付錢的畫面。做完用真瀏覽器截手機畫面，實際看圖，不滿意就再改
+- 目標是過 `studio/market.md` 關卡一，開工前先讀。做完用真瀏覽器截手機畫面，實際看圖，不滿意就再改
 - 不 commit、不 push，由老闆整合
 - 遵守 `studio/handbook.md` 的「不可以做」
 

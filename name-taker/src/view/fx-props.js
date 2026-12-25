@@ -1,0 +1,118 @@
+// 特效用的實體：落鐘、鐘罩、墓中伸出的手、碎塊、六件裝備、被扯出的名字。
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bellGeo, bake, chamfer, rock, M } from './stage-build.js';
+import { NOISE } from './fx-batch.js';
+
+const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+
+// 固定容量的實例網格
+export function pool(scene, geo, mat, max, { cast = true, colors = false } = {}) {
+  const m = new THREE.InstancedMesh(geo, mat, max);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false;
+  if (colors) for (let i = 0; i < max; i++) m.setColorAt(i, new THREE.Color(1, 1, 1));
+  m.count = 0; m.setMatrixAt(0, hide);
+  scene.add(m);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), mt = new THREE.Matrix4(), c = new THREE.Color();
+  return {
+    mesh: m,
+    begin() { m.count = 0; },
+    put(x, y, z, rx, ry, rz, sx, sy = sx, sz = sx, r, g, b) { if (m.count >= max) return; const i = m.count++; m.setMatrixAt(i, mt.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), s.set(sx, sy, sz))); if (colors) m.setColorAt(i, c.setRGB(r ?? 1, g ?? 1, b ?? 1)); },
+    end() { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (colors) m.instanceColor.needsUpdate = true; },
+  };
+}
+
+export function bellMesh() {
+  const a = bake(bellGeo(48), 'bronze', { uv: 0.8 });
+  const b = bake(new THREE.TorusGeometry(0.1, 0.032, 8, 16), 'bronze', { m: M(0, 1.03, 0), uv: 0.8, tint: 0.7 });
+  const parts = [a, b];
+  // 鐘身浮雕：一圈凸釘與兩道帶
+  for (let i = 0; i < 16; i++) { const t = i / 16 * Math.PI * 2; parts.push(bake(new THREE.SphereGeometry(0.026, 6, 5), 'bronze', { m: M(Math.cos(t) * 0.414, 0.56, Math.sin(t) * 0.414), tint: 1.4 })); }
+  for (let i = 0; i < 4; i++) { const t = i / 4 * Math.PI * 2 + 0.4; parts.push(bake(chamfer(0.16, 0.2, 0.03, 0.01), 'bronze', { m: M(Math.sin(t) * 0.458, 0.29, Math.cos(t) * 0.458, t, -0.1), tint: 1.25, uv: 0.8 })); }
+  return mergeGeometries(parts);
+}
+// 骨手：前臂加彎曲的指頭，從地面往上伸
+export function handGeo() {
+  const g = [];
+  const bone = (x, y, z, l, r, rx, rz) => g.push(bake(new THREE.CapsuleGeometry(r, l, 2, 5), 'bone', { m: M(x, y, z, 0, rx, rz), uv: 1 }));
+  bone(-0.035, 0.26, 0, 0.46, 0.028, 0, 0.03); bone(0.035, 0.26, 0.01, 0.46, 0.024, 0, -0.04);
+  g.push(bake(chamfer(0.17, 0.15, 0.06, 0.02), 'bone', { m: M(0, 0.6, 0, 0, 0.15), uv: 1 }));
+  for (let i = 0; i < 4; i++) { const x = -0.07 + i * 0.047, sp = (i - 1.5) * -0.16; bone(x + -sp * 0.06, 0.73, 0.02, 0.1, 0.016, 0.25, sp); bone(x - sp * 0.16, 0.85, 0.08, 0.08, 0.013, 0.85, sp); bone(x - sp * 0.2, 0.9, 0.17, 0.05, 0.01, 1.7, sp); }
+  bone(0.12, 0.64, 0.05, 0.1, 0.017, 0.7, -0.9);
+  return mergeGeometries(g);
+}
+export const shardGeo = () => bake(chamfer(1, 0.24, 0.8, 0.12), 'slab', { jitter: 0.22, uv: 3 });
+export const chunkGeo = () => bake(rock, 'slab', { jitter: 0.4, uv: 3 });
+
+export function domeMesh(scene, T, time) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { time, map: { value: T.metalC }, k: { value: 0 }, charge: { value: 0 }, crack: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec2 vUv; void main(){ vUv = uv; vL = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform float time, k, charge, crack; uniform sampler2D map; varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec2 vUv;${NOISE}
+void main(){ vec3 n = normalize(vN + vec3(0.0, 0.0, 1e-5)); float f = 1.0 - abs(dot(n, normalize(vV))); float an = atan(vL.x, vL.z);
+ vec3 tx = texture2D(map, vec2(an * 0.95, vL.y * 1.6)).rgb; float band = smoothstep(0.012, 0.0, abs(vL.y - 0.45)) + smoothstep(0.012, 0.0, abs(vL.y - 0.16)) + smoothstep(0.01, 0.0, abs(vL.y - 0.7)) + smoothstep(0.05, 0.02, vL.y);
+ vec2 q = vec2(an * 2.6, vL.y * 5.0); float c1 = abs(vn(q + vn(q * 2.0) * 0.6) - 0.5); float cr = smoothstep(0.035 * crack, 0.0, c1) * step(0.01, crack) * smoothstep(0.2, 0.7, vn(q * 0.6 + 3.0) + crack * 0.5);
+ float grow = smoothstep(k * 1.15, k * 1.15 - 0.15, 1.0 - vL.y); float pulse = 0.6 + 0.4 * sin(time * (6.0 + charge * 14.0));
+ vec3 col = tx * vec3(0.75, 0.5, 0.3) * (0.35 + 0.8 * f) + vec3(1.9, 0.6, 0.16) * (pow(f, 2.4) * 0.9 + band * (0.35 + charge * pulse * 1.3)) + vec3(3.2, 1.3, 0.35) * cr; col += vec3(1.6, 0.25, 0.08) * charge * charge * 0.35 * pulse;
+ float a = (0.24 + 0.55 * pow(f, 1.6) + band * 0.35 + cr) * grow; gl_FragColor = vec4(max(col, 0.0), clamp(a, 0.0, 0.92));${TAIL} }`,
+  });
+  const m = new THREE.Mesh(bellGeo(56), mat);
+  m.visible = false; m.renderOrder = 11; m.frustumCulled = false;
+  scene.add(m);
+  return m;
+}
+
+// 名字：每個字一張發光的字卡
+export function nameMeshes(scene, time) {
+  const draw = (ch) => {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = '176px "Brush","Yuji Boku","Noto Serif TC","Noto Serif CJK TC",serif';
+    x.shadowColor = '#f00'; x.shadowBlur = 22; x.fillStyle = '#f00'; x.fillText(ch, 128, 134);
+    x.shadowBlur = 0; x.fillStyle = '#ff0'; x.fillText(ch, 128, 134);
+    return new THREE.CanvasTexture(c);
+  };
+  return ['喪', '鐘'].map((ch) => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { time, map: { value: null }, a: { value: 0 }, form: { value: 0 }, burst: { value: 0 }, seed: { value: ch.charCodeAt(0) % 9 } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform sampler2D map; uniform float time, a, form, burst, seed; varying vec2 vUv;${NOISE}
+void main(){ vec2 u = vUv; u.x += (vn(vec2(u.y * 9.0, time * 7.0 + seed)) - 0.5) * 0.10 * (1.0 - form); vec2 e = u - 0.5; u -= e * burst * 0.3; vec4 t = texture2D(map, u); float n = fbm(vUv * 5.0 + seed); float er = smoothstep(1.0 - form, 1.25 - form, n + 0.25) * (1.0 - smoothstep(burst * 1.3 - 0.25, burst * 1.3, 1.0 - n) * step(0.001, burst));
+ float hl = t.r * t.r; vec3 c = vec3(1.3, 0.42, 0.07) * hl * hl * hl * 0.1 * (1.0 - t.g) + vec3(2.3, 1.55, 0.72) * t.g * (0.75 + 0.5 * n); gl_FragColor = vec4(max(c * er, 0.0), 1.0);${TAIL}
+ gl_FragColor = vec4(gl_FragColor.rgb * a, max(hl * hl * 0.25, t.g) * er * a * 0.8); }`,
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    m.visible = false; m.renderOrder = 30; m.frustumCulled = false; m.userData.draw = () => { if (!mat.uniforms.map.value) mat.uniforms.map.value = draw(ch); };
+    scene.add(m);
+    return m;
+  });
+}
+
+// 六件裝備：可辨識的小模型。每件 1～2 個網格
+export function relicModels(scene, mats) {
+  const mk = (list, glow) => {
+    const g = new THREE.Group(), by = {};
+    for (const [mat, geo, m, o] of list) (by[mat] ||= []).push(bake(geo, mat, { m, uv: 1.2, ...o }));
+    for (const k in by) { const mesh = new THREE.Mesh(mergeGeometries(by[k]), k === 'glow' ? new THREE.MeshStandardMaterial({ color: 0x111111, emissive: glow, emissiveIntensity: 3.2 }) : mats[k]); mesh.castShadow = true; g.add(mesh); }
+    g.visible = false; scene.add(g);
+    return g;
+  };
+  const tor = (R, r, a = 6.3) => new THREE.TorusGeometry(R, r, 8, 26, a), cone = (r, h, s = 6) => new THREE.ConeGeometry(r, h, s), sph = (r) => new THREE.SphereGeometry(r, 14, 10), cyl = (a, b, h, s = 10) => new THREE.CylinderGeometry(a, b, h, s);
+  const curve = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 20, r, 7);
+  const cape = new THREE.PlaneGeometry(0.95, 1.05, 12, 10);
+  { const p = cape.attributes.position; for (let i = 0; i < p.count; i++) { const v = 0.5 - p.getY(i) / 1.05, x = p.getX(i); p.setX(i, x * (0.5 + v * 0.75)); p.setZ(i, Math.sin(x * 16) * 0.06 * v - Math.abs(x) * 0.5 * (1 - v)); if (v > 0.95) p.setY(i, p.getY(i) + Math.sin(x * 31) * 0.09); } cape.computeVertexNormals(); }
+  const visor = new THREE.SphereGeometry(0.42, 20, 14, 0, 6.3, 0, 1.75);
+  return {
+    // 戒指：蛇信分岔夾住雷石
+    fork: mk([['bronze', tor(0.36, 0.06), M(0, 0, 0)], ['bronze', curve([[0, 0.34, 0], [-0.08, 0.5, 0], [-0.24, 0.62, 0.02]], 0.035), M()], ['bronze', curve([[0, 0.34, 0], [0.08, 0.5, 0], [0.24, 0.62, 0.02]], 0.035), M()], ['glow', new THREE.OctahedronGeometry(0.13), M(0, 0.56, 0)]], 0x4fc8ff),
+    cloak: mk([['cloth', cape, M(0, -0.05, 0), { color: 0xb8451c }], ['iron', cyl(0.05, 0.05, 0.62), M(0, 0.46, 0.0, 0, 0, Math.PI / 2)], ['glow', new THREE.TorusGeometry(0.1, 0.025, 6, 14), M(0, 0.42, 0.07)], ['glow', chamfer(0.52, 0.03, 0.02, 0.008), M(0, -0.5, 0.05)]], 0xff5a18),
+    boots: mk([-1, 1].flatMap((s) => [['iron', cyl(0.15, 0.12, 0.5), M(s * 0.2, 0.1, -0.08), { tint: 1.4 }], ['iron', cyl(0.19, 0.16, 0.1), M(s * 0.2, 0.36, -0.08), { tint: 1.7 }], ['iron', chamfer(0.22, 0.17, 0.46, 0.07), M(s * 0.2, -0.2, 0.08), { tint: 1.4 }], ['glow', chamfer(0.24, 0.045, 0.5, 0.015), M(s * 0.2, -0.3, 0.08)], ['glow', chamfer(0.03, 0.34, 0.03, 0.01), M(s * 0.2, 0.1, 0.07)]]), 0xff6a1a),
+    // 引雷釘：長釘，釘帽上纏電弧環
+    rod: mk([['iron', cone(0.1, 0.95, 5), M(0, -0.12, 0, 0, Math.PI), { tint: 1.8 }], ['bronze', cyl(0.2, 0.14, 0.12, 8), M(0, 0.4, 0)], ['glow', tor(0.22, 0.02), M(0, 0.16, 0, 0, 1.3)], ['glow', tor(0.16, 0.018), M(0, -0.08, 0, 0, 1.8)], ['glow', sph(0.07), M(0, 0.52, 0)]], 0x6fd8ff),
+    // 回身斬柄：斷劍柄，兩端都有刃光
+    hilt: mk([['leather', cyl(0.05, 0.05, 0.42), M(0, 0, 0)], ['iron', chamfer(0.58, 0.08, 0.12, 0.03), M(0, 0.24, 0), { tint: 1.9 }], ['iron', chamfer(0.58, 0.08, 0.12, 0.03), M(0, -0.24, 0), { tint: 1.9 }], ['glow', cone(0.075, 0.5, 4), M(0, 0.52, 0)], ['glow', cone(0.075, 0.5, 4), M(0, -0.52, 0, 0, Math.PI)]].map((v) => (v[0] === 'leather' ? ['wood', ...v.slice(1)] : v)), 0xcfe0ff),
+    mask: mk([['bone', visor, M(0, 0.02, 0, 0, 1.25, 0, [1, 1, 1.2])], ['bone', chamfer(0.36, 0.2, 0.12, 0.05), M(0, -0.36, 0.3)], ['glow', sph(0.1), M(-0.16, 0.06, 0.4, 0, 0, 0.3, [1.15, 0.6, 0.6])], ['glow', sph(0.1), M(0.16, 0.06, 0.4, 0, 0, -0.3, [1.15, 0.6, 0.6])], ['iron', cone(0.06, 0.34), M(-0.36, 0.34, 0.05, 0, 0, 0.5)], ['iron', cone(0.06, 0.34), M(0.36, 0.34, 0.05, 0, 0, -0.5)]], 0x4dff7a),
+  };
+}
+export const RELIC_COLOR = { fork: [0.35, 0.85, 1.5], cloak: [1.8, 0.5, 0.12], boots: [1.9, 0.62, 0.12], rod: [0.45, 0.95, 1.5], hilt: [1.0, 1.1, 1.35], mask: [0.3, 1.3, 0.45] };

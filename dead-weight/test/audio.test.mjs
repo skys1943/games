@@ -1,17 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createAudio } from '../src/audio/index.js';
-import { createSfx } from '../src/audio/sfx.js';
 import { NAMES, LOOPS, sample } from '../src/audio/bank.js';
-import { SONGS, STYLES, barNotes, battleHeat, layerGain } from '../src/audio/score.js';
-import { PLACES } from '../src/audio/ambience.js';
-import { CHARGE, flowRate } from '../src/audio/cues.js';
+import { SONGS, barNotes, battleHeat, layerGain } from '../src/audio/score.js';
 import { dragLevels, heartGap } from '../src/audio/drag.js';
 
-const TAILS = ['bone', 'spear', 'shield', 'archer', 'bloat', 'fire', 'butcher'];
 const EVENTS = [
   { type: 'sweep', side: 1, a: 0, reach: 4, weight: 3 }, { type: 'slam', a: 0, len: 5, w: 2, weight: 4 },
   { type: 'yank', full: true, a: 0, weight: 4 }, { type: 'yank', full: false, a: 0, weight: 1 },
@@ -25,16 +20,6 @@ const EVENTS = [
   { type: 'wave', n: 2, max: 5 }, { type: 'clear', n: 2 }, { type: 'offer' }, { type: 'gear', id: 'barb' },
   { type: 'elite', name: 'x', relic: 'y' }, { type: 'boss', name: 'x' }, { type: 'bossPhase', n: 2 }, { type: 'bossFall' },
   { type: 'dead', by: 'bone' }, { type: 'win' }, { type: 'click' }, { type: 'hover' },
-  ...[1, 2, 3].map((n) => ({ type: 'flow', n })),
-  ...TAILS.map((kind) => ({ type: 'charge', kind })),
-  ...TAILS.map((kind) => ({ type: 'special', kind, power: 1, blocked: 30, reach: 5, r: 4 })),
-  ...TAILS.map((tail) => ({ type: 'sweep', side: 1, a: 0, reach: 4, weight: 3, tail })),
-  ...TAILS.map((tail) => ({ type: 'slam', a: 0, len: 5, w: 2, weight: 4, tail })),
-  { type: 'guard', dmg: 10, total: 30 }, { type: 'deflect', kind: 'arrow' }, { type: 'interrupt', id: 1 },
-  { type: 'hit', id: 1, kind: 'bone', dmg: 60, source: 'wall', n: 1 }, { type: 'smash', kind: 'cage', body: 'bone' }, { type: 'smash', kind: 'brazier' },
-  { type: 'cutdown', kind: 'gibbet' }, { type: 'ignite', id: 1 }, { type: 'fall', who: 'player' }, { type: 'fall', who: 'enemy', id: 1, kind: 'bone' },
-  { type: 'doorHit', id: 'a', hp: 3 }, { type: 'doorHit', id: 'a', hp: 1 }, { type: 'door', id: 'a', to: 'cage' },
-  ...['old', 'bloody', 'relic'].map((tier) => ({ type: 'drop', tier })), { type: 'equip', gear: { tier: 'relic' } }, { type: 'stage', id: 'cage', index: 1 },
 ].map((e) => ({ x: 2, z: 1, ...e }));
 
 const game = (over = {}) => ({
@@ -131,30 +116,6 @@ test('拖行聲：越快越大聲、越重越低、停下或非戰鬥時安靜',
   assert.ok(heartGap(5, 100) < heartGap(28, 100));
 });
 
-test('sim 會發的事件都有配音', () => {
-  const dir = fileURLToPath(new URL('../src/sim/', import.meta.url));
-  const names = new Set();
-  for (const f of readdirSync(dir)) {
-    for (const [, body] of readFileSync(dir + f, 'utf8').matchAll(/emit\(g, ([^,]+(?:\? '\w+' : '\w+')?)/g)) for (const [, n] of body.replace(/=== '\w+'/, '').matchAll(/'(\w+)'/g)) names.add(n);
-  }
-  assert.ok(names.size > 35, `只找到 ${names.size} 種`);
-  const mix = { ctx: { currentTime: 0 } };
-  const known = new Set(createSfx(mix).names);
-  assert.deepEqual([...names].filter((n) => !known.has(n)), []);
-});
-
-test('場景：六處的環境、曲調、速度、打擊組都不同；尾端都有蓄力聲；順勢逐層升高', () => {
-  const themes = Object.keys(STYLES);
-  assert.deepEqual(themes.sort(), Object.keys(PLACES).sort());
-  assert.equal(new Set(themes.map((k) => STYLES[k].bpm)).size, 6);
-  assert.equal(new Set(themes.map((k) => STYLES[k].key)).size, 6);
-  assert.equal(new Set(themes.map((style) => JSON.stringify(barNotes('battle', 1, { style })))).size, 6);
-  for (const style of themes) for (let b = 0; b < 32; b++) for (const n of barNotes('battle', b, { style })) assert.ok(n.t >= 0 && n.t < 4 && n.v > 0 && Number.isFinite(n.m), style);
-  assert.deepEqual(Object.keys(CHARGE).sort(), [...TAILS].sort());
-  assert.ok(flowRate(1) < flowRate(2) && flowRate(2) < flowRate(3));
-  assert.equal(flowRate(9), flowRate(3));
-});
-
 // ---- 真瀏覽器：離線算出波形後量測 ----
 async function browser() {
   const req = createRequire(import.meta.url);
@@ -166,7 +127,7 @@ async function browser() {
 
 function report(list) {
   if (!process.env.AUDIO_REPORT) return;
-  for (const m of list) console.log((m.type || m.name).padEnd(16), 'peak', m.peak.toFixed(2), 'loud', m.loud.toFixed(1), 'rms', m.rms.toFixed(1), 'cent', Math.round(m.centroid));
+  for (const m of list) console.log((m.type || m.name).padEnd(12), 'peak', m.peak.toFixed(2), 'loud', m.loud.toFixed(1), 'rms', m.rms.toFixed(1), 'cent', Math.round(m.centroid));
 }
 
 test('Chromium 離線渲染：每個音效與每首音樂', { timeout: 240000 }, async (t) => {
@@ -187,7 +148,7 @@ test('Chromium 離線渲染：每個音效與每首音樂', { timeout: 240000 },
 
     const fx = await page.evaluate(async (list) => {
       const out = [];
-      for (const e of list) out.push({ type: [e.type, e.kind || e.tail || e.tier || e.n || e.hp || ''].join(' '), ...A.measure(await A.renderEvents([e], 2.5)) });
+      for (const e of list) out.push({ type: e.type, ...A.measure(await A.renderEvents([e], 2.5)) });
       return out;
     }, EVENTS);
     report(fx);
@@ -196,7 +157,7 @@ test('Chromium 離線渲染：每個音效與每首音樂', { timeout: 240000 },
       assert.equal(m.clipped, 0, m.type);
       assert.ok(m.peak < 0.985 && m.peak > 0.015, `${m.type} 峰值 ${m.peak}`);
     }
-    const loud = (type) => fx.find((m) => m.type.split(' ')[0] === type).loud;
+    const loud = (type) => fx.find((m) => m.type === type).loud;
     assert.ok(loud('slam') > loud('hit') && loud('slam') > loud('sweep'), '砸地要是最重的一擊');
     assert.ok(loud('slam') > loud('yank') - 1);
     assert.ok(loud('hit') > loud('click') + 6);
@@ -250,70 +211,6 @@ test('Chromium 離線渲染：每個音效與每首音樂', { timeout: 240000 },
     assert.ok(more.rung[0] < more.rung[2], '滿扯連續命中要越來越高');
     assert.ok(songs[2].rms > songs[1].rms + 1.5, '敵人多時要更滿');
     assert.ok(songs[4].rms > songs[3].rms, '頭目第二階段要更滿');
-
-    // 六個場景：純環境聲、戰鬥曲變奏、清場後退場再回來
-    const world = await page.evaluate(async (themes) => {
-      const state = (theme, over = {}) => ({ phase: 'play', arena: { theme }, zones: [], player: { x: 0, z: 0, vx: 0, vz: 0, hp: 9, hpMax: 9 }, enemies: Array.from({ length: 5 }, () => ({ x: 3, z: 0 })), ...over });
-      const out = [];
-      for (const th of themes) {
-        out.push({ name: 'amb ' + th, ...A.measure(await A.render(14, (en) => en.update(state(th), 1 / 60))) });
-        out.push({ name: 'mus ' + th, ...A.measure(await A.render(14, (en) => { en.update(state(th), 1 / 60); en.scene('battle'); })) });
-      }
-      let sent = 0;
-      const loops = [];
-      const wave = await A.render(20, (en, time) => {
-        en.scene('battle');
-        if (!sent && time > 6) { sent = 1; en.event({ type: 'clear', stage: true, n: 3 }); }
-        if (sent === 1 && time > 14) { sent = 2; en.event({ type: 'stage', id: 'well', index: 2 }); }
-        en.update(state(sent === 2 ? 'well' : 'ash', { phase: sent === 1 ? 'exit' : 'play', enemies: [] }), 1 / 60);
-        loops.push(en.loops.keys().join());
-      });
-      // 低弦主音只有音樂裡有，拿它看音樂是不是真的退乾淨
-      const bass = [[3, 3], [11, 3]].map(([from, sec]) => A.tone(wave, 73.5, from, sec));
-      return { out, bass, rest: A.measure(wave).blocks, first: loops[60], last: loops.at(-1) };
-    }, Object.keys(PLACES));
-    report(world.out);
-    for (const m of world.out) {
-      assert.equal(m.bad + m.clipped, 0, m.name);
-      assert.ok(m.name.startsWith('amb') ? m.loud > -45 && m.loud < -22 : m.loud > -28 && m.loud < -15, `${m.name} ${m.loud}`);
-    }
-    const mean = (a, b) => world.rest.slice(a * 10, b * 10).reduce((x, y) => x + y, 0) / ((b - a) * 10);
-    if (process.env.AUDIO_REPORT) console.log(JSON.stringify({ bass: world.bass, fight: mean(3, 6), rested: mean(11, 14), again: mean(16, 20), first: world.first, last: world.last }));
-    assert.ok(world.bass[1] < world.bass[0] - 15 && mean(11, 14) < mean(3, 6) - 3, '清場後音樂要退掉，只剩環境聲');
-    assert.ok(mean(16, 20) > mean(11, 14) + 3, '進下一處音樂要回來');
-    assert.ok(world.last.includes('hollow') && !world.last.includes('sand'), '舊場景的底噪要關掉');
-
-    // 順勢：在真的打鬥聲裡，提示與確認音都要比沒有時突出
-    const cue = await page.evaluate(async (tails) => {
-      const fight = (on, tail) => A.render(4, (en, time) => {
-        const k = Math.round(time * 60);
-        const g = { phase: 'play', arena: { theme: 'ash' }, zones: [], corpses: [1, 2, 3], chain: { speed: 6 }, enemies: Array.from({ length: 8 }, () => ({ x: 3, z: 0 })), player: { x: 0, z: 0, vx: 3, vz: 0, hp: 9, hpMax: 9, act: 'sweep', flow: 0, flowT: on && k >= 100 && k < 111 ? 0.9 : null } };
-        en.scene('battle');
-        if (k === 78 || k === 120) en.event({ type: 'sweep', side: 1, reach: 4, weight: 3, tail }, g);
-        if (k === 86 || k === 127) for (let i = 0; i < 3; i++) en.event({ type: 'hit', x: 1, z: 0, dmg: 40, source: 'sweep', n: i + 1 }, g);
-        if (k === 120 && on) en.event({ type: 'flow', n: 1 }, g);
-        en.update(g, 1 / 60);
-      });
-      const a = await fight(true), b = await fight(false);
-      const charge = [];
-      for (const kind of tails) {
-        const r = await A.render(1.8, (en, time) => {
-          const c = Math.min(1, Math.max(0, time - 0.2) / 0.8);
-          en.update({ phase: 'play', zones: [], player: { x: 0, z: 0, vx: 0, vz: 0, hp: 9, hpMax: 9, act: time > 0.2 && time < 1.4 ? 'charge' : 'idle', special: kind, charge: c, flowT: null } }, 1 / 60);
-        });
-        const m = A.measure(r);
-        charge.push({ name: 'hold ' + kind, ...m, early: m.blocks[3], late: m.blocks[9], full: m.blocks[10], after: m.blocks[17] });
-      }
-      return { ting: A.tone(a, 1176, 1.67, 0.12) - A.tone(b, 1176, 1.67, 0.12), flow: A.tone(a, 588, 2, 0.25) - A.tone(b, 588, 2, 0.25), charge };
-    }, TAILS);
-    report(cue.charge);
-    if (process.env.AUDIO_REPORT) console.log(JSON.stringify({ ting: cue.ting, flow: cue.flow, hold: cue.charge.map((c) => [c.name, c.early, c.late, c.full, c.after].join(' ')) }));
-    assert.ok(cue.ting > 6, `叮被蓋住 ${cue.ting}`);
-    assert.ok(cue.flow > 10, `順勢被蓋住 ${cue.flow}`);
-    for (const c of cue.charge) {
-      assert.equal(c.bad + c.clipped, 0, c.name);
-      assert.ok(c.late > c.early + 2 && c.full > c.late + 3 && c.after < c.late - 10, `${c.name}：要漸強、滿蓄有鏘、放開就停`);
-    }
 
     // 真的 AudioContext：解鎖、切場、暫停、丟事件都不報錯
     const live = await page.evaluate(async (list) => {

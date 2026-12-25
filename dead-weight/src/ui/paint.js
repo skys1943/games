@@ -96,6 +96,31 @@ function paper(seed) {
   return `url(${c.toDataURL('image/png')})`;
 }
 
+/** 標題左側那一大片墨：讓字在任何場景上都讀得到。 */
+function wash() {
+  const w = 720;
+  const h = 480;
+  const [c, x] = canvas(w, h);
+  const r = random(5);
+  x.lineCap = 'round';
+  for (let i = 0; i < 210; i++) {
+    const p = i / 209;
+    const y = h * p;
+    const end = w * (0.66 + Math.sin(p * 5 + 0.6) * 0.07 + (r() - 0.5) * 0.3);
+    const g = x.createLinearGradient(0, 0, end, 0);
+    g.addColorStop(0, 'rgba(14,11,10,.92)');
+    g.addColorStop(0.6, 'rgba(14,11,10,.78)');
+    g.addColorStop(1, 'rgba(14,11,10,.08)');
+    x.strokeStyle = g;
+    x.lineWidth = 2 + r() * 4;
+    x.beginPath();
+    x.moveTo(-10, y);
+    x.quadraticCurveTo(w * 0.4, y - 26, end, y + 8);
+    x.stroke();
+  }
+  return `url(${c.toDataURL('image/png')})`;
+}
+
 export function paint(root) {
   const set = (name, value) => root.style.setProperty(name, value);
   set('--ink', stroke('#14100e', 3));
@@ -106,4 +131,5 @@ export function paint(root) {
   set('--paper1', paper(1));
   set('--paper2', paper(8));
   set('--paper3', paper(15));
+  set('--wash', wash());
 }

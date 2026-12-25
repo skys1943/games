@@ -1,0 +1,7 @@
+# 素材來源
+- 規則、介面、圖示（全部手繪 SVG）、特效、音樂與音效：本專案自製，由程式產生
+- 人物模型與場景：本專案自製（來源細節見各模組檔頭）
+- 場景與人物貼圖：Poly Haven，CC0 1.0（https://polyhaven.com/license ），清單見 `../../studio/cc0-textures/README.md`
+- three.js 0.187：MIT，`licenses/three-LICENSE.txt`
+- 標題與大字：Yuji Boku（Copyright 2021 The Yuji Project Authors），SIL OFL 1.1，`licenses/YujiBoku-OFL.txt`；取自 npm `@fontsource/yuji-boku`。原字型沒有的「你、砸、拖、啃」用同字型的部件拼成，「沉」借用「沈」的字形
+  - 新增大字：改 `tools/font-chars.txt`，再執行 `python3 tools/font.py <原字型 woff2> src/ui/brush.woff2 tools/font-chars.txt`（需要 fontTools、brotli）

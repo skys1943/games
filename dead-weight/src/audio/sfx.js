@@ -1,7 +1,5 @@
 // 每個遊戲事件怎麼響。重擊固定三層：低頻衝擊、骨肉布、鐵鏈。
 import { rng } from './dsp.js';
-import { flowRate } from './cues.js';
-import { worldEvents } from './sfx-world.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // 滿扯連續命中的音階（自然小調五聲，半音數）
@@ -11,8 +9,6 @@ const HEAVY = { bone: 1, spear: 1, shield: 1.6, archer: 0.8, bloat: 2.4, fire: 0
 
 // 各事件的相對音量，依離線量測的響度調整：常響的小聲，重要的大聲
 const TRIM = {
-  door: 0.95, doorHit: 0.62, drop: 0.8, equip: 0.5, stage: 0.5, interrupt: 0.65, deflect: 0.7, guard: 0.5,
-  flow: 0.48, special: 0.55, charge: 0.75, smash: 0.48, fall: 0.6,
   slam: 0.72, burst: 0.72, bossFall: 0.72, shieldBreak: 0.8, multi: 0.8, dead: 0.8,
   sweep: 0.5, yank: 0.6, cut: 0.6, hurl: 0.7, rise: 0.5, gear: 0.55, elite: 0.7, boss: 0.85, clear: 0.7, win: 0.8, swap: 0.85, offer: 0.75, warn: 1.5,
 };
@@ -36,31 +32,6 @@ export function createSfx(mix, seed = 1) {
     return mix.spot({ pan: dx / 14, wet: 0.2 + Math.min(0.25, far * 0.015), ...opts, gain: (trim * (opts.gain ?? 1)) / (1 + far * 0.035) });
   }
 
-  // 尾端是誰，揮出去就是什麼聲音。slam=true 為砸地版
-  function tailLayer(out, t, tail, slam) {
-    const add = (name, gain, rate, delay = 0, o = {}) => play(name, out, { t: t + delay, gain, rate: rate * jit(0.05), prio: 0.85, ...o });
-    if (tail === 'spear') {
-      add('shing', slam ? 1 : 0.85, slam ? 0.75 : 1.05, slam ? 0 : 0.05);
-      if (slam) add('taut', 0.35, 1.4, 0.02, { dur: 0.25, release: 0.3 });
-    } else if (tail === 'shield') {
-      add(slam ? 'dent' : 'clang', slam ? 0.7 : 0.35, slam ? 0.9 : 0.4, slam ? 0 : 0.08);
-      if (!slam) add('whoosh', 0.7, 0.6);
-    } else if (tail === 'archer') {
-      add('quiver', slam ? 1.1 : 0.8, slam ? 0.8 : 1.1, 0.03);
-      add('twang', slam ? 0.7 : 0.45, slam ? 0.7 : 1.2);
-    } else if (tail === 'bloat') {
-      add('slosh', slam ? 1.6 : 1.1, slam ? 0.65 : 0.95);
-      if (slam) add('gas', 0.6, 0.8, 0.06);
-    } else if (tail === 'fire') {
-      add('ignite', slam ? 1.1 : 0.8, slam ? 0.75 : 1.25);
-      if (slam) add('blast', 0.4, 1.2);
-    } else if (tail === 'butcher') {
-      add('whoosh', 1, 0.5);
-      add(slam ? 'dent' : 'anvil', slam ? 1 : 0.4, slam ? 0.5 : 0.3, 0.03, { dur: 0.5, release: 0.4 });
-      if (slam) add('roar', 0.35, 1.2, 0, { dur: 0.4, release: 0.3 });
-    } else add(slam ? 'bones' : 'bone2', slam ? 0.7 : 0.45, slam ? 0.9 : 1.2, slam ? 0.03 : 0.06); // 骨兵：散架的骨頭
-  }
-
   // 重擊：m 為份量 0.6～3，越重越低越長
   function impact(out, t, m, { metal = 1, bone = 1, tone = 1, prio = 1 } = {}) {
     const low = clamp(1.25 - m * 0.17, 0.62, 1.2) * jit(0.05);
@@ -79,9 +50,7 @@ export function createSfx(mix, seed = 1) {
     hits = [];
     const now = ctx.currentTime;
     const burn = list.filter((h) => h.source === 'fire' || h.source === 'poison');
-    // 被拍去撞牆：石頭悶裂聲，另外算，不併進一般命中
-    list.filter((h) => h.source === 'wall').slice(0, 2).forEach((h, i) => wallHit(at(h, { wet: 0.35, gain: 0.85 }), now + 0.01 + i * 0.05));
-    const solid = list.filter((h) => !['fire', 'poison', 'wall'].includes(h.source));
+    const solid = list.filter((h) => h.source !== 'fire' && h.source !== 'poison');
     if (burn.length && now - lastBurn > 0.12) {
       lastBurn = now;
       const e = burn[0];
@@ -109,13 +78,6 @@ export function createSfx(mix, seed = 1) {
       else play(pick('clink1', 'clink2'), o, { t, gain: 0.25, rate: jit(0.12), prio: 0.6 });
     });
   }
-  function wallHit(out, t) {
-    play('sub', out, { t, gain: 0.7, rate: 1.15 * jit(0.05), prio: 0.95 });
-    play('blast', out, { t, gain: 0.32, rate: 1.5 * jit(0.08), prio: 0.85 });
-    play('bones', out, { t: t + 0.01, gain: 0.85, rate: 1.15 * jit(0.08), prio: 0.9 });
-    play('flesh2', out, { t, gain: 1, rate: 0.7, prio: 0.85 });
-    play('snare', out, { t: t + 0.09, gain: 0.22, rate: 0.5, prio: 0.6 }); // 掉下來的碎石
-  }
   // 滿扯命中的音階：打到越多人，鐵聲越高
   function ring(out, t, i) {
     const k = semi(LADDER[clamp(i, 0, 10)]);
@@ -129,7 +91,6 @@ export function createSfx(mix, seed = 1) {
       const out = at(e, { wet: 0.12 });
       const reach = clamp((e.reach || 3) / 5, 0.5, 1.4);
       play('whoosh', out, { gain: 0.8 + reach * 0.45, rate: slow * jit(0.06), prio: 0.9 });
-      tailLayer(out, ctx.currentTime, e.tail, false);
       play('whip', out, { t: ctx.currentTime + 0.05, gain: 0.32, rate: slow * jit(0.08) * (e.side < 0 ? 0.92 : 1.06), prio: 0.7 });
       play(w > 4 ? 'rattle2' : 'rattle1', out, { t: ctx.currentTime + 0.03, gain: 0.3 + reach * 0.12, rate: slow * jit(0.08), attack: 0.05, prio: 0.8 });
     },
@@ -144,7 +105,6 @@ export function createSfx(mix, seed = 1) {
       play('boom', out, { t: hit, gain: 0.85 + m * 0.12, rate: clamp(1.25 - w * 0.05, 0.7, 1.2) * jit(0.04) });
       play('blast', out, { t: hit, gain: 0.7, rate: clamp(1.1 - w * 0.04, 0.7, 1.1) * jit(0.05) }); // 石地炸開
       impact(out, hit, m, { metal: 1.7, bone: 1.3 });
-      tailLayer(out, hit, e.tail, true);
       play('rattle2', out, { t: hit + 0.07, gain: 0.42, rate: 0.8 * jit(0.07), prio: 0.8 });
     },
     yank(e) {
@@ -446,34 +406,19 @@ export function createSfx(mix, seed = 1) {
     },
   };
 
-  Object.assign(on, worldEvents({ mix, at, jit, pick, impact, semi, clamp }));
-
-  /** 順勢窗口開啟：很輕的一聲叮，音高就是接上之後會聽到的那個音。 */
-  function ting(n) {
-    trim = 1;
-    play('chime', at({}, { wet: 0.12 }), { gain: 0.17, rate: flowRate(n) * 2, dur: 0.16, release: 0.14 });
-  }
-  /** 蓄滿：鏘。現在放開最好。 */
-  function full(kind) {
-    trim = 1;
-    const out = at({}, { wet: 0.25 });
-    play('taut', out, { gain: 0.22, rate: kind === 'butcher' || kind === 'bloat' ? 1.1 : 1.5, dur: 0.14, release: 0.3 });
-    play('chime', out, { gain: 0.34, rate: flowRate(3) });
-  }
-
   function heartbeat(level) {
     play('heart', at({}, { wet: 0.1 }), { gain: 0.6 + level * 0.5, rate: 1 + level * 0.12, prio: 1 });
   }
 
   return {
     names: Object.keys(on),
-    heartbeat, ting, full,
+    heartbeat,
     flush: flushHits,
     listen(p) { if (p && Number.isFinite(p.x)) ear = { x: p.x, z: p.z }; },
-    event(e, g) {
+    event(e) {
       if (!e || !Object.hasOwn(on, e.type)) return;
       trim = TRIM[e.type] ?? 1;
-      on[e.type](e, g);
+      on[e.type](e);
       trim = 1;
     },
   };

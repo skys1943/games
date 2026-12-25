@@ -1,0 +1,166 @@
+// 機器人：共用走位（躲預警、保持距離、撿裝備），差別只在用哪些招
+import { createGame, step, drain, SKILLS, COMBOS } from '../src/sim/index.js'
+
+const hyp = (x, z) => Math.sqrt(x * x + z * z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const segDist = (px, pz, x1, z1, x2, z2) => { const dx = x2 - x1, dz = z2 - z1, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / l)) : 0; return hyp(px - x1 - dx * t, pz - z1 - dz * t) }
+const inShape = (w, x, z, m) => {
+  const dx = x - w.x, dz = z - w.z, d = hyp(dx, dz)
+  if (w.shape === 'circle') return d < w.r + m
+  if (w.shape === 'cone') return d < w.r + m && (d < 1.2 || Math.abs(wrap(Math.atan2(dx, dz) - w.a)) < w.arc / 2 + m * 0.2)
+  return segDist(x, z, w.x, w.z, w.x + Math.sin(w.a) * w.len, w.z + Math.cos(w.a) * w.len) < w.w / 2 + m
+}
+function rng(seed) { let s = seed | 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+const ups = (g) => g.enemies.filter((e) => e.act !== 'kneel')
+const PREF = { bolt: ['fork', 'rod'], dash: ['hilt', 'boots'], rain: ['cloak', 'mask'], raise: ['mask', 'rod'], mash: [], mix: ['boots', 'fork', 'hilt'], thunder: ['fork', 'rod', 'boots', 'cloak'], fire: ['cloak', 'boots', 'mask', 'hilt'], thrall: ['mask', 'rod', 'cloak', 'fork'] }
+export const SOLO = ['bolt', 'dash', 'rain', 'raise', 'mash'], STYLES = ['thunder', 'fire', 'thrall']
+
+function goalDrop(g, kind) {
+  if (!g.drops.length) return null
+  const own = g.player.relics, pref = PREF[kind] || []
+  const val = (r) => (pref.includes(r) ? 10 - pref.indexOf(r) : 0) + Object.values(COMBOS).filter((c) => c.parts.includes(r) && c.parts.some((q) => own.includes(q))).length * 4
+  return [...g.drops].sort((a, b) => val(b.relic) - val(a.relic) || a.id - b.id)[0]
+}
+
+/** 走位：試 12 個方向，挑最不危險的；react＝看到預警後幾秒才反應 */
+function move(g, m, react, keep) {
+  const p = g.player, E = ups(g), A = g.arena, drop = goalDrop(g, m.kind), out = { mx: 0, mz: 0, roll: false }
+  const safe = !E.length
+  if (g.phase === 'take') { const d = hyp(g.boss.x - p.x, g.boss.z - p.z); if (d > 3) { out.mx = (g.boss.x - p.x) / d; out.mz = (g.boss.z - p.z) / d } return out }
+  const W = g.warns.filter((w) => w.t > react), boss = g.boss
+  if (drop && safe) { const d = hyp(drop.x - p.x, drop.z - p.z); if (d > 0.5) { out.mx = (drop.x - p.x) / d; out.mz = (drop.z - p.z) / d } return out }
+  const go = (m.n = (m.n || 0) + 1) % 3 === 0
+  let best = 1e9, bx = 0, bz = 0
+  const nearE = go ? E.filter((e) => Math.abs(e.x - p.x) < 6.2 && Math.abs(e.z - p.z) < 6.2).map((e) => { const wind = e.act === 'windup' && e.actT > react && e.kind === 'crawler', K = e.kind; return { x: e.x, z: e.z, wind, big: K === 'bellking', near: e.stun > 0 ? 0 : K === 'crawler' ? 2.6 : K === 'shield' ? 3.2 : 2.8 } }) : null
+  const cost = (x, z, t) => {
+    let c = 0
+    for (const w of W) { const left = w.dur - w.t; if (inShape(w, x, z, 0.6)) c += left < t + 0.35 ? 60 : 22 }
+    for (const e of nearE) {
+      const dx = e.x - x, dz = e.z - z, d2 = dx * dx + dz * dz; if (d2 > 10.3) continue
+      const d = Math.sqrt(d2)
+      if (e.big) { c += d < 3 ? 6 : 0; continue }
+      if (e.wind && d < 2) c += 25
+      if (d < e.near) c += (e.near - d) * 7
+    }
+    for (const s of g.shots) { const d = segDist(x, z, s.x, s.z, s.x + s.vx * 0.55, s.z + s.vz * 0.55); if (d < 1) c += 18 * (1.2 - d) }
+    const wx = A.hw - Math.abs(x), wz = A.hh - Math.abs(z); if (wx < 2.5) c += (2.5 - wx) * 4; if (wz < 2.5) c += (2.5 - wz) * 4
+    for (const q of A.pillars) { const d = hyp(q.x - x, q.z - z); if (d < 1.6) c += 6 }
+    return c
+  }
+  let goal = null
+  if (drop && (safe || (g.phase === 'relic'))) goal = drop
+  else if (E.length) { const n = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), d = hyp(n.x - p.x, n.z - p.z); const w = keep; goal = { x: n.x + ((p.x - n.x) / (d || 1)) * w, z: n.z + ((p.z - n.z) / (d || 1)) * w } }
+  else goal = { x: 0, z: 1 }
+  for (let i = 0; go && i <= 14; i++) {
+    const a = (i / 14) * 6.283, k = i === 14 ? 0 : 1, mx = Math.sin(a) * k, mz = Math.cos(a) * k
+    let c = cost(p.x + mx * 1.3, p.z + mz * 1.3, 0.22) + cost(p.x + mx * 2.8, p.z + mz * 2.8, 0.45) * 0.6
+    c += hyp(goal.x - p.x - mx * 1.3, goal.z - p.z - mz * 1.3) * (drop && goal === drop ? 4 : 1) - (mx * (m.lx || 0) + mz * (m.lz || 0)) * 0.7
+    if (c < best) { best = c; bx = mx; bz = mz }
+  }
+  if (goal === drop && drop && hyp(drop.x - p.x, drop.z - p.z) < 0.5) bx = bz = 0
+  if (!go) { bx = m.lx || 0; bz = m.lz || 0 }
+  m.lx = bx; m.lz = bz; out.mx = bx; out.mz = bz
+  // 走不掉才翻滾
+  let danger = false
+  for (const w of W) if (w.dur - w.t < 0.17 && inShape(w, p.x, p.z, 0.3)) danger = true
+  for (const e of E) { const d = hyp(e.x - p.x, e.z - p.z); if (e.kind === 'crawler' && e.act === 'windup' && e.actT > Math.max(react, 0.3) && d < 1.7) danger = true; if (e.kind === 'ghoul' && e.act === 'attack' && d < 1.8) danger = true }
+  for (const s of g.shots) { const d = hyp(s.x - p.x, s.z - p.z); if (d < 1.3 && (s.vx * (p.x - s.x) + s.vz * (p.z - s.z)) > 0) danger = true }
+  for (const r of g.rings) if (r.hostile && !r.done) { const gap = hyp(r.x - p.x, r.z - p.z) - r.r; if (gap > 0 && gap < 1.15) { danger = true; const d = hyp(r.x - p.x, r.z - p.z) || 1; out.mx = (r.x - p.x) / d; out.mz = (r.z - p.z) / d } }
+  if (danger && p.inv < 0.05 && p.cd.roll.n > 0 && m.slip > (m.miss || 0)) out.roll = true
+  if (!danger) m.slip = m.r()
+  if (boss) out.boss = boss
+  return out
+}
+const front = (e, p) => e.shieldUp && Math.abs(wrap(Math.atan2(p.x - e.x, p.z - e.z) - e.a)) < 1.25
+function cluster(E, r) { let b = null, n = 0; for (const e of E) { let k = 0; for (const o of E) if (hyp(o.x - e.x, o.z - e.z) < r) k++; if (k > n) { n = k; b = e } } return { e: b, n } }
+function dashLine(g, E, from) { // 哪個方向一刀砍最多
+  let best = null, bn = 0
+  for (const e of E) {
+    const d = hyp(e.x - from.x, e.z - from.z); if (d > 6.6 || d < 0.1) continue
+    const ux = (e.x - from.x) / d, uz = (e.z - from.z) / d; let n = 0
+    for (const o of E) if (segDist(o.x, o.z, from.x, from.z, from.x + ux * 6.5, from.z + uz * 6.5) < 1.3) n += o.shieldUp ? 2.5 : o.hp <= 30 ? 1.1 : 0.8
+    if (n > bn) { bn = n; best = { x: from.x + ux * 6.5, z: from.z + uz * 6.5, e } }
+  }
+  return { at: best, n: bn }
+}
+const aim = (c, o) => { c.tx = o.x; c.tz = o.z }
+
+export function makeBot(kind, seed = 1) {
+  const r = rng(seed * 7919 + 13), m = { kind, r, slip: 1, miss: 0, think: 0 }
+  const solo = SOLO.includes(kind), smart = !solo
+  m.miss = 0.1
+  return (g) => {
+    const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }
+    const E = ups(g), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null
+    const keep = kind === 'dash' ? 4 : kind === 'raise' ? 7 : boss ? 5 : 4.8
+    const mv = move(g, m, 0.22, keep); cmd.mx = mv.mx; cmd.mz = mv.mz; cmd.roll = mv.roll
+    if (g.phase === 'take') return cmd
+    if (!E.length || p.dash || p.roll || ((m.k = (m.k || 0) + 1) & 1 && kind !== 'mash')) return cmd
+    const cd = p.cd, near = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), nd = hyp(near.x - p.x, near.z - p.z)
+    if (kind === 'mash') { aim(cmd, near); const k = ['bolt', 'dash', 'rain', 'raise', 'name'][Math.floor(r() * 5)]; cmd.roll = r() < 0.03; if (r() < 0.12) cmd[k] = true; return cmd }
+    if (kind === 'bolt') { const c = E.filter((e) => !front(e, p) && hyp(e.x - p.x, e.z - p.z) < 12); const t = c.sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; aim(cmd, t || near); if (t && cd.bolt.n > 0) cmd.bolt = true; return cmd }
+    if (kind === 'dash') { const l = dashLine(g, E, p); if (cd.dash.again > 0) { cmd.dash = cd.dash.again < 0.9 } else if (l.at && cd.dash.t <= 0 && (l.n > 1 || nd < 5)) { aim(cmd, l.at); cmd.dash = true } return cmd }
+    if (kind === 'rain') { const c = cluster(E, 3); if (cd.rain.t <= 0 && c.e) { aim(cmd, { x: c.e.x + (p.x - c.e.x) * 0.25, z: c.e.z + (p.z - c.e.z) * 0.25 }); cmd.rain = true } return cmd }
+    if (kind === 'raise') { if (cd.raise.t <= 0 && nd < 9) { aim(cmd, { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }); cmd.raise = true } return cmd }
+
+    // ── 會玩的：依場合 ──
+    aim(cmd, near)
+    if (cd.name.id && cd.name.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 6).length >= 5 || (boss && (boss.dome > 0 || boss.stun > 0) && hyp(boss.x - p.x, boss.z - p.z) < 6) || (g.phase === 'finale' && nd < 3))) { cmd.name = true; return cmd }
+    if (boss && boss.dome > 0.5) {
+      const d = hyp(boss.x - p.x, boss.z - p.z)
+      if (boss.actT > 0.45 && d < 7 && (cd.dash.t <= 0 || cd.dash.again > 0)) { aim(cmd, boss); cmd.dash = true; return cmd }
+      if (d > 5.5) { cmd.mx = (boss.x - p.x) / d; cmd.mz = (boss.z - p.z) / d }
+    }
+    m.think -= 1 / 60; if (m.think > 0) return cmd
+    const act = (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait + r() * 0.12; return cmd }
+    const c = cluster(E, 3), close = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 4.5).length, own = (q) => p.relics.includes(q)
+    const sh = E.find((e) => e.shieldUp && hyp(e.x - p.x, e.z - p.z) < 6)
+    if (cd.dash.again > 0 && cd.dash.again < 0.95) { const back = E.filter((e) => segDist(e.x, e.z, p.x, p.z, p.home.x, p.home.z) < 1.6).length; if (back >= 1 || own('boots')) return act('dash', near) }
+    // 打自己的亡僕
+    if (own('rod') && cd.bolt.n > 0) { const t = g.thralls.find((q) => q.act !== 'spawn' && hyp(q.x - p.x, q.z - p.z) < 11 && E.filter((e) => hyp(e.x - q.x, e.z - q.z) < 2.8 + e.r).length >= (kind === 'thrall' ? 1 : 2)); if (t) return act('bolt', t) }
+    if (cd.rain.t <= 0 && c.n >= (kind === 'fire' ? 2 : 4)) { const q = own('cloak') ? (nd < 4 ? p : null) : c.e; if (q) return act('rain', { x: q.x + (p.x - q.x) * 0.2, z: q.z + (p.z - q.z) * 0.2 }) }
+    if (cd.rain.t <= 0 && boss && (boss.act === 'stun' || boss.act === 'windup' || kind === 'fire') && boss.dome <= 0 && hyp(boss.x - p.x, boss.z - p.z) < (own('cloak') ? 3.6 : 11)) return act('rain', boss)
+    if (cd.raise.t <= 0 && (close >= (kind === 'thrall' ? 1 : 3) || boss || (kind === 'thrall' && nd < 8))) { const corpse = g.corpses.find((q) => hyp(q.x - p.x, q.z - p.z) < 6); return act('raise', corpse && close < 4 ? corpse : { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }) }
+    if (cd.dash.t <= 0) {
+      if (sh) return act('dash', sh)
+      const l = dashLine(g, E, p), raining = own('cloak') && own('boots') && g.rains.length
+      if (l.at && (!boss || boss.stun > 0 || boss.since < 9) && l.n >= (raining || own('boots') ? 1 : boss ? 0.8 : 1.6)) return act('dash', l.at)
+    }
+    if (cd.bolt.n > 0) {
+      const T = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 12 && !front(e, p) && !(e.dome > 0))
+      const val = (e) => (e.stun > 0 ? 6 : 0) + (e.kind === 'caster' ? 5 : 0) + (e.kind === 'ghoul' ? 2 : 0) + E.filter((o) => o !== e && hyp(o.x - e.x, o.z - e.z) < 4.5).length - hyp(e.x - p.x, e.z - p.z) * 0.3
+      T.sort((a, b) => val(b) - val(a))
+      // 省著用：留一發給咒祭或暈住的敵人
+      if (T[0] && (cd.bolt.n > 1 || val(T[0]) > 3 || nd < 3)) { const n = 0.35; return act('bolt', { x: T[0].x + (r() - 0.5) * n, z: T[0].z + (r() - 0.5) * n }, 0.3) }
+    }
+    return cmd
+  }
+}
+
+const COMBAT = { wave: 1, relic: 1, boss: 1, finale: 1 }
+/** 跑一場，回傳量測 */
+export function run(kind, seed, { names = [], stopAtBoss = false, limit = 420 } = {}) {
+  const g = createGame({ seed, names }), bot = makeBot(kind, seed), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0 }
+  let bt = 0
+  for (let i = 0; i < limit * 60; i++) {
+    step(g, bot(g))
+    for (const e of drain(g)) {
+      if (e.type === 'cast') { casts[e.skill] = (casts[e.skill] || 0) + 1; log.push([g.t, e.skill]) }
+      else if (e.type === 'spawn') { if (R.first === null) R.first = g.t }
+      else if (e.type === 'warn') { if (R.contact == null) R.contact = g.t }
+      else if (e.type === 'relic') { R.relic ??= g.t }
+      else if (e.type === 'drop') { R.drop ??= g.t }
+      else if (e.type === 'clear') { R.waves = e.n; R.hp.push(g.player.hp) }
+      else if (e.type === 'boss') { R.boss = g.t; bt = g.t }
+      else if (e.type === 'bossKneel') { R.bossLen = g.t - bt; R.hp.push(g.player.hp) }
+      else if (e.type === 'dead') R.by = e.by
+      else if (e.type === 'die') R.kills[e.source] = (R.kills[e.source] || 0) + 1
+      else if (e.type === 'hit') R.dmg[e.source] = (R.dmg[e.source] || 0) + e.dmg
+      else if (e.type === 'domeBreak' || e.type === 'domeBurst') R[e.type]++
+    }
+    if (COMBAT[g.phase] && g.enemies.length) R.combat++
+    if (i % 30 === 0 && g.t > 10 && COMBAT[g.phase]) { let s = null, one = true, n = 0; for (let j = log.length - 1; j >= 0 && log[j][0] > g.t - 10; j--) { n++; if (s === null) s = log[j][1]; else if (s !== log[j][1]) { one = false; break } } R.win10++; if (one && n > 0) R.solo10++ }
+    if (g.phase === 'win' || g.phase === 'dead' || (stopAtBoss && g.phase === 'bossIntro')) break
+  }
+  return { ...R, end: g.phase, t: g.t, wave: g.wave, casts, relics: [...g.player.relics], combos: [...g.player.combos], killsN: g.kills, room: R.waves >= 3, win: g.phase === 'win', timeout: g.phase !== 'win' && g.phase !== 'dead' && g.phase !== 'bossIntro' }
+}
+export { SKILLS }

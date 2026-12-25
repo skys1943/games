@@ -59,6 +59,7 @@ export function createScreens(root, api) {
   };
   box.innerHTML = `
     <section data-screen="title">
+      <div class="wash"></div>
       <div class="title-in">
         <h1>${logo()}</h1>
         <p class="pitch">你殺的每個人都鎖在你身上。<br>拖著他們，甩出去砸死下一個。</p>
@@ -171,7 +172,6 @@ export function createScreens(root, api) {
     box.querySelectorAll('.armed').forEach((e) => e.classList.remove('armed'));
     box.querySelectorAll('section').forEach((e) => e.classList.toggle('on', e.dataset.screen === name));
     document.body.dataset.screen = name ?? 'play';
-    api.backdrop?.();
     if (!name) {
       document.activeElement?.blur?.();
       return;

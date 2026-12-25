@@ -30,7 +30,6 @@ export function createHud(root, api) {
     <div id="beat"></div>
     <div id="charge"></div>
     <div id="pop"></div>
-    <div id="flow"></div>
     <div id="note"></div>
     <div id="lesson" hidden><p></p></div>
     <div id="tip"></div>
@@ -49,6 +48,7 @@ export function createHud(root, api) {
   let noteT = 0;
   let callT = 0;
   let painT = 0;
+  let popT = 0;
   let tailId = null;
   let tailKind = null;
   let zones = [];
@@ -115,7 +115,8 @@ export function createHud(root, api) {
     hook: (e) => {
       if (e.relic) note(`掛上了<b>${escape(nameOf(api.data.RELICS, e.relic))}</b>：${escape(lookup(api.data.RELICS, e.relic).desc ?? '')}`, 'hot');
     },
-    flow: (e) => floater('#flow', '順'.repeat(Math.min(3, e.n || 1)), `f${Math.min(3, e.n || 1)}`),
+    special: () => { popT = Math.min(popT, 0.2); },
+    flow: (e) => popup('順'.repeat(Math.min(3, e.n || 1)), `flow f${Math.min(3, e.n || 1)}`),
     hurt: (e) => {
       if (api.save.data.settings.flash) painT = Math.min(0.5, 0.22 + (e.dmg || 0) / 60);
     },
@@ -147,7 +148,7 @@ export function createHud(root, api) {
     }
     if (last && tailId !== last.id) {
       // 換了出招的人：新招式在玩家旁邊浮一下；同一種人不重複講
-      if (tailKind !== null && tailKind !== kind) popup(moveOf(api.data.KINDS, kind).hold.name);
+      if (tailKind !== null && tailKind !== kind) popup(moveOf(api.data.KINDS, kind).hold.name, 'special');
       tailId = last.id;
       tailKind = kind;
     }
@@ -190,16 +191,15 @@ export function createHud(root, api) {
     ghost.addEventListener('animationend', () => ghost.remove());
     $('#row').append(ghost);
   }
-  /** 浮字各有固定位置（樣式裡定），同時出現也不會疊：絕招名在左、順勢在右。 */
-  function floater(sel, text, tone = '') {
+  function popup(text, tone = '') {
     if (!text) return;
-    const el = $(sel);
+    const el = $('#pop');
     el.className = '';
     void el.offsetWidth;
     el.textContent = text;
     el.className = `on ${tone}`;
+    popT = 0.9;
   }
-  const popup = (text) => floater('#pop', text);
 
   function drawLife(p) {
     const rings = Math.max(0, (p.hp / p.hpMax) * RINGS);
@@ -324,9 +324,6 @@ export function createHud(root, api) {
     const worn = d && wornOf(g)[d.gear.slot];
     if (changed('plate', d ? `${d.id}${worn?.id}${api.input.mode}` : '')) {
       el.hidden = !d;
-      zoneT = 0;
-      $('#lesson').hidden = true;
-      memo.lesson = null;
       if (d) {
         const p = plateOf(d.gear, worn);
         const mark = (l) => (l.sign > 0 ? '<i class="up">▲</i>' : l.sign < 0 ? '<i class="down">▼</i>' : '');
@@ -449,12 +446,12 @@ export function createHud(root, api) {
       chainEl.innerHTML = '';
       tags.forEach((t) => t.el.remove());
       tags.clear();
-      noteT = callT = painT = zoneT = 0;
+      noteT = callT = painT = popT = zoneT = 0;
       tailId = tailKind = null;
       tipT = 0;
       tipWait = 2.5;
       $('#tip').className = '';
-      $('#pop').className = $('#flow').className = '';
+      $('#pop').className = '';
       $('#note').className = $('#call').className = '';
       $('#boss').hidden = true;
       $('#pain').style.opacity = 0;
@@ -465,8 +462,7 @@ export function createHud(root, api) {
     lesson(tutorial, g) {
       const now = tutorial.current;
       const el = $('#lesson');
-      // 看裝備說明的時候也先收起來，別跟它搶位置
-      if (g.phase === 'exit' || !now || !$('#plate').hidden) {
+      if (g.phase === 'exit' || !now) {
         el.hidden = true;
         memo.lesson = null;
         return;
@@ -488,6 +484,15 @@ export function createHud(root, api) {
       drawExit(g, view);
       drawTags(g, view, dt);
       drawTip(dt);
+      if (popT > 0) {
+        const at = view.project(g.player.x, 2.3, g.player.z);
+        const el = $('#pop');
+        const [w, h] = [el.offsetWidth, el.offsetHeight];
+        const p = clampTag(at.x - w / 2, at.y - h, w, h, zones, { left: 8, top: 8, right: innerWidth - 8, bottom: innerHeight - 8 });
+        el.style.left = `${Math.round(p.x)}px`;
+        el.style.top = `${Math.round(p.y)}px`;
+        if ((popT -= dt) <= 0) $('#pop').className = '';
+      }
       const lap = g.phase === 'victoryLap';
       const boss = !$('#boss').hidden;
       if (changed('wave', `${g.wave}${lap}${boss}${g.stage?.id}${g.phase === 'exit'}`)) {

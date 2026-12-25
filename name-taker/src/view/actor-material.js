@@ -1,0 +1,101 @@
+// 人物材質：一個材質吃完一個人。貼圖做成陣列貼圖，網格每面帶材質層編號，頂點色是染色與髒污。
+import * as THREE from 'three'
+import clothC from '../../../studio/cc0-textures/cloth-color.webp'
+import clothN from '../../../studio/cc0-textures/cloth-normal.webp'
+import clothA from '../../../studio/cc0-textures/cloth-arm.webp'
+import leatherC from '../../../studio/cc0-textures/leather-color.webp'
+import leatherN from '../../../studio/cc0-textures/leather-normal.webp'
+import leatherA from '../../../studio/cc0-textures/leather-arm.webp'
+import metalC from '../../../studio/cc0-textures/metal-color.webp'
+import metalN from '../../../studio/cc0-textures/metal-normal.webp'
+import metalA from '../../../studio/cc0-textures/metal-arm.webp'
+import groundC from '../../../studio/cc0-textures/ground-color.webp'
+import groundN from '../../../studio/cc0-textures/ground-normal.webp'
+import groundA from '../../../studio/cc0-textures/ground-arm.webp'
+import woodC from '../../../studio/cc0-textures/wood-color.webp'
+import woodN from '../../../studio/cc0-textures/wood-normal.webp'
+import woodA from '../../../studio/cc0-textures/wood-arm.webp'
+
+// 層：0 布 1 皮革 2 金屬 3 骨 4 鎖甲 5 木 6 皮膚 7 平滑。rep＝每公尺重複、str＝貼圖顏色強度、nrm＝凹凸、rough 加值、metal
+const LAYERS = [
+  { t: 'cloth', rep: 4.4, str: 0.75, nrm: 1.1, rough: [0.62, 0.35], metal: 0 },
+  { t: 'leather', rep: 2.2, str: 0.7, nrm: 1.2, rough: [0.3, 0.5], metal: 0 },
+  { t: 'metal', rep: 1.7, str: 0.62, nrm: 0.9, rough: [0.16, 0.5], metal: 0.55 },
+  { t: 'ground', rep: 1.6, str: 0.4, nrm: 0.7, rough: [0.45, 0.4], metal: 0 },
+  { t: 'mail', rep: 5.2, str: 1, nrm: 1.5, rough: [0.26, 0.4], metal: 0.5 },
+  { t: 'wood', rep: 1.6, str: 0.8, nrm: 1.1, rough: [0.4, 0.5], metal: 0 },
+  { t: 'leather', rep: 3.1, str: 0.55, nrm: 1.0, rough: [0.38, 0.45], metal: 0 },
+  { t: 'flat', rep: 1, str: 0, nrm: 0, rough: [0.22, 0], metal: 0.5 },
+]
+const SRC = { cloth: [clothC, clothN, clothA], leather: [leatherC, leatherN, leatherA], metal: [metalC, metalN, metalA], ground: [groundC, groundN, groundA], wood: [woodC, woodN, woodA] }
+
+const load = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('人物貼圖讀取失敗')); i.src = url })
+
+// 鎖甲：一排排互扣的小環，直接算高度再轉法線
+function mail(S) {
+  const h = new Float32Array(S * S), n = 12, c = S / n, C = new Uint8ClampedArray(S * S * 4), N = new Uint8ClampedArray(S * S * 4), A = new Uint8ClampedArray(S * S * 4)
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let m = 0
+    for (let r = -1; r <= 1; r++) for (let k = -1; k <= 1; k++) {
+      const row = Math.floor(y / c) + r, cx = (Math.floor(x / c) + k + 0.5 + (((row % 2) + 2) % 2) * 0.5) * c, cy = (row + 0.5) * c
+      const d = Math.hypot(x - cx, (y - cy) * 0.82) / c, w = Math.abs(d - 0.5) / 0.17
+      if (w < 1) m = Math.max(m, Math.sqrt(1 - w * w) * (0.75 + 0.25 * (y - cy) / c))
+    }
+    h[y * S + x] = m
+  }
+  const at = (x, y) => h[((y + S) % S) * S + ((x + S) % S)]
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = (y * S + x) * 4, k = S / 90, dx = (at(x - 1, y) - at(x + 1, y)) * k, dy = (at(x, y + 1) - at(x, y - 1)) * k, l = Math.hypot(dx, dy, 1), v = at(x, y)
+    N[i] = 127 + (dx / l) * 127; N[i + 1] = 127 + (dy / l) * 127; N[i + 2] = 127 + 127 / l; C[i] = C[i + 1] = C[i + 2] = 40 + v * 190
+    A[i] = 70 + v * 185; A[i + 1] = 90 + (1 - v) * 120; A[i + 2] = 200; C[i + 3] = N[i + 3] = A[i + 3] = 255
+  }
+  return [C, N, A]
+}
+
+export async function loadActorTextures(size, aniso = 4) {
+  const names = [...new Set(LAYERS.map((l) => l.t))], n = LAYERS.length, data = [0, 1, 2].map(() => new Uint8Array(size * size * 4 * n)), mean = []
+  const cv = document.createElement('canvas'); cv.width = cv.height = size
+  const cx = cv.getContext('2d', { willReadFrequently: true }), px = {}
+  await Promise.all(names.filter((k) => SRC[k]).map(async (k) => { const im = await Promise.all(SRC[k].map(load)); px[k] = im.map((i) => { cx.drawImage(i, 0, 0, size, size); return cx.getImageData(0, 0, size, size).data }) }))
+  px.mail = mail(size)
+  const fl = (r, g, b) => { const a = new Uint8Array(size * size * 4); for (let i = 0; i < a.length; i += 4) { a[i] = r; a[i + 1] = g; a[i + 2] = b; a[i + 3] = 255 } return a }
+  px.flat = [fl(200, 200, 200), fl(127, 127, 255), fl(255, 128, 128)]
+  LAYERS.forEach((l, i) => {
+    const p = px[l.t]; for (let k = 0; k < 3; k++) data[k].set(p[k], i * size * size * 4)
+    const m = [0, 0, 0]; let c = 0; for (let q = 0; q < p[0].length; q += 4 * 37) { for (let k = 0; k < 3; k++) m[k] += (p[0][q + k] / 255) ** 2.2; c++ } mean.push(new THREE.Vector3(...m.map((v) => Math.max(0.02, v / c))))
+  })
+  const tex = data.map((d, k) => { const t = new THREE.DataArrayTexture(d, size, size, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; if (!k) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t })
+  return { col: tex[0], nrm: tex[1], arm: tex[2], mean, dispose: () => tex.forEach((t) => t.dispose()) }
+}
+
+/** 每個人一份，程式共用。u：flash 受擊白、burn 燒、rim 邊光色、glow 發光色、rep 貼圖密度。 */
+export function actorMaterial(tx, { rep = 1, rim = 0x000000, glow = 0xffffff, glowK = 2 } = {}) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 1 })
+  const u = {
+    uCol: { value: tx.col }, uNrm: { value: tx.nrm }, uArm: { value: tx.arm }, uMean: { value: tx.mean }, uRep: { value: rep },
+    uLay: { value: LAYERS.map((l) => new THREE.Vector4(l.rep, l.str, l.nrm, l.metal)) }, uRgh: { value: LAYERS.map((l) => new THREE.Vector2(...l.rough)) },
+    uRim: { value: new THREE.Color(rim) }, uGlow: { value: new THREE.Color(glow) }, uGlowK: { value: glowK }, uFlash: { value: 0 }, uFlashC: { value: new THREE.Color(0xfff1da) }, uBurn: { value: 0 }, uTime: { value: 0 },
+  }
+  m.userData.u = u
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _misc;flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;uniform float uRep;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLay=int(_misc.x+.5);vGlowA=_misc.y/255.;vClean=_misc.z/255.;vT=uv*uRep;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+precision highp sampler2DArray;
+uniform sampler2DArray uCol,uNrm,uArm;uniform vec3 uMean[8];uniform vec4 uLay[8];uniform vec2 uRgh[8];uniform vec3 uRim,uGlow,uFlashC;uniform float uGlowK,uFlash,uBurn,uTime;
+flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;
+mat3 actTBN(vec3 p,vec3 n,vec2 q){vec3 a=dFdx(p),b=dFdy(p);vec2 s=dFdx(q),t=dFdy(q);vec3 x=cross(b,n),y=cross(n,a);vec3 T=x*s.x+y*t.x,B=x*s.y+y*t.y;float d=max(dot(T,T),dot(B,B));float k=d==0.?0.:inversesqrt(d);return mat3(T*k,B*k,n);}`)
+      .replace('#include <map_fragment>', 'vec4 aL=uLay[vLay];vec3 aT=vec3(vT*aL.x,float(vLay));vec3 aC=texture(uCol,aT).rgb/uMean[vLay];vec3 aM=texture(uArm,aT).rgb;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb=pow(vColor.rgb,vec3(2.2))*mix(vec3(1.),mix(clamp(aC,0.,3.),vec3(dot(clamp(aC,0.,3.),vec3(.333))),vClean),aL.y)*mix(1.,aM.r,.7);if(!gl_FrontFacing)diffuseColor.rgb*=.4;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(uRgh[vLay].x+uRgh[vLay].y*aM.g,.08,1.);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=aL.w;')
+      .replace('#include <normal_fragment_maps>', 'vec3 aN=texture(uNrm,aT).xyz*2.-1.;aN.xy*=aL.z;normal=normalize(actTBN(-vViewPosition,normal,vT)*aN);')
+      .replace('#include <emissivemap_fragment>', `float aF=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+totalEmissiveRadiance+=uGlow*(vGlowA*uGlowK*pow(vColor.rgb,vec3(1.6)))+uRim*(aF*aF*aF*smoothstep(-.35,.5,normal.y)*1.15);
+if(uBurn>0.){float q=sin(vT.x*31.+uTime*7.)*sin(vT.y*27.-uTime*9.)*.5+.5;totalEmissiveRadiance+=vec3(1.,.28,.05)*uBurn*(.25+.8*q*q+aF*.6);}`)
+      .replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,uFlashC,uFlash);\n#include <opaque_fragment>')
+  }
+  m.customProgramCacheKey = () => 'nt-actor'
+  return m
+}

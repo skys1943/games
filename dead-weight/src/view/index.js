@@ -56,7 +56,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const warnTop = new GroundFx(scene, 40, true);
   const numbers = new Numbers(scene);
   const fx = new Effects(parts, ground, numbers, actors);
-  actors.onLand = (x, z, kind, v) => fx.land(x, z, kind, v, game ? game.corpses.length : 1);
   const post = new Post(renderer);
   const beams = new Beams(scene);
   const stage = new Stage(scene, { actors, parts, gfx, beams, fx, ground });
@@ -66,42 +65,37 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const intro = { t: 9, x: 0, z: 0, done: true };
 
   // 掃過的殘影：墨黑的筆觸，外緣燒紅
-  const trail = new Ribbon(scene, 100, `float v = clamp(vD.y, 0.0, 1.0); float age = clamp(1.0 - vD.z, 0.0, 1.0); vec4 g = texture2D(uGr, vec2(vD.x * 0.035, v * 0.36)); vec4 g2 = texture2D(uGr, vec2(vD.x * 0.012, 0.4 + v * 0.05));
- // 毛筆：內緣隨時間往外收成月牙，刷毛分叉成飛白，外緣一道燒紅
- float inn = 0.10 + age * 0.62 + (g2.r - 0.5) * 0.34; float body = ss(inn, inn + 0.20, v) * fall(0.955, 1.0, v + (g.g - 0.5) * 0.03);
- float dry = ss(age * 1.15 - 0.22, age * 1.15 + 0.16, g.a * 0.8 + g.g * 0.2 + v * 0.10);
- // mode：0 墨筆、1 細白線（槍）、2 厚帶（盾）、3 滿火（火祭）、4 膿（脹屍）、5 斷續（弓）、6 砍鏈人
- float full = mode > 2.5 && mode < 3.5 ? 1.0 : 0.0; float thick = mode > 1.5 && mode < 2.5 ? 1.0 : 0.0; float lipW = 0.80;
- if (mode > 0.5 && mode < 1.5) { body *= smoothstep(0.50, 0.90, v); lipW = 0.90; }
- if (mode > 3.5 && mode < 4.5) dry *= smoothstep(0.35, 0.6, g2.g * 0.5 + g.r * 0.5);
- if (mode > 4.5 && mode < 5.5) dry *= step(0.42, fract(v * 7.0 + g.r));
- if (mode > 5.5) { lipW = 0.62; thick = 0.6; }
- float rim = ss(lipW, lipW + 0.13, v + (g.a - 0.5) * 0.10); float hot = rim * fall(0.15, 0.95, age);
- a = body * dry * (0.80 + 0.2 * rim) * fall(0.80, 1.0, age) * k; vec3 ink = vec3(0.016, 0.013, 0.015); col = mix(ink, tint * 0.30, max(full, thick * 0.5) * 0.8 + 0.22 * fall(0.0, 0.5, age)); col = mix(col, tint, hot); add = hot * 0.15;`, 14);
+  const trail = new Ribbon(scene, 100, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
+ float body = smoothstep(0.0, 0.5, v) * smoothstep(1.0, 0.93, v); float brk = smoothstep(age * 1.25 - 0.25, age * 1.25 + 0.15, s);
+ float rim = smoothstep(0.80, 0.93, v) * smoothstep(1.0, 0.95, v);
+ // mode：0 墨筆、1 細白線（槍）、2 厚帶（盾）、3 滿火（火祭／砍鏈人）、4 膿（脹屍）、5 斷續（弓）
+ float full = mode > 2.5 && mode < 3.5 ? 1.0 : 0.0; float thick = mode > 1.5 && mode < 2.5 ? 1.0 : 0.0;
+ if (mode > 0.5 && mode < 1.5) { rim = smoothstep(0.90, 0.96, v) * smoothstep(1.0, 0.975, v); body *= smoothstep(0.55, 1.0, v) * 0.7; }
+ if (mode > 3.5 && mode < 4.5) { brk *= smoothstep(0.35, 0.7, n1(v * 14.0 + vD.x) * 0.6 + 0.35); }
+ if (mode > 4.5 && mode < 5.5) { brk *= step(0.45, fract(v * 9.0)); }
+ if (mode > 5.5) { rim = smoothstep(0.62, 0.92, v) * smoothstep(1.0, 0.96, v); thick = 1.6; }
+ a = body * brk * vD.z * (0.40 + rim * 0.55 + full * 0.35 + thick * 0.3) * k; col = mix(mix(vec3(0.022, 0.018, 0.02), tint * 0.45, max(full, mode > 5.5 ? 0.0 : thick * 0.6)), tint, max(rim * 0.95, smoothstep(0.75, 1.0, vD.z) * v * 0.55)); add = rim * 0.3;`, 14);
   // 盾的拍擊：沿掃的外緣立起來的一堵氣牆
-  const wall = new Ribbon(scene, 100, `float s = n1(vD.x * 2.0) * 0.5 + n1(vD.x * 6.0 + vD.y * 3.0) * 0.5; a = min(1.0, (spow(1.0 - vD.y, 0.45) * (0.5 + 0.9 * s) + fall(0.04, 0.16, vD.y)) * vD.z) * fall(0.75, 1.0, vD.y); col = mix(mix(vec3(0.20, 0.18, 0.165), vec3(0.85, 0.80, 0.74), smoothstep(0.35, 0.85, s)), vec3(2.6, 1.0, 0.28), fall(0.02, 0.17, vD.y)); `, 15);
+  const wall = new Ribbon(scene, 100, `float s = n1(vD.x * 2.0) * 0.5 + n1(vD.x * 6.0 + vD.y * 3.0) * 0.5; a = min(1.0, (pow(1.0 - vD.y, 0.45) * (0.5 + 0.9 * s) + smoothstep(0.16, 0.04, vD.y)) * vD.z) * smoothstep(1.0, 0.75, vD.y); col = mix(mix(vec3(0.20, 0.18, 0.165), vec3(0.85, 0.80, 0.74), smoothstep(0.35, 0.85, s)), vec3(2.6, 1.0, 0.28), smoothstep(0.17, 0.02, vD.y)); `, 15);
   const path = new Ribbon(scene, 48, `float e = min(vD.y, 1.0 - vD.y); float dash = smoothstep(0.42, 0.5, abs(fract(vD.x * 1.1 - t * 1.6) - 0.5) * 2.0);
  float ed = 1.0 - smoothstep(0.03, 0.09, e); float chev = step(fract(vD.x * 0.8 + abs(vD.y - 0.5) * 0.9 - t * 1.8), 0.32);
  float mid = 1.0 - smoothstep(0.05, 0.09, abs(vD.y - 0.5)); float run = smoothstep(0.25, 0.95, fract(vD.x * 0.55 - t * 2.1));
  a = (ed * 0.22 + chev * 0.16 + mid * run * 0.95 + 0.03) * vD.z; col = vec3(1.1, 0.15, 0.012);`, 5);
-  const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = spow(d, 2.2) * vD.z; col = vec3(2.0, 0.24, 0.014); add = 0.6;`, 13);
+  const glow = new Ribbon(scene, 64, `float d = 1.0 - abs(vD.y - 0.5) * 2.0; a = pow(d, 2.2) * vD.z; col = vec3(2.0, 0.24, 0.014); add = 0.6;`, 13);
 
   const special = new Special({ fx, parts, gfx, path, wall, ground });
   const cur = { x: 0, z: 0, w: 844, h: 390, dist: 15, zoom: 1, lx: 0, lz: 0, t: 0, ready: false };
   const tmpV = new THREE.Vector3();
   const tmpV2 = new THREE.Vector3();
-  const sunV = new THREE.Vector3();
   const pts = new Float32Array(MAXPTS * 3);
   const hist = [];
-  for (let i = 0; i < 96; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, u: 0 });
-  let arcU = 0;
+  for (let i = 0; i < 96; i++) hist.push({ t: 9, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 });
   const lastArc = { on: false, px: 0, pz: 0, ang: 0, r0: 0, r1: 0, y0: 0, y1: 0, x0: 0, z0: 0, x1: 0, z1: 0, dx: 0, dz: 0, len: 0 };
   let histHead = 0;
   let histLive = 0;
   let heat = 0;
   let game = null;
   let wasMenu = null;
-  let zoomBy = 1; // 只給預覽頁近拍用（opt.zoom）
   let info = { calls: 0, tris: 0 };
   let titleT = 0;
   let titleStep = 0;
@@ -191,7 +185,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     cur.ready = true;
     // 頭目登場：0.35 秒推過去、停住、再拉回來
     const close = intro.t < 1.6 ? smooth(0, 0.35, intro.t) * (1 - smooth(1.15, 1.6, intro.t)) : 0;
-    const d = cur.dist * cur.zoom * (1 - close * 0.42) * zoomBy;
+    const d = cur.dist * cur.zoom * (1 - close * 0.42);
     const s = fx.trauma * fx.trauma * shake;
     const t = cur.t;
     const sx = (Math.sin(t * 71) + Math.sin(t * 43 + 2)) * 0.22 * s;
@@ -201,7 +195,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     const up = smooth(0.85, 1.15, intro.t); // 他直起身舉斧時，鏡頭跟著往上
     tx += (intro.x - tx) * close;
     tz += (intro.z + 1.1 - 2.0 * up - tz) * close;
-    const dip = fx.dip * shake * 0.5 - close * (0.55 + 0.45 * up);
+    const dip = fx.dip * shake * 0.32 - close * (0.55 + 0.45 * up);
     camera.position.set(tx + sx, 0.7 + Math.sin(PITCH) * d + sy - dip, tz + Math.cos(PITCH) * d);
     tmpV.set(tx + sx * 0.6, 0.7 - dip * 1.5 + sy * 0.5, tz);
     camera.up.set(Math.sin(t * 53) * 0.022 * s, 1, 0);
@@ -266,27 +260,20 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     heat += (clamp(want, 0, 1) - heat) * (1 - Math.exp(-(want > heat ? 20 : 2.6) * dt));
     const h = actors.hand;
     const n = curve(c.nodes, h.x, h.y, h.z, holding ? special.hold : null, special.k);
-    // 打中時整條鏈子震一下，波從尾端傳回手上
-    if (fx.rattle > 0.01) for (let i = 2; i < n; i++) {
-      const w = Math.sin(i * 0.9 + cur.t * 95) * fx.rattle * 0.13 * Math.min(1, i / 8);
-      pts[i * 3] += w; pts[i * 3 + 1] += Math.abs(w) * 0.8; pts[i * 3 + 2] -= w * 0.7;
-    }
     // 順勢窗口：鏈子由紅轉白，外加一圈收攏的白環，收到腳邊前按下去
     const win = p.flowT ?? null; // 剩餘比例：1 剛開窗、0 關窗
     const spin = p.act === 'charge' ? smooth(0.55, 1, p.charge) * (0.55 + 0.25 * Math.sin(g.t * 30)) : 0;
     const white = win === null ? spin : 0.7 + 0.3 * clamp(win, 0, 1);
     if (win !== null) warnTop.add(G.MARK, p.x, p.z, 0, 1.9 + clamp(win, 0, 1) * 1.7, 1.9 + clamp(win, 0, 1) * 1.7, 0, 0, 3, 2.9, 2.6, 1);
     const cool = 1 - 0.75 * clamp(p.tired || 0, 0, 1); // 累了，鏈子就暗下去
-    // 平常只有靠手銬那段燒紅，其餘是鏽鐵；甩起來才從尾端燒上來
-    const swingHot = smooth(0.35, 1, heat);
-    links.add(pts, n, (0.05 + swingHot * 0.45) * cool, (0.05 + swingHot * 0.85) * cool, 1, white, 0.92 * cool);
-    if (swingHot > 0.05) glowAlong(n, 0.16 + swingHot * 0.08, swingHot * 0.06, swingHot * 0.28);
+    links.add(pts, n, (0.12 + heat * 0.5) * cool, (0.10 + heat * 0.95) * cool, 1, white);
+    if (heat > 0.08) glowAlong(n, 0.24 + heat * 0.22, heat * 0.3, heat * 0.62);
     // 地上的熱光
     const N = c.nodes.length;
     for (let i = 1; i < N; i += 2) {
       const q2 = c.nodes[i];
-      const a = swingHot * (0.2 + (0.8 * i) / N);
-      if (a > 0.05) gfx.add(G.GLOW, q2.x, q2.z, 0, 2.6, 2.6, 0, 0, 1.3, 0.22, 0.02, a * 0.2 * clamp(1.4 - q2.y * 0.4, 0.2, 1));
+      const a = heat * (0.25 + (0.75 * i) / N);
+      if (a > 0.05) gfx.add(G.GLOW, q2.x, q2.z, 0, 3.4, 3.4, 0, 0, 1.6, 0.34, 0.04, a * 0.42 * clamp(1.4 - q2.y * 0.4, 0.2, 1));
     }
     // 尾鉤
     if (n > 2) {
@@ -355,7 +342,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
           s.x1 = L.on ? L.x1 + mx * k + (L.dx * pull - mx) * b : now.x1;
           s.z1 = L.on ? L.z1 + mz * k + (L.dz * pull - mz) * b : now.z1;
         }
-        s.u = arcU += 0.2;
         s.y0 = L.on ? L.y0 + (now.y0 - L.y0) * k : now.y0;
         s.y1 = L.on ? L.y1 + (now.y1 - L.y1) * k : now.y1;
       }
@@ -375,7 +361,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     for (let i = 0; i < histLive; i++) {
       const s = hist[(histHead - histLive + i + hist.length * 2) % hist.length];
       if (s.t > DUR) continue;
-      trail.push(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, s.u, 1 - s.t / DUR);
+      trail.push(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, i * 0.2, 1 - s.t / DUR);
       if (T.mode === 2) {
         const k = 1 - s.t / DUR, out = 1 + (1 - k) * 0.18;
         const wx = p0.x + (s.x1 - p0.x) * out, wz = p0.z + (s.z1 - p0.z) * out;
@@ -430,15 +416,16 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       const t = relicType(e.relic);
       if (!t) return;
       const c = lin(RELIC_COLOR[t]);
-      gfx.add(G.AURA, e.x, e.z, 0, r, r, 0, 0, c[0], c[1], c[2], 0.34);
+      gfx.add(G.AURA, e.x, e.z, 0, r, r, 0, 0, c[0] * 1.3, c[1] * 1.3, c[2] * 1.3, 0.62);
     };
-    for (const e of g.enemies) aura(e, 3.2);
+    for (const e of g.enemies) aura(e, 4.2);
+    for (const c of g.corpses) aura(c, 3.4);
     for (const c of g.loose) {
       aura(c, 3.4);
       if (c.dur - c.t > 0) gfx.add(G.MARK, c.x, c.z, 0, 1.9, 1.9, 0, 0, 0.16, 0.155, 0.15, 0.5 * clamp((c.dur - c.t) / 3, 0.25, 1));
     }
     const p = g.player;
-    if (p.act !== 'dead') gfx.add(G.FOOT, p.x, p.z, p.a, 2.5, 2.5, 0, 0, 2.2, 0.42, 0.03, 1);
+    if (p.act !== 'dead') gfx.add(G.MARK, p.x, p.z, 0, 1.75, 1.75, 0, 0, 1.5, 0.36, 0.04, 0.85);
     for (const s of g.shots) if (s.kind === 'pot') gfx.add(G.GLOW, s.x, s.z, 0, 2, 2, 0, 0, 1.8, 0.42, 0.05, 0.4);
   }
 
@@ -463,8 +450,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   // 尾端腳下的招牌色光暈，加上滴膿、火焰
   function tailMark(c, dt) {
     const k = TAIL_COLOR[c.kind] ? c.kind : 'bone';
-    const w = k === 'butcher' ? 4 : 1.9;
-    gfx.add(G.TAIL, c.x, c.z, 0, w, w, 0, 0, MINE[0], MINE[1], MINE[2], 0.42); // 我的＝暖，只留一圈虛線
+    const w = k === 'butcher' ? 6 : 3;
+    gfx.add(G.AURA, c.x, c.z, 0, w, w, 0, 0, MINE[0], MINE[1] * 0.8, MINE[2] * 0.5, 0.5); // 我的＝暖
     const jit = () => (Math.random() - 0.5) * 0.9;
     if (k === 'fire' || c.burning > 0) {
       if (Math.random() < dt * 34) parts.emit(c.x + jit(), c.y + 0.25, c.z + jit(), 0, 1.6 + Math.random(), 0, 0.4, 0.75, 0.15, CELL.FLAME, 2.4, 0.42, 0.02, 0.95, 0.35);
@@ -486,9 +473,8 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     stage.reset(g.arena, set);
     const hz = g.arena.hazards || [];
     const pits = hz.filter((h) => h.kind === 'pit');
-    ground.setStyle({ pattern: look.pattern, sand: look.sand, tint: look.tint, hw: half[0], hh: half[1], pits, deck: name === 'block', mid: pits[0] ? [pits[0].x, pits[0].z] : [0, 0], pool: look.pool, tone: look.tone, wet: look.wet });
+    ground.setStyle({ pattern: look.pattern, sand: look.sand, tint: look.tint, hw: half[0], hh: half[1], pits, deck: name === 'block', mid: pits[0] ? [pits[0].x, pits[0].z] : [0, 0] });
     light();
-    arena.setGain(look.gain ?? 0.8);
     ground.clear();
     ground.history();
     actors.reset();
@@ -798,7 +784,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     dt = clamp(dt || 0, 0, 0.05);
     const menu = !!opt.menu || !g;
     cur.t += dt;
-    zoomBy = opt.zoom || 1;
     if (menu !== wasMenu) {
       cur.ready = false;
       wasMenu = menu;
@@ -840,8 +825,6 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     if (menu) drawTitleScene(dt);
     else drawGame(g, interp.view(g, opt.alpha ?? 1), events, frozen, opt);
     const flat = !SETTINGS[q].shadow;
-    sunV.copy(SUN).transformDirection(camera.matrixWorldInverse);
-    actors.fig.uni.uSunV.value.copy(sunV);
     actors.fig.end();
     links.end(flat);
     gfx.end(cur.t);

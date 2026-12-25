@@ -90,16 +90,3 @@ export function bands(x, rate) {
   return edges.map((f, i) => ({ f: f * 1.2, share: e[i] / total }));
 }
 const centroid = (x, rate) => 2 ** bands(x, rate).reduce((s, b) => s + b.share * Math.log2(b.f), 0);
-
-/** 某一段時間裡單一頻率的強度（dB），用來確認提示音沒有被蓋住。 */
-export function tone({ rate, left, right }, f, from, sec) {
-  const a = Math.round(from * rate), n = Math.round(sec * rate);
-  let re = 0, im = 0;
-  for (let i = 0; i < n; i++) {
-    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n);
-    const v = ((left[a + i] || 0) + (right[a + i] || 0)) * w;
-    re += v * Math.cos((2 * Math.PI * f * i) / rate);
-    im += v * Math.sin((2 * Math.PI * f * i) / rate);
-  }
-  return 20 * Math.log10((2 * Math.hypot(re, im)) / n + 1e-9);
-}

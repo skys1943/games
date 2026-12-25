@@ -1,7 +1,5 @@
 // 刑場：場內道具、場外的樁牆與城牆剪影、鏡頭前失焦的鐵鉤與枯枝。
 import * as THREE from 'three';
-import { SAFE } from './safe.js';
-import { grime } from './grime.js';
 import { Mesher } from './mesher.js';
 import { rng, FOG } from './palette.js';
 import { planarShadowMaterial } from './figures.js';
@@ -10,7 +8,7 @@ import { buildScene, hazardTrim } from './scenes.js';
 const W = 0x2e2826, W2 = 0x3d3530, ST = 0x9a968d, ST2 = 0x7d7a73, IR = 0x2c2d32, BONE = 0xc9bfaa;
 
 function chainDown(m, x, y, z, len) {
-  for (let i = 0; i * 0.15 < len; i++) m.box(0, 0.075, 0.13, 0.03, { p: [x, y - i * 0.15, z], r: [0, (i % 2) * 1.57, 0], c: IR, em: 0.25, rough: 0 });
+  for (let i = 0; i * 0.15 < len; i++) m.box(0, 0.075, 0.13, 0.03, { p: [x, y - i * 0.15, z], r: [0, (i % 2) * 1.57, 0], c: IR, rough: 0 });
 }
 
 // 掛著的死人（場景用，姿勢固定）
@@ -40,7 +38,7 @@ const PROPS = {
       m.box(0, s * 1.6, s, s * 1.2, { p: [p.x + Math.sin(a) * d, s * 0.4, p.z + Math.cos(a) * d], r: [r(), r() * 6, r()], c: ST2, rough: 0.05 });
     }
     // 柱上的鐐銬
-    m.cyl(0, p.r * 1.04, p.r * 1.04, 0.1, 9, { p: [p.x, 1.25, p.z], c: IR, em: 0.25, rough: 0 });
+    m.cyl(0, p.r * 1.04, p.r * 1.04, 0.1, 9, { p: [p.x, 1.25, p.z], c: IR, rough: 0 });
     chainDown(m, p.x + p.r * 0.75, 1.2, p.z + p.r * 0.75, 0.9);
   },
   gallows(m, p, r) {
@@ -64,13 +62,13 @@ const PROPS = {
   },
   cage(m, p, r) {
     const R = Math.max(0.6, p.r || 0.8), h = 2.1;
-    m.cyl(0, R * 1.05, R * 1.1, 0.16, 10, { p: [p.x, 0.08, p.z], c: IR, em: 0.25 });
-    m.cyl(0, R * 1.02, R * 1.02, 0.09, 10, { p: [p.x, h * 0.55, p.z], c: IR, em: 0.25, open: true, rough: 0 });
-    m.cyl(0, 0.12, R * 1.03, 0.4, 10, { p: [p.x, h + 0.18, p.z], c: IR, em: 0.25, open: true, rough: 0 });
+    m.cyl(0, R * 1.05, R * 1.1, 0.16, 10, { p: [p.x, 0.08, p.z], c: IR });
+    m.cyl(0, R * 1.02, R * 1.02, 0.09, 10, { p: [p.x, h * 0.55, p.z], c: IR, open: true, rough: 0 });
+    m.cyl(0, 0.12, R * 1.03, 0.4, 10, { p: [p.x, h + 0.18, p.z], c: IR, open: true, rough: 0 });
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * 6.283;
       if (i === 3) continue;
-      m.box(0, 0.055, h, 0.055, { p: [p.x + Math.sin(a) * R, h / 2, p.z + Math.cos(a) * R], r: [i === 4 ? 0.1 : 0, a, 0], c: IR, em: 0.25, rough: 0 });
+      m.box(0, 0.055, h, 0.055, { p: [p.x + Math.sin(a) * R, h / 2, p.z + Math.cos(a) * R], r: [i === 4 ? 0.1 : 0, a, 0], c: IR, rough: 0 });
     }
     chainDown(m, p.x, h + 0.9, p.z, 0.6);
     hanged(m, p.x, 1.55, p.z - R * 0.35, r() * 1.2 - 0.6, 0.78);
@@ -177,8 +175,8 @@ function skyline() {
     const mesh = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.ShaderMaterial({
       fog: false, uniforms: { a: { value: new THREE.Color(col) }, b: { value: new THREE.Color(FOG) }, h: { value: base } },
       vertexShader: 'varying float y; void main(){ y = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: SAFE + `uniform vec3 a; uniform vec3 b; uniform float h; varying float y;
-void main(){ gl_FragColor = vec4(mix(b, a, ss(-1.0, h * 1.1, y)), 1.0);
+      fragmentShader: `uniform vec3 a; uniform vec3 b; uniform float h; varying float y;
+void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -279,14 +277,14 @@ function sky() {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 150), new THREE.ShaderMaterial({
     uniforms: { b: { value: new THREE.Color(FOG) } }, depthWrite: false,
     vertexShader: 'varying vec2 p; void main(){ p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: SAFE + `uniform vec3 b; varying vec2 p;
+    fragmentShader: `uniform vec3 b; varying vec2 p;
 float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
 float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
 void main(){ float y = p.y + 62.0; vec2 s = p - vec2(45.0, -46.0); float d = length(s);
  float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
  vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(2.0, 48.0, y + (cl - 0.5) * 30.0 - s.x * 0.10));
- c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), fall(11.1, 11.6, d) * 0.8);
- gl_FragColor = vec4(okc(c), 1.0);
+ c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.042) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(11.6, 11.1, d) * 0.8);
+ gl_FragColor = vec4(c, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -296,34 +294,14 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(45.0, -46.0); float d = len
   return m;
 }
 
-// 牆、柱、樁、道具共用的材質：大塊汙漬、顆粒、直向水痕、牆腳潮黑、頂面積灰；鐵件另外反光
-const DET_V = `attribute float aEm; varying vec3 vWp; varying float vMetal;`;
-const DET_C = `vec3 fN = nrm(cross(dFdx(vWp), dFdy(vWp))); vec3 aN = abs(fN);
-vec2 tq = aN.y > aN.x && aN.y > aN.z ? vWp.xz : aN.x > aN.z ? vWp.zy : vWp.xy;
-vec4 t1 = texture2D(uGr, tq * 0.11 + 0.13), t2 = texture2D(uGr, tq * 0.47 + 0.6), t3 = texture2D(uGr, vec2(tq.y * 0.05 + 0.2, tq.x * 0.35));
-float grain = (0.52 + 0.62 * t1.r) * (0.80 + 0.40 * t2.g) * (0.86 + 0.28 * t3.a); float low = 1.0 - smoothstep(-0.1, 1.5, vWp.y); float topD = smoothstep(0.55, 0.95, aN.y) * smoothstep(0.35, 0.6, t1.r + t2.r * 0.3);
-float crk = smoothstep(0.5, 0.95, t1.b); float rs = smoothstep(0.38, 0.62, t1.g * 0.4 + t2.r * 0.6);
-if (vMetal > 0.5) diffuseColor.rgb = mix(vec3(0.052, 0.056, 0.064), vec3(0.135, 0.055, 0.026), rs * 0.8) * (0.6 + 0.8 * t2.g);
-else { diffuseColor.rgb *= grain * (1.0 - 0.45 * low) * (1.0 - 0.5 * crk) * uGain; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.31, 0.33) * uGain, topD * 0.35); }`;
 // 背光面補一點冷光，朝鏡頭的石牆與門柱才看得出材質
-const FILL = `outgoingLight += diffuseColor.rgb * vec3(0.86, 0.96, 1.14) * (0.16 + 0.62 * clamp(normal.z, 0.0, 1.0)) * 0.62;
-if (vMetal > 0.5) { vec3 vv = nrm(vViewPosition); vec3 rf = reflect(-vv, normal); outgoingLight += (vec3(0.75, 0.86, 1.0) * spow(max(0.0, dot(rf, nrm(vec3(-0.35, 0.8, 0.45)))), 14.0) * 0.55 + vec3(0.08, 0.095, 0.12) * smoothstep(0.0, 1.0, rf.y)) * (1.0 - rs * 0.7) * (0.4 + 0.9 * t2.g); }
-outgoingLight = okc(outgoingLight);
-#include <opaque_fragment>`;
-const GAIN = { value: 1 };
-function detail(s, fragExtra = '') {
-  s.uniforms.uGr = { value: grime() };
-  s.uniforms.uGain = GAIN;
-  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DET_V}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(position, 1.0)).xyz; vMetal = aEm > 0.1 && aEm < 0.5 ? 1.0 : 0.0;');
-  s.fragmentShader = SAFE + s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying float vMetal; uniform sampler2D uGr; uniform float uGain;')
-    .replace('#include <color_fragment>', `#include <color_fragment>\n${fragExtra}\n${DET_C}`).replace('#include <opaque_fragment>', FILL);
-}
+const FILL = 'outgoingLight += diffuseColor.rgb * vec3(0.92, 0.97, 1.08) * (0.16 + 0.62 * clamp(normal.z, 0.0, 1.0)) * 0.62;\n#include <opaque_fragment>';
 
 export class Arena {
   constructor(scene, sun) {
     this.scene = scene;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.mat.onBeforeCompile = (s) => detail(s);
+    this.mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL); };
     this.planar = planarShadowMaterial('', 'vec4 p = vec4(position, 1.0);', {});
     this.planar.uniforms.uSun.value = sun;
     this.out = null; // 原刑場的佈景，用到才建
@@ -347,8 +325,8 @@ export class Arena {
         s.uniforms.uFade = { value: this.fades };
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProp; uniform float uFade[32]; varying float vFade;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = uFade[int(aProp + 0.5)];');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;');
-        detail(s, fade ? 'if (vFade >= 0.985) discard; diffuseColor.a = vFade;' : 'if (vFade < 0.985) discard;');
+        s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL).replace('#include <common>', '#include <common>\nvarying float vFade;')
+          .replace('#include <color_fragment>', `#include <color_fragment>\n${fade ? 'if (vFade >= 0.985) discard; diffuseColor.a = vFade;' : 'if (vFade < 0.985) discard;'}`);
       };
       mat.customProgramCacheKey = () => (fade ? 'prop-fade' : 'prop');
       return mat;
@@ -466,8 +444,6 @@ export class Arena {
     const s = ((x % LOOP) + LOOP) % LOOP;
     this.rows.forEach((o, i) => { o.position.x = -36 - s + i * LOOP; });
   }
-
-  setGain(v) { GAIN.value = v; }
 
   update(menu, flat) {
     if (this.out) this.out.visible = !menu && (this.theme || 'field') === 'field';

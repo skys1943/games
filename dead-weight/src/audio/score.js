@@ -11,19 +11,6 @@ export const SONGS = {
   dead: { bpm: 46, beats: 4, form: 8, wet: 0.8 },
 };
 
-/**
- * 戰鬥曲的場景變奏：換調（key，半音）、換速度、換打擊組、換低弦走法。
- * kit 把鼓與敲擊換成當地的東西；extra 是只有這裡才有的聲音。
- */
-export const STYLES = {
-  ash: { bpm: 104, key: 0, wet: 0.28, kit: {} },
-  cage: { bpm: 112, key: 3, wet: 0.24, kit: { anvil: 'cage', stick: 'march' }, thin: 'taiko', extra: 'cage' },
-  gallows: { bpm: 92, key: -2, wet: 0.45, kit: { anvil: 'creak' }, thin: 'stick', extra: 'gallows' },
-  firepit: { bpm: 122, key: 5, wet: 0.2, kit: { stick: 'tom' }, extra: 'firepit' },
-  well: { bpm: 84, key: -4, wet: 0.75, kit: { stick: 'drip', anvil: 'bell' }, thin: 'pluck', extra: 'well' },
-  block: { bpm: 100, key: 1, wet: 0.35, kit: { stick: 'march' }, extra: 'block' },
-};
-
 /** 各層在 0..1 的緊張度下的音量。base 永遠在。 */
 const GATES = { base: [-1, 0], metal: [0.12, 0.3], strings: [0.3, 0.5], brass: [0.52, 0.72], choir: [0.7, 0.92] };
 export function layerGain(layer, heat) {
@@ -193,48 +180,10 @@ function dead(w, bar) {
   if (b % 2 === 0) { w(0, 'taiko', 'base', 28, 1, 0.5); w(0.4, 'taiko', 'base', 28, 1, 0.32); }
 }
 
-// 各地獨有的節奏，疊在共同骨架上
-const EXTRA = {
-  cage(w, b) { // 一排鐵籠輪流被撞：三對四
-    for (let i = 0; i < 3; i++) w((i * 4) / 3, 'cage', 'base', 50 + [0, 3, -2][(i + b) % 3], 1, 0.55);
-  },
-  gallows(w, b) { // 三拍晃一次的繩子，高弦拖長音
-    if (b % 3 === 0) w(0, 'creak', 'base', 0, 2, 0.7);
-    if (b % 4 === 0) w.chord(0, 'strings', 'base', [74, 75], 15, 0.3);
-    if (b % 2) w(2, 'cello', 'base', 57 + [0, 1, -2, -4][(b >> 1) % 4], 2, 0.6);
-  },
-  firepit(w, b) { // 部落鼓，十六分滾動
-    for (const [t, m, v] of [[0.5, 45, 0.6], [0.75, 45, 0.45], [1.25, 40, 0.7], [2.25, 45, 0.6], [2.75, 40, 0.75], [3.25, 47, 0.55], [3.75, 45, 0.7]]) w(t, 'tom', 'base', m, 0.4, v);
-    if (b % 4 === 0) w(0, 'blaze', 'base', 0, 2, 0.8);
-  },
-  well(w, b) { // 每一句都從井底再回來一次
-    const m = [62, 65, 63, 57][b % 4];
-    [0, 1.5, 3].forEach((t, i) => w(t, 'bell', 'base', m, 3, 0.5 * 0.5 ** i));
-    if (b % 2 === 0) w.chord(0, 'choir', 'base', [50, 57], 7.8, 0.5);
-  },
-  block(w, b) { // 行刑前的滾鼓
-    const len = b % 4 === 3 ? 16 : 6;
-    for (let i = 0; i < len; i++) w(4 - (len - i) * 0.125 - 0.01, 'march', 'base', 0, 0.2, 0.15 + (0.45 * i) / len);
-    if (b % 4 === 0) w(0, 'brass', 'base', 38, 3.5, 0.5);
-  },
-};
-const PITCHED = new Set(['pluck', 'cello', 'strings', 'brass', 'choir', 'bell']);
-
-function restyle(w, bar, style) {
-  if (style.extra) EXTRA[style.extra](w, bar % 32);
-  return w.out.filter((n) => !(n.i === style.thin && (n.t * 2) % 2 !== 0)).map((n) => {
-    const swap = style.kit[n.i];
-    // 換過的打擊組有自己的音高
-    const m = swap ? { cage: 50, bell: 50, tom: 57, drip: 86, march: 0, creak: 0 }[swap] : n.m;
-    return { ...n, i: swap || n.i, m: PITCHED.has(swap || n.i) && m ? m + style.key : m, v: swap === 'tom' ? n.v * 0.6 : n.v };
-  });
-}
-
 const WRITERS = { title, battle, boss, win, dead };
 
 export function barNotes(song, bar, opts = {}) {
   const w = writer();
   WRITERS[song](w, bar, opts, rng(bar * 131 + song.length * 17));
-  const notes = STYLES[opts.style] && song === 'battle' ? restyle(w, bar, STYLES[opts.style]) : w.out;
-  return notes.sort((a, b) => a.t - b.t);
+  return w.out.sort((a, b) => a.t - b.t);
 }

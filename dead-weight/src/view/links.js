@@ -1,7 +1,5 @@
 // 鏈環：沿節點的平滑曲線等距擺放，一正一側交錯，越靠尾端越燙。
 import * as THREE from 'three';
-import { SAFE } from './safe.js';
-import { grime } from './grime.js';
 import { heatColor } from './palette.js';
 import { planarShadowMaterial } from './figures.js';
 
@@ -18,14 +16,10 @@ export class Links {
     this.heat = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
     this.heat.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aHeat', this.heat);
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const mat = new THREE.MeshLambertMaterial({ color: 0x3b3a40 });
     mat.onBeforeCompile = (s) => {
-      s.uniforms.uGr = { value: grime() };
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aHeat; varying vec3 vH; varying vec3 vLp; varying float vId;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aHeat; vLp = position; vId = float(gl_InstanceID);');
-      s.fragmentShader = SAFE + s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vH; varying vec3 vLp; varying float vId; uniform sampler2D uGr;').replace('#include <color_fragment>', `vec4 gg = texture2D(uGr, vLp.xz * 1.9 + vec2(vId * 0.137, vLp.y * 2.0));
-float rst = smoothstep(0.35, 0.65, gg.r * 0.6 + gg.g * 0.4); diffuseColor.rgb = mix(vec3(0.10, 0.10, 0.11), vec3(0.19, 0.075, 0.032), rst) * (0.6 + 0.8 * gg.g);`).replace('#include <opaque_fragment>', `vec3 vv = nrm(vViewPosition); float rk = clamp(1.0 - abs(dot(normal, vv)), 0.0, 1.0);
-outgoingLight += vec3(0.30, 0.34, 0.40) * spow(rk, 2.0) * clamp(normal.y + 0.3, 0.0, 1.0) * (1.0 - rst * 0.6) + diffuseColor.rgb * 0.35;
-#include <opaque_fragment>`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vH * (0.45 + 0.9 * gg.g);');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aHeat; varying vec3 vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aHeat;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vH;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vH;');
     };
     this.mesh = new THREE.InstancedMesh(g, mat, MAX);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -45,7 +39,7 @@ outgoingLight += vec3(0.30, 0.34, 0.40) * spow(rk, 2.0) * clamp(normal.y + 0.3, 
   begin() { this.n = 0; }
 
   // pts：Float32Array 每點 (x,y,z)；heat(s 0..1) 給熱度
-  add(pts, count, h0, h1, scale = 1, white = 0, near = 0) {
+  add(pts, count, h0, h1, scale = 1, white = 0) {
     let left = 0;
     const m = this.mesh.instanceMatrix.array;
     let total = 0;
@@ -74,9 +68,7 @@ outgoingLight += vec3(0.30, 0.34, 0.40) * spow(rk, 2.0) * clamp(normal.y + 0.3, 
         m[o + 8] = dx * scale; m[o + 9] = dy * scale; m[o + 10] = dz * scale; m[o + 11] = 0;
         m[o + 12] = px; m[o + 13] = Math.max(0.05, py); m[o + 14] = pz; m[o + 15] = 1;
         const k = (run + left) / (total || 1);
-        // 靠手銬那一段永遠燒紅，往後很快冷成鏽鐵
-        const nh = near * Math.max(0, 1 - (run + left) / 1.5);
-        heatColor(Math.max(nh, h0 + (h1 - h0) * k) + (flip ? 0.03 : -0.02), this.col);
+        heatColor(h0 + (h1 - h0) * k + (flip ? 0.03 : -0.02), this.col);
         for (let q = 0; q < 3; q++) this.col[q] += white * (2.6 - q * 0.25);
         this.heat.array.set(this.col, this.n * 3);
         this.n++;
