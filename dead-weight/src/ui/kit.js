@@ -34,7 +34,16 @@ export function plateOf(gear, worn) {
     const note = !worn ? '' : r.to > 0 ? (r.from > 0 && r.diff ? `原本 ${r.fromText}` : '') : r.fromText;
     lines.push({ text, sign: worn ? Math.sign(r.diff) : 0, note });
   }
-  return { name: d.name, tier: gear.tier, tierName: d.tierName, slotName: d.slotName, versus: worn?.name ?? null, lines };
+  // 並排時左邊那欄：身上這件原本有什麼，換了會不會少掉
+  const old = worn && describe(worn);
+  const kept = new Set(gear.affixes.map((a) => `${a.id}/${a.kind ?? ''}`));
+  const before = !worn ? [] : [
+    ...(old.fixed ? [{ text: old.fixed, lost: !!c.lose, fixed: true }] : []),
+    ...worn.affixes.map((a, i) => ({ text: old.lines[i], lost: !kept.has(`${a.id}/${a.kind ?? ''}`) })),
+  ];
+  // 右邊那欄：這件有什麼
+  const after = lines.filter((l) => !l.text.startsWith('失去'));
+  return { name: d.name, tier: gear.tier, tierName: d.tierName, slotName: d.slotName, versus: worn?.name ?? null, lines, before, after };
 }
 
 /** 總加成：身上三件，加上鏈上從墓窖帶出來的人。 */

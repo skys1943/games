@@ -539,9 +539,9 @@ test('亂連點：太早按會被吃掉，節奏明顯比順勢慢', () => {
   assert.ok(flow > mash * 1.4, `順勢 ${flow} 下、亂點 ${mash} 下`)
 })
 
-test('掄圓：放開打一整圈，前後左右都中一次；蓄越久越痛；剛滿放開算順勢', () => {
+test('絕招・骨兵：放開掄一整圈，前後左右都中一次；蓄越久越痛；剛滿放開算順勢', () => {
   const go = (steps) => {
-    const g = arena(['bone', 'spear'])
+    const g = arena(['bone', 'bone'])
     run(g, 40, tap('swing')) // 先掃完一下
     g.player.heldT = 1
     g.player.held = true
@@ -560,7 +560,7 @@ test('掄圓：放開打一整圈，前後左右都中一次；蓄越久越痛�
   assert.deepEqual([short.flow, perfect.flow, late.flow], [0, 1, 0])
 })
 
-test('掄圓：移動變慢、被打會斷、可以改成扯', () => {
+test('蓄力：移動變慢、被打會斷、可以改成扯', () => {
   const g = arena(['spear'])
   g.player.held = true
   g.player.heldT = 1
@@ -574,17 +574,6 @@ test('掄圓：移動變慢、被打會斷、可以改成扯', () => {
   assert.equal(g.player.act, 'charge')
   const ev = run(g, 3, (i) => ({ ...DOWN, swing: true, yank: i === 0 }))
   assert.equal(of(ev, 'yank').length, 1)
-})
-
-test('掄圓也套用尾端效果：弓手灑箭、火祭點燃', () => {
-  const g = arena(['bone', 'archer'])
-  g.player.held = true
-  g.player.heldT = 1
-  run(g, 50, { ...DOWN, swing: true })
-  const ids = new Set(), angles = []
-  run(g, 60, (i, s) => { for (const o of s.shots) if (!ids.has(o.id)) { ids.add(o.id); angles.push(i) } return DOWN })
-  assert.ok(ids.size >= 5 && ids.size <= 7, `${ids.size}`)
-  assert.ok(angles.at(-1) - angles[0] > 8, '箭要沿路灑出，不是同時射')
 })
 
 test('普通骨兵會滑到特殊尾端前面；特殊的人才會換掉尾端', () => {

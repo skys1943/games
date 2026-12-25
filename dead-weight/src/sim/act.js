@@ -19,6 +19,8 @@ export function enterStage(g, id, reward = null) {
     enemies: [], loose: [], thrown: [], shots: [], zones: [], warns: [], drops: [], near: null, preview: null,
     phase: 'play', wave: 0, waveMax: s.waves.length, spawn: null, nextT: 1.6, leaving: null, looted: false,
   })
+  g.stage.waveIndex = 0
+  g.stage.waveCount = s.waves.length
   const last = s.waves.at(-1)
   g.minion = { bone: { hpMul: last.thin, dmgMul: last.dmg }, other: { hpMul: last.hp, dmgMul: last.dmg } }
   g.lapHp = last.thin
@@ -106,6 +108,7 @@ export function updateAct(g, dt) {
     if (g.nextT > 0) return
     if (g.wave >= g.waveMax) return startBoss(g, { hpMul: g.stage.boss.hp, dmgMul: g.stage.boss.dmg })
     g.wave++
+    g.stage.waveIndex = g.wave
     const w = g.stage.waves[g.wave - 1]
     g.spawn = queueWave(g, w, w.elite)
     emit(g, 'wave', g.player.x, g.player.z, { n: g.wave, max: g.waveMax })
@@ -114,8 +117,8 @@ export function updateAct(g, dt) {
   const w = g.stage.waves[g.wave - 1]
   feedWave(g, g.spawn, w, dt)
   if (!waveDone(g, g.spawn)) return
-  emit(g, 'clear', g.player.x, g.player.z, { n: g.wave, stage: g.wave >= g.waveMax })
   if (g.wave < g.waveMax) { g.nextT = BREATH; return }
+  emit(g, 'clear', g.player.x, g.player.z, { n: g.wave, stage: true }) // 整處清完才發，波與波之間不發
   g.player.hp = Math.min(g.player.hpMax, g.player.hp + HEAL)
   dropLoot(g)
   if (g.stage.boss) g.nextT = BOSS_WAIT // 頭目進場前，留時間挑裝備

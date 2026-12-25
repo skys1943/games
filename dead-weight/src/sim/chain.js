@@ -205,7 +205,23 @@ function poseWhirl(m, i, s, len) {
   return { x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: lerp(st.y, lerp(1.5, 2.3, Math.min(1, s / 2)), smooth(m.t / 0.3)) }
 }
 
-const POSES = { whirl: poseWhirl, sweep: poseSweep, slam: poseSlam, thrust: poseThrust, yank: poseYank }
+/** 舉盾：尾端那具撐在身前，其餘的鏈子收在手邊 */
+function poseGuard(m, i, s, len) {
+  const st = m.start[i], k = smooth(m.t / 0.16)
+  const r = 1.35 * (s / len), side = Math.sin((s / len) * Math.PI * 3) * 0.55 * (1 - s / len)
+  const x = Math.sin(m.a) * r + Math.cos(m.a) * side, z = Math.cos(m.a) * r - Math.sin(m.a) * side
+  return { x: lerp(st.dx, x, k), z: lerp(st.dz, z, k), y: lerp(st.y, 1.05, k) }
+}
+
+/** 衝刺長刺：很快刺出並停在前方，衝完才縮回 */
+function poseLance(m, i, s) {
+  const st = m.start[i], q = smooth(m.t / m.windup)
+  const relax = smooth((m.t - m.until) / (m.dur - m.until))
+  const r = s * q * lerp(m.stretch, 1, relax)
+  return { x: st.dx * (1 - q) + Math.sin(m.a) * r, z: st.dz * (1 - q) + Math.cos(m.a) * r, y: lerp(lerp(st.y, 0.95, q), restY(s), relax) }
+}
+
+const POSES = { guard: poseGuard, lance: poseLance, whirl: poseWhirl, sweep: poseSweep, slam: poseSlam, thrust: poseThrust, yank: poseYank }
 
 export function updateChain(g, dt) {
   const { nodes, move } = g.chain

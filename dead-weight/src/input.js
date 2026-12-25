@@ -2,6 +2,8 @@
 const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const PICK = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 };
 const STICK = 52; // 搖桿推到底的像素
+const FAR = 90; // 再拖這麼多像素＝最遠落點
+const REACH = 10; // 滑鼠離玩家這麼遠（公尺）＝最遠落點
 const DRAG = 16; // 拖超過這個距離才算指定方向
 const DEAD = 0.22; // 手把死區
 
@@ -20,6 +22,7 @@ export function createInput(canvas, root) {
   // 點一下可能比一格還短：先記著，讀走才清掉
   const tapped = { swing: false, yank: false, hurl: false, use: false };
   let tapAim = null;
+  let tapFar; // 放開那一刻拖了多遠
   let swinging = false; // 上一步有沒有按著掃
   let padButtons = [];
   let padNav = 0;
@@ -160,6 +163,7 @@ export function createInput(canvas, root) {
       const dy = e.clientY - h.y0;
       if (Math.hypot(dx, dy) > DRAG) {
         h.aim = unit(dx, dy);
+        h.far = Math.min(1, (Math.hypot(dx, dy) - DRAG) / FAR);
         el.classList.add('aim');
         el.style.setProperty('--aim', `${Math.atan2(dy, dx)}rad`);
       }
@@ -170,10 +174,12 @@ export function createInput(canvas, root) {
       if (e.type === 'pointerup' && name === 'hurl') {
         tapped.hurl = true;
         tapAim = h.aim ?? 'auto';
+        tapFar = h.far;
       }
       if (name === 'swing') {
         // 放開的那一步還要記得拖的方向，掄圓才會往那邊甩
         tapAim = h.aim ?? 'auto';
+        tapFar = h.far;
       }
       releaseAct(name, el);
     };
@@ -316,23 +322,30 @@ export function createInput(canvas, root) {
 
     const facing = [Math.sin(g.player.a), Math.cos(g.player.a)];
     let aim = null;
+    let far; // 沒指定遠近就不給，由規則照蓄力決定
     let swing = tapped.swing;
     if (mode === 'mouse') {
       swing ||= mouse.down;
       const at = mouse.seen && view.pick(mouse.x, mouse.y);
       aim = at && unit(at.x - g.player.x, at.z - g.player.z);
+      if (at) far = Math.min(1, Math.hypot(at.x - g.player.x, at.z - g.player.z) / REACH);
     } else if (mode === 'touch') {
       const h = hold.swing;
       // 如實反映按住：點一下是掃，按住由規則算成掄圓
       if (h) {
         swing = true;
         aim = h.aim;
+        far = h.far;
       }
       if (hold.hurl?.aim && !swing) aim = hold.hurl.aim;
-      if (tapAim && tapAim !== 'auto') aim = tapAim;
+      if (tapAim && tapAim !== 'auto') {
+        aim = tapAim;
+        far = tapFar;
+      }
     } else if (pad) {
       swing ||= pad.down[2] || pad.down[7];
       aim = unit(pad.rx, pad.ry);
+      if (aim) far = Math.min(1, Math.hypot(pad.rx, pad.ry));
     }
     aim ??= (mode !== 'mouse' && nearest(g)) || unit(mx, mz) || facing;
 
@@ -340,7 +353,7 @@ export function createInput(canvas, root) {
     const again = tapped.swing && swinging;
     if (again) swing = false;
     swinging = swing;
-    const cmd = { mx, mz, ax: aim[0], az: aim[1], swing, yank: tapped.yank, hurl: tapped.hurl, use: tapped.use };
+    const cmd = { mx, mz, ax: aim[0], az: aim[1], ar: far, swing, yank: tapped.yank, hurl: tapped.hurl, use: tapped.use };
     tapped.yank = tapped.hurl = tapped.use = false;
     if (!again) {
       tapped.swing = false;

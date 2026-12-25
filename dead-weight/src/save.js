@@ -12,17 +12,20 @@ export function defaults() {
   return {
     v: VERSION,
     settings: { master: 0.8, music: 0.7, sfx: 0.9, shake: 1, flash: true, numbers: true, quality: 'auto' },
-    tutorial: { step: 0, done: false },
+    tutorial: { learned: [], done: false },
     best: { runs: 0, wins: 0, wave: 0, kills: 0, hit: 0, time: 0 },
     seen: { kinds: {}, relics: {}, gear: {} },
     meta: { heat: 1, heatMax: 1, crypt: null },
-    story: { intro: false },
+    story: { intro: false, tips: [] },
   };
 }
 
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const number = (v, fallback, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+
+const OLD_STEPS = ['move', 'sweep', 'flow', 'special', 'hook', 'yank', 'hurl'];
+const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((o) => typeof o === 'string'))].slice(0, 32) : []);
 
 /** 把任何來源整理成目前版本的格式；看不懂的欄位用預設值。 */
 export function normalize(raw) {
@@ -35,7 +38,9 @@ export function normalize(raw) {
   if (QUALITIES.includes(s.quality)) out.settings.quality = s.quality;
 
   const t = isObject(raw.tutorial) ? raw.tutorial : {};
-  out.tutorial.step = Math.floor(number(t.step, 0, 0, 99));
+  if (Array.isArray(t.learned)) out.tutorial.learned = ids(t.learned);
+  // 以前只記做到第幾句，照當時的順序換算（「掄圓」改名叫 special）
+  else out.tutorial.learned = OLD_STEPS.slice(0, Math.floor(number(t.step, 0, 0, OLD_STEPS.length)));
   out.tutorial.done = t.done === true;
 
   const b = isObject(raw.best) ? raw.best : {};
@@ -50,6 +55,7 @@ export function normalize(raw) {
   }
   out.meta = normalizeMeta(raw); // v1 沒有 meta：贏過的人直接開到第二重
   out.story.intro = raw.story?.intro === true;
+  out.story.tips = ids(raw.story?.tips);
   return out;
 }
 
@@ -113,8 +119,12 @@ export function createSave(storage) {
       data.story.intro = true;
       write();
     },
-    tutorial(step, done) {
-      data.tutorial = { step, done };
+    tip(id) {
+      data.story.tips = ids([...data.story.tips, id]);
+      write();
+    },
+    tutorial(learned, done) {
+      data.tutorial = { learned, done };
       write();
     },
     /** 記下見過的東西（不立刻寫檔，跟著下一次寫入一起存）。 */

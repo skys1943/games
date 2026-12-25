@@ -1,13 +1,13 @@
 // 所有名稱、說明與可調數值。數值集中在這裡，方便平衡。
 
 export const KINDS = {
-  bone: { id: 'bone', name: '骨兵', hp: 34, weight: 1, r: 0.42, speed: 3.0, wear: 13, move: '快掃', desc: '掛在尾端：掃得特別快。' },
-  spear: { id: 'spear', name: '槍兵', hp: 40, weight: 1, r: 0.42, speed: 3.1, wear: 11, move: '掃更遠，砸地變長刺', desc: '掛在尾端：掃得更遠，砸地變成貫穿整排的長刺，能破盾。' },
-  shield: { id: 'shield', name: '盾兵', hp: 60, weight: 1.6, r: 0.5, speed: 2.1, wear: 18, move: '掃到就拍飛', desc: '掛在尾端：把人拍飛去撞牆，也能把箭和飛斧打回去；還會從背後替你擋一次。' },
-  archer: { id: 'archer', name: '弓手', hp: 26, weight: 0.8, r: 0.4, speed: 2.9, wear: 9, move: '掃出一排箭', desc: '掛在尾端：掃的時候往外灑箭。擲出去時，箭袋會射向遠處的敵人。' },
-  bloat: { id: 'bloat', name: '脹屍', hp: 90, weight: 2.4, r: 0.7, speed: 1.5, wear: 20, move: '慢掃，砸地成毒池', desc: '掛在尾端：掃得慢但很痛，砸地震出毒池。擲出去是一大片毒雲。' },
-  fire: { id: 'fire', name: '火祭', hp: 30, weight: 0.8, r: 0.4, speed: 2.7, wear: 6, move: '掃過點燃，砸地爆炸', desc: '掛在尾端：掃到誰，誰就著火；砸地會爆炸。很脆。' },
-  butcher: { id: 'butcher', name: '砍鏈人', hp: 44000, weight: 5, r: 1.15, speed: 2.5, wear: 999, move: '三百度橫掃，全場震', desc: '他砍過很多條鏈子。現在輪到他被拖著走。' },
+  bone: { id: 'bone', name: '骨兵', hp: 34, weight: 1, r: 0.42, speed: 3.0, wear: 13, move: '快掃', hold: '掄一整圈，全部掃開', desc: '掛在尾端：掃得特別快。' },
+  spear: { id: 'spear', name: '槍兵', hp: 40, weight: 1, r: 0.42, speed: 3.1, wear: 11, move: '掃更遠，砸地變長刺', hold: '人跟著長刺衝出去', desc: '掛在尾端：掃得更遠，砸地變成貫穿整排的長刺，能破盾。' },
+  shield: { id: 'shield', name: '盾兵', hp: 60, weight: 1.6, r: 0.5, speed: 2.1, wear: 18, move: '掃到就拍飛', hold: '舉盾全擋，放開震飛', desc: '掛在尾端：把人拍飛去撞牆，也能把箭和飛斧打回去；還會從背後替你擋一次。' },
+  archer: { id: 'archer', name: '弓手', hp: 26, weight: 0.8, r: 0.4, speed: 2.9, wear: 9, move: '掃出一排箭', hold: '瞄準處落下箭雨', desc: '掛在尾端：掃的時候往外灑箭。擲出去時，箭袋會射向遠處的敵人。' },
+  bloat: { id: 'bloat', name: '脹屍', hp: 90, weight: 2.4, r: 0.7, speed: 1.5, wear: 20, move: '慢掃，砸地成毒池', hold: '把人吸過來再砸飛', desc: '掛在尾端：掃得慢但很痛，砸地震出毒池。擲出去是一大片毒雲。' },
+  fire: { id: 'fire', name: '火祭', hp: 30, weight: 0.8, r: 0.4, speed: 2.7, wear: 6, move: '掃過點燃，砸地爆炸', hold: '邊走邊燒，放開成火環', desc: '掛在尾端：掃到誰，誰就著火；砸地會爆炸。很脆。' },
+  butcher: { id: 'butcher', name: '砍鏈人', hp: 44000, weight: 5, r: 1.15, speed: 2.5, wear: 999, move: '三百度橫掃，全場震', hold: '全場震，血少的處決', desc: '他砍過很多條鏈子。現在輪到他被拖著走。' },
 }
 
 export const RELICS = {
@@ -69,6 +69,18 @@ export const GROWTH = { perStreak: 0.11, streakMax: 30, streakAct: 10, hold: 3.5
 export const FLOW = { mul: [1, 1.35, 1.7, 2.2], early: 0.13, len: 0.18, yankAt: 0.2, yankLen: 0.2, speed: 0.8, gap: 0.5, spoil: 0.12 }
 
 /** 掄圓：按住 hold 秒後開始轉，full 秒蓄滿，剛滿的 perfect 秒內放開算順勢 */
-export const WHIRL = { hold: 0.3, full: 0.8, perfect: 0.2, move: 0.55, mul: [1.6, 2.4], knock: 1.6, dur: 1.3 }
+export const WHIRL = { hold: 0.3, full: 0.8, perfect: 0.2, move: 0.55, dur: 1.3 }
+
+/** 按住放開的絕招。mul＝沒蓄與蓄滿的倍率，source＝算哪一類傷害（吃哪種詞綴），wear＝每打到一人耗多少尾端耐久（最多算 3 人） */
+export const SPECIAL = {
+  wear: 2.5,
+  bone: { source: 'sweep', mul: [1.2, 1.8], knock: 1.6 },
+  spear: { source: 'slam', mul: [1, 1.6], base: 30, dash: [3.7, 6.5], time: 0.26, stretch: 1.25, w: 0.75 },
+  shield: { source: 'sweep', mul: [1, 1.6], base: 21, r: [4, 6], arc: (140 * Math.PI) / 180, push: 24, blockMul: 0.03, blockMax: 1.5 },
+  archer: { source: 'sweep', mul: [1, 1.6], base: 6, r: 2.6, time: 1.2 },
+  bloat: { source: 'slam', mul: [1, 1.6], base: 25, windup: 0.42, r: [3, 4], pull: 9 },
+  fire: { source: 'sweep', mul: [1, 1.6], base: 21, r: [3.4, 5], ringSpeed: 20, aura: 2.6, auraDmg: 4, auraEvery: 0.25, auraMax: 2.5, auraWear: 0.35 },
+  butcher: { source: 'slam', mul: [0.8, 1.3], base: 22, execute: 0.25 },
+}
 
 export const MAX_ATTACKERS = 3

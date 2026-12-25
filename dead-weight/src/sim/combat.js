@@ -1,7 +1,8 @@
 // 傷害結算：鏈子打人、敵人受傷與死亡、玩家受傷。
-import { CHAIN, DAMAGE, FLOW, GROWTH, PLAYER } from './data.js'
+import { CHAIN, DAMAGE, FLOW, GROWTH, PLAYER, SPECIAL } from './data.js'
 import { bounceChain, chainLength, nodeDist, tailMove } from './chain.js'
 import { claimBody, crumbleBroken, wearCorpse } from './corpses.js'
+import { tally } from './special.js'
 import { damageMul } from './loot.js'
 import { hitProps } from './props.js'
 import { addZone, breakShields } from './burst.js'
@@ -102,7 +103,10 @@ export function updateStreak(g, dt) {
 export const growth = (g) => (1 + GROWTH.perStreak * g.player.streak) * (1 + g.perKill * g.kills) * FLOW.mul[g.player.flow]
 
 export function finishStrike(g, strike) {
-  if (!strike || strike.done) return
+  if (!strike || strike.done || (strike.keep && !strike.rain)) {
+    if (strike?.keep) strike.rain = true // 第一次是動作結束，第二次才是雨停
+    return
+  }
   strike.done = true
   g.bestHit = Math.max(g.bestHit, Math.round(strike.dmg)) // 同一招合計，和畫面大字一致
   addStreak(g, strike.n)
@@ -151,6 +155,10 @@ export function strikeChain(g, strike) {
       dirZ = mid.vz / v
     } else continue
     strike.hit.add(e.id)
+    if (yank && e.shield) {
+      e.shield = false
+      emit(g, 'shieldBreak', e.x, e.z, { id: e.id })
+    }
     if (!yank && !tail.noBounce && shieldBlocks(g, e)) {
       emit(g, 'block', e.x, e.z, { id: e.id })
       strike.blocked = true
@@ -166,6 +174,7 @@ export function strikeChain(g, strike) {
       stun: 0.42, down: yank ? 0.9 : heavy || strike.mul ? 0.7 : 0,
     })
     countHit(g, strike, alive)
+    if (strike.special) tally(g, 'bone', DAMAGE.sweep * strike.mul * (body ? clamp(body.c.speed / 48, 0.65, 1.7) : 1), true)
     if (tail.knock && !isBoss(e)) { e.launched = 0.6; if (e.big) { e.stun = 0.5; e.act = 'hurt'; e.actT = 0; e.actDur = 0.5; removeWarns(g, e.id) } }
     if (body) wearCorpse(g, body.c)
     if (e.hp <= 0) continue
@@ -313,6 +322,15 @@ function staggerPlayer(g) {
 export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z, move = null } = {}) {
   const p = g.player
   if (p.inv > 0 || p.hp <= 0 || g.phase === 'dead' || g.phase === 'win') return false
+  // 舉著盾屍蓄力：正面 140° 全擋
+  if (p.act === 'charge' && p.special === 'shield' && Math.abs(wrap(angleOf(x - p.x, z - p.z) - p.a)) < SPECIAL.shield.arc / 2) {
+    p.blocked += dmg
+    p.inv = 0.12
+    p.vx -= Math.sin(p.a) * 3
+    p.vz -= Math.cos(p.a) * 3
+    emit(g, 'guard', p.x + Math.sin(p.a), p.z + Math.cos(p.a), { dmg: Math.round(dmg), total: Math.round(p.blocked) })
+    return false
+  }
   const behind = Math.abs(wrap(angleOf(x - p.x, z - p.z) - p.a)) > Math.PI / 3
   const last = g.corpses.at(-1)
   const guard = behind && last?.shield ? last : null
@@ -346,6 +364,7 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z, mo
   // 小傷不打斷出招，操作不會黏住；重擊才會
   if (heavy || p.act === 'idle' || p.act === 'run' || p.act === 'charge') {
     p.charge = 0
+    p.aura = null
     if (heavy || p.act === 'charge') { bounceChain(g); finishStrike(g, p.strike); p.strike = null }
     p.act = 'hurt'
     p.actT = 0

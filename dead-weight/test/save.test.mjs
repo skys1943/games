@@ -93,62 +93,82 @@ test('存不進去（無痕模式、空間滿）不當機', () => {
 
 const world = (x = 0, corpses = 1) => ({ player: { x, z: 0, flow: 0, charge: 0 }, enemies: [], corpses: Array(corpses).fill({}) });
 
-test('教學依序走，做到才換下一句', () => {
+const lesson = (learned = [], done = false) => {
   const log = [];
-  const t = createTutorial({ step: 0, done: false }, (step, done) => log.push([step, done]));
-  assert.equal(t.current.id, 'move');
-  t.update(world(0), [], 0.1);
-  t.update(world(0), [{ type: 'sweep' }, { type: 'hurl' }], 5);
-  assert.equal(t.current.id, 'move', '還沒走就不換');
-  for (let i = 1; i <= 8; i++) t.update(world(i * 0.5), [], 0.2);
-  t.update(world(4), [], 1);
-  assert.equal(t.current.id, 'sweep');
-  const act = (events, corpses = 1) => {
-    t.update(world(4, corpses), events, 0.1);
-    t.update(world(4, corpses), [], 2);
+  const t = createTutorial({ learned, done }, (l, d) => log.push([l.at(-1), d]));
+  const run = (g, events = [], seconds = 1) => {
+    t.update(g, events, 0.1);
+    for (let i = 1; i < seconds * 10; i++) t.update(g, [], 0.1);
   };
-  act([{ type: 'sweep' }]);
-  assert.equal(t.current.id, 'flow');
-  act([{ type: 'sweep' }]);
-  assert.equal(t.current.id, 'flow', '亂按不算順勢');
-  act([{ type: 'flow', n: 1 }]);
-  assert.equal(t.current.id, 'charge');
-  const spin = world(4);
-  Object.assign(spin.player, { act: 'charge', charge: 0.9 });
-  t.update(spin, [], 0.1);
-  assert.equal(t.current.id, 'charge', '還沒放開');
-  act([]);
-  assert.equal(t.current.id, 'hook');
-  act([], 1);
-  assert.equal(t.current.id, 'hook');
-  act([{ type: 'hook' }], 2);
-  assert.equal(t.current.id, 'yank');
-  act([{ type: 'yank', full: false }], 2);
-  assert.equal(t.current.id, 'yank', '空扯不算學會');
-  act([{ type: 'yank', full: true }], 2);
-  assert.equal(t.current.id, 'hurl');
-  act([{ type: 'hurl' }], 1);
-  assert.equal(t.current, null);
-  assert.deepEqual(log.at(-1), [STEPS.length, true]);
+  return { t, log, run, id: () => t.current?.id ?? null };
+};
+const foes = (g) => ({ ...g, enemies: [{}] });
+
+test('教學依序走，做到就換下一句', () => {
+  const { t, log, run, id } = lesson();
+  assert.equal(id(), 'move');
+  run(world(0), [{ type: 'sweep' }, { type: 'hurl' }]);
+  assert.equal(id(), 'move', '還沒走就不換');
+  for (let i = 1; i <= 8; i++) t.update(world(i * 0.5), [], 0.1);
+  run(world(4));
+  assert.equal(id(), 'sweep');
+  run(foes(world(4)), [{ type: 'sweep' }]);
+  assert.equal(id(), 'flow');
+  run(foes(world(4)), [{ type: 'flow', n: 1 }]);
+  assert.equal(id(), 'hook');
+  run(foes(world(4, 2)), [{ type: 'hook' }]);
+  assert.equal(id(), 'yank');
+  run(foes(world(4, 2)), [{ type: 'yank', full: false }]);
+  assert.equal(id(), 'yank', '空扯不算學會');
+  run(foes(world(4, 2)), [{ type: 'yank', full: true }]);
+  assert.equal(id(), 'special');
+  // 試玩回報的卡關：只蓄一點點就放開，也算做到
+  const hold = foes(world(4, 2));
+  hold.player.act = 'charge';
+  hold.player.charge = 0.05;
+  run(hold);
+  assert.equal(id(), 'special', '還沒放開');
+  run(foes(world(4, 2)));
+  assert.equal(id(), 'hurl');
+  run(foes(world(4, 2)), [{ type: 'hurl' }]);
+  assert.equal(id(), null, '鏈子沒滿、地上沒人，先不教換人');
+  const full = { ...foes(world(4, 4)), loose: [{ rise: false }] };
+  run(full);
+  assert.equal(id(), 'swap');
+  run(full, [{ type: 'swap' }]);
+  assert.equal(id(), null);
+  assert.deepEqual(log.at(-1), ['swap', true]);
 });
 
-test('同一句最多停 12 秒，之後時機對了才再出現', () => {
-  const t = createTutorial({ step: 1, done: false }, () => {});
-  const run = (g, seconds) => { for (let i = 0; i < seconds * 10; i++) t.update(g, [], 0.1); };
-  run(world(), 11);
-  assert.equal(t.visible, true);
-  run(world(), 2);
-  assert.equal(t.visible, false);
-  run(world(), 20);
-  assert.equal(t.visible, false, '沒有敵人，不用提醒怎麼掃');
-  run({ ...world(), enemies: [{}] }, 1);
-  assert.equal(t.visible, true);
+test('做不到的句子 12 秒後跳過，後面的照教，稍後補教', () => {
+  const { run, id } = lesson(['move', 'sweep']);
+  const g = foes(world(0, 2));
+  run(g, [], 5);
+  assert.equal(id(), 'flow');
+  run(g, [], 9);
+  assert.equal(id(), 'hook' === id() ? 'hook' : 'yank', '不能卡在同一句');
+  run(g, [{ type: 'yank', full: true }], 1.5);
+  run(g, [{ type: 'yank', full: true }], 1.5);
+  run(g, [], 24);
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    run(g, [], 1);
+    seen.add(id());
+  }
+  assert.ok(seen.has('flow'), '順勢要補教');
+  const late = lesson(['move', 'sweep']);
+  late.run(g, [], 14);
+  late.run(g, [{ type: 'flow', n: 1 }]);
+  assert.ok(late.t.learned.includes('flow'), '跳過後自己做到也算');
 });
 
-test('教學做完就不再出現，做一半會接著', () => {
-  assert.equal(createTutorial({ step: 0, done: true }, () => {}).current, null);
-  assert.equal(createTutorial({ step: 5, done: false }, () => {}).current.id, 'yank');
-  assert.equal(createTutorial({ step: 99, done: false }, () => {}).current, null);
+test('教學做完就不再出現，做一半會接著；舊存檔的進度換算得過來', () => {
+  assert.equal(lesson([], true).id(), null);
+  const half = lesson(['move', 'sweep', 'flow']);
+  half.run(foes(world()));
+  assert.equal(half.id(), 'hook');
+  const old = normalize({ v: 2, tutorial: { step: 4, done: false } }).tutorial;
+  assert.deepEqual(old, { learned: ['move', 'sweep', 'flow', 'special'], done: false });
 });
 
 const fight = (over = {}) => ({ t: 1, phase: 'play', player: { x: 0, z: 0, act: 'idle', weight: 1 }, corpses: [{ id: 1, kind: 'bone', name: '第一個', forever: true }], ...over });
@@ -184,6 +204,8 @@ test('名牌夾在畫面內，也不壓到按鈕', () => {
   const button = { left: 700, top: 260, right: 830, bottom: 380 };
   assert.deepEqual(clampTag(-300, 900, 100, 40, [], area), { x: 8, y: 342 });
   assert.deepEqual(clampTag(300, 100, 100, 40, [button], area), { x: 300, y: 100 });
+  const everywhere = [{ left: 0, top: 0, right: 844, bottom: 390 }];
+  assert.equal(clampTag(50, 50, 100, 40, everywhere, area, true), null, '沒地方放就不顯示');
   for (const [x, y] of [[720, 300], [900, 500], [650, 350], [780, 240]]) {
     const p = clampTag(x, y, 100, 40, [button], area);
     assert.ok(p.x >= 8 && p.x + 100 <= 836 && p.y >= 8 && p.y + 40 <= 382);
@@ -195,7 +217,7 @@ test('第一版存檔升級：原有進度都在，贏過的人直接開到第�
   const v1 = {
     v: 1,
     settings: { master: 0.4, music: 0.1, sfx: 0.6, shake: 0.5, flash: false, numbers: false, quality: 'mid' },
-    tutorial: { step: 6, done: true },
+    tutorial: { learned: ['move'], done: true },
     best: { runs: 12, wins: 1, wave: 6, kills: 140, hit: 800, time: 333 },
     seen: { kinds: { bone: 90 }, relics: { guillotine: 2 }, gear: { barbs: 1 } },
   };
@@ -207,7 +229,7 @@ test('第一版存檔升級：原有進度都在，贏過的人直接開到第�
   assert.equal(old, 1);
   assert.deepEqual(rest, kept);
   assert.deepEqual(meta, { heat: 1, heatMax: 2, crypt: null });
-  assert.deepEqual(story, { intro: false });
+  assert.deepEqual(story, { intro: false, tips: [] });
   assert.equal(s.recovered, false);
   assert.ok(!st.m.has(BAD_KEY));
   s.write();
@@ -237,6 +259,8 @@ test('吊牌：跟身上同一格比較；五波模式的裝備 id 也能用', (
   const p = plateOf(drop.gear, worn.chain);
   assert.equal(p.versus, '倒刺鏈');
   assert.ok(p.lines.some((l) => l.sign === -1 && l.text.includes('倒刺鏈')), '會失去名器效果要講');
+  assert.deepEqual(p.before.map((l) => l.lost), [true], '左欄標出會失去的');
+  assert.ok(p.after.every((l) => l.sign >= 0));
   assert.ok(p.lines.some((l) => l.sign === 1 && l.text === '掃的傷害 +20%'));
   g.player.gears = { chain: drop.gear };
   assert.deepEqual(totalsOf(g), ['掃的傷害 +20%']);

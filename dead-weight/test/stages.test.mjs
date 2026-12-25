@@ -81,10 +81,10 @@ test('路線與門：三選一去三個不同地方，獎勵不同，最後一�
   assert.deepEqual([end.last, end.doors[0].to, end.boss.kind], [true, null, 'butcher'])
 })
 
-test('一趟總擊殺 250～300，三條路差不多；波次格式能直接用', () => {
+test('一趟總擊殺 230～290，三條路差不多；波次格式能直接用', () => {
   for (const mid of ['gallows', 'firepit', 'well']) for (let s = 1; s <= 20; s++) {
     const n = killsOf(routeOf(mid).map((id) => buildStage(id, rng(s), 1)))
-    assert.ok(n >= 250 && n <= 300, `${mid} ${n}`)
+    assert.ok(n >= 230 && n <= 290, `${mid} ${n}`)
   }
   for (const s of builds(10)) for (const w of s.waves) {
     for (const k of ['max', 'gap', 'hp', 'thin', 'dmg', 'count']) assert.ok(w[k] > 0 && Number.isFinite(w[k]), `${s.id} ${k}`)
@@ -102,7 +102,10 @@ test('每處考驗不同的事', () => {
   const others = (id) => ['gallows', 'firepit', 'well'].filter((o) => o !== id)
   for (const [id, kinds] of [['gallows', ['archer']], ['firepit', ['fire']], ['well', ['shield', 'bloat', 'squad']]]) for (const o of others(id)) assert.ok(share(id, kinds) > share(o, kinds) * 1.5, `${id} vs ${o}`)
   const ash = buildStage('ash', rng(1), 1)
-  assert.ok(ash.waves.every((w) => !w.elite && w.groups.every((g) => Object.keys(g).every((k) => ['bone', 'spear'].includes(k)))))
+  assert.ok(ash.waves.slice(0, 2).every((w) => !w.elite && w.groups.every((g) => Object.keys(g).every((k) => ['bone', 'spear'].includes(k)))))
+  // 第三波只有一隊一盾兩槍，先在這裡學會破盾
+  assert.equal(ash.waves[2].groups.reduce((n, g) => n + (g.squad || 0), 0), 1)
+  assert.ok(ash.waves[2].groups.every((g) => !g.shield))
   assert.equal(ash.props.filter((p) => p.kind === 'gibbet').length, 2)
   assert.ok(buildStage('gallows', rng(1), 1).props.filter((p) => p.kind === 'gibbet').length >= 10)
   assert.equal(buildStage('firepit', rng(1), 1).props.filter((p) => p.kind === 'brazier').length, 4)

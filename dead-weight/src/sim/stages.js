@@ -43,12 +43,12 @@ export const STAGES = {
     waves: [
       { groups: [{ bone: 10 }], max: 5, gap: 0.8, hp: 1 },
       { groups: [{ bone: 5 }, { bone: 4, spear: 2 }, { bone: 5, spear: 4 }], max: 7, gap: 0.65, hp: 1.6 },
-      { groups: [{ bone: 6, spear: 2 }, { bone: 5, spear: 3 }], max: 9, gap: 0.55, hp: 2.2, pack: 3 },
+      { groups: [{ bone: 5, spear: 1 }, { squad: 1 }, { bone: 5, spear: 1 }], max: 8, gap: 0.55, hp: 2, pack: 3 },
     ],
   },
-  // 窄：掃容易撞籠子，兩側是牆。直線的砸地與槍兵長刺最好用
+  // 窄：敵人被兩側的牆擠成一排，直線的砸地與槍兵長刺最好用
   cage: {
-    id: 'cage', index: 1, name: '籠巷', sub: '每個籠子都還有人。大多不動了。', tip: '巷子窄，橫掃施展不開；砸地和長刺能貫穿整排', theme: 'cage', hw: 24, hh: 8, spawn: { x: -20, z: 0 },
+    id: 'cage', index: 1, name: '籠巷', sub: '每個籠子都還有人。大多不動了。', tip: '巷子窄，人會擠成一排；砸地和長刺一次貫穿', theme: 'cage', hw: 24, hh: 8, spawn: { x: -20, z: 0 },
     gates: [{ x: 8 }, { x: 14 }, { x: 20 }], next: ['gallows', 'firepit', 'well'], pickOne: true,
     props: [
       cage(-17, -4.2, 0.2), cage(-11.5, -4.2, -0.1), cage(-6, -4.2, 0.1), cage(-0.5, -4.2, -0.2),
@@ -56,10 +56,10 @@ export const STAGES = {
     ],
     hazards: [], bodies: ['spear', 'spear', 'bone', 'bone', 'shield', 'archer', 'bloat'], liveChance: 0.35,
     waves: [
-      { groups: [{ bone: 10, spear: 2 }, { squad: 1, bone: 2 }], max: 8, gap: 0.55, hp: 4.5, thin: 3.6, pack: 3 },
-      { groups: [{ squad: 1, bone: 4 }, { bone: 10, spear: 3 }], max: 9, gap: 0.5, hp: 6.5, thin: 5, pack: 4 },
-      { groups: [{ bone: 9, archer: 1 }, { shield: 2, bone: 5 }], max: 11, gap: 0.45, hp: 7.5, thin: 5.5, pack: 5 },
-      { groups: [{ bone: 6, shield: 1 }, { squad: 2, bone: 7, spear: 2 }], max: 11, gap: 0.45, hp: 8.5, thin: 6, pack: 4, elite: 'any' },
+      { groups: [{ bone: 5 }, { shield: 1, spear: 1, bone: 3 }], max: 6, gap: 0.65, hp: 4, thin: 3.4, pack: 3 },
+      { groups: [{ bone: 5, spear: 1 }, { squad: 1, bone: 3 }], max: 8, gap: 0.6, hp: 6, thin: 4.8, pack: 3 },
+      { groups: [{ bone: 7, archer: 1 }, { shield: 1, bone: 3 }], max: 9, gap: 0.55, hp: 7, thin: 5.2, pack: 4 },
+      { groups: [{ bone: 5, shield: 1 }, { squad: 1, bone: 5, spear: 2 }], max: 10, gap: 0.5, hp: 8, thin: 5.8, pack: 4, elite: 'any' },
     ],
   },
   // 弓手多、場子大；吊著的人是現成的彈藥，擲光了再掃一排下來
@@ -110,14 +110,14 @@ export const STAGES = {
   // 前兩波讓你把鏈子掛滿，再打砍鏈人；兩具吊著的是被砍斷後的補給
   block: {
     id: 'block', index: 3, name: '斬首台', sub: '他一次只砍一個。鏈子也算一個。', tip: '斧頭高舉就把鏈子收走；他劈空卡住時全力打', theme: 'block', hw: 17, hh: 12, spawn: { x: 0, z: 7 },
-    gates: [{ x: 0 }], next: [null], boss: { kind: 'butcher', hp: 1.1 }, mirror: true,
+    gates: [{ x: 0 }], next: [null], boss: { kind: 'butcher', hp: 0.75, dmg: 0.5 }, mirror: true,
     props: [pillar(-11.8, -6.4), pillar(11.8, -6.4), gibbet(-9, 3.6, 'spear'), gibbet(9, 3.6, 'shield'), stump(-5.6, -9, 0.6), stump(12.6, 8.4, 0.2)],
     hazards: [], bodies: ['spear', 'shield'],
     risk: '砍鏈人在等你。',
     waves: [
-      { groups: [{ bone: 10, spear: 2 }, { squad: 1, bone: 5, archer: 2 }], max: 15, gap: 0.3, hp: 15, thin: 6.5, dmg: 1.6, pack: 5 },
-      { groups: [{ bone: 14, shield: 1 }, { spear: 3, archer: 2, fire: 1 }], max: 18, gap: 0.28, hp: 16.5, thin: 7, dmg: 1.7, pack: 6 },
-      { groups: [{ bone: 18, fire: 1 }, { squad: 1, bone: 8, archer: 2, bloat: 1 }], max: 20, gap: 0.25, hp: 18, thin: 7.5, dmg: 1.8, pack: 6 },
+      { groups: [{ bone: 10, spear: 2 }, { squad: 1, bone: 5, archer: 2 }], max: 15, gap: 0.3, hp: 15, thin: 6.5, dmg: 1.25, pack: 5 },
+      { groups: [{ bone: 14, shield: 1 }, { spear: 3, archer: 2, fire: 1 }], max: 18, gap: 0.28, hp: 16.5, thin: 7, dmg: 1.3, pack: 6 },
+      { groups: [{ bone: 18, fire: 1 }, { squad: 1, bone: 8, archer: 2, bloat: 1 }], max: 20, gap: 0.25, hp: 18, thin: 7.5, dmg: 1.35, pack: 6 },
     ],
   },
 }
@@ -190,7 +190,7 @@ export function buildStage(id, rand, difficulty = 1) {
     id, index: s.index, name: s.name, sub: s.sub, tip: s.tip, theme: s.theme, hw: s.hw, hh: s.hh,
     level: LEVELS[s.index] + d.level, spawn: { x: s.spawn.x * flip || 0, z: s.spawn.z, a: Math.PI },
     props, hazards: s.hazards.map(mirror), waves,
-    boss: s.boss ? { kind: s.boss.kind, hp: +(s.boss.hp * d.hp * budget).toFixed(2), dmg: d.dmg } : null, doors, last: s.next[0] === null,
+    boss: s.boss ? { kind: s.boss.kind, hp: +(s.boss.hp * d.hp * budget).toFixed(2), dmg: +(s.boss.dmg * d.dmg).toFixed(2) } : null, doors, last: s.next[0] === null,
   }
 }
 

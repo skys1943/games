@@ -8,7 +8,7 @@ const MODELS = { ...BODY_MODELS, ...STAGE_MODELS };
 
 export const POSE_LEN = 54; // 16 骨 × 3 角度 + 位移 3 + 傾倒 3
 const TEXW = BONES * 3 + 3;
-const ROWS = 448;
+const ROWS = 640;
 const CAP = { player: 2, butcher: 3, arrow: 130, pot: 16, axe: 2, hook: 8, guillotine: 8, emberspear: 8, soulscythe: 8 };
 
 const COMMON = /* glsl */ `
@@ -45,9 +45,10 @@ export function mulTR(out, o, p, po, tx, ty, tz, rx, ry, rz) {
   }
 }
 
+export const SHADE = { value: 0.62 }; // 低畫質壓平影子的濃度，跟著場景走
 export function planarShadowMaterial(vertexHead, positionCode, uniforms) {
   return new THREE.ShaderMaterial({
-    uniforms: { uSun: { value: null }, ...uniforms },
+    uniforms: { uSun: { value: null }, uShade: SHADE, ...uniforms },
     vertexShader: `${vertexHead}
 uniform vec3 uSun;
 void main(){
@@ -57,7 +58,7 @@ void main(){
   p.y = 0.03;
   gl_Position = projectionMatrix * viewMatrix * p;
 }`,
-    fragmentShader: 'void main(){ gl_FragColor = vec4(0.05, 0.05, 0.07, 0.62); }',
+    fragmentShader: 'uniform float uShade; void main(){ gl_FragColor = vec4(0.05, 0.05, 0.07, uShade); }',
     transparent: true, depthWrite: false,
     stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp,
     side: THREE.DoubleSide,
@@ -71,6 +72,15 @@ export class Figures {
     this.tex.needsUpdate = true;
     this.uni = { uBones: { value: this.tex }, uRim: { value: new THREE.Color(0xcfd2da) }, uFill: { value: 0.9 } };
     this.mat = this.makeMaterial();
+    // 淡出用：先只寫深度，再畫一次半透明，所以不會看到內部重疊的面
+    this.fadeMat = this.makeMaterial(true);
+    this.fadeMat.depthFunc = THREE.LessEqualDepth;
+    this.preMat = new THREE.ShaderMaterial({
+      uniforms: this.uni, colorWrite: false, transparent: true, side: THREE.DoubleSide,
+      vertexShader: `${COMMON}\nvoid main(){ vec3 transformed = (skinM() * vec4(position, 1.0)).xyz; vec4 mvPosition = viewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition; }`,
+      fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }',
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
+    });
     this.depth = this.makeDepth();
     this.planar = planarShadowMaterial(COMMON, 'vec4 p = skinM() * vec4(position, 1.0);', this.uni);
     this.planar.uniforms.uSun.value = sun;
@@ -125,13 +135,42 @@ export class Figures {
     }
   }
 
+  // 同一種模型的半透明版本：共用頂點，只有實例清單不同
+  fadeGroup(kind) {
+    const base = this.groups[kind] || this.build(kind);
+    if (base.fade) return base.fade;
+    const geo = new THREE.InstancedBufferGeometry();
+    for (const k of ['position', 'normal', 'aCol', 'aBone']) geo.setAttribute(k, base.mesh.geometry.getAttribute(k));
+    const cap = Math.min(base.cap, 24);
+    const attr = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aRow', attr);
+    geo.instanceCount = 0;
+    const mk = (mat, order) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.frustumCulled = false;
+      m.renderOrder = order;
+      m.visible = false;
+      this.scene.add(m);
+      return m;
+    };
+    const pre = mk(this.preMat, 7);
+    const mesh = mk(this.fadeMat, 8);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.customDepthMaterial = this.depth;
+    const flat = mk(this.planar, 2);
+    base.fade = { mesh, pre, flat, attr, cap, n: 0, tris: base.tris };
+    this.groups[kind + '~'] = base.fade;
+    return base.fade;
+  }
+
   // 標題閒置時一次補一個
   idle() {
     if (this.queue.length) this.build(this.queue[0]);
   }
 
-  makeMaterial() {
-    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  makeMaterial(fade = false) {
+    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: fade });
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uni);
       s.vertexShader = s.vertexShader
@@ -157,7 +196,7 @@ vEm += fc.rgb * 0.045 * step(0.001, fc.r + fc.g + fc.b);`)
         .replace('#include <common>', `#include <common>
 uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim; varying float vLin;`)
         .replace('#include <color_fragment>', `diffuseColor.rgb *= vCol;
-if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`)
+${fade ? 'diffuseColor.a = vFx.y;' : ''}`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm; if (vLin > 0.5 && gl_FrontFacing) totalEmissiveRadiance += vec3(0.75, 0.085, 0.008);')
         .replace('#include <opaque_fragment>', `outgoingLight += vCol * vec3(0.95, 0.98, 1.08) * (0.30 + 0.75 * clamp(normal.z, 0.0, 1.0)) * uFill;
 float ink = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.6);
@@ -191,8 +230,10 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
     for (const k in this.groups) this.groups[k].n = 0;
   }
 
-  alloc(kind) {
-    const g = this.groups[kind] || (MODELS[kind] ? this.build(kind) : null);
+  alloc(kind, alpha = 1) {
+    if (alpha < 0.02) return -1;
+    let g = this.groups[kind] || (MODELS[kind] ? this.build(kind) : null);
+    if (g && alpha < 0.985) g = this.fadeGroup(kind);
     if (!g || g.n >= g.cap || this.rows >= ROWS) return -1;
     const row = this.rows++;
     g.attr.array[g.n++] = row;
@@ -210,7 +251,7 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
 
   // 根矩陣（骨盆位置）M 由呼叫端給；寫完回傳資料位移，讓外面讀手的位置
   human(kind, M, pose, fx) {
-    const o = this.alloc(kind);
+    const o = this.alloc(kind, fx.alpha);
     if (o < 0) return -1;
     const d = this.data;
     const D = DIMS[kind];
@@ -255,7 +296,7 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
 
   // M2：第二根骨頭（門的凹陷、旗的下緣、鳥的翅尖）
   object(kind, M, fx, M2 = null) {
-    const o = this.alloc(kind);
+    const o = this.alloc(kind, fx.alpha);
     if (o < 0) return;
     this.data.set(M, o);
     this.data.set(M2 || M, o + 12);
@@ -270,6 +311,7 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
       g.mesh.visible = on;
       g.flat.visible = on && this.flatShadows;
       if (g.ghost) g.ghost.visible = on;
+      if (g.pre) g.pre.visible = on;
       g.mesh.geometry.instanceCount = g.n;
       if (on) g.attr.needsUpdate = true;
     }

@@ -221,6 +221,10 @@ if (uPat > 0.5) {
   else if (uPat < 3.5 && uPat > 2.5) { float ck = 1.0 - smoothstep(0.05, 0.17, raw); float zone = smoothstep(0.52, 0.80, vn(fW * 0.19 + 2.0)); gEm = vec3(1.9, 0.20, 0.012) * ck * zone * (0.55 + 0.45 * sin(uT * 1.7 + vn(fW * 0.6) * 9.0)); alb *= mix(1.0, 0.62, smoothstep(0.4, 0.75, vn(fW * 0.33 + 7.0))); }
 }
 alb *= uTint;
+if (uPat > 0.5 && uPat < 1.5) { // 籠巷：頭頂鐵柵的影子，約四成濃，不壓過人
+  float b1 = 1.0 - smoothstep(0.10, 0.20, abs(fract(vW.x / 1.9) - 0.5) * 1.9); float b2 = 1.0 - smoothstep(0.13, 0.24, abs(fract(vW.y / 5.2 + 0.2) - 0.5) * 5.2);
+  alb *= 1.0 - 0.30 * max(b1, b2);
+}
 float mac = vn(fW * 0.13) * 0.6 + vn(fW * 0.37 + 9.0) * 0.4;
 alb *= 0.80 + mac * 0.42;
 vec2 muv = vec2(vW.x / uArea.x + 0.5, 0.5 - vW.y / uArea.y);

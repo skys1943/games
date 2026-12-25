@@ -29,7 +29,7 @@ export class Effects {
     this.fromY = 0;
     // 弓手尾端砸地時從天上落下、插在地上的箭
     this.arrows = [];
-    for (let i = 0; i < 44; i++) this.arrows.push({ t: 9, x: 0, z: 0, d: 0, a: 0, hit: true });
+    for (let i = 0; i < 100; i++) this.arrows.push({ t: 9, x: 0, z: 0, d: 0, a: 0, hit: true });
     this.na = 0;
     this.later = [];
     for (let i = 0; i < 12; i++) this.later.push({ t: -1, x: 0, z: 0, r: 0, dur: 0, c: null, a: 0 });
@@ -39,6 +39,7 @@ export class Effects {
     this.nh = 0;
     this.multi = false;
     this.shown = 0; // 近 0.18 秒內已顯示幾個
+    this.whirl = 0;
     this.owed = 0; // 停頓結束後要補的順勢火星
   }
 
@@ -90,18 +91,18 @@ export class Effects {
     Object.assign(o, { t: 0, dur, x, z, r: w / 2, c, a: al, type, len, rot: a, arc });
   }
 
-  rain(x, z, r, n) {
+  rain(x, z, r, n, spread = 0.22) {
     for (let i = 0; i < n; i++) {
       const o = this.arrows[this.na];
       this.na = (this.na + 1) % this.arrows.length;
       const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r;
-      Object.assign(o, { t: 0, x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, d: Math.random() * 0.22, a: rnd(-0.3, 0.3), hit: false });
+      Object.assign(o, { t: 0, x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, d: Math.random() * spread, a: rnd(-0.3, 0.3), hit: false });
     }
   }
 
   drawArrows(dt, A) {
     for (const o of this.arrows) {
-      if (o.t > 1.9) continue;
+      if (o.t > 2.6) continue;
       o.t += dt;
       if (o.t < o.d) continue;
       const f = clamp((o.t - o.d) / 0.16, 0, 1), h = (1 - f) * 7;
@@ -109,7 +110,7 @@ export class Effects {
         o.hit = true;
         this.dust(o.x, o.z, 1, 1.2, 0.5, 0.42);
       }
-      A.setFx(f < 1 ? 0.9 : 0, 0, 1, clamp((1.9 - o.t) * 3, 0, 1), null, 1);
+      A.setFx(f < 1 ? 0.9 : 0, 0, 1, clamp((2.6 - o.t) * 2.5, 0, 1), null, 1);
       A.stand(o.x + h * 0.25, 0.42 + h, o.z - h * 0.2, o.a, 1.25, 1.35);
       A.fig.object('arrow', A.M, A.fx);
     }
@@ -138,6 +139,8 @@ export class Effects {
     const k = tailKind(g, e), a = e.a || 0, R = e.reach || 4;
     if (e.full) {
       // 掄圓放開：整圈
+      if (this.whirl > 0) return; // sweep 與 special 都會通知，只演一次
+      this.whirl = 0.3;
       this.shake(0.6);
       this.punch = 1;
       this.ring(x, z, R + 2.2, 0.45, [0.03, 0.025, 0.022], 1);
@@ -463,6 +466,7 @@ export class Effects {
   // 持續效果：毒雲冒泡、火牆、燃燒的人、燙鏈火星
   ambient(g, dt, nodes) {
     for (const z of g.zones) {
+      if (z.kind !== 'fire' && z.kind !== 'poison') continue;
       const rate = z.r * (z.kind === 'fire' ? 20 : 5) * this.budget * dt;
       let n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
       while (n-- > 0) {
@@ -514,6 +518,7 @@ export class Effects {
     }
     const f = (v, k) => Math.max(0, v - dt * k);
     this.shown = f(this.shown, 22);
+    this.whirl = f(this.whirl, 1);
     this.trauma = f(this.trauma, 1.9);
     this.punch = f(this.punch, 3.6);
     this.dip *= Math.exp(-9 * dt);

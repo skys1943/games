@@ -42,7 +42,7 @@ export function createGame({ seed = 1, mode = 'act1', gear = [], bossOnly = fals
     t: 0, freeze: 0, phase: 'play', wave: 0, waveMax: 5, kills: 0, bestHit: 0, combo: 0, offer: null,
     arena: { hw: ARENA.hw, hh: ARENA.hh, hazards: [], props: PROPS.map((p) => ({ ...p })) },
     player, chain: createChain(player), corpses: [], loose: [], thrown: [], enemies: [], shots: [], zones: [], warns: [],
-    preview: null, events: [], boss: null, mode, stage: null, drops: [], near: null, stats: null, difficulty: difficultyOf(difficulty).n,
+    preview: null, events: [], boss: null, mode, stage: null, drops: [], near: null, stats: null, specials: {}, difficulty: difficultyOf(difficulty).n,
     // 以下是規則內部用
     rngState: (seed * 2654435761) | 0, lastId: 0, comboT: 0, grabbed: new Set(), spawn: null, nextT: 1,
     wantOffer: false, bossOnly, bossDown: false, lap: null, lapOn: false, leaving: null, empty,
@@ -77,7 +77,7 @@ export function step(g, cmd = {}) {
   updatePlayer(g, g.phase === 'dead' ? {} : cmd, dt)
   updateChain(g, dt)
   updateBraziers(g)
-  updateStrike(g)
+  updateStrike(g, dt)
   updateThrown(g, dt)
   updateEnemies(g, dt)
   updateHazards(g, dt)

@@ -77,7 +77,7 @@ export function updateHazards(g, dt) {
       else fallIn(g, h, e)
     }
     const p = g.player
-    if (p.act === 'yank' || p.act === 'dead' || hazardEdge(h, p.x, p.z).d > -0.2) continue
+    if (p.act === 'yank' || (p.act === 'special' && p.plan.dash) || p.act === 'dead' || hazardEdge(h, p.x, p.z).d > -0.2) continue
     if (h.kind === 'firetrench') {
       hurtPlayer(g, FALL.trenchPlayer, 'trench', p.x + Math.sin(p.a), p.z + Math.cos(p.a), { sx: h.x, sz: h.z, move: 'trench' })
       continue

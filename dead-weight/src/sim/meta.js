@@ -26,8 +26,8 @@ const int = (v, fallback, min, max) => (Number.isFinite(v) ? Math.min(max, Math.
 /** hp／dmg＝敵人倍率，crowd＝同場上限多幾人，level＝場景等級加多少，luck＝掉落運氣，elites＝多幾波有菁英 */
 export const DIFFICULTY = [
   { n: 1, name: '第一重', desc: '白灰還是乾的。', hp: 1, dmg: 1, crowd: 0, level: 0, luck: 0, elites: 0 },
-  { n: 2, name: '第二重', desc: '敵人更硬更兇，多一個菁英，掉落更好。', hp: 1.9, dmg: 1.2, crowd: 2, level: 1, luck: 0.5, elites: 1 },
-  { n: 3, name: '第三重', desc: '每一處都有菁英。掉落最好。', hp: 4, dmg: 1.5, crowd: 4, level: 2, luck: 1, elites: 3 },
+  { n: 2, name: '第二重', desc: '敵人更硬更兇，多一個菁英，掉落更好。', hp: 1.8, dmg: 1.2, crowd: 2, level: 1, luck: 0.5, elites: 1 },
+  { n: 3, name: '第三重', desc: '每一處都有菁英。掉落最好。', hp: 2.7, dmg: 1.25, crowd: 4, level: 2, luck: 1, elites: 3 },
 ]
 export const MAX_HEAT = DIFFICULTY.length
 export const difficultyOf = (n) => DIFFICULTY[int(n, 1, 1, MAX_HEAT) - 1]

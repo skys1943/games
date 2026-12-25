@@ -62,7 +62,7 @@ async function open(name, options, play) {
 
 /** 看得到的按鈕與資訊互不重疊、不出界。 */
 const overlap = (page) => page.evaluate(() => {
-  const list = [...document.querySelectorAll('.act, #corner button, #life, #chain, #wave, #boss, #lesson, #yank, #tags > div, #plate, #exit, #worn, section.on button, section.on input, section.on h2, section.on .tip, section.on .tally')]
+  const list = [...document.querySelectorAll('.act, #corner button, #life, #chain, #wave, #boss, #lesson, #yank, #tags > div, #plate, #tip.on, #exit, #worn, section.on button, section.on input, section.on h2, section.on .tip, section.on .tally')]
     .filter((e) => e.offsetParent && getComputedStyle(e).visibility !== 'hidden')
     .map((e) => ({ name: e.id || e.dataset.act || e.dataset.do || e.dataset.set || e.dataset.pick || e.className || e.tagName, round: e.matches('.act'), r: e.getBoundingClientRect() }))
     .filter((o) => o.r.width);
@@ -86,11 +86,11 @@ const fakeStage = (page) => page.evaluate(() => {
   __dw.step(2);
   const { g } = __dw;
   const gear = (id, name, slot, tier, affixes, relic = null) => ({ id, name, slot, tier, relic, affixes, level: 3 });
-  g.stage = { id: 'cage', index: 1, name: '籠巷', sub: '每個籠子都還有人。大多不動了。', level: 2, cleared: true, doors: [
-    { id: 'a', to: 'gallows', x: 8, z: -8, a: 0, hp: 3, hpMax: 3, open: false, label: '絞架林', desc: '弓手成群。滿場吊著的死人隨你拿。菁英拿著回魂鐮。必掉一件鉤。' },
-    { id: 'b', to: 'firepit', x: 14, z: -8, a: 0, hp: 2, hpMax: 3, open: false, label: '火坑場', desc: '火祭與火溝。火盆能點燃你的死人。必掉一件鏈。' },
-    { id: 'c', to: 'well', x: 20, z: -8, a: 0, hp: 3, hpMax: 3, open: false, label: '枯井', desc: '盾兵與脹屍。掉進井裡的都不會回來。必掉一件枷。' }] };
   const { x, z } = g.player;
+  g.stage = { id: 'cage', index: 1, name: '籠巷', sub: '每個籠子都還有人。大多不動了。', level: 2, cleared: true, doors: [
+    { id: 'a', to: 'gallows', x: x - 5, z: z - 4, a: 0, hp: 3, hpMax: 3, open: false, label: '絞架林', desc: '弓手成群。滿場吊著的死人隨你拿。菁英拿著回魂鐮。必掉一件鉤。' },
+    { id: 'b', to: 'firepit', x, z: z - 4, a: 0, hp: 2, hpMax: 3, open: false, label: '火坑場', desc: '火祭與火溝。火盆能點燃你的死人。必掉一件鏈。' },
+    { id: 'c', to: 'well', x: x + 5, z: z - 4, a: 0, hp: 3, hpMax: 3, open: false, label: '枯井', desc: '盾兵與脹屍。掉進井裡的都不會回來。必掉一件枷。' }] };
   g.drops = [
     { id: 'd1', x: x + 1, z, gear: gear('d1', '割麥人的 倒刺鏈', 'chain', 'relic', [{ id: 'sweep', v: 0.5 }, { id: 'crowd', v: 0.1 }], 'barbs') },
     { id: 'd2', x: x + 2.4, z, gear: gear('d2', '縴夫的 船鉤', 'hook', 'bloody', [{ id: 'yank', v: 0.4 }, { id: 'kin', v: 0.6, kind: 'spear' }]) },
@@ -384,6 +384,14 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
     return [a, __dw.input.read(__dw.g, __dw.view).use];
   });
   check('E 只送出一次 use', used[0] === true && used[1] === false, used);
+  // 戰鬥中手滑點到裝備圖示，不能跳出暫停
+  const spot = await page.locator('#worn').boundingBox();
+  await page.evaluate(() => { __dw.g.enemies.push({ id: 'x', kind: 'bone', x: 9, z: 9, y: 0, a: 0, hp: 9, hpMax: 9, act: 'walk', actT: 0, actDur: 1, vx: 0, vz: 0 }); });
+  await page.waitForFunction(() => document.querySelector('#worn').classList.contains('locked'));
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  check('戰鬥中點裝備圖示不會暫停', await state() === 'play');
+  check('戰鬥中大卡收起，只留名字', await page.locator('#plate').isHidden() && /割麥人/.test(await page.textContent('#tags')));
+  await page.evaluate(() => { __dw.g.enemies.length = 0; });
   await page.keyboard.press('Tab');
   check('Tab 看身上裝備', await state() === 'pause' && await page.evaluate(() => __dw.ui.screens.current) === 'kit');
   await shot('kit');
@@ -392,7 +400,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   check('再按 Tab 回去', await state() === 'play');
   await toExit(page);
   await shot('exit');
-  check('三扇門都標了去向', await page.locator('#tags .door').count() === 3);
+  check('三扇門都標了去向', await page.locator('#tags .door').count() === 3, await page.locator('#tags .door').count());
   check('門牌不重疊', !(await overlap(page)).length, await overlap(page));
   await endWith(page, 'win');
   check('打贏先放結尾', await page.evaluate(() => __dw.ui.screens.current) === 'story');
@@ -406,7 +414,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   check('勝利結算不重疊', !(await overlap(page)).length, await overlap(page));
 
   // 教學做完就不再出現
-  await page.evaluate(() => { __dw.save.tutorial(7, true); __dw.start(); });
+  await page.evaluate(() => { __dw.save.tutorial([], true); __dw.start(); });
   await page.waitForFunction(() => document.querySelector('#lesson').hidden);
   check('學過之後不再提示', true);
 });
@@ -463,8 +471,8 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
   await touch('touchEnd', []);
   await step(75);
   const left = await page.evaluate((k) => {
-    const swings = window.seenEvents.slice(k).filter((e) => e.type === 'sweep' || e.type === 'slam');
-    return swings.length ? Math.sin(swings.at(-1).a) : 9;
+    const swings = window.seenEvents.slice(k).filter((e) => ['sweep', 'slam', 'special'].includes(e.type));
+    return swings.length ? Math.sin(swings.at(-1).a ?? __dw.g.player.a) : 9;
   }, before);
   check('拖掃會朝拖的方向', left < -0.7 && arrow === 1, { left, arrow });
   await step(60);
