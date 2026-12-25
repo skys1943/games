@@ -198,7 +198,7 @@ function stepImplodes(g) {
 
 // ── 起屍 ──
 export function giantSlam(g, t) {
-  const r = 1.5 + t.scale * 0.7, dmg = Math.round(12 + t.scale * 10)
+  const r = 1.5 + t.scale * 0.7, dmg = Math.round(14 + t.scale * 12)
   emit(g, 'giantSlam', t.x, t.z, { r }); hitProps(g, { x: t.x, z: t.z, r }, 'giant', dmg)
   multi(g, areaHit(g, t.x, t.z, r, dmg, { source: 'giant', push: 5, power: 2.4 }), 'giant', t.x, t.z)
   if (combo(g, 'boots+giant')) addRain(g, t.x, t.z, r, 2.2, false, true)

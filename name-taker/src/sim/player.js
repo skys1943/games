@@ -286,7 +286,7 @@ export function stepFields(g) {
   if (g.rains.length) { for (const r of g.rains) if (r.t >= r.dur && !r.small) rainEnd(g, r.x, r.z); g.rains = g.rains.filter((r) => r.t < r.dur) }
   for (const w of g.walls) {
     w.t += STEP; w.charged = Math.max(0, w.charged - STEP); w.tk = (w.tk || 0) - STEP
-    if (w.tk <= 0) { w.tk = 0.4; hitProps(g, { x0: w.x1, z0: w.z1, x1: w.x2, z1: w.z2, w: 0.7 }, 'wall', 4); for (const e of g.enemies) if (alive(e) && segDist(e.x, e.z, w.x1, w.z1, w.x2, w.z2) <= 0.7 + e.r) { e.burn = Math.max(e.burn, 0.6); damage(g, e, 3, { source: 'wall', sx: w.x1, sz: w.z1 }) } }
+    if (w.tk <= 0) { w.tk = 0.4; hitProps(g, { x0: w.x1, z0: w.z1, x1: w.x2, z1: w.z2, w: 0.7 }, 'wall', 4); for (const e of g.enemies) if (alive(e) && segDist(e.x, e.z, w.x1, w.z1, w.x2, w.z2) <= 0.7 + e.r) { e.burn = Math.max(e.burn, 0.6); damage(g, e, 2, { source: 'wall', sx: w.x1, sz: w.z1 }) } }
   }
   if (g.walls.length) g.walls = g.walls.filter((w) => w.t < w.dur)
   stepGear(g)
