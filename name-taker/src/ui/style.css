@@ -233,6 +233,8 @@ body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 4
 .r-orb, .r-beam, .r-echo, .r-hook, .r-wave, .r-crown, .r-giant, .r-leash, .r-frost, .r-decoy { color: #cdbb97; }
 .ico .link { fill: none; stroke: var(--gold); stroke-width: 2; }
 .m-pit { --c: #9a7446; } .m-bells, .m-boss { --c: var(--gold); } .m-hold { --c: #ffb653; } .m-crypt { --c: #6fae72; } .w-heal { --c: #d23b2d; }
+.s-edict, .m-boss2, .r-loop, .r-margin { --c: #4fd0b0; } .m-flood { --c: #4fb39a; } .m-shelves { --c: #9a7446; } .r-coal { --c: #f0733a; } .r-nail { --c: #9fe8f5; } .r-moon { --c: #eef2f4; } .r-bind { --c: #6fae72; }
+.r-loop, .r-margin, .r-coal, .r-nail, .r-moon, .r-bind, .r-tongue, .r-pall { color: #cdbb97; }
 
 body[data-screen="pause"] #tags, body[data-screen="pause"] #elite, body[data-screen="pause"] #shout, body[data-screen="pause"] #lesson, body[data-screen="pause"] #charge { visibility: hidden; } body[data-screen="pause"] #tags .tag, body[data-screen="pause"] #elite { visibility: hidden !important; }
 

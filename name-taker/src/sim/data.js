@@ -63,7 +63,7 @@ export const KINDS = {
   shield: { id: 'shield', name: '盾屍', desc: '正面擋雷也擋亡僕。斬行把盾撞開，趁他重新舉起前換別招打死。', hp: 90, r: 0.65, speed: 2.8, dmg: 26, windup: 0.75, range: 2.3, recover: 1, turn: 2.6, power: 0.5 },
   caster: { id: 'caster', name: '咒祭', desc: '站在遠處放魂彈，或在你腳下畫圈。', hp: 45, r: 0.5, speed: 3.2, dmg: 14, windup: 0.7, range: 10.5, recover: 1.3, turn: 6, power: 0.9 },
   inkling: { id: 'inkling', name: '墨童', desc: '死後留下一灘墨，別的墨童踩到就多一隻。火燒得掉。', hp: 22, r: 0.42, speed: 5.6, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1, bite: true },
-  binder: { id: 'binder', name: '裝訂僧', desc: '用線把兩個同伴綁在一起分擔傷害。斬行切得斷線。', hp: 80, r: 0.55, speed: 3, dmg: 12, windup: 0.8, range: 8, recover: 1.4, turn: 5, power: 0.8 },
+  binder: { id: 'binder', name: '裝訂僧', desc: '用線把兩個同伴綁在一起分擔傷害。斬行切得斷線。', hp: 80, r: 0.55, speed: 3, dmg: 12, windup: 0.8, range: 5.5, recover: 1.4, turn: 5, power: 0.8 },
   bellking: { id: 'bellking', name: '喪鐘王', desc: '頭是一口青銅鐘。', hp: 5200, r: 1.5, speed: 2.6, dmg: 24, windup: 0.9, range: 5, recover: 0.7, turn: 3, power: 0 },
   scribe: { id: 'scribe', name: '抄經王', desc: '四隻手各握一支筆，會抄你最常用的招。', hp: 8200, r: 1.4, speed: 2.5, dmg: 22, windup: 0.8, range: 6, recover: 0.6, turn: 3.2, power: 0 },
 }

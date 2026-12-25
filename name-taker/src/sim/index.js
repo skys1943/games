@@ -1,40 +1,47 @@
 // 〈奪名者〉規則入口：固定 1/60 秒，同種子同輸入結果一致
-import { STEP, MAX_ALIVE, RULES, KINDS } from './data.js'
-import { ROOMS, ROOM_MAX, HEAL, DOOR, LAMP, BATCHES, MORE, HOLD, CRYPT, LETTER, ELITES, isElite, makeArena, makeDoors, pickLoot, lootSpots, clearSpot } from './rooms.js'
+import { STEP, MAX_ALIVE, RULES, KINDS, SKILLS, isBoss } from './data.js'
+import { ROOMS, ROOM_MAX, ROOM_MAX2, isBossRoom, tombDoor, HEAL, DOOR, LAMP, BATCHES, MORE, HOLD, CRYPT, LETTER, ELITES, isElite, makeArena, makeDoors, pickLoot, lootSpots, clearSpot } from './rooms.js'
 import { rnd, id, dist, emit, freeze, kill, damage, multi, clamp, hyp, angTo, confine } from './core.js'
 import { makePlayer, readInput, ageBuffer, stepPlayer, stepFields, stepThralls, gainRelic } from './player.js'
 import { spawn, stepEnemies, stepHazards, lampOf } from './foes.js'
 import { initBoss } from './boss.js'
+import { initScribe } from './scribe.js'
+import { newWater, stepTomb2, clearScribe } from './tomb2.js'
 export { RELICS, COMBOS, SKILLS, KINDS, MOVES } from './data.js'
 export { ROOMS, REWARDS } from './rooms.js'
-export { STEP }
+export { STEP, isBoss }
 
-/** at：第幾間（1..5）、'boss'、'finale'；room 指定房型（測試用）；last：上一場撿過的裝備 */
+/** at：第幾間（1..8）、'boss'、'finale'、'boss2'、'finale2'；room 指定房型（測試用）；last：上一場撿過的裝備 */
 export function createGame({ seed = 1, names = [], relics = [], last = [], at, room } = {}) {
   const g = {
-    t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
+    t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
     arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last],
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], events: [],
+    inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
     batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
   }
-  const n = clamp(Math.floor(+at) || 1, 1, ROOM_MAX), final = at === 'boss' || at === 'finale'
-  g.arena = makeArena(g, final ? 'boss' : ROOMS[room] ? room : 'hall')
+  const n = clamp(Math.floor(+at) || 1, 1, ROOM_MAX2), second = at === 'boss2' || at === 'finale2', final = second || at === 'boss' || at === 'finale'
+  const start = ROOMS[room] && !isBossRoom(room) ? room : { 6: 'flood', 7: 'shelves', 8: 'crypt' }[n] || 'hall'
+  names = [...names]; for (const q of at === 'finale2' ? ['toll', 'edict'] : second || n > ROOM_MAX ? ['toll'] : []) if (!names.includes(q)) names.push(q)
+  g.arena = makeArena(g, final ? (second ? 'boss2' : 'boss') : start)
   makePlayer(g, names, relics); g.shown = [...relics]
-  if (final) { setRoom(g, 'boss', ROOM_MAX); g.player.z = g.player.pz = 3 } else startRoom(g, ROOMS[room] && room !== 'boss' ? room : 'hall', n)
+  if (final) { setRoom(g, second ? 'boss2' : 'boss', second ? ROOM_MAX2 : ROOM_MAX); g.player.z = g.player.pz = 3 } else startRoom(g, start, n)
   if (n === 1 && !final && g.room.id === 'hall') g.player.z = g.player.pz = 3
-  if (at === 'boss') startBoss(g)
-  else if (at === 'finale') { ownName(g); startFinale(g) }
+  if (at === 'boss' || at === 'boss2') startBoss(g)
+  else if (final) { ownName(g, second ? 'edict' : 'toll'); startFinale(g) }
   return g
 }
 export function drain(g) { const e = g.events; g.events = []; return e }
 
-const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'queue', 'doors']
+const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls']
 /** 換場地：清掉場上的東西，主角站到南邊入口 */
 function setRoom(g, room, n) {
   const p = g.player
   for (const k of FIELDS) g[k] = []
+  if (n > ROOM_MAX && g.tomb === 1) { g.tomb = 2; g.waveMax = ROOM_MAX2; emit(g, 'tomb', 0, 0, { n: 2 }) }
+  g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.cd.name.again = p.cd.name2.again = 0
   g.wave = n; g.arena = makeArena(g, room); g.path.push(room); g.lootAt = null
-  g.room = { id: room, elite: room !== 'boss' && isElite(n), t: 0, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.length : null, dark: false, sent: false }
+  g.room = { id: room, elite: !isBossRoom(room) && isElite(n), t: 0, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.length : null, dark: false, sent: false }
   p.x = p.px = 0; p.z = p.pz = 8.6; p.kx = p.kz = 0; p.home = p.far = null; p.cd.dash.again = 0
 }
 function startRoom(g, room, n) {
@@ -44,9 +51,11 @@ function startRoom(g, room, n) {
 }
 function startBoss(g) {
   g.phase = 'bossIntro'; g.phaseT = 0; g.phaseDur = 2.4
-  const e = spawn(g, 'bellking', 0, -6, { dur: 2.2, name: KINDS.bellking.name }); initBoss(e); g.boss = e; emit(g, 'boss', e.x, e.z)
+  const kind = g.tomb === 2 ? 'scribe' : 'bellking', e = spawn(g, kind, 0, -6, { dur: 2.2, name: KINDS[kind].name }); if (g.tomb === 2) initScribe(e); else initBoss(e); g.boss = e; emit(g, 'boss', e.x, e.z)
 }
-function ownName(g) { const p = g.player, c = p.cd.name; c.id = 'toll'; c.t = 0; c.dur = RULES.finaleCd; if (!p.names.includes('toll')) p.names.push('toll') }
+/** 拿到名：放進下一個空格；屍潮期間冷卻縮短 */
+function ownName(g, q) { const p = g.player; if (!p.names.includes(q)) p.names.push(q); nameCds(p, RULES.finaleCd) }
+function nameCds(p, dur) { [p.cd.name, p.cd.name2].forEach((c, i) => { c.id = p.names[i] || null; c.t = 0; c.dur = dur || SKILLS[c.id || 'toll'].cd }) }
 function startFinale(g) {
   g.phase = 'finale'; g.phaseT = 0; g.phaseDur = 0; g.finaleLeft = RULES.finaleN; g.batchIn = 0.4; emit(g, 'finale', 0, 0)
 }
@@ -76,14 +85,14 @@ function stepEnter(g) {
   const p = g.player
   if (g.next && g.phaseT >= g.phaseDur / 2) {
     const { room, reward } = g.next; g.next = null; g.reward = reward
-    setRoom(g, room, room === 'boss' ? g.wave : g.wave + 1); emit(g, 'room', 0, 0, { room })
+    setRoom(g, room, isBossRoom(room) ? g.wave : g.wave + 1); emit(g, 'room', 0, 0, { room })
     g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 })
   }
   if (!g.next) { p.vz = -3; p.z -= 3 * STEP } else p.vz = 0
   p.vx = 0; p.actT += STEP; confine(g, p, 0.45); ageBuffer(p)
   if (g.next || g.phaseT < g.phaseDur) return
   p.act = 'idle'; p.actT = 0; p.actDur = 0
-  if (g.room.id === 'boss') startBoss(g)
+  if (isBossRoom(g.room.id)) startBoss(g)
   else { g.phase = 'wave'; g.phaseT = 0; g.phaseDur = 0; g.batch = 0; g.batchT = 0; g.batchIn = 0.5; emit(g, 'wave', 0, 0, { n: g.wave, max: g.waveMax }) }
 }
 function stepDrops(g) {
@@ -109,9 +118,9 @@ function spot(g, side) { // 場邊，離主角至少 7 公尺
 function sendBatch(g, at) {
   for (const kind in at) {
     const n = at[kind]; if (!n) continue
-    const groups = kind === 'crawler' ? 2 : n
+    const pack = !!KINDS[kind].bite, groups = pack ? 2 : n
     const S = Array.from({ length: groups }, () => spot(g))
-    for (let i = 0; i < n; i++) { const s = S[i % groups], a = rnd(g) * 6.28, r = kind === 'crawler' ? 0.5 + rnd(g) * 1.6 : 0.3; g.queue.push({ t: i * 0.05, kind, x: s.x + Math.sin(a) * r, z: s.z + Math.cos(a) * r }) }
+    for (let i = 0; i < n; i++) { const s = S[i % groups], a = rnd(g) * 6.28, r = pack ? 0.5 + rnd(g) * 1.6 : 0.3; g.queue.push({ t: i * 0.05, kind, x: s.x + Math.sin(a) * r, z: s.z + Math.cos(a) * r }) }
   }
 }
 function sendElite(g) {
@@ -173,6 +182,7 @@ function director(g) {
     if (g.boss.fall) {
       const b = g.boss; b.fall = false; b.act = 'kneel'; b.actT = 0; b.actDur = 1.2; b.move = null; b.stun = 0; b.dome = 0; b.burn = 0
       for (const e of g.enemies) if (e !== b) { const d = dist(e, b) || 1; kill(g, e, (e.x - b.x) / d, (e.z - b.z) / d, 1.5, 'kneel') }
+      if (b.kind === 'scribe') clearScribe(g)
       g.enemies = [b]; g.warns = []; g.shots = []; g.rings = g.rings.filter((r) => !r.hostile); g.bells = g.bells.filter((q) => !q.hostile)
       g.phase = 'take'; g.phaseT = 0; g.takeT = 0; freeze(g, 0.12); emit(g, 'bossKneel', b.x, b.z)
     }
@@ -180,24 +190,27 @@ function director(g) {
     const b = g.boss, near = dist(p, b) < b.r + 1.9
     g.takeT = near ? g.takeT + STEP : 0
     if (g.phaseT > 0.8 && near && (g.takeT > 0.8 || p.buf.use > 0)) {
-      g.phase = 'taking'; g.phaseT = 0; g.phaseDur = 2; p.dash = p.roll = null; p.act = 'take'; p.actT = 0; p.actDur = 2; p.vx = p.vz = 0; p.a = angTo(p, b); emit(g, 'take', b.x, b.z, { id: 'toll' })
+      g.phase = 'taking'; g.phaseT = 0; g.phaseDur = 2; p.dash = p.roll = null; p.act = 'take'; p.actT = 0; p.actDur = 2; p.vx = p.vz = 0; p.a = angTo(p, b); emit(g, 'take', b.x, b.z, { id: NAME_OF[b.kind] })
     }
   } else if (g.phase === 'taking') {
     if (g.phaseT >= g.phaseDur) {
-      const b = g.boss; emit(g, 'taken', p.x, p.z, { id: 'toll' }); kill(g, b, 0, -1, 0.4, 'take'); g.enemies = []; g.boss = null
-      p.act = 'idle'; p.actT = 0; p.actDur = 0; p.hp = p.hpMax; ownName(g); for (const k of ['dash', 'rain', 'raise']) p.cd[k].t = 0
+      const b = g.boss, q = NAME_OF[b.kind]; emit(g, 'taken', p.x, p.z, { id: q }); kill(g, b, 0, -1, 0.4, 'take'); g.enemies = []; g.boss = null
+      p.act = 'idle'; p.actT = 0; p.actDur = 0; p.hp = p.hpMax; ownName(g, q); for (const k of ['dash', 'rain', 'raise']) p.cd[k].t = 0
       p.cd.bolt.n = p.cd.bolt.max; p.cd.bolt.t = 0; p.cd.roll.n = p.cd.roll.max; p.cd.roll.t = 0; startFinale(g)
     }
   } else if (g.phase === 'finale') {
     g.batchIn -= STEP
     if (g.finaleLeft > 0 && g.batchIn <= 0) {
       g.batchIn = 1.7
-      for (let i = 0; i < 12 && g.finaleLeft > 0; i++) { g.finaleLeft--; const s = spot(g, i % 4); g.queue.push({ t: i * 0.03, kind: i % 5 === 4 ? 'ghoul' : 'crawler', x: s.x, z: s.z }) }
+      for (let i = 0; i < 12 && g.finaleLeft > 0; i++) { g.finaleLeft--; const s = spot(g, i % 4); g.queue.push({ t: i * 0.03, kind: i % 5 === 4 ? 'ghoul' : g.tomb === 2 ? 'inkling' : 'crawler', x: s.x, z: s.z }) }
     }
-    if (g.finaleLeft <= 0 && !g.enemies.length && !g.queue.length) { g.winT = (g.winT || 0) + STEP; if (g.winT > 0.9) { g.phase = 'win'; g.phaseT = 0; g.phaseDur = 0; emit(g, 'win', p.x, p.z) } }
+    if (g.finaleLeft <= 0 && !g.enemies.length && !g.queue.length) { g.winT = (g.winT || 0) + STEP; if (g.winT > 0.9 && g.tomb === 1) { // 第一座打完：開一扇門往下走
+      g.winT = 0; g.phase = 'door'; g.phaseT = 0; g.doors = tombDoor(g); nameCds(p); const n = p.hpMax - p.hp; p.hp = p.hpMax; if (n > 0) emit(g, 'heal', p.x, p.z, { n }); emit(g, 'doors', p.x, p.z)
+    } else if (g.winT > 0.9) { g.phase = 'win'; g.phaseT = 0; g.phaseDur = 0; emit(g, 'win', p.x, p.z) } }
   }
 }
 
+const NAME_OF = { bellking: 'toll', scribe: 'edict' }
 const mark = (L) => { for (let i = 0; i < L.length; i++) { L[i].px = L[i].x; L[i].pz = L[i].z } }
 const NONE = { mx: 0, mz: 0 }
 export function step(g, cmd = NONE) {
@@ -210,7 +223,7 @@ export function step(g, cmd = NONE) {
   if (g.phase === 'enter') stepEnter(g)
   else if (g.phase === 'taking' || g.phase === 'dead') { p.actT += STEP; ageBuffer(p); if (g.phase === 'dead') { p.vx = p.vz = 0 } }
   else stepPlayer(g, cmd)
-  stepFields(g); stepThralls(g); stepEnemies(g); stepHazards(g)
+  stepFields(g); stepThralls(g); stepEnemies(g); stepHazards(g); if (g.phase !== 'dead') stepTomb2(g)
   for (const c of g.corpses) c.t += STEP
   if (g.corpses.some((c) => c.t >= c.dur)) g.corpses = g.corpses.filter((c) => c.t < c.dur)
   if (g.comboT > 0) { g.comboT = Math.max(0, g.comboT - STEP); if (!g.comboT) g.combo = 0 }

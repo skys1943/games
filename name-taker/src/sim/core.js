@@ -1,7 +1,7 @@
 // 共用：亂數、幾何、傷害、放電、爆炸
 import { KINDS, RULES, STEP, SHIELD_BACK, SHIELD_DASH, MOVES, isBoss } from './data.js'
-import { FIRE, burnInks, touchShelf, wet, conduct, linkOf } from './tomb2.js'
-export { isBoss }
+import { FIRE, burnInks, touchShelf, wet, conduct, linkOf, LOS } from './tomb2.js'
+export { isBoss, LOS }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
 export const dist = (a, b) => hyp(a.x - b.x, a.z - b.z)
