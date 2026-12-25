@@ -204,7 +204,7 @@ export function createHud(root, api) {
       if (changed('wave', `${g.wave}${lap}${boss}`)) {
         $('#wave b').textContent = lap ? '拖著他' : boss ? '頭目' : g.wave > 0 ? `第${NUMERAL[g.wave] ?? g.wave}波` : '';
       }
-      if (changed('left', g.enemies.length)) $('#wave span').textContent = g.enemies.length ? `剩 ${g.enemies.length} 人` : '';
+      if (changed('left', `${g.enemies.length}${boss}`)) $('#wave span').textContent = g.enemies.length && !lap && !boss ? `剩 ${g.enemies.length} 人` : '';
       if (noteT > 0 && (noteT -= dt) <= 0) $('#note').classList.remove('on');
       if (callT > 0 && (callT -= dt) <= 0) $('#call').classList.remove('on');
       painT = Math.max(0, painT - dt);

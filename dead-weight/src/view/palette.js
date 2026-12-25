@@ -28,9 +28,9 @@ export function lin(hex) {
 // 鐵鏈熱度 0..1 → 線性 RGB（可大於 1，給 bloom 用）
 export function heatColor(h, out) {
   const x = h < 0 ? 0 : h > 1 ? 1 : h;
-  out[0] = 0.02 + x * 2.3;
-  out[1] = 0.018 + x * x * 0.52 + Math.max(0, x - 0.72) * 1.3;
-  out[2] = 0.02 + Math.max(0, x - 0.78) * 0.7;
+  out[0] = 0.012 + x * x * 2.4;
+  out[1] = 0.01 + x * x * x * 0.42 + Math.max(0, x - 0.82) * 1.5;
+  out[2] = 0.012 + Math.max(0, x - 0.86) * 0.9;
   return out;
 }
 

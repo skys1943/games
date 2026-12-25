@@ -4,7 +4,7 @@ import { Mesher } from './mesher.js';
 import { rng, FOG } from './palette.js';
 import { planarShadowMaterial } from './figures.js';
 
-const W = 0x2e2826, W2 = 0x3d3530, ST = 0x77756f, ST2 = 0x5c5b58, IR = 0x2c2d32, BONE = 0xc9bfaa;
+const W = 0x2e2826, W2 = 0x3d3530, ST = 0x9a968d, ST2 = 0x7d7a73, IR = 0x2c2d32, BONE = 0xc9bfaa;
 
 function chainDown(m, x, y, z, len) {
   for (let i = 0; i * 0.15 < len; i++) m.box(0, 0.075, 0.13, 0.03, { p: [x, y - i * 0.15, z], r: [0, (i % 2) * 1.57, 0], c: IR, rough: 0 });
@@ -146,7 +146,7 @@ function skyline() {
     }
     sh.lineTo(130, -2);
     const mesh = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.ShaderMaterial({
-      uniforms: { a: { value: new THREE.Color(col) }, b: { value: new THREE.Color(FOG) }, h: { value: base } },
+      fog: false, uniforms: { a: { value: new THREE.Color(col) }, b: { value: new THREE.Color(FOG) }, h: { value: base } },
       vertexShader: 'varying float y; void main(){ y = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform vec3 a; uniform vec3 b; uniform float h; varying float y;
 void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(-1.0, h * 1.1, y)), 1.0);
@@ -220,17 +220,20 @@ export function makeForeground(camera) {
     grp.add(m);
     return m;
   };
-  const hook = mk(hookTex, 0.5, 0.5, 0.8);
-  const hook2 = mk(hookTex, 0.3, 0.3, 0.6);
-  const branch = mk(branchTex, 0.62, 0.62, 0.7);
+  const hook = mk(hookTex, 0.22, 0.22, 0.62);
+  const hook2 = mk(hookTex, 0.13, 0.13, 0.5);
+  const branch = mk(branchTex, 0.3, 0.3, 0.55);
   camera.add(grp);
   return {
     grp,
     layout(halfW, halfH, menu) {
-      hook.position.set(halfW * 0.8, halfH - (menu ? 0.13 : 0.07), -1);
-      hook2.position.set(halfW * 0.62, halfH - 0.03, -1);
-      branch.position.set(-halfW + 0.2, halfH - 0.17, -1);
-      branch.visible = true;
+      const s = menu ? 1.5 : 1;
+      hook.scale.setScalar(s);
+      hook2.scale.setScalar(s);
+      branch.scale.setScalar(s);
+      hook.position.set(halfW * 0.955, halfH - (menu ? 0.1 : 0.05), -1);
+      hook2.position.set(halfW * (menu ? 0.84 : 0.87), halfH - (menu ? 0.05 : 0.02), -1);
+      branch.position.set(-halfW + 0.1 * s, halfH - 0.09 * s, -1);
     },
     update(t) {
       hook.rotation.z = Math.sin(t * 0.7) * 0.05;
@@ -238,6 +241,28 @@ export function makeForeground(camera) {
       branch.rotation.z = Math.sin(t * 0.5) * 0.012;
     },
   };
+}
+
+// 天空：霧裡一團低垂的白日，把遠景與人影推成剪影
+function sky() {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 150), new THREE.ShaderMaterial({
+    uniforms: { b: { value: new THREE.Color(FOG) } }, depthWrite: false,
+    vertexShader: 'varying vec2 p; void main(){ p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 b; varying vec2 p;
+float h(vec2 q){ return fract(sin(dot(q, vec2(12.98, 78.23))) * 43758.5); }
+float n(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y); }
+void main(){ float y = p.y + 62.0; vec2 s = p - vec2(9.0, -36.0); float d = length(s);
+ float cl = n(p * vec2(0.03, 0.10)) * 0.6 + n(p * vec2(0.08, 0.26)) * 0.4;
+ vec3 c = mix(b, vec3(0.16, 0.17, 0.20), smoothstep(8.0, 62.0, y + (cl - 0.5) * 34.0));
+ c += vec3(0.62, 0.56, 0.46) * exp(-d * 0.045) * (0.65 + 0.5 * cl); c = mix(c, vec3(1.6, 1.5, 1.32), smoothstep(8.4, 7.9, d) * 0.85);
+ gl_FragColor = vec4(c, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+  }));
+  m.position.set(0, 60, -90);
+  m.renderOrder = -5;
+  return m;
 }
 
 export class Arena {
@@ -249,7 +274,7 @@ export class Arena {
     this.out = new THREE.Mesh(outskirts(17, 12).build(false), this.mat);
     this.out.castShadow = true;
     this.out.receiveShadow = true;
-    scene.add(this.out, skyline());
+    scene.add(this.out, skyline(), sky());
     this.key = '';
     this.props = null;
   }

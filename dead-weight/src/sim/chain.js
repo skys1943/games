@@ -102,7 +102,9 @@ function poseSweep(m, i, s, len) {
   const lagMax = m.active * 0.24
   const lag = (s / len) * lagMax
   const cock = smooth(m.t / m.windup)
-  const v = smooth((m.t - m.windup - lag) / (m.active - lagMax))
+  // 揮出和起手後段重疊，鏈子繞過側面時不會停頓；結束時間不變
+  const from = m.windup * 0.55
+  const v = smooth((m.t - from - lag) / (m.windup + m.active - from - lagMax))
   const rel = lerp(st.rel, half, cock) - PLAYER.sweepArc * v
   const ang = m.a + m.side * rel
   const r = lerp(st.r, s, smooth(m.t / (m.windup * 1.5)))

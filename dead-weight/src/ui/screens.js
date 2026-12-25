@@ -8,18 +8,18 @@ function logo() {
   const at = (ch, x, y, s, extra = '') =>
     `<g transform="translate(${x} ${y}) scale(${s} ${-s})" ${extra}><path d="${GLYPH[ch]}"/></g>`;
   let chain = '';
-  for (let i = 0; i < 8; i++) {
-    const y = 6 + i * 27;
+  for (let i = 0; i < 24; i++) {
+    const y = 195 - i * 27;
     chain += i % 2
-      ? `<path d="M1212 ${y - 15}v30" stroke-width="15"/>`
-      : `<ellipse cx="1212" cy="${y}" rx="15" ry="20" stroke-width="10"/>`;
+      ? `<path d="M1290 ${y - 15}v30" stroke-width="15"/>`
+      : `<ellipse cx="1290" cy="${y}" rx="15" ry="20" stroke-width="10"/>`;
   }
-  return `<svg class="logo" viewBox="0 -8 1580 800" role="img" aria-label="死人很重">
-    <defs><linearGradient id="iron" x1="0" y1="1" x2="0" y2="0">
+  return `<svg class="logo" viewBox="0 0 1660 790" role="img" aria-label="死人很重">
+    <defs><linearGradient id="iron" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffb163"/><stop offset=".22" stop-color="#ee5a1e"/><stop offset=".62" stop-color="#a82a0d"/><stop offset="1" stop-color="#4c160b"/>
     </linearGradient></defs>
     <g class="bonefill">${at('死', 0, 410, 0.47)}${at('人', 400, 415, 0.39)}${at('很', 740, 420, 0.4)}</g>
-    <g class="weight"><g class="logochain">${chain}</g>${at('重', 850, 712, 0.72, 'fill="url(#iron)"')}</g>
+    <g class="weight"><g class="logochain">${chain}</g>${at('重', 928, 712, 0.72, 'fill="url(#iron)"')}</g>
   </svg>`;
 }
 

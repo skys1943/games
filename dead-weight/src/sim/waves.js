@@ -4,13 +4,13 @@ import { applyCap } from './corpses.js'
 import { makeEnemy, spawnEnemy } from './enemies.js'
 import { emit, rand, shuffle } from './util.js'
 
-/** 每波：依序進場的名單、同場上限、進場間隔 */
+/** 每波：依序進場的名單、同場上限、進場間隔、血量倍率 */
 export const WAVES = [
   { list: { bone: 12 }, max: 5, gap: 0.8 },
   { list: { bone: 13, spear: 8 }, max: 7, gap: 0.75, elite: true },
   { list: { bone: 11, spear: 6, shield: 6, archer: 5 }, max: 8, gap: 0.7, elite: true },
-  { list: { bone: 10, spear: 7, shield: 6, archer: 6, bloat: 5 }, max: 10, gap: 0.6, elite: true },
-  { list: { bone: 13, spear: 8, shield: 7, archer: 6, bloat: 5, fire: 7 }, max: 12, gap: 0.5 },
+  { list: { bone: 10, spear: 7, shield: 6, archer: 6, bloat: 5 }, max: 10, gap: 0.6, hp: 1.2, elite: true },
+  { list: { bone: 13, spear: 8, shield: 7, archer: 6, bloat: 5, fire: 7 }, max: 12, gap: 0.5, hp: 1.35 },
 ]
 const LAP_TIME = 20
 
@@ -65,7 +65,7 @@ export function updateWaves(g, dt) {
     s.elite = null
   }
   if (s.queue.length && s.t <= 0 && g.enemies.length < w.max) {
-    spawnEnemy(g, s.queue.shift())
+    spawnEnemy(g, s.queue.shift(), { hpMul: w.hp || 1 })
     s.t = w.gap
   }
   if (!s.queue.length && !s.elite && !g.enemies.length && !g.loose.some((l) => l.rise)) {

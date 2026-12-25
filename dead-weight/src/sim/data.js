@@ -43,7 +43,7 @@ export const PLAYER = {
 export const CHAIN = { base: 1.7, per: 1.05, baseSegs: 5, perSegs: 3, handY: 1.0, groundY: 0.12, bodyR: 0.55 }
 
 export const DAMAGE = {
-  sweep: 13, slam: 27, yank: 17, yankMul: 2, inner: 0.5, crumble: 16, crumbleR: 1.5, crush: 7,
+  sweep: 13, slam: 27, yank: 17, yankMul: 2, inner: 1, crumble: 16, crumbleR: 1.5, crush: 7,
   slamHalfWidth: 1.0, hookRange: 6.5, looseTime: 12, burn: 7, poison: 6, stuckMul: 1.5,
 }
 

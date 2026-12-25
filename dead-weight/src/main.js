@@ -359,6 +359,7 @@ async function main() {
     get state() { return state; },
     get quality() { return quality; },
     view, audio, save, input, ui,
+    gear: GEAR,
     step: run,
     start,
   };
@@ -368,6 +369,7 @@ async function main() {
   resize();
   ui.screens.show('title');
   draw(0.016);
+  await Promise.race([document.fonts?.ready, new Promise((done) => setTimeout(done, 1500))]);
   await progress(1, '走吧');
   audio.scene('title');
   boot.classList.add('gone');

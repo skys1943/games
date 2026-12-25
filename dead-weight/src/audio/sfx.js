@@ -22,6 +22,7 @@ export function createSfx(mix, seed = 1) {
   let trim = 1;
   let ear = { x: 0, z: 0 };
   let lastWarn = -1, lastShot = -1, lastDie = -1, dieBurst = 0;
+  let lastRise = -1, riseBurst = 0, lastBurn = -1;
 
   // 依發聲位置給左右與遠近；沒有座標的事件放正中
   function at(e, opts = {}) {
@@ -50,7 +51,8 @@ export function createSfx(mix, seed = 1) {
     const now = ctx.currentTime;
     const burn = list.filter((h) => h.source === 'fire' || h.source === 'poison');
     const solid = list.filter((h) => h.source !== 'fire' && h.source !== 'poison');
-    if (burn.length) {
+    if (burn.length && now - lastBurn > 0.12) {
+      lastBurn = now;
       const e = burn[0];
       play(e.source === 'fire' ? 'crackle' : 'flesh2', at(e), { gain: 0.35, dur: 0.12, release: 0.1, attack: 0.01, rate: jit(0.15), prio: 0.4 });
     }
@@ -62,7 +64,9 @@ export function createSfx(mix, seed = 1) {
     const m = clamp(0.7 + Math.sqrt(top.dmg || 20) / 13 + (top.crit ? 0.5 : 0) + (solid.length - 1) * 0.18, 0.7, 3);
     const out = at(top, { wet: 0.16 + m * 0.05 });
     const first = Math.max(0, n - solid.length);
-    impact(out, now, m, { metal: yank ? 1.4 : 1, tone: yank ? semi(LADDER[Math.min(first, 10)]) * 0.8 : 1 });
+    // 滿扯第二人之後身體聲收短，讓往上爬的鐵聲露出來
+    const chained = yank && first > 0;
+    impact(out, now, chained ? Math.min(m, 1.1) : m, { bone: chained ? 0.55 : 1, metal: yank ? 1.4 : 1, tone: yank ? semi(LADDER[Math.min(first, 10)]) * 0.8 : 1 });
     if (yank) ring(out, now, first);
     if (top.crit) play('anvil', out, { t: now, gain: 0.3, rate: 0.7 * jit(0.04), prio: 0.8 });
     solid.slice(1, 4).forEach((h, i) => {
@@ -110,7 +114,7 @@ export function createSfx(mix, seed = 1) {
       const k = clamp(1.22 - w * 0.05, 0.68, 1.18);
       if (e.full) {
         mix.duckMusic(0.35, 0.1, 0.2, t);
-        play('taut', out, { t, gain: 0.72, rate: k * jit(0.03) });
+        play('taut', out, { t, gain: 0.5, rate: k * jit(0.03) });
         play('thud', out, { t, gain: 0.7, rate: 0.95 * k });
         play('whoosh', out, { t: t + 0.05, gain: 1, rate: 1.3 * k * jit(0.05), prio: 0.9 });
         play('tear', out, { t: t + 0.03, gain: 0.35, rate: 0.8 * jit(0.1), prio: 0.8 });
@@ -214,6 +218,14 @@ export function createSfx(mix, seed = 1) {
         play('boom', out, { t, gain: 0.7, rate: k });
         play('ignite', out, { t: t + 0.08, gain: 0.7, rate: 0.7 });
         play('bones', out, { t: t + 0.12, gain: 0.35, rate: 0.9, prio: 0.8 });
+      } else if (e.kind === 'pot') { // 火罐落地
+        play('shatter', out, { t, gain: 0.6, rate: jit(0.08) });
+        play('ignite', out, { t: t + 0.02, gain: 1, rate: 1.05 * jit(0.06) });
+        play('thud', out, { t, gain: 0.6, rate: 1.1 });
+      } else if (e.kind === 'guillotine') { // 斷頭閘落下
+        play('sub', out, { t, gain: 0.9, rate: 1 });
+        play('snap', out, { t, gain: 0.45, rate: 0.8, dur: 0.3, release: 0.4 });
+        play('blast', out, { t, gain: 0.4, rate: 1 });
       } else {
         play('sub', out, { t, gain: 0.9, rate: k * 1.1 });
         play('bones', out, { t: t + 0.01, gain: 0.95, rate: jit(0.1) });
@@ -227,20 +239,25 @@ export function createSfx(mix, seed = 1) {
       const n = clamp(e.n || 1, 1, 6);
       mix.duckMusic(0.03, 0.75, 0.7, t);
       play('suck', out, { t, gain: 0.45, rate: 3.2 });
-      play('snap', out, { t: t + 0.05, gain: 0.85, rate: jit(0.02) });
+      play('snap', out, { t: t + 0.05, gain: 1, rate: jit(0.02), dur: 0.12, release: 0.5 });
       play('boom', out, { t: t + 0.05, gain: 0.75, rate: 0.95 });
-      play('wail', out, { t: t + 0.11, gain: 0.5, rate: 1 });
-      play('heart', out, { t: t + 0.62, gain: 0.9, rate: 0.85 });
+      play('wail', out, { t: t + 0.16, gain: 0.3, rate: 1 });
+      play('heart', out, { t: t + 0.75, gain: 0.75, rate: 0.85 });
       for (let i = 0; i < n + 1; i++) {
         play(pick('clink2', 'clink4'), out, { t: t + 0.45 + i * 0.13 + r() * 0.05, gain: 0.34 - i * 0.035, rate: 0.82 ** i * 0.9 });
-        if (i < n) play('flesh2', out, { t: t + 0.5 + i * 0.14, gain: 0.5, rate: 0.7 * jit(0.1), prio: 0.8 });
+        if (i < n) play('flesh2', out, { t: t + 0.5 + i * 0.14, gain: 0.3, rate: 0.7 * jit(0.1), prio: 0.8 });
       }
     },
     rise(e) {
+      // 一波敵人會同時爬起來：只讓前兩個出聲；被砍斷又站起來的比較大聲
+      riseBurst = ctx.currentTime - lastRise < 0.25 ? riseBurst + 1 : 0;
+      lastRise = ctx.currentTime;
+      if (riseBurst > 1) return;
+      const v = e.cut === false ? 0.6 : 1;
       const k = clamp(1.15 - (HEAVY[e.kind] || 1) * 0.12, 0.6, 1.1) * jit(0.08);
       const t = ctx.currentTime;
       const out = at(e, { wet: 0.5, life: 4 });
-      play('groan', out, { t, gain: 0.75, rate: k, prio: 0.85 });
+      play('groan', out, { t, gain: 0.75 * v, rate: k, prio: 0.85 });
       play('bone2', out, { t: t + 0.2, gain: 0.55, rate: 0.7, prio: 0.8 });
       play('bone1', out, { t: t + 0.48, gain: 0.6, rate: 0.6, prio: 0.8 });
       play('slack', out, { t: t + 0.3, gain: 0.35, rate: 0.8, prio: 0.7 });

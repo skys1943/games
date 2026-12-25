@@ -27,7 +27,7 @@ export class GroundFx {
     this.geo = q;
     this.u = { t: { value: 0 } };
     const mat = new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false,
+      uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
       vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; varying vec2 vP; varying vec4 vB; varying vec4 vC; varying float vT;

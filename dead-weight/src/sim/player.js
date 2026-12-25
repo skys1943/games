@@ -150,7 +150,7 @@ export function updatePlayer(g, cmd, dt) {
     const max = PLAYER.accel * dt * (p.act === 'hurt' ? 0.6 : 1)
     const k = d > max ? max / d : 1
     // 衝刺剛結束時多煞一點，不會滑出去
-    const over = Math.hypot(p.vx, p.vz) > PLAYER.speed * 1.5 ? 3 : 1
+    const over = Math.hypot(p.vx, p.vz) > PLAYER.speed * 1.5 ? 8 : 1
     p.vx += dx * Math.min(1, k * over)
     p.vz += dz * Math.min(1, k * over)
   }
@@ -178,7 +178,8 @@ export function updateStrike(g) {
     return
   }
   if (p.strike.type === 'sweep') {
-    if (m && m.t > m.windup * 0.8) strikeChain(g, p.strike)
+    // 起手時鏈子從背後甩過來也打人：看起來碰到就一定算
+    if (m && (m.t > m.windup * 0.7 || g.chain.speed > 20)) strikeChain(g, p.strike)
     return
   }
   strikeChain(g, p.strike)

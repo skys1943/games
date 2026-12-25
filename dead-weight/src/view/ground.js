@@ -139,7 +139,7 @@ function bakeStamps() {
       px += (Math.cos(a) * l) / n;
       py += (Math.sin(a) * l) / n;
       x.lineTo(px, py);
-      if (depth > 0 && r() < 0.55) {
+      if (depth > 0 && r() < 0.34) {
         const q = [px, py];
         x.stroke();
         crack(px, py, a + (r() < 0.5 ? 1 : -1) * (0.5 + r() * 0.6), l * 0.45, w * 0.55, depth - 1);
@@ -152,8 +152,9 @@ function bakeStamps() {
   };
   x.lineJoin = 'bevel';
   for (let i = 8; i < 12; i++) cell(i, () => {
-    const n = 8 + i % 3;
-    for (let k = 0; k < n; k++) crack(0, 0, (k / n) * 6.28 + r() * 0.5, 62 + r() * 50, 5.5, 2);
+    const n = 6 + i % 3;
+    for (let k = 0; k < n; k++) crack(0, 0, (k / n) * 6.28 + r() * 0.9, 34 + r() * r() * 92, 6.5, 1);
+    for (let k = 0; k < 7; k++) { const a = r() * 6.28, d = 24 + r() * 40; crack(Math.cos(a) * d, Math.sin(a) * d, a + 1.5, 26 + r() * 24, 3, 0); }
     x.beginPath();
     x.arc(0, 0, 13, 0, 7);
     x.fill();

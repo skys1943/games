@@ -61,3 +61,7 @@ createInput(canvas, root) // → {read(g, view) → cmd, mode:'mouse'|'touch'|'p
 createUI(root, api)       // HUD、標題、三選一、暫停、設定、死亡、勝利
 ```
 `window.__dw = {g, view, audio, step(n), start(opts)}` 供測試用。
+
+### 補充（第六班整合時加）
+- audio 另有 `pause(bool)`（音樂變悶、拖行聲停）、`status()`（除錯），並接受 `{type:'click'}`、`{type:'hover'}` 事件
+- sim 的 `burst.kind` 另有 `pot`（火罐）、`guillotine`（斷頭閘）；一般敵人從地裡爬出也會發 `rise`

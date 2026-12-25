@@ -96,13 +96,13 @@ export function strikeChain(g, strike) {
     const body = touchingCorpse(g, e)
     let dmg = 0, dirX = 0, dirZ = 0
     if (body) {
-      const speed = clamp(body.c.speed / 24, 0.6, 1.7)
-      dmg = (yank ? DAMAGE.yank * DAMAGE.yankMul : DAMAGE.sweep) * chainPower(g, body.c) * (yank ? clamp(speed, 0.9, 1.3) : speed)
+      const speed = yank ? clamp(body.c.speed / 24, 0.9, 1.3) : clamp(body.c.speed / 48, 0.65, 1.7)
+      dmg = (yank ? DAMAGE.yank * DAMAGE.yankMul : DAMAGE.sweep) * chainPower(g, body.c) * speed
       const v = body.c.speed || 1
       dirX = body.c.vx / v
       dirZ = body.c.vz / v
     } else if (touchingChain(g, e, redhot ? Infinity : CHAIN.base)) {
-      dmg = DAMAGE.sweep * chainPower(g, null) * DAMAGE.inner * (redhot ? 2.4 : 1) * (yank ? 2 : 1)
+      dmg = DAMAGE.sweep * chainPower(g, null) * DAMAGE.inner * (redhot ? 1.8 : 1) * (yank ? 2 : 1)
       const mid = nodes[4]
       const v = Math.hypot(mid.vx, mid.vz) || 1
       dirX = mid.vx / v
@@ -147,7 +147,7 @@ function touchingCorpse(g, e) {
     const c = g.corpses[i]
     if (c.flying) continue
     const reach = CHAIN.bodyR + e.r + (c.kind === 'butcher' ? 0.8 : 0)
-    if (segDist(e.x, e.z, c.px, c.pz, c.x, c.z).d < reach) return { c, i }
+    if (segDist(e.x, e.z, c.px, c.pz, c.x, c.z).d < reach) return nearestRing(g, e, i)
     if (c.kind === 'spear' && i === last) {
       // 槍尖沿鏈子方向多伸 1.4 公尺；用上一步到這一步的槍尖位置掃掠
       const tx = Math.sin(c.a), tz = Math.cos(c.a)
@@ -158,6 +158,13 @@ function touchingCorpse(g, e) {
     }
   }
   return null
+}
+
+/** 內圈會比尾端早一點掃到人；傷害算在離他最近的那一具頭上 */
+function nearestRing(g, e, i) {
+  const p = g.player, c = g.corpses[i], next = g.corpses[i + 1]
+  const gap = (o) => Math.abs(Math.hypot(o.x - p.x, o.z - p.z) - Math.hypot(e.x - p.x, e.z - p.z))
+  return next && !next.flying && gap(next) < gap(c) ? { c: next, i: i + 1 } : { c, i }
 }
 
 function touchingChain(g, e, limit) {
@@ -232,7 +239,7 @@ function staggerPlayer(g) {
 /** x,z＝攻擊來源，用來判斷是不是從背後來 */
 export function hurtPlayer(g, dmg, by, x, z, { heavy = false } = {}) {
   const p = g.player
-  if (p.inv > 0 || p.hp <= 0 || g.phase === 'dead') return false
+  if (p.inv > 0 || p.hp <= 0 || g.phase === 'dead' || g.phase === 'win') return false
   const behind = Math.abs(wrap(angleOf(x - p.x, z - p.z) - p.a)) > Math.PI / 3
   const guard = behind && g.corpses.find((c) => c.shield)
   if (guard) {

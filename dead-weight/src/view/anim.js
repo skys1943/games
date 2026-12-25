@@ -262,7 +262,7 @@ function poseButcher(st, wind, atk, shiver) {
     weapon(2.3);
     return;
   }
-  if (/chop|vert|split|slam|cleave/.test(m) && (wind || atk)) {
+  if (/chop|slam/.test(m) && (wind || atk)) {
     s(B.CHEST, 0.25 - wind * 0.6 + atk * 0.8, 0, shiver);
     s(B.PELVIS, 0.1 - wind * 0.15 + atk * 0.3, 0, 0);
     s(B.HEAD, -0.1 + wind * 0.2 - atk * 0.3, 0, 0);

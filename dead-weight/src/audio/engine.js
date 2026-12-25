@@ -30,7 +30,8 @@ export function createEngine(ctx, { seed = 1 } = {}) {
     update(g, dt) {
       if (g?.player) sfx.listen(g.player);
       sfx.flush();
-      const still = !g || dt === 0 || paused;
+      // 標題背後的示範世界不出拖行聲與心跳
+      const still = !g || dt === 0 || paused || music.name === 'title';
       if (still) drag.quiet();
       else {
         drag.update(g);

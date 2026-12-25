@@ -112,7 +112,7 @@ vec4 fc = texelFetch(uBones, ivec2(${BONES * 3 + 1}, int(aRow + 0.5)), 0);
 vCol = aCol.rgb * fc.a; vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
 if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
 else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
-else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * 2.4, h * h * 0.6 + max(0.0, h - 0.72) * 1.2, max(0.0, h - 0.8) * 0.6); }
+else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * h * 2.4, h * h * h * 0.42 + max(0.0, h - 0.82) * 1.5, max(0.0, h - 0.86) * 0.9); }
 vEm += fc.rgb * 0.10 * step(0.001, fc.r + fc.g + fc.b);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = (bm * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader
@@ -122,7 +122,7 @@ uniform vec3 uRim; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx;`)
 if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm;')
         .replace('#include <opaque_fragment>', `float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);
-outgoingLight += uRim * fr * (0.15 + 0.85 * clamp(normal.y * 0.7 + 0.3, 0.0, 1.0)) * 0.34;
+outgoingLight += uRim * fr * (0.15 + 0.85 * clamp(normal.y * 0.7 + 0.3, 0.0, 1.0)) * 0.55;
 outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
 #include <opaque_fragment>`);
     };

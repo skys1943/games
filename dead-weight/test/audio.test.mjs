@@ -14,7 +14,7 @@ const EVENTS = [
   { type: 'multi', n: 5, dmg: 200, source: 'yank' }, { type: 'block', id: 1 }, { type: 'shieldBreak', id: 1 },
   { type: 'die', id: 1, kind: 'bone', a: 0, power: 1 }, { type: 'hook', id: 1, kind: 'bone' }, { type: 'swap', id: 1, kind: 'spear' },
   { type: 'crumble', id: 1, kind: 'bone' }, { type: 'burst', kind: 'fire', r: 3 }, { type: 'burst', kind: 'bloat', r: 3 },
-  { type: 'burst', kind: 'bone', r: 2 }, { type: 'cut', index: 1, n: 3 }, { type: 'rise', id: 1, kind: 'bone' },
+  { type: 'burst', kind: 'bone', r: 2 }, { type: 'burst', kind: 'pot', r: 1.7 }, { type: 'burst', kind: 'guillotine', r: 2 }, { type: 'cut', index: 1, n: 3 }, { type: 'rise', id: 1, kind: 'bone' },
   { type: 'hurt', dmg: 12, hp: 50 }, { type: 'saved' }, { type: 'shoot', kind: 'arrow' }, { type: 'shoot', kind: 'pot' },
   { type: 'shoot', kind: 'axe' }, { type: 'warn', kind: 'spear', move: 'thrust' }, { type: 'warn', kind: 'butcher', move: 'chop' },
   { type: 'wave', n: 2, max: 5 }, { type: 'clear', n: 2 }, { type: 'offer' }, { type: 'gear', id: 'barb' },
@@ -125,6 +125,11 @@ async function browser() {
   return null;
 }
 
+function report(list) {
+  if (!process.env.AUDIO_REPORT) return;
+  for (const m of list) console.log((m.type || m.name).padEnd(12), 'peak', m.peak.toFixed(2), 'loud', m.loud.toFixed(1), 'rms', m.rms.toFixed(1), 'cent', Math.round(m.centroid));
+}
+
 test('Chromium 離線渲染：每個音效與每首音樂', { timeout: 240000 }, async (t) => {
   const b = await browser();
   if (!b) return t.skip('這台機器沒有 Chromium');
@@ -146,6 +151,7 @@ test('Chromium 離線渲染：每個音效與每首音樂', { timeout: 240000 },
       for (const e of list) out.push({ type: e.type, ...A.measure(await A.renderEvents([e], 2.5)) });
       return out;
     }, EVENTS);
+    report(fx);
     for (const m of fx) {
       assert.equal(m.bad, 0, m.type);
       assert.equal(m.clipped, 0, m.type);
@@ -180,9 +186,7 @@ test('Chromium 離線渲染：每個音效與每首音樂', { timeout: 240000 },
       for (const [name, o = {}] of plan) out.push({ name, ...A.measure(await A.renderScene(name, 30, o)) });
       return out;
     });
-    if (process.env.AUDIO_REPORT) {
-      for (const m of [...fx, storm, ...songs]) console.log((m.type || m.name || 'storm').padEnd(12), 'peak', m.peak.toFixed(2), 'loud', m.loud.toFixed(1), 'rms', m.rms.toFixed(1), 'cent', Math.round(m.centroid));
-    }
+    report([{ name: 'storm', ...storm }, ...songs]);
     for (const m of songs) {
       assert.equal(m.bad + m.clipped, 0, m.name);
       assert.ok(m.peak < 0.95 && m.loud > -38, `${m.name} ${m.peak} ${m.loud}`);
