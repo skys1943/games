@@ -211,7 +211,7 @@ test('大字用到的字都在筆刷字表裡', async () => {
   const { readFileSync } = await import('node:fs');
   const { RELICS, COMBOS, MOVES, KINDS, ROOMS } = await import('../src/sim/index.js');
   const chars = readFileSync(new URL('../tools/font-chars.txt', import.meta.url), 'utf8');
-  const big = ['奪名者', '開始', '返回', '繼續', '再來一場', '設定', '操作', '暫停', '喪鐘', '喪鐘王', '鐘罩破', '死在手下之下你倒下了', '第一二三波', '燈滅了', '燈還亮著', '棺全破了',
+  const big = ['奪名者', '開始', '返回', '繼續', '再來一場', '設定', '操作', '暫停', '喪鐘', '喪鐘王', '鐘罩破', '死在手下之下你倒下了', '第一二三波', '燈滅了', '燈快滅了', '燈還亮著', '棺全破了',
     ...[RELICS, COMBOS, MOVES, KINDS, ROOMS].flatMap((t) => Object.values(t).map((o) => o.name))];
   const missing = [...new Set(big.join(''))].filter((c) => !chars.includes(c));
   assert.deepEqual(missing, []);

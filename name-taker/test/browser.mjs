@@ -53,7 +53,7 @@ const layout = (page) => page.evaluate(() => {
     const s = getComputedStyle(e);
     return e.getClientRects().length && s.visibility !== 'hidden' && s.opacity !== '0';
   };
-  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .set > span')]
+  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .set > span')]
     .filter((e) => (document.body.dataset.screen === 'play') === !!e.closest('#hud') && seen(e))
     .map((e) => ({ name: e.id || e.dataset.act || e.dataset.do || e.dataset.set || e.className || e.textContent.slice(0, 6) || e.tagName, round: e.matches('.slot') && document.body.dataset.mode === 'touch', r: e.getBoundingClientRect() }))
     .filter((o) => o.r.width && o.r.height);
@@ -207,7 +207,7 @@ async function play(mode, page, context, errors) {
     await press('section.on [data-do=resume]');
   }
 
-  const fontMin = () => page.evaluate(() => [...document.querySelectorAll('#wave *, .slot:not([hidden]) > span, .slot kbd, #life span, #goal b, #goal em, .tag *, #lesson *')]
+  const fontMin = () => page.evaluate(() => [...document.querySelectorAll('#wave *, .slot:not([hidden]) > span, .slot kbd, #life span, #goal b, #goal em, #goal small, .tag *, #lesson *')]
     .filter((e) => e.getClientRects().length && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14)
     .map((e) => `${e.textContent.trim().slice(0, 6)} ${getComputedStyle(e).fontSize}`));
 
@@ -228,9 +228,24 @@ async function play(mode, page, context, errors) {
       if (id === 'hold') {
         await page.evaluate(() => { const { g } = __nt; g.room.goal = 22.4; g.arena.props.find((o) => o.kind === 'lamp').hp *= 0.35; });
         await nextHud();
-        check('守燈：剩餘秒與燈的血', /守住燈\s*23 秒/.test(await page.textContent('#goal')) && await page.evaluate(() => { const w = document.querySelector('#goal .lamp s').style.width; return parseFloat(w) > 30 && parseFloat(w) < 40; }), await page.textContent('#goal'));
+        check('守燈：剩餘秒與燈的血', /守住燈\s*剩 23 秒/.test(await page.textContent('#goal')) && await page.evaluate(() => { const w = document.querySelector('#goal .lamp s').style.width; return parseFloat(w) > 30 && parseFloat(w) < 40; }), await page.textContent('#goal'));
+        check('燈的血條有標示', (await page.textContent('#goal .oil small')) === '燈');
         await tidy('守燈目標條');
         await shot('31-hold');
+        await page.evaluate(() => { const { g } = __nt; g.arena.props.find((o) => o.kind === 'lamp').hp = g.arena.props.find((o) => o.kind === 'lamp').hpMax * 0.25; Object.assign(g.player, { x: 13, z: 9.5 }); __nt.step(90, {}); });
+        await nextHud();
+        await holdShout();
+        check('燈血低於三成會閃並提示', (await page.textContent('#shout strong')) === '燈快滅了' && (await page.textContent('#shout p')) === '回燈前' && await page.evaluate(() => getComputedStyle(document.querySelector('#goal .oil')).animationName) === 'lamp', await page.textContent('#shout'));
+        await noShout();
+        await page.evaluate(() => { const lamp = __nt.g.arena.props.find((o) => o.kind === 'lamp'); lamp.hp = lamp.hpMax; });
+        await nextHud();
+        await page.evaluate(() => { const lamp = __nt.g.arena.props.find((o) => o.kind === 'lamp'); lamp.hp = lamp.hpMax * 0.2; });
+        await nextHud();
+        check('同一間只提示一次', !(await page.locator('#shout.on').count()));
+        const off = await page.evaluate(() => { const lamp = __nt.g.arena.props.find((o) => o.kind === 'lamp'); const at = __nt.view.project(lamp.x, 0.9, lamp.z); const out = at.x < 0 || at.x > innerWidth || at.y < 0 || at.y > innerHeight; return { out, shown: !document.querySelector('#way').hidden, at }; });
+        check('燈在畫面外才指方向', off.out === off.shown && (mode !== 'portrait' || off.out), off);
+        await tidy('指向燈');
+        await shot('38-lamp-way');
         await page.evaluate(() => {
           const { g } = __nt; const lamp = g.arena.props.find((o) => o.kind === 'lamp');
           lamp.hp = 0; lamp.dead = true; g.room.dark = true; g.room.goal = 0;
@@ -313,6 +328,27 @@ async function play(mode, page, context, errors) {
     check('靠近的門展開說明', tr.filter((o) => o.open && o.seen).map((o) => o.name).join() === '守燈' && /燈/.test(await page.textContent('.tag.door.open div')) && await page.locator('.tag.door.open div').isVisible(), tr);
     await tidy('門的說明');
     await shot('35-door-near');
+    // 兩道門從遠走到門口，每一步都看得到自己那塊牌子
+    const lost = await page.evaluate(async () => {
+      const { g } = __nt;
+      const doors = g.doors.map((d) => ({ ...d }));
+      const bad = [];
+      for (const d of doors) for (const dx of [-2, 0, 2]) for (const z of [-7, -8.4, -9.2, -10]) {
+        Object.assign(g.player, { x: d.x + dx, z });
+        for (const o of g.doors) o.near = 0;
+        __nt.step(30, { mx: 0.001 });
+        if (g.phase !== 'door') { g.phase = 'door'; g.next = null; }
+        Object.assign(g.player, { x: d.x + dx, z });
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+        const e = document.querySelector('.tag.open');
+        const r = e?.getBoundingClientRect();
+        const own = { crypt: '棺列', hold: '守燈' }[d.room];
+        if (!r || e.querySelector('h4 b').textContent !== own || getComputedStyle(e).visibility === 'hidden' || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || !e.querySelector('div').getClientRects().length) bad.push([own, dx, z, r && [r.left, r.top, r.right, r.bottom].map(Math.round), e?.style.visibility]);
+      }
+      return bad;
+    });
+    check('走到門口時那道門的牌子一直在畫面內', !lost.length, lost);
+    await shot('39-door-close');
     await page.evaluate(() => { const { g } = __nt; Object.assign(g.player, { x: 5, z: -10 }); for (let i = 0; i < 200 && g.phase !== 'wave'; i++) __nt.step(1, {}); });
     await nextHud();
     check('走進門就換房，牌子收掉', await page.evaluate(() => __nt.g.room.id === 'hold' && __nt.g.wave === 3) && await page.locator('.tag').count() === 0, await page.evaluate(() => [__nt.g.phase, __nt.g.room.id, __nt.g.wave]));
@@ -342,6 +378,21 @@ async function play(mode, page, context, errors) {
     check('五件都陳列、共鳴名稱都在', await page.locator('#worn i').count() === 5 && await page.locator('#worn b').count() === await page.evaluate(() => __nt.g.player.combos.length) && await page.locator('#worn b').count() >= 5, await page.textContent('#worn'));
     await tidy('五件裝備加目標條');
     await shot('40-worn');
+    if (!touch) {
+      const { width, height } = MODES.pc.viewport;
+      for (const [w, h] of [[800, 450], [1024, 600], [700, 500]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await nextHud();
+        await tidy(`視窗縮到 ${w}×${h}`);
+        await shot(`45-small-${w}`);
+      }
+      await page.setViewportSize({ width, height });
+      await nextHud();
+    }
+    if (mode === 'portrait') {
+      const gap = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.slot:not([hidden])')].map((e) => e.getBoundingClientRect().top)) - document.querySelector('#lesson.on').getBoundingClientRect().bottom);
+      check('教學字條貼在招式鈕上緣', gap >= 0 && gap <= 24, gap);
+    }
 
     /* 三件掉落 */
     await enter({ at: 4, relics: ['mask', 'frost', 'boots'] }, "Object.assign(g, { batch: 99, reward: 'any', phase: 'wave' }); Object.assign(g.player, { x: 0, z: 3 })");

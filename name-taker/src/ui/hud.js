@@ -28,7 +28,7 @@ const LESSON = {
   crypt: { mouse: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], touch: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], pad: ['打破石棺', '用斬行或火雨，不破就一直爬出來'] },
 };
 const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
-const BIG = new Set(['combo', 'boss', 'taken', 'dark']);
+const BIG = new Set(['combo', 'boss', 'taken', 'dark', 'warn']);
 const LIVE = new Set(['wave', 'door', 'enter', 'relic', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
 
 export function createHud(root, api) {
@@ -42,6 +42,7 @@ export function createHud(root, api) {
     <button id="pause" aria-label="暫停">${sign('pause')}</button>
     <div id="boss" hidden><h3>${NAIL}<b>喪鐘王</b>${NAIL}</h3><div class="bar"><i><s></s><b></b></i><i><s></s><b></b></i><i><s></s><b></b></i></div><p></p></div>
     <div id="goal" hidden></div>
+    <div id="way" hidden>${roomIcon('hold')}<i></i></div>
     <div id="charge" hidden><i></i></div>
     <div id="elite" hidden><b></b><i><s></s></i></div>
     <div id="tags"></div>
@@ -76,6 +77,8 @@ export function createHud(root, api) {
   const chargeEl = $('#charge');
   let goalWas = null; // 上一格的剩餘秒數或棺數
   let goalMax = 1;
+  let lampWarned = false;
+  const wayEl = $('#way');
   const tags = new Map();
   let shoutQueue = [];
   let shoutLeft = 0;
@@ -88,6 +91,11 @@ export function createHud(root, api) {
     if (BIG.has(cls)) {
       shoutQueue = shoutQueue.filter((o) => BIG.has(o.cls));
       if (!BIG.has(shoutNow)) shoutLeft = 0;
+    }
+    // 燈真的滅了，「快滅了」就不用再說
+    if (cls === 'dark') {
+      shoutQueue = [];
+      shoutLeft = 0;
     }
     shoutQueue.push({ small, big, text, cls, time });
     if (shoutQueue.length > 2) shoutQueue = shoutQueue.slice(-2);
@@ -182,7 +190,10 @@ export function createHud(root, api) {
       if (r?.width) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
     }
     if (api.input.mode === 'touch') out.push({ x: innerWidth - 262, y: innerHeight - 180, w: 262, h: 180 });
-    else out.push({ x: innerWidth / 2 - 225, y: innerHeight - 105, w: 450, h: 105 });
+    else {
+      const r = $('#skills').getBoundingClientRect();
+      out.push({ x: r.left, y: r.top - 10, w: r.width, h: r.height + 10 });
+    }
     const foot = view.project(g.player.x, 0, g.player.z);
     const head = view.project(g.player.x, 2, g.player.z);
     const half = Math.max(16, (foot.y - head.y) * 0.4);
@@ -225,7 +236,8 @@ export function createHud(root, api) {
       tag.el.classList.toggle('up', tag.at.y < 0); // 門還在畫面外：牌子上緣加個箭頭
     });
     // 開著的說明先擺；撞到介面、主角或別的牌子就挪到最近的空位，牌子永遠看得到
-    const placed = holes(g, view);
+    const solid = holes(g, view);
+    const placed = [];
     for (const tag of [...tags.values()].sort((a, b) => b.open - a.open)) {
       const w = tag.el.offsetWidth;
       const h = tag.el.offsetHeight;
@@ -235,7 +247,8 @@ export function createHud(root, api) {
       const x0 = fit(beside ? tag.at.x + (tag.side > 0 ? 34 : -34 - w) : tag.at.x - w / 2, w, innerWidth);
       const y0 = fit(beside ? tag.at.y - h * 0.6 : tag.at.y - h - (tag.open ? 30 : 0), h, innerHeight);
       let best = null;
-      for (let i = -6; i <= 6; i++) for (let j = -12; j <= 12; j++) {
+      // 完全沒有空位時寧可蓋到介面，也要留在畫面內：先放過介面，再放過主角
+      for (const walls of [solid, solid.slice(-1), []]) for (let i = best ? 7 : -6; i <= 6; i++) for (let j = -12; j <= 12; j++) {
         const x = fit(x0 + i * 40, w, innerWidth);
         const y = fit(y0 + j * 22, h, innerHeight);
         const dx = x - x0;
@@ -243,7 +256,7 @@ export function createHud(root, api) {
         // 靠近上次的位置比較便宜，走動時才不會跳來跳去
         const cost = Math.hypot(dx, dy) + Math.hypot(dx - tag.dx, dy - tag.dy) * 0.4;
         if (best && cost >= best.cost) continue;
-        if (placed.some((r) => cross({ x, y, w, h }, r))) continue;
+        if ([...walls, ...placed].some((r) => cross({ x, y, w, h }, r))) continue;
         best = { x, y, dx, dy, cost };
       }
       tag.el.style.visibility = best ? '' : 'hidden';
@@ -264,7 +277,7 @@ export function createHud(root, api) {
     put('goal', kind, () => {
       goalEl.hidden = !kind;
       goalEl.className = kind;
-      if (kind) goalEl.innerHTML = `${roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'hold' ? '<i class="time"><s></s></i><i class="lamp"><s></s></i>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
+      if (kind) goalEl.innerHTML = `${roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
       for (const k of ['goal.b', 'goal.n', 'goal.t', 'goal.hp', 'goal.out', 'goal.c']) last.delete(k);
     });
     if (!kind) {
@@ -278,12 +291,16 @@ export function createHud(root, api) {
     if (kind === 'hold') {
       const left = Math.max(0, room.goal ?? 0);
       const out = !!room.dark || lamp.dead || lamp.hp <= 0;
-      text(out ? '燈滅了，清光他們' : left > 0 ? '守住燈' : '燈還亮著，清光剩下的', !out && left > 0 ? `${Math.ceil(left)} 秒` : '');
+      text(out ? '燈滅了，清光他們' : left > 0 ? '守住燈' : '燈還亮著，清光剩下的', !out && left > 0 ? `剩 ${Math.ceil(left)} 秒` : '');
       goalMax = Math.max(goalMax, left, 1);
       put('goal.t', Math.round((out ? 0 : left / goalMax) * 200) / 2, (v) => { goalEl.querySelector('.time s').style.width = `${v}%`; });
       put('goal.hp', Math.round(Math.max(0, out ? 0 : lamp.hp / (lamp.hpMax || 1)) * 200) / 2, (v) => {
         goalEl.querySelector('.lamp s').style.width = `${v}%`;
-        goalEl.classList.toggle('low', v < 40);
+        goalEl.classList.toggle('low', v < 30);
+        if (v < 30 && !out && left > 0 && !lampWarned) {
+          lampWarned = true;
+          shout('', '燈快滅了', '回燈前', { cls: 'warn', time: 1.8 });
+        }
       });
       put('goal.out', out, (v) => goalEl.classList.toggle('out', v));
       if (goalWas > 0 && left <= 0 && !out) shout('', '燈還亮著', '', { cls: 'low', time: 1.6 });
@@ -300,6 +317,23 @@ export function createHud(root, api) {
       if (goalWas > 0 && !n) shout('', '棺全破了', '', { cls: 'low', time: 1.6 });
       goalWas = n;
     }
+  }
+
+  /** 燈在畫面外：畫面邊緣指方向。 */
+  function way(g, view) {
+    const lamp = g.phase === 'wave' && g.room?.id === 'hold' && g.room.goal > 0 && !g.room.dark ? g.arena.props?.find((o) => o.kind === 'lamp' && !o.dead) : null;
+    const at = lamp && view.project(lamp.x, 0.9, lamp.z);
+    const off = !!at && (at.x < 0 || at.x > innerWidth || at.y < 0 || at.y > innerHeight);
+    put('way', off, (v) => { wayEl.hidden = !v; });
+    if (!off) return;
+    const touch = api.input.mode === 'touch';
+    const tall = innerWidth <= 600;
+    const x = Math.max(44, Math.min(innerWidth - 44, at.x));
+    // 上面有目標條，下面有招式鈕
+    const floor = touch ? innerHeight - (tall ? 250 : x > innerWidth - 290 ? 215 : 80) : innerHeight - 150;
+    const y = Math.max(tall ? 190 : 120, Math.min(floor, at.y));
+    wayEl.style.transform = `translate(${Math.round(x - 24)}px,${Math.round(y - 24)}px)`;
+    wayEl.style.setProperty('--way', `${Math.atan2(at.y - y, at.x - x)}rad`);
   }
 
   /** 吞雷管蓄力：眼睛在主角身上，所以條掛在他頭上。 */
@@ -386,6 +420,7 @@ export function createHud(root, api) {
       if (e.room === 'boss' || !e.room) return; // 頭目有自己的登場大字
       shout(`第${CN[g.wave] ?? g.wave}間${g.room?.elite ? '　菁英' : ''}`, roomOf(e.room).name, '', { cls: 'room', time: 2 });
       goalMax = 1;
+      lampWarned = false;
     },
     lampOut: () => shout('', '燈滅了', '黑暗裡的東西變快了，清光他們', { cls: 'dark', time: 2.6 }),
     heal: (e) => { if (e.n > 0) shout('', '', `回復 ${Math.round(e.n)} 點血`, { cls: 'note', time: 1.8 }); },
@@ -444,6 +479,7 @@ export function createHud(root, api) {
       boss(g, dt);
       elite(g, view);
       goal(g);
+      way(g, view);
       charge(g, view);
       boards(g, view);
       lesson(lessons?.current ?? null, lessons?.done, mode);
@@ -455,7 +491,8 @@ export function createHud(root, api) {
       shoutLeft = moveLeft = 0;
       life.shown = bossGhost = goalMax = 1;
       goalWas = null;
-      goalEl.hidden = chargeEl.hidden = true;
+      lampWarned = false;
+      goalEl.hidden = chargeEl.hidden = wayEl.hidden = true;
       shoutEl.className = '';
       bossMove.className = '';
       for (const tag of tags.values()) tag.el.remove();

@@ -215,7 +215,7 @@ body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 4
   body[data-mode="touch"] #worn { top: calc(var(--t) + 46px); right: var(--r); flex-direction: row; align-items: center; gap: 10px; } body[data-mode="touch"] #worn span { flex: 1; max-width: none; } body[data-mode="touch"] #worn b { font-size: 16px; line-height: 1.1; }
   #boss { width: calc(100% - 56px); top: calc(var(--t) + 88px); } #boss h3 { font-size: 22px; }
   #shout { top: 24%; } #shout.boss strong { font-size: 92px; } #shout.combo strong { font-size: 78px; } #shout.taken { top: 20%; } #shout.taken strong { font-size: 122px; } #shout p { font-size: 17px; }
-  #ui #lesson { display: block; left: 14px; right: 14px; bottom: calc(var(--b) + 236px); transform: none; text-align: center; white-space: normal; font-size: 16px; line-height: 1.7; width: fit-content; margin: 0 auto; } #lesson kbd { margin: 0 6px; }
+  #ui #lesson { display: block; left: 14px; right: 14px; bottom: calc(var(--b) + 172px); transform: none; text-align: center; white-space: normal; font-size: 16px; line-height: 1.7; width: fit-content; margin: 0 auto; } #lesson kbd { margin: 0 6px; }
   body[data-mode="touch"] .slot { --d: 62px; }
   .shade { background: linear-gradient(0deg, rgba(5,8,9,.94), rgba(5,8,9,.72) 42%, transparent 66%, rgba(5,8,9,.4)); }
   #screens section[data-screen="title"].on { place-items: end center; } .title-in { padding: 0 0 14px; width: 100%; } #ui h1 { font-size: 29vw; justify-content: center; } #ui .pitch { font-size: 19px; text-align: center; margin: 4px 0 18px; }
@@ -273,3 +273,23 @@ body[data-mode="touch"] .slot[data-act="bolt"]::after { display: block; }
 @media (max-width: 600px) {
   #goal { top: calc(var(--t) + 88px); width: calc(100% - 56px); } .haul { gap: 7px; } .haul.combos { margin-top: 8px; } .trip { font-size: 15px; } #shout.room strong { font-size: 80px; } #shout.dark strong { font-size: 84px; } .tag.open, .tag.door.open { width: 280px; }
 }
+
+/* 守燈：上條是時間，下條是燈的血 */
+#goal .oil { display: flex; align-items: center; gap: 7px; } #goal .oil small { font-size: 14px; line-height: 1.15; color: #ffc766; } #goal .oil i { flex: 1; margin: 0; } #goal .oil::before { content: none; }
+#goal.low:not(.out) .oil { animation: lamp .4s infinite alternate; } #goal.low .oil small { color: #ff8a70; } @keyframes lamp { to { opacity: .25; } }
+#shout.warn strong { font-size: 60px; color: #ffb39c; text-shadow: 0 0 22px #7a1410, var(--out); }
+#way { position: absolute; left: 0; top: 0; width: 48px; height: 48px; padding: 8px; border-radius: 50%; background: rgba(13,17,18,.88); border: 1px solid #ffb653; } #way i { position: absolute; left: 50%; top: 50%; width: 18px; height: 22px; margin: -11px -9px; background: #ffb653; clip-path: polygon(0 0, 100% 50%, 0 100%); transform: rotate(var(--way)) translateX(36px); }
+body[data-screen="pause"] #way { visibility: hidden; }
+@media (max-height: 480px) { #shout.warn { top: 20%; } #shout.warn strong { font-size: 46px; } }
+@media (max-width: 600px) { #ui #hud[data-phase="take"] #lesson, #ui #hud[data-phase="taking"] #lesson { bottom: calc(var(--b) + 236px); } }
+/* 鍵鼠的窄視窗：血與裝備在左，招式靠右；再窄就上下疊 */
+@media (max-width: 1130px) {
+  body:not([data-mode="touch"]) #skills { left: auto; right: var(--r); transform: none; }
+  body:not([data-mode="touch"]) #lesson { left: auto; right: var(--r); transform: none; max-width: calc(100% - 400px); white-space: normal; display: block; } body:not([data-mode="touch"]) #lesson kbd { margin: 0 5px; }
+}
+@media (max-width: 770px) {
+  body:not([data-mode="touch"]) #life { bottom: calc(var(--b) + 104px); } body:not([data-mode="touch"]) #worn { bottom: calc(var(--b) + 140px); }
+  body:not([data-mode="touch"]) #ui #lesson { bottom: calc(var(--b) + 104px); max-width: calc(100% - 350px); margin: 0; width: auto; left: auto; right: var(--r); }
+}
+@media (min-width: 601px) and (max-width: 770px) { body:not([data-mode="touch"]) #goal { width: calc(100% - 420px); } }
+@media (max-width: 1130px) { body:not([data-mode="touch"]) #worn { flex-direction: column-reverse; align-items: flex-start; gap: 4px; } body:not([data-mode="touch"]) #worn span { flex-flow: row wrap; gap: 0 10px; max-width: 250px; } }
