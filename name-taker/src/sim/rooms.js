@@ -88,7 +88,7 @@ function draw(g, list, weight) {
   let r = rnd(g) * s; for (const o of list) { r -= weight(o); if (r < 0) return o } return list[list.length - 1]
 }
 /** 還沒在這場出現過的；全看過了才回頭拿沒撿的 */
-const owned = (g, r) => { const s = skillOf(r); return (s !== 'toll' && s !== 'edict') || g.player.names.includes(s) } // 改名字的裝備，有那個名才掉
+const owned = (g, r) => { const s = skillOf(r); return (RELICS[r].tomb || 1) <= g.tomb && ((s !== 'toll' && s !== 'edict') || g.player.names.includes(s)) } // 每座墓有自己的裝備，往下走才掉；改名字的裝備，有那個名才掉
 const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.relics.includes(r) && owned(g, r)), fresh = all.filter((r) => !g.shown.includes(r)); return fresh.length ? fresh : all }
 /** last 可以帶最近幾場（同一件可重複），每出現一次權重再減半 */
 /** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */

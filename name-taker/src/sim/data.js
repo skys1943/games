@@ -30,14 +30,14 @@ export const RELICS = {
   leash: { id: 'leash', skill: 'raise', name: '牽魂索', slot: '鎖鏈', desc: '再按一次起屍，亡僕全撲向準心，撞飛敵人。' },
   frost: { id: 'frost', skill: 'roll', name: '霜骨踝', slot: '腳環', desc: '翻滾沿路結霜，踩到會凍住，凍住時挨打更痛。' },
   decoy: { id: 'decoy', skill: 'roll', name: '蛻下的皮', slot: '內襯', desc: '翻滾原地留下假人兩秒，敵人改打它。每五秒一具。' },
-  tongue: { id: 'tongue', skill: 'toll', name: '鐘舌', slot: '墜子', desc: '喪鐘留在原地六秒，任何招打到就再響，最多三次。' },
-  pall: { id: 'pall', skill: 'toll', name: '蒙喪布', slot: '面紗', desc: '敲鐘後罩上鐘罩四秒，擋下一次傷害並震開敵人。' },
-  loop: { id: 'loop', skill: 'edict', name: '圈赦筆', slot: '指套', desc: '字路繞回起點就封口，圈裡一起炸，傷害加倍。' },
-  margin: { id: 'margin', skill: 'edict', name: '眉批', slot: '書籤', desc: '落款的字被敵人踩到就自己炸，不用等。' },
-  nail: { id: 'nail', skill: 'bolt', name: '穿喉釘', slot: '釘囊', desc: '鏈雷釘住第一個目標，下一發一定會經過他。' },
-  moon: { id: 'moon', skill: 'dash', name: '缺月刃', slot: '佩刀', desc: '斬行終點往前甩出一道寬刀氣。' },
-  coal: { id: 'coal', skill: 'rain', name: '火種袋', slot: '腰袋', desc: '燒死的敵人掉火種，踩到就在腳下起火雨。' },
-  bind: { id: 'bind', skill: 'raise', name: '同命線', slot: '手繩', desc: '亡僕綁住最近的敵人，他受的傷，敵人受三倍。' },
+  tongue: { id: 'tongue', tomb: 2, skill: 'toll', name: '鐘舌', slot: '墜子', desc: '喪鐘留在原地六秒，任何招打到就再響，最多三次。' },
+  pall: { id: 'pall', tomb: 2, skill: 'toll', name: '蒙喪布', slot: '面紗', desc: '敲鐘後罩上鐘罩四秒，擋下一次傷害並震開敵人。' },
+  loop: { id: 'loop', tomb: 2, skill: 'edict', name: '圈赦筆', slot: '指套', desc: '字路繞回起點就封口，圈裡一起炸，傷害加倍。' },
+  margin: { id: 'margin', tomb: 2, skill: 'edict', name: '眉批', slot: '書籤', desc: '落款的字被敵人踩到就自己炸，不用等。' },
+  nail: { id: 'nail', tomb: 2, skill: 'bolt', name: '穿喉釘', slot: '釘囊', desc: '鏈雷釘住第一個目標，下一發必經過他，釘子炸開。' },
+  moon: { id: 'moon', tomb: 2, skill: 'dash', name: '缺月刃', slot: '佩刀', desc: '斬行終點往前甩出一道寬刀氣。' },
+  coal: { id: 'coal', tomb: 2, skill: 'rain', name: '火種袋', slot: '腰袋', desc: '燒死的敵人掉火種，踩到就在腳下起火雨。' },
+  bind: { id: 'bind', tomb: 2, skill: 'raise', name: '同命線', slot: '手繩', desc: '亡僕綁住最近的敵人，他受的傷，敵人受三倍。' },
 }
 
 const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })

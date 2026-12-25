@@ -1,6 +1,6 @@
 // 第二批裝備：鐘舌、蒙喪布、圈赦筆、眉批、穿喉釘、缺月刃、火種袋、同命線，以及它們的共鳴
 import { SKILLS, STEP } from './data.js'
-import { isBoss, hyp, dist, angTo, emit, id, has, combo, freeze, segDist, inPoly, damage, multi, alive, dropWarns, inPit, hitProps } from './core.js'
+import { isBoss, hyp, dist, angTo, emit, id, has, combo, freeze, segDist, inPoly, damage, multi, areaHit, alive, dropWarns, inPit, hitProps } from './core.js'
 import { addRain } from './player.js'
 import { FIRE, cutLinks } from './tomb2.js'
 import { chill } from './gear.js'
@@ -10,7 +10,7 @@ export const GEAR2 = {
   pall: { dur: 4, r: 4, push: 15, stun: 0.6 },
   loop: { near: 2, min: 6, area: 4, mul: 2, burn: 4, walls: 8 },
   margin: { step: 0.7, arm: 0.25, ring: 8, ringR: 1.5 },
-  nail: { dur: 1.5, reach: 9 },
+  nail: { dur: 1.5, reach: 9, r: 2.4, dmg: 26 },
   moon: { w: 3.5, len: 8, dur: 0.5, dmg: 22, max: 6 },
   coal: { dur: 9, max: 12, r: 2, burn: 2, near: 0.95, v: 2.8, seek: 6 },
   bind: { r: 6.5, mul: 3, boss: 2 },
@@ -84,6 +84,8 @@ export function nail(g, e) {
   if (!isBoss(e) && e.act !== 'spawn' && e.act !== 'stun') { halt(g, e); e.act = 'hurt'; e.actT = 0; e.actDur = 0.35 }
   emit(g, 'nail', e.x, e.z, { id: e.id }); if (combo(g, 'frost+nail')) chill(g, e, !e.elite && !isBoss(e)) // 冰釘
 }
+/** 下一發雷打中釘子，釘子炸開，波及身邊的人 */
+export function burstNail(g, e) { const N = GEAR2.nail; emit(g, 'nail', e.x, e.z, { id: e.id }); areaHit(g, e.x, e.z, N.r, N.dmg, { source: 'bolt' }) }
 function stepNails(g) {
   for (const e of g.enemies) if (e.nail > 0) { e.nail = Math.max(0, e.nail - STEP); if (!isBoss(e)) { e.x = e.nailX; e.z = e.nailZ; e.kx = e.kz = 0 } }
 }

@@ -33,11 +33,12 @@ test('資料：新的 8 件都在，名字與部位不重複', () => {
   assert.equal(new Set(Object.values(COMBOS).map((c) => c.name)).size, Object.keys(COMBOS).length)
 })
 test('掉落：沒有那個名就不掉改名字的裝備；門的獎賞抽得到新的四件；舊存檔照讀', () => {
-  const seen = (names, k) => { const s = new Set(); for (let seed = 1; seed < 200; seed++) for (const r of pickLoot(createGame({ seed, names }), k)) s.add(r); return s }
+  const seen = (names, k, tomb = 2) => { const s = new Set(); for (let seed = 1; seed < 200; seed++) { const g = createGame({ seed, names }); g.tomb = tomb; for (const r of pickLoot(g, k)) s.add(r) } return s }
   const a = seen([], 'any'), b = seen(['toll'], 'any'), c = seen(NAMES, 'any')
   for (const r of ['tongue', 'pall']) assert.deepEqual([a.has(r), b.has(r), c.has(r)], [false, true, true], r)
   for (const r of ['loop', 'margin']) assert.deepEqual([a.has(r), b.has(r), c.has(r)], [false, false, true], r)
   for (const r of ['nail', 'moon', 'coal', 'bind']) assert.ok(seen([], skillOf(r)).has(r), r)
+  for (const r of seen(NAMES, 'any', 1)) assert.ok(!RELICS[r].tomb, `${r} 只在浸書墓以後掉`)
   const old = normalize({ v: 1, names: ['toll'], seen: { relics: { fork: 2 }, combos: {} }, last: ['fork', 'rod'] }); assert.equal(old.seen.relics.fork, 2); createGame({ seed: 1, names: old.names, last: old.last.flat() })
 })
 
@@ -131,4 +132,9 @@ test('同場六十隻、新裝備全帶、亂放招時每步仍然快', () => {
 test('換房：刀氣、火種、同命線、鐘罩都不帶走', () => {
   const g = room(NEW); damage(g, dummy(g, 'crawler', 6, 6, { hp: 1 }), 9, { source: 'rain' }); g.player.pall = 3; thrall(g, 3, 0); dummy(g, 'shield', 4, 0); go(g, 2); go(g, 24, DASH); assert.ok(g.moons.length && g.coals.length && g.binds.length)
   g.phase = 'enter'; g.phaseT = 0; g.phaseDur = 0.9; g.next = { room: 'pit', reward: null }; go(g, 40); assert.deepEqual([g.moons.length, g.coals.length, g.binds.length, g.player.pall], [0, 0, 0, 0])
+})
+
+test('穿喉釘：下一發打中釘住的人，釘子炸開波及旁邊沒被雷跳到的人', () => {
+  const run = (pin) => { const g = room(['nail']); put(g, -5, 0); const a = dummy(g, 'ghoul', 0, 0), far = dummy(g, 'ghoul', 1.6, 0); g.arena.props = []; if (pin) { a.nail = 1; a.nailX = a.x; a.nailZ = a.z } go(g, 1, zap(0)); return [9999 - a.hp, 9999 - far.hp] }
+  const [a0, b0] = run(false), [a1, b1] = run(true); assert.equal(a1 - a0, 26); assert.ok(b1 >= b0 + 20, `${b0}→${b1}`)
 })

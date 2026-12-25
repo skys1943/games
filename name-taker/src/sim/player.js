@@ -3,7 +3,7 @@ import { SKILLS, RULES, STEP, COMBOS, RELICS } from './data.js'
 import { cast, isSealed, isBoss, LOS, hyp, dist, clamp, angTo, wrap, emit, id, has, combo, freeze, segDist, segCross, inPoly, confine, damage, multi, areaHit, alive, rnd, fighting, steer, hitProps, boltProps } from './core.js'
 import { GEAR, initGear, stepGear, rollStart, rollTrail, castBeam, leaveOrb, afterSlash, castWave, rainEnd, boom, giantSlam, castLeash, stepLeap } from './gear.js'
 import { castEdict, cutLinks, stepHostileRain, blocked, wet, onInk, nearPick } from './tomb2.js'
-import { GEAR2, nail, tollNodes, keepBell, buryBoth } from './gear2.js'
+import { GEAR2, nail, burstNail, tollNodes, keepBell, buryBoth } from './gear2.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
 export function makePlayer(g, names, relics) {
@@ -216,7 +216,7 @@ function castBolt(g) {
   const strike = (from, e) => {
     last = { x: e.x, z: e.z }
     if (e.prop) { thr.add(e.id); hitProps(g, { x: e.x, z: e.z, r: 0.1 }, 'bolt', S.dmg); return true }
-    if (e.kind) { seen.add(e.id); const r = damage(g, e, S.dmg, { source: 'bolt', sx: from.x, sz: from.z, power: 1.2 }); if (r > 0) n++; if (r >= 0 && first) nail(g, e); first = false; return r >= 0 }
+    if (e.kind) { seen.add(e.id); const r = damage(g, e, S.dmg, { source: 'bolt', sx: from.x, sz: from.z, power: 1.2 }); if (r > 0) n++; if (pinned.has(e.id)) burstNail(g, e); if (r >= 0 && first) nail(g, e); first = false; return r >= 0 }
     thr.add(e.id); thrallZap(g, e); return true
   }
   const near = (from, k) => {
