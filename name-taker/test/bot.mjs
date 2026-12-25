@@ -1,7 +1,8 @@
 // 機器人：共用走位（躲預警、保持距離、撿裝備），差別只在用哪些招
-import { createGame, step, drain, SKILLS, COMBOS } from '../src/sim/index.js'
+import { createGame, step, drain, SKILLS, COMBOS, KINDS, isBoss } from '../src/sim/index.js'
 import { steer, inPit } from '../src/sim/core.js'
-import { skillOf } from '../src/sim/rooms.js'
+import { skillOf, pickLoot } from '../src/sim/rooms.js'
+import { wet, blocked } from '../src/sim/tomb2.js'
 
 const hyp = (x, z) => Math.sqrt(x * x + z * z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const segDist = (px, pz, x1, z1, x2, z2) => { const dx = x2 - x1, dz = z2 - z1, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / l)) : 0; return hyp(px - x1 - dx * t, pz - z1 - dz * t) }
@@ -15,6 +16,12 @@ function rng(seed) { let s = seed | 0; return () => { s = (s + 0x6D2B79F5) | 0; 
 const ups = (g) => g.enemies.filter((e) => e.act !== 'kneel')
 const PREF = { bolt: ['fork', 'rod', 'orb', 'beam'], dash: ['hilt', 'echo', 'boots', 'hook'], rain: ['wave', 'crown', 'cloak'], raise: ['mask', 'giant', 'leash', 'rod'], mash: [], mix: [],
   thunder: ['fork', 'rod', 'beam', 'orb', 'frost', 'wave'], fire: ['cloak', 'boots', 'wave', 'crown', 'hilt', 'echo'], thrall: ['mask', 'giant', 'rod', 'leash', 'decoy', 'crown'] }
+/** 直接從後面開始打時，照平常的掉落與喜好給 n 件裝備 */
+export function kit(seed, kind = 'mix', n = 5) {
+  const g = createGame({ seed: seed * 31 + 5 }), r = rng(seed * 101 + 3), own = g.player.relics
+  for (let i = 0; i < n; i++) { g.wave = i + 1; const L = pickLoot(g, null); if (L.length) own.push(pickRelic(kind, own, L, r)) }
+  return [...own]
+}
 /** 門的喜好：打法想要的那一招優先，血少時想補血 */
 const WANT = { thunder: { bolt: 5, raise: 2 }, fire: { rain: 5, dash: 4 }, thrall: { raise: 5, bolt: 2 }, bolt: { bolt: 5 }, dash: { dash: 5 }, rain: { rain: 5 }, raise: { raise: 5 } }
 export const SOLO = ['bolt', 'dash', 'rain', 'raise', 'mash'], STYLES = ['thunder', 'fire', 'thrall']
@@ -57,7 +64,10 @@ function move(g, m, react, keep) {
   if (drop && safe) return walkTo(g, drop, out, 0.5)
   const go = (m.n = (m.n || 0) + 1) % 3 === 0
   let best = 1e9, bx = 0, bz = 0
-  const nearE = go ? E.filter((e) => Math.abs(e.x - p.x) < 6.2 && Math.abs(e.z - p.z) < 6.2).map((e) => { const wind = e.act === 'windup' && e.actT > react && e.kind === 'crawler', K = e.kind; return { x: e.x, z: e.z, wind, big: K === 'bellking', near: e.stun > 0 ? 0 : K === 'crawler' ? 2.6 : K === 'shield' ? 3.2 : 2.8 } }) : null
+  const tide = g.tide && g.tide.t > react, close = (L) => L.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b))
+  // 還沒掃到我的捲軸
+  const wall = g.scrolls.find((s) => s.t > react && (p.x - s.x) * s.dir > -0.3 && (p.x - s.x) * s.dir < 15)
+  const nearE = go ? E.filter((e) => Math.abs(e.x - p.x) < 6.2 && Math.abs(e.z - p.z) < 6.2).map((e) => { const wind = e.act === 'windup' && e.actT > react && KINDS[e.kind].bite, K = e.kind; return { x: e.x, z: e.z, wind, big: isBoss(e), near: e.stun > 0 ? 0 : KINDS[K].bite ? 2.6 : K === 'shield' ? 3.2 : 2.8 } }) : null
   const cost = (x, z, t) => {
     let c = 0
     for (const w of W) { const left = w.dur - w.t; if (inShape(w, x, z, 0.6)) c += left < t + 0.35 ? 60 : 22 }
@@ -73,6 +83,9 @@ function move(g, m, react, keep) {
     for (const q of A.pillars) { const d = hyp(q.x - x, q.z - z); if (d < 1.6) c += 6 }
     for (const q of A.props) if (!q.dead || q.kind === 'lamp') { const d = hyp(q.x - x, q.z - z); if (d < q.r + 0.7) c += 6 }
     if (A.pits.length && inPit(g, x, z, -0.4)) c += 9
+    for (const r of g.rains) if (r.hostile && r.t > react && hyp(r.x - x, r.z - z) < r.r + 0.5) c += 16
+    for (const k of g.inks) if (hyp(k.x - x, k.z - z) < k.r) c += 1.2
+    if (tide) { let q = 99; for (const k of g.tide.pages) q = Math.min(q, hyp(k.x - x, k.z - z) - k.r + 0.3); if (q > 0) c += 8 + q * 6 }
     return c
   }
   let goal = null
@@ -82,11 +95,16 @@ function move(g, m, react, keep) {
   const lamp = A.props.find((q) => q.kind === 'lamp' && !q.dead), cof = coffin(g)
   if (lamp && E.length) { const L = E.filter((e) => hyp(e.x - lamp.x, e.z - lamp.z) < 6); const n = L[0] || lamp, d = hyp(p.x - n.x, p.z - n.z) || 1; goal = { x: n.x + ((p.x - n.x) / d) * 4, z: n.z + ((p.z - n.z) / d) * 4 } }
   if (cof && E.length < 22) { const d = hyp(p.x - cof.x, p.z - cof.z) || 1; goal = { x: cof.x + ((p.x - cof.x) / d) * 3.4, z: cof.z + ((p.z - cof.z) / d) * 3.4 } }
+  let pull = 1
+  if (g.water && g.phase === 'wave' && (g.water.deep || g.water.rising)) goal = close(A.mounds)
+  if (boss && boss.copying > 0.2 && m.brk) { const d = hyp(boss.x - p.x, boss.z - p.z) || 1; goal = { x: boss.x + ((p.x - boss.x) / d) * 3.5, z: boss.z + ((p.z - boss.z) / d) * 3.5 } }
+  if (tide) { goal = close(g.tide.pages); pull = hyp(goal.x - p.x, goal.z - p.z) < 1 ? 1 : 4 }
+  if (wall && Math.abs(p.z - wall.gapZ) > 1.1) { goal = { x: p.x, z: wall.gapZ }; pull = 5 }
   goal = steer(g, p, goal, 0.45)
   for (let i = 0; go && i <= 14; i++) {
     const a = (i / 14) * 6.283, k = i === 14 ? 0 : 1, mx = Math.sin(a) * k, mz = Math.cos(a) * k
     let c = cost(p.x + mx * 1.3, p.z + mz * 1.3, 0.22) + cost(p.x + mx * 2.8, p.z + mz * 2.8, 0.45) * 0.6
-    c += hyp(goal.x - p.x - mx * 1.3, goal.z - p.z - mz * 1.3) * (drop && goal === drop ? 4 : 1) - (mx * (m.lx || 0) + mz * (m.lz || 0)) * 0.7
+    c += hyp(goal.x - p.x - mx * 1.3, goal.z - p.z - mz * 1.3) * (drop && goal === drop ? 4 : pull) - (mx * (m.lx || 0) + mz * (m.lz || 0)) * 0.7
     if (c < best) { best = c; bx = mx; bz = mz }
   }
   if (goal === drop && drop && hyp(drop.x - p.x, drop.z - p.z) < 0.5) bx = bz = 0
@@ -95,9 +113,11 @@ function move(g, m, react, keep) {
   // 走不掉才翻滾
   let danger = false
   for (const w of W) if (w.dur - w.t < 0.17 && inShape(w, p.x, p.z, 0.3)) danger = true
-  for (const e of E) { const d = hyp(e.x - p.x, e.z - p.z); if (e.kind === 'crawler' && e.act === 'windup' && e.actT > Math.max(react, 0.3) && d < 1.7) danger = true; if (e.kind === 'ghoul' && e.act === 'attack' && d < 1.8) danger = true }
+  for (const e of E) { const d = hyp(e.x - p.x, e.z - p.z); if (KINDS[e.kind].bite && e.act === 'windup' && e.actT > Math.max(react, 0.3) && d < 1.7) danger = true; if (e.kind === 'ghoul' && e.act === 'attack' && d < 1.8) danger = true }
   for (const s of g.shots) { const d = hyp(s.x - p.x, s.z - p.z); if (d < 1.3 && (s.vx * (p.x - s.x) + s.vz * (p.z - s.z)) > 0) danger = true }
   for (const r of g.rings) if (r.hostile && !r.done) { const gap = hyp(r.x - p.x, r.z - p.z) - r.r; if (gap > 0 && gap < 1.15) { danger = true; const d = hyp(r.x - p.x, r.z - p.z) || 1; out.mx = (r.x - p.x) / d; out.mz = (r.z - p.z) / d } }
+  if (wall && g.scrolls.some((s) => s === wall && s.t > s.wait) && Math.abs(p.x - wall.x) < 1.1 && Math.abs(p.z - wall.gapZ) > 1.5) { danger = true; out.mx = -wall.dir; out.mz = 0 }
+  if (tide && !g.tide.on && !(danger && W.some((w) => inShape(w, p.x, p.z, 0.3)))) { const q = close(g.tide.pages), d = hyp(q.x - p.x, q.z - p.z); if (d > q.r + (g.tide.dur - 3.5 - g.tide.t) * 5) { danger = true; out.mx = (q.x - p.x) / d; out.mz = (q.z - p.z) / d } } // 走路來不及就滾過去
   if (danger && p.inv < 0.05 && p.cd.roll.n > 0 && m.slip > (m.miss || 0)) out.roll = true
   if (!danger) m.slip = m.r()
   if (boss) out.boss = boss
@@ -121,27 +141,38 @@ const aim = (c, o) => { c.tx = o.x; c.tz = o.z }
 export function makeBot(kind, seed = 1) {
   const r = rng(seed * 7919 + 13), m = { kind, r, slip: 1, miss: 0, think: 0 }
   const solo = SOLO.includes(kind), smart = !solo
-  m.miss = 0.1
+  m.miss = 0.1; m.brk = !solo && kind !== 'mono' && kind !== 'stubborn' // mono 只用鏈雷；stubborn 什麼都會，就是不打斷抄錄
   return (g) => {
     const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }
     const E = ups(g), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null
-    const keep = kind === 'dash' ? 4 : kind === 'raise' ? 7 : boss ? 5 : 4.8
+    const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : boss ? 5 : 4.8
     const mv = move(g, m, 0.22, keep); cmd.mx = mv.mx; cmd.mz = mv.mz; cmd.roll = mv.roll
     if (g.phase === 'take' || g.phase === 'door' || g.phase === 'enter') return cmd
     const cof = coffin(g), cd0 = hyp((cof?.x ?? 99) - p.x, (cof?.z ?? 99) - p.z)
     if (!E.length && cof && !p.dash && !p.roll) { if (p.cd.rain.t <= 0 && cd0 < 8 && kind !== 'dash') { aim(cmd, cof); cmd.rain = true } else if (p.cd.dash.t <= 0 && cd0 < 6) { aim(cmd, cof); cmd.dash = true } return cmd }
     if (m.hold > 0) { m.hold--; const n = E.filter((e) => !(e.dome > 0)).sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; if (n) aim(cmd, n); cmd.bolt = m.hold > 0 && p.cd.bolt.n > 0; return cmd }
     if (!E.length || p.dash || p.roll || ((m.k = (m.k || 0) + 1) & 1 && kind !== 'mash')) return cmd
-    const cd = p.cd, near = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), nd = hyp(near.x - p.x, near.z - p.z)
+    const stay = g.tide && g.tide.t > 0.8 && !(boss && boss.copying > 0.2)
+    const cd = stay ? { ...p.cd, dash: { t: 9, again: 0 }, ...(p.sealed && p.sealed.skill !== 'dash' ? { [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : null) } : p.sealed ? { ...p.cd, [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : p.cd, near = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), nd = hyp(near.x - p.x, near.z - p.z)
     if (kind === 'mash') { aim(cmd, near); const k = ['bolt', 'dash', 'rain', 'raise', 'name'][Math.floor(r() * 5)]; cmd.roll = r() < 0.03; if (r() < 0.12) cmd[k] = true; return cmd }
-    if (kind === 'bolt') { const c = E.filter((e) => !front(e, p) && hyp(e.x - p.x, e.z - p.z) < 12); const t = c.sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; aim(cmd, t || near); if (t && cd.bolt.n > 0) cmd.bolt = true; return cmd }
+    if (kind === 'bolt' || kind === 'mono') { const c = E.filter((e) => !front(e, p) && !blocked(g, p, e) && hyp(e.x - p.x, e.z - p.z) < 12); const t = c.sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; aim(cmd, t || near); if (t && cd.bolt.n > 0) cmd.bolt = true; return cmd }
     if (kind === 'dash') { const l = dashLine(g, E, p); if (cd.dash.again > 0) { cmd.dash = cd.dash.again < 0.9 } else if (l.at && cd.dash.t <= 0 && (l.n > 1 || nd < 5)) { aim(cmd, l.at); cmd.dash = true } return cmd }
     if (kind === 'rain') { const c = cluster(E, 3); if (cd.rain.t <= 0 && c.e) { aim(cmd, { x: c.e.x + (p.x - c.e.x) * 0.25, z: c.e.z + (p.z - c.e.z) * 0.25 }); cmd.rain = true } return cmd }
     if (kind === 'raise') { if (cd.raise.t <= 0 && nd < 9) { aim(cmd, { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }); cmd.raise = true } return cmd }
 
     // ── 會玩的：依場合 ──
     aim(cmd, near)
-    if (cd.name.id && cd.name.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 6).length >= 5 || (boss && (boss.dome > 0 || boss.stun > 0) && hyp(boss.x - p.x, boss.z - p.z) < 6) || (g.phase === 'finale' && nd < 3))) { cmd.name = true; return cmd }
+    if (boss && boss.copying > 0.2 && m.brk) { // 舉筆：斬過去打斷
+      const d = hyp(boss.x - p.x, boss.z - p.z)
+      if (d < 7 && (cd.dash.t <= 0 || cd.dash.again > 0)) { aim(cmd, boss); cmd.dash = true }
+      if (cd.dash.t < 0.8) return cmd
+    }
+    for (const k of ['name', 'name2']) if (cd[k].id === 'edict') {
+      const c = cd[k], hits = (q) => E.filter((e) => hyp(e.x - q.x, e.z - q.z) < 1.9 + e.r).length
+      if (c.again > 0) { if (g.glyphs.length > 5 && g.glyphs.reduce((a, q) => a + (hits(q) ? 1 : 0), 0) >= 4) { cmd[k] = true; return cmd } }
+      else if (c.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 7).length >= 5 || (boss && nd < 6))) { cmd[k] = true; return cmd }
+    }
+    if (cd.name.id === 'toll' && cd.name.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 6).length >= 5 || (boss && (boss.dome > 0 || boss.stun > 0 || g.tomb === 2) && hyp(boss.x - p.x, boss.z - p.z) < 6) || (g.phase === 'finale' && nd < 3))) { cmd.name = true; return cmd }
     if (boss && boss.dome > 0.5) {
       const d = hyp(boss.x - p.x, boss.z - p.z)
       if (boss.actT > 0.45 && d < 7 && (cd.dash.t <= 0 || cd.dash.again > 0)) { aim(cmd, boss); cmd.dash = true; return cmd }
@@ -157,10 +188,17 @@ export function makeBot(kind, seed = 1) {
       if (cd.rain.t <= 0 && cd0 < 9) return act('rain', cof)
     }
     { const bell = g.arena.props.find((q) => q.kind === 'bell' && q.cd <= 0 && hyp(q.x - p.x, q.z - p.z) < 11 && E.filter((e) => !e.stun && hyp(e.x - q.x, e.z - q.z) < 3.5).length >= 4); if (bell && cd.bolt.n > 0) return act('bolt', bell) }
+    if (cd.dash.t <= 0) {
+      const cut = g.links.find((q) => hyp((q.x1 + q.x2) / 2 - p.x, (q.z1 + q.z2) / 2 - p.z) < 5); if (cut) return act('dash', { x: (cut.x1 + cut.x2) / 2, z: (cut.z1 + cut.z2) / 2 })
+      for (const q of g.arena.props) if (q.kind === 'shelf' && !q.dead) { // 書架後面站了三個以上就推倒
+        const dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz); if (d > 5.5 || d < 1.6) continue
+        if (E.filter((e) => segDist(e.x, e.z, q.x, q.z, q.x + (dx / d) * 4, q.z + (dz / d) * 4) < 1.2 + e.r).length >= 3) return act('dash', q)
+      }
+    }
     if (own('leash') && cd.raise.again > 0 && cd.raise.again < 5.6 && c.n >= 3 && hyp(c.e.x - p.x, c.e.z - p.z) < 13) return act('raise', c.e)
-    if (own('beam') && cd.bolt.n === cd.bolt.max && nd < 11 && nd > 2.5 && (boss || E.length >= 6)) { m.hold = 32; return cmd }
+    if (own('beam') && !wet(g, p) && cd.bolt.n === cd.bolt.max && nd < 11 && nd > 2.5 && (boss || E.length >= 6)) { m.hold = 32; return cmd }
     // 打自己的亡僕
-    if (own('rod') && cd.bolt.n > 0) { const t = g.thralls.find((q) => q.act !== 'spawn' && hyp(q.x - p.x, q.z - p.z) < 11 && E.filter((e) => hyp(e.x - q.x, e.z - q.z) < 2.8 + e.r).length >= (kind === 'thrall' ? 1 : 2)); if (t) return act('bolt', t) }
+    if (own('rod') && cd.bolt.n > 0 && !wet(g, p)) { const t = g.thralls.find((q) => q.act !== 'spawn' && hyp(q.x - p.x, q.z - p.z) < 11 && E.filter((e) => hyp(e.x - q.x, e.z - q.z) < 2.8 + e.r).length >= (kind === 'thrall' ? 1 : 2)); if (t) return act('bolt', t) }
     if (cd.rain.t <= 0 && c.n >= (kind === 'fire' ? 2 : 4)) { const q = own('cloak') ? (nd < 4 ? p : null) : c.e; if (q) return act('rain', { x: q.x + (p.x - q.x) * 0.2, z: q.z + (p.z - q.z) * 0.2 }) }
     if (cd.rain.t <= 0 && boss && (boss.act === 'stun' || boss.act === 'windup' || kind === 'fire') && boss.dome <= 0 && hyp(boss.x - p.x, boss.z - p.z) < (own('cloak') ? 3.6 : 11)) return act('rain', boss)
     if (cd.raise.t <= 0 && (close >= (kind === 'thrall' ? 1 : 3) || boss || (kind === 'thrall' && nd < 8))) { const corpse = g.corpses.find((q) => hyp(q.x - p.x, q.z - p.z) < 6); return act('raise', corpse && close < 4 ? corpse : { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }) }
@@ -169,8 +207,8 @@ export function makeBot(kind, seed = 1) {
       const l = dashLine(g, E, p), raining = own('cloak') && own('boots') && g.rains.length
       if (l.at && (!boss || boss.stun > 0 || boss.since < 9) && l.n >= (raining || own('boots') ? 1 : boss ? 0.8 : 1.6)) return act('dash', l.at)
     }
-    if (cd.bolt.n > 0) {
-      const T = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 12 && !front(e, p) && !(e.dome > 0))
+    if (cd.bolt.n > 0 && !wet(g, p)) { // 站在水裡不放雷
+      const T = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 12 && !front(e, p) && !blocked(g, p, e) && !(e.dome > 0))
       const val = (e) => (e.stun > 0 ? 6 : 0) + (e.kind === 'caster' ? 5 : 0) + (e.kind === 'ghoul' ? 2 : 0) + E.filter((o) => o !== e && hyp(o.x - e.x, o.z - e.z) < 4.5).length - hyp(e.x - p.x, e.z - p.z) * 0.3
       T.sort((a, b) => val(b) - val(a))
       // 省著用：留一發給咒祭或暈住的敵人
@@ -182,8 +220,9 @@ export function makeBot(kind, seed = 1) {
 
 const COMBAT = { wave: 1, boss: 1, finale: 1 }
 /** 跑一場，回傳量測 */
-export function run(kind, seed, { names = [], last = [], limit = 600, ...opt } = {}) {
-  const g = createGame({ seed, names, last, ...opt }), bot = makeBot(kind, seed), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0, rooms: [], fall: 0, bell: 0, lampOut: 0, coffin: 0 }
+export function run(kind, seed, { names = [], last = [], limit = 1200, stop = null, ...opt } = {}) {
+  const g = createGame({ seed, names, last, ...opt }), bot = makeBot(kind, seed), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0, rooms: [], fall: 0, bell: 0, lampOut: 0, coffin: 0, king: false, tomb2: null, copyBreak: 0, copied: 0, shock: 0, shelf: 0, split: 0, cut: 0 }
+  // king＝打贏喪鐘王；tomb2＝第二座：{t0 進去的時間, clear 清完到第幾間, bossT 王戰開始, bossLen, kneel}
   let bt = 0
   for (let i = 0; i < limit * 60; i++) {
     step(g, bot(g))
@@ -194,13 +233,19 @@ export function run(kind, seed, { names = [], last = [], limit = 600, ...opt } =
       else if (e.type === 'relic') { R.relic ??= g.t }
       else if (e.type === 'drop') { R.drop ??= g.t }
       else if (e.type === 'wave') R.rooms.push({ id: g.room.id, n: e.n, elite: g.room.elite, t0: g.t, t: null })
-      else if (e.type === 'clear') { R.waves = e.n; R.hp.push(g.player.hp); const q = R.rooms.at(-1); q.t = g.t - q.t0 }
+      else if (e.type === 'tomb') R.tomb2 = { t0: g.t, clear: 5, boss: false, bossLen: null, kneel: false }
+      else if (e.type === 'copyBreak' || e.type === 'copied' || e.type === 'shock') R[e.type]++
+      else if (e.type === 'shelfFall') R.shelf++
+      else if (e.type === 'split') R.split++
+      else if (e.type === 'linkCut') R.cut++
+      else if (e.type === 'clear') { R.waves = e.n; if (R.tomb2) R.tomb2.clear = e.n; R.hp.push(g.player.hp); const q = R.rooms.at(-1); q.t = g.t - q.t0 }
       else if (e.type === 'fall') R.fall++
       else if (e.type === 'bellHit') R.bell++
       else if (e.type === 'lampOut') R.lampOut++
       else if (e.type === 'coffinBreak') R.coffin++
-      else if (e.type === 'boss') { R.boss = g.t; bt = g.t }
-      else if (e.type === 'bossKneel') { R.bossLen = g.t - bt; R.hp.push(g.player.hp) }
+      else if (e.type === 'boss') { bt = g.t; if (g.tomb === 2) R.tomb2.boss = true; else R.boss = g.t }
+      else if (e.type === 'bossKneel') { if (g.tomb === 2) { R.tomb2.bossLen = g.t - bt; R.tomb2.kneel = true } else { R.king = true; R.kingT = g.t; R.bossLen = g.t - bt } R.hp.push(g.player.hp) }
+      else if (e.type === 'hurt' && g.tomb === 2) R.took = (R.took || 0) + e.dmg
       else if (e.type === 'dead') R.by = e.by
       else if (e.type === 'die') R.kills[e.source] = (R.kills[e.source] || 0) + 1
       else if (e.type === 'hit') R.dmg[e.source] = (R.dmg[e.source] || 0) + e.dmg
@@ -208,8 +253,8 @@ export function run(kind, seed, { names = [], last = [], limit = 600, ...opt } =
     }
     if (COMBAT[g.phase] && g.enemies.length) R.combat++
     if (i % 30 === 0 && g.t > 10 && COMBAT[g.phase]) { let s = null, one = true, n = 0; for (let j = log.length - 1; j >= 0 && log[j][0] > g.t - 10; j--) { n++; if (s === null) s = log[j][1]; else if (s !== log[j][1]) { one = false; break } } R.win10++; if (one && n > 0) R.solo10++ }
-    if (g.phase === 'win' || g.phase === 'dead') break
+    if (g.phase === 'win' || g.phase === 'dead' || (stop && stop === g.phase)) break
   }
-  return { ...R, end: g.phase, t: g.t, wave: g.wave, casts, relics: [...g.player.relics], combos: [...g.player.combos], killsN: g.kills, room: R.waves >= 1, win: g.phase === 'win', timeout: g.phase !== 'win' && g.phase !== 'dead' }
+  return { ...R, bossHp: g.boss ? g.boss.hp / g.boss.hpMax : null, end: g.phase, t: g.t, wave: g.wave, casts, relics: [...g.player.relics], combos: [...g.player.combos], killsN: g.kills, room: R.waves >= 1, win: g.phase === 'win', timeout: g.phase !== 'win' && g.phase !== 'dead' }
 }
 export { SKILLS, skillOf }

@@ -10,7 +10,7 @@ const R = Math.random, TAU = Math.PI * 2, rr = (a, b) => a + R() * (b - a), lerp
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 export const ECHO = [0.62, 0.4, 1.7], ICE = [0.55, 1.05, 1.5], HUSK = [0.75, 0.55, 1.1];
-const AIM = { bolt: [0.32, 0.85, 1.55], dash: [0.95, 1.08, 1.35], rain: [2.1, 0.68, 0.13], raise: [0.28, 1.15, 0.38], name: [1.9, 1.02, 0.3] };
+const AIM = { bolt: [0.32, 0.85, 1.55], dash: [0.95, 1.08, 1.35], rain: [2.1, 0.68, 0.13], raise: [0.28, 1.15, 0.38], name: [1.9, 1.02, 0.3], name2: [1.9, 1.02, 0.3] };
 
 const iceGeo = () => mergeGeometries([[0, 0, 0, 1.05, 0.2], [0.26, 0.08, 0.35, 0.72, 0.15], [-0.25, 0.1, -0.32, 0.8, 0.16], [0.08, 0.28, 0.4, 0.55, 0.13], [-0.12, -0.27, -0.3, 0.6, 0.14], [0.3, -0.2, 0.55, 0.42, 0.11], [-0.33, -0.1, -0.6, 0.4, 0.1]].map(([x, z, t, h, r]) => bake(new THREE.CylinderGeometry(0.012, r, h, 5), 'slab', { m: M(x, h * 0.42, z, x * 3, z * 1.6, -t * 0.8) })));
 
@@ -148,22 +148,23 @@ export function createGearFx(X) {
     for (const r of g.rains || []) { const o = rainAt.get(r.id); if (o && !r.follow && Math.hypot(o.x - r.x, o.z - r.z) > 1) { X.explode(r.x, r.z, 2, FIRE, 0.7); for (let i = 0; i < 4; i++) X.fly.push({ set: 'streak', x: o.x, y: 0.3 + i * 0.3, z: o.z, x2: r.x, z2: r.z, c: FIRE, s: 0.22, t: 0, dur: 0.35 }); } rainAt.set(r.id, { x: r.x, z: r.z }); } if (rainAt.size > 30) rainAt.clear();
     // 結霜
     for (const f of g.frosts || []) { const k = sm(0, 0.18, f.t) * sm(0, 0.6, f.dur - f.t); gnd.put(G.FROST, f.x, f.z, f.id, f.r * 1.25, f.r * 1.25, sm(0, 0.35, f.t), 0, ICE[0], ICE[1], ICE[2], k, 0.034, 0, f.id % 9); if (dt > 0 && R() < dt * 3) parts.emit(f.x + rr(-0.9, 0.9), 0.15, f.z + rr(-0.9, 0.9), 0, 0.3, 0, 0.9, 0.5, 1, CELL.SMOKE, 0.2, 0.3, 0.38, 0.25, 0, 0, 0.5); }
-    for (const e of g.enemies || []) if (e.frozen > 0) { const s = (e.scale || 1) * (e.kind === 'bellking' ? 2.1 : e.kind === 'crawler' ? 0.95 : 1.15), k = Math.min(1, e.frozen * 9); ice.put(ix(e), 0, iz(e), 0, e.id * 1.7, 0, s, s * k, s); gnd.put(G.GLOW, ix(e), iz(e), 0, 1.3 * s, 1.3 * s, 0, 0, ICE[0], ICE[1], ICE[2], 0.5); if (dt > 0 && R() < dt * 5) parts.emit(ix(e) + rr(-0.4, 0.4), rr(0.4, 1.5) * s, iz(e) + 0.3, 0, 0.1, 0, 0.3, 0.3, 0.05, CELL.STAR, 2.4, 3.2, 4, 0.9, 1, 0, 0); }
+    for (const e of g.enemies || []) if (e.frozen > 0) { const s = (e.scale || 1) * (e.kind === 'bellking' || e.kind === 'scribe' ? 2.1 : e.kind === 'crawler' ? 0.95 : 1.15), k = Math.min(1, e.frozen * 9); ice.put(ix(e), 0, iz(e), 0, e.id * 1.7, 0, s, s * k, s); gnd.put(G.GLOW, ix(e), iz(e), 0, 1.3 * s, 1.3 * s, 0, 0, ICE[0], ICE[1], ICE[2], 0.5); if (dt > 0 && R() < dt * 5) parts.emit(ix(e) + rr(-0.4, 0.4), rr(0.4, 1.5) * s, iz(e) + 0.3, 0, 0.1, 0, 0.3, 0.3, 0.05, CELL.STAR, 2.4, 3.2, 4, 0.9, 1, 0, 0); }
     // 蛻下的皮：假人腳下的紫圈與剝落的碎屑
     for (const o of g.decoys || []) { const k = clamp(o.t / (o.dur || 2)); gnd.put(G.WARN, o.x, o.z, 0, 0.95, 0.95, 1 - k, 0, HUSK[0], HUSK[1], HUSK[2], 0.7, 0.045); gnd.put(G.GLOW, o.x, o.z, 0, 1.6, 1.6, 0, 0, HUSK[0], HUSK[1], HUSK[2], 0.5); if (dt > 0 && R() < dt * (8 + k * 20)) parts.emit(o.x + rr(-0.35, 0.35), rr(0.3, 1.8), o.z + rr(-0.1, 0.3), rr(-0.4, 0.4), rr(0.2, 0.8), 0.2, 1, 0.13, 0.04, CELL.SHARD, 0.5, 0.42, 0.62, 0.9, 0, 0.6, 0.6, rr(-4, 4)); }
     // 巨屍腳下的光
     for (const th of g.thralls || []) if (th.giant) { const s = th.scale || 1.5, x = ix(th), z = iz(th); gnd.put(G.RUNE, x, z, 0, 0.8 * s, 0.8 * s, 0, 0, GREEN[0], GREEN[1], GREEN[2], 0.8, 0.045, 0, 4); gnd.put(G.GLOW, x, z, 0, 1.5 * s, 1.5 * s, 0, 0, GREEN[0], GREEN[1], GREEN[2], 0.5); if (dt > 0 && R() < dt * 9) parts.emit(x + rr(-0.4, 0.4) * s, rr(0.6, 1.8) * s, z + 0.3, 0, 1, 0, 0.9, 0.12, 0.03, CELL.GLOW, 0.7, 3, 1.1, 1, 1, 0, 0.4); }
 
     // 觸控瞄準
-    const A = opt.aim, c0 = A && AIM[A.skill];
+    const A = opt.aim, edict = A && (A.skill === 'name' || A.skill === 'name2') && p.cd?.[A.skill]?.id === 'edict', c0 = A && (edict ? [0.16, 1.35, 1.0] : AIM[A.skill]);
     if (c0 && !opt.menu) {
       const c = A.cancel ? [0.55, 0.03, 0.03] : c0, a1 = A.cancel ? 0.55 : 1, pul = 0.5 + 0.5 * Math.sin(t * 7);
-      if (A.skill === 'bolt' || A.skill === 'dash') {
+      if (edict) { gnd.put(G.RING, px, pz, 0, 1.2, 1.2, 0, 0.14, c[0], c[1], c[2], a1, 0.06); gnd.put(G.RUNE, px, pz, 0, 1.7, 1.7, 0, 0, c[0], c[1], c[2], a1, 0.061, 0, 2); }
+      else if (A.skill === 'bolt' || A.skill === 'dash') {
         const a = Math.atan2(A.x - px, A.z - pz), s = Math.sin(a), k = Math.cos(a), w = A.skill === 'dash' ? 0.6 : 0.26, L = 6.5;
         gnd.put(G.LINE, px + s * (L / 2 + 0.5), pz + k * (L / 2 + 0.5), a, w, L / 2, (t * 1.6) % 1, 0, c[0], c[1], c[2], 0.85 * a1, 0.06, 0, 1);
         gnd.put(G.CONE, px + s * (L + 1.35), pz + k * (L + 1.35), a + Math.PI, 1.0, 1.0, 1, 0.95, c[0], c[1], c[2], a1, 0.062, 0, 1); gnd.put(G.RING, px, pz, 0, 0.95, 0.95, 0, 0.12, c[0], c[1], c[2], a1, 0.06);
       } else {
-        const me = A.skill === 'name', x = me ? px : A.x, z = me ? pz : A.z, r = me ? 6.5 : A.skill === 'raise' ? 1.6 : 3;
+        const me = A.skill === 'name' || A.skill === 'name2', x = me ? px : A.x, z = me ? pz : A.z, r = me ? 6.5 : A.skill === 'raise' ? 1.6 : 3;
         gnd.put(G.WARN, x, z, 0, r, r, 0, 0, c[0], c[1], c[2], 0.9 * a1, 0.06, 0, 1); gnd.put(G.RING, x, z, 0, r * (0.55 + pul * 0.4), r * (0.55 + pul * 0.4), 0, 0.12, c[0], c[1], c[2], 0.5 * a1, 0.061); gnd.put(G.GLOW, x, z, 0, r, r, 0, 0, c[0], c[1], c[2], (me ? 0.12 : 0.35) * a1); gnd.put(G.RUNE, x, z, 0, r * 0.72, r * 0.72, 0, 0, c[0], c[1], c[2], 0.6 * a1, 0.062, 0, 2);
         if (!me) { const d = Math.hypot(x - px, z - pz); if (d > r + 0.9) { const a = Math.atan2(x - px, z - pz), m = (d - r + 0.8) / 2; gnd.put(G.LINE, px + Math.sin(a) * m, pz + Math.cos(a) * m, a, 0.07, m - 0.8, 1, 0, c[0], c[1], c[2], 0.5 * a1, 0.055, 0, 1); } }
       }

@@ -1,7 +1,8 @@
-// 平衡表：node test/balance.mjs [每種場數=25] [起始種子=1]。項目照 docs/m2.md「驗收」
+// 平衡表：node test/balance.mjs [每種場數=25] [起始種子=1]。項目照 docs/m2.md「驗收」，第二座墓照 docs/m3-contract.md
+// node test/balance.mjs --tomb2 [場數] [種子]：直接從第 6 間開始（五件裝備、喪鐘、滿血），只看第二座
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
-import { run, SOLO, STYLES, pickRelic, pickDoor } from './bot.mjs'
+import { run, kit, SOLO, STYLES, pickRelic, pickDoor } from './bot.mjs'
 import { createGame, COMBOS } from '../src/sim/index.js'
 import { pickLoot, makeDoors } from '../src/sim/rooms.js'
 
@@ -26,26 +27,46 @@ export function fiveRuns(seed, keep = 4) { // keep：存檔記最近幾場
 if (!isMainThread) {
   parentPort.on('message', (j) => { if (!j) process.exit(0); parentPort.postMessage(run(...j)) })
 } else if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
-  const N = +process.argv[2] || 25, S0 = +process.argv[3] || 1, t0 = Date.now(), jobs = [], R = []
-  for (let s = S0; s < S0 + N; s++) for (const k of ['mix', ...STYLES, ...SOLO]) jobs.push([k, s])
+  const only2 = process.argv[2] === '--tomb2', arg = process.argv.slice(only2 ? 3 : 2)
+  const N = +arg[0] || 25, S0 = +arg[1] || 1, t0 = Date.now(), jobs = [], R = [], G = ['mix', ...STYLES]
+  for (let s = S0; s < S0 + N; s++) {
+    for (const k of only2 ? G : [...G, ...SOLO]) jobs.push([k, s, only2 ? { at: 6, relics: kit(s, k), names: ['toll'] } : {}])
+    for (const k of ['mix', 'mono', 'stubborn']) jobs.push([k, s, { at: 'boss2', relics: kit(s, 'mix', 8), names: ['toll'], stop: 'finale' }])
+  }
   const total = jobs.length
-  await Promise.all(Array.from({ length: Math.max(2, availableParallelism()) }, () => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url)); const next = () => w.postMessage(jobs.shift() || null); w.on('message', (m) => { R.push(m); next() }); w.on('error', no); w.on('exit', ok); next() })))
+  await Promise.all(Array.from({ length: Math.max(2, availableParallelism()) }, () => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url)); let j = null; const next = () => w.postMessage((j = jobs.shift() || null)); w.on('message', (m) => { R.push({ ...m, duel: j[2].at === 'boss2' }); next() }); w.on('error', no); w.on('exit', ok); next() })))
   if (R.length !== total) throw new Error(`只跑完 ${R.length}／${total} 場`)
-  const by = (k) => R.filter((r) => r.kind === k), pct = (n, d) => (100 * n) / (d || 1), f = (x, d = 0) => (x == null || Number.isNaN(x) ? '–' : x.toFixed(d))
+  const by = (k) => R.filter((r) => r.kind === k && !r.duel), pct = (n, d) => (100 * n) / (d || 1), f = (x, d = 0) => (x == null || Number.isNaN(x) ? '–' : x.toFixed(d))
   const at = (a, q) => { a = a.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * q))] : null }, med = (a) => at(a, 0.5), p90 = (a) => at(a, 0.9)
   const tally = (a) => { const o = {}; for (const x of a) o[x] = (o[x] || 0) + 1; return Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v}`).join('、') || '–' }
   let bad = 0; const check = (ok, s) => { if (!ok) bad++; console.log(`${ok ? '過　' : '不過'}｜${s}`) }
+  const finish = () => { console.log(`${bad} 項不過；${R.length} 場，${((Date.now() - t0) / 1000).toFixed(1)} 秒`); process.exitCode = bad ? 1 : 0 }
+  function second() {
+    console.log(only2 ? '第二座墓（從第 6 間開始）' : '第二座墓（只算打贏喪鐘王、進得去的場次）'); const won = {}, all = R.filter((r) => !r.duel && G.includes(r.kind) && r.tomb2)
+    for (const k of G) {
+      const a = all.filter((r) => r.kind === k), clear = (n) => f(pct(a.filter((r) => r.tomb2.clear >= n).length, a.length)); won[k] = pct(a.filter((r) => r.win).length, a.length)
+      check(won[k] >= 55 && won[k] <= 85, `${k}：進去 ${a.length} 場，最後贏 ${f(won[k])}%（要 55～85）；清完第 6～8 間 ${[6, 7, 8].map(clear).join('/')}%；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`)
+    }
+    const v = STYLES.map((k) => won[k]); check(Math.max(...v) - Math.min(...v) <= 25, `三種打法差距 ${f(Math.max(...v) - Math.min(...v))} 點（要 25 以內）`)
+    const L = all.map((r) => r.tomb2.bossLen), sum = (k) => all.reduce((x, r) => x + r[k], 0); check(med(L) >= 70 && med(L) <= 110, `抄經王戰 中位 ${f(med(L))} 秒（要 70～110）、九成 ${f(p90(L))}`)
+    const full = med(all.filter((r) => r.win).map((r) => r.t)); if (only2) console.log(`　　｜第二座全長 中位 ${f(full)} 秒`); else check(full >= 510 && full <= 690, `全程 中位 ${f(full / 60, 1)} 分鐘（要 8.5～11.5）`)
+    console.log(`　　｜每間中位 ${[6, 7, 8].map((n) => f(med(all.flatMap((r) => r.rooms.filter((q) => q.n === n).map((q) => q.t))))).join('/')} 秒；各房 ${['flood', 'shelves', 'hold', 'crypt', 'pit'].map((id) => { const q = all.flatMap((r) => r.rooms.filter((o) => o.n > 5 && o.id === id)), c = q.filter((o) => o.t != null); return `${id} ${f(med(c.map((o) => o.t)))} 秒（${q.length} 次、死 ${f(pct(q.length - c.length, q.length))}%）` }).join('、')}`)
+    console.log(`　　｜導電 ${sum('shock')}、書架倒 ${sum('shelf')}、分裂 ${sum('split')}、斷線 ${sum('cut')}、打斷抄錄 ${sum('copyBreak')}、被抄走 ${sum('copied')}；超時 ${all.filter((r) => r.timeout).length}`)
+    const duel = Object.fromEntries(['mix', 'mono', 'stubborn'].map((k) => { const a = R.filter((r) => r.duel && r.kind === k); return [k, { win: pct(a.filter((r) => r.tomb2.kneel).length, a.length), len: med(a.map((r) => r.tomb2.bossLen)), hp: med(a.map((r) => r.bossHp)) }] }))
+    check(duel.mix.win - duel.mono.win >= 25, `直接打抄經王（同樣八件裝備）：會換招會打斷 ${f(duel.mix.win)}%（${f(duel.mix.len)} 秒）、只重複一招 ${f(duel.mono.win)}%（死時王剩 ${f(duel.mono.hp * 100)}%）；什麼都會但不打斷 ${f(duel.stubborn.win)}%`)
+  }
+  if (only2) { second(); finish(); process.exit() }
   console.log('只用一招（走位、翻滾、撿裝備都會）；mash＝五招亂按：清完第三間 2% 以下、通關 1% 以下')
-  for (const k of SOLO) { const a = by(k), p = pct(a.filter((r) => r.room).length, a.length), w = pct(a.filter((r) => r.win).length, a.length); const w3 = pct(a.filter((r) => r.waves >= 3).length, a.length); check(k === 'mash' ? w3 <= 2 && w <= 1 : p <= 2 && w === 0, `${k}：清完第三間 ${f(w3)}%；過第一間 ${f(p)}%、打完整座 ${f(w)}%；最遠第 ${Math.max(...a.map((r) => r.wave))} 間；中位存活 ${f(med(a.map((r) => r.t)))} 秒；超時 ${a.filter((r) => r.timeout).length}；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`) }
+  for (const k of SOLO) { const a = by(k), p = pct(a.filter((r) => r.room).length, a.length), w = pct(a.filter((r) => r.king).length, a.length); const w3 = pct(a.filter((r) => r.waves >= 3).length, a.length); check(k === 'mash' ? w3 <= 2 && w <= 1 : p <= 2 && w === 0, `${k}：清完第三間 ${f(w3)}%；過第一間 ${f(p)}%、打贏喪鐘王 ${f(w)}%；最遠第 ${Math.max(...a.map((r) => r.wave))} 間；中位存活 ${f(med(a.map((r) => r.t)))} 秒；超時 ${a.filter((r) => r.timeout).length}；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`) }
   console.log('會玩的')
-  const rate = {}, G = ['mix', ...STYLES]
+  const rate = {}
   for (const k of G) {
-    const a = by(k); rate[k] = pct(a.filter((r) => r.win).length, a.length)
-    check(rate[k] >= 60 && rate[k] <= 85 && pct(a.filter((r) => r.waves >= 3).length, a.length) >= 90, `${k}：通關 ${f(rate[k])}%；清完第 1～5 間 ${[1, 2, 3, 4, 5].map((n) => f(pct(a.filter((r) => r.waves >= n).length, a.length))).join('/')}%；清完各間的血量 ${[0, 1, 2, 3, 4, 5].map((i) => f(med(a.map((r) => r.hp[i])))).join('/')}；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`)
+    const a = by(k); rate[k] = pct(a.filter((r) => r.king).length, a.length)
+    check(rate[k] >= 60 && rate[k] <= 85 && pct(a.filter((r) => r.waves >= 3).length, a.length) >= 90, `${k}：打贏喪鐘王 ${f(rate[k])}%；清完第 1～5 間 ${[1, 2, 3, 4, 5].map((n) => f(pct(a.filter((r) => r.waves >= n).length, a.length))).join('/')}%；清完各間的血量 ${[0, 1, 2, 3, 4, 5].map((i) => f(med(a.map((r) => r.hp[i])))).join('/')}；死於 ${tally(a.filter((r) => !r.king).map((r) => r.by).filter(Boolean))}`)
   }
   const v = STYLES.map((k) => rate[k]); check(Math.max(...v) - Math.min(...v) <= 25, `三種打法差距 ${f(Math.max(...v) - Math.min(...v))} 點`)
-  const S = R.filter((r) => !SOLO.includes(r.kind)), t = (key) => S.map((r) => r[key]), full = med(S.filter((r) => r.win).map((r) => r.t))
-  check(full >= 300 && full <= 420, `通關全長 中位 ${f(full)} 秒（要 300～420）；超時 ${S.filter((r) => r.timeout).length} ${S.filter((r) => r.timeout).map((r) => [r.kind, r.seed, r.end, r.wave].join(' ')).join('、')}`)
+  const S = R.filter((r) => !SOLO.includes(r.kind) && !r.duel), t = (key) => S.map((r) => r[key]), full = med(S.filter((r) => r.king).map((r) => r.kingT))
+  check(full >= 300 && full <= 420, `打贏喪鐘王 中位 ${f(full)} 秒（要 300～420）；超時 ${S.filter((r) => r.timeout).length} ${S.filter((r) => r.timeout).map((r) => [r.kind, r.seed, r.end, r.wave].join(' ')).join('、')}`)
   for (const k of G) {
     const c = {}; for (const r of by(k)) for (const q in r.casts) c[q] = (c[q] || 0) + r.casts[q]
     const tot = Object.values(c).reduce((a, b) => a + b, 0), top = Math.max(...Object.values(c)), s = by(k).reduce((a, r) => a + r.solo10, 0), w = by(k).reduce((a, r) => a + r.win10, 0)
@@ -55,7 +76,7 @@ if (!isMainThread) {
   check(p90(t('relic')) <= 60, `第一件裝備到手 中位 ${f(med(t('relic')))}、九成 ${f(p90(t('relic')))} 秒內`)
   console.log(`　　｜頭目出現 中位 ${f(med(t('boss')))} 秒；頭目戰 中位 ${f(med(t('bossLen')))}、九成 ${f(p90(t('bossLen')))} 秒`)
   console.log('房型停留（進場到清完，不含撿裝備與走門）')
-  for (const id of ['hall', 'pit', 'bells', 'hold', 'crypt']) { const a = S.flatMap((r) => r.rooms.filter((q) => q.id === id)), c = a.filter((q) => q.t != null).map((q) => q.t); check(med(c) >= 35 && med(c) <= 50, `${id}：中位 ${f(med(c))} 秒、九成 ${f(p90(c))}（要 35～50）；進場 ${a.length} 次、死在這 ${pct(a.length - c.length, a.length).toFixed(0)}%`) }
+  for (const id of ['hall', 'pit', 'bells', 'hold', 'crypt']) { const a = S.flatMap((r) => r.rooms.filter((q) => q.id === id && q.n <= 5)), c = a.filter((q) => q.t != null).map((q) => q.t); check(med(c) >= 35 && med(c) <= 50, `${id}：中位 ${f(med(c))} 秒、九成 ${f(p90(c))}（要 35～50）；進場 ${a.length} 次、死在這 ${pct(a.length - c.length, a.length).toFixed(0)}%`) }
   console.log(`　　｜每間（第 1～5 間）中位 ${[1, 2, 3, 4, 5].map((n) => f(med(S.flatMap((r) => r.rooms.filter((q) => q.n === n).map((q) => q.t))))).join('/')} 秒；掉進谷 ${S.reduce((a, r) => a + r.fall, 0)}、敲鐘 ${S.reduce((a, r) => a + r.bell, 0)}、燈滅 ${S.reduce((a, r) => a + r.lampOut, 0)}、破棺 ${S.reduce((a, r) => a + r.coffin, 0)}`)
   const F = Array.from({ length: 200 }, (_, i) => fiveRuns(S0 + i)), F1 = F.map((_, i) => fiveRuns(S0 + i, 1)), mean = (key) => (100 * F.reduce((a, o) => a + o[key], 0)) / F.length
   console.log('連打五場（200 組，只跑掉落與選門的規則）')
@@ -63,8 +84,7 @@ if (!isMainThread) {
   check(mean('fresh') >= 95, `第五場有新裝備或新共鳴 ${f(mean('fresh'), 1)}%（last 帶最近四場；只帶上一場是 ${f((100 * F1.filter((o) => o.fresh).length) / F1.length, 1)}%）；每場共鳴 平均 ${f(F.flatMap((o) => o.combos).reduce((a, b) => a + b, 0) / F.length / 5, 1)} 個；五場看過 ${f(F.reduce((a, o) => a + o.seen, 0) / F.length, 1)} 件`)
   const dm = {}; for (const r of S) for (const k in r.dmg) dm[k] = (dm[k] || 0) + r.dmg[k]; const dt = Object.values(dm).reduce((a, b) => a + b, 0)
   console.log(`　　｜傷害來源 ${Object.entries(dm).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${f(pct(n, dt))}%`).join('、')}`)
-  const RR = {}; for (const r of S) for (const q of r.relics) { const o = RR[q] || (RR[q] = [0, 0]); o[0]++; o[1] += r.win ? 1 : 0 }
-  console.log(`　　｜有這件時的通關率 ${Object.entries(RR).sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0]).map(([k, [n, w]]) => `${k} ${f(pct(w, n))}%（${n}）`).join('、')}`)
-  console.log(`${bad} 項不過；${R.length} 場，${((Date.now() - t0) / 1000).toFixed(1)} 秒`)
-  process.exitCode = bad ? 1 : 0
+  const RR = {}; for (const r of S) for (const q of r.relics) { const o = RR[q] || (RR[q] = [0, 0]); o[0]++; o[1] += r.king ? 1 : 0 }
+  console.log(`　　｜有這件時打贏喪鐘王 ${Object.entries(RR).sort((a, b) => b[1][1] / b[1][0] - a[1][1] / a[1][0]).map(([k, [n, w]]) => `${k} ${f(pct(w, n))}%（${n}）`).join('、')}`)
+  second(); finish()
 }

@@ -24,7 +24,7 @@ function usable(g, e, m) {
 function pick(g, e) {
   while (e.q.length) { const m = e.q.shift(); if (usable(g, e, m)) return m }
   const d = dist(e, g.player)
-  const W = { quill: d < 8 ? 3 : 1, inscribe: 2, copy: e.since > 11 ? 5 : 0, mine: 2.6, scrolls: 1.7, tide: 1.7, erase: e.sinceSeal > 20 ? 3 : 0 }
+  const W = { quill: d < 8 ? 3 : 1, inscribe: 2, copy: e.since > 11 ? 5 : 0, mine: 5, scrolls: 1.7, tide: 1.7, erase: e.sinceSeal > 20 ? 3 : 0 }
   let s = 0; for (const k in W) { if (k === e.last || !usable(g, e, k)) W[k] = 0; s += W[k] }
   let r = rnd(g) * s; for (const k in W) { r -= W[k]; if (r < 0) return k } return 'quill'
 }
@@ -107,7 +107,7 @@ function startMine(g, e, tempo) {
     e.lines = []; setAct(e, 'windup', Math.max(0.75, 0.95 * tempo))
     for (const k of [-1, 0, 1]) {
       let x = e.x, z = e.z; const pts = [{ x, z, y: 2.4 }], base = e.a + k * 0.55, bend = rnd(g) < 0.5 ? -0.4 : 0.4
-      for (let i = 0; i < 3; i++) { const a = base + (i % 2 ? -bend : bend), len = 4.8; e.ws.push(line(g, e, x, z, a, len, 1.2)); x += Math.sin(a) * len; z += Math.cos(a) * len; pts.push({ x, z, y: 1 }) }
+      for (let i = 0; i < 3; i++) { const a = base + (!i ? 0 : i % 2 ? bend : -bend), len = 4.8; e.ws.push(line(g, e, x, z, a, len, 1.5)); x += Math.sin(a) * len; z += Math.cos(a) * len; pts.push({ x, z, y: 1 }) }
       e.lines.push(pts)
     }
   } else setAct(e, 'windup', 0.9 * tempo)
@@ -120,14 +120,14 @@ function land(g, e, tempo) {
   const m = e.move, M = MOVES[m]; setAct(e, 'attack', 0.3)
   if (m === 'quill') { hitAll(g, e, M.dmg, 'quill'); emit(g, 'land', e.x, e.z, { move: m, r: M.len }) }
   else if (m === 'inscribe') { e.writeT = M.dur; e.wx = null; e.wn = 0; e.actDur = 0.15 }
-  else if (m === 'copy') { const s = e.copyOf; e.copied = s; e.copying = 0; e.copyOf = null; emit(g, 'copied', e.x, e.z, { skill: s }); begin(g, e, 'mine', tempo) }
+  else if (m === 'copy') { const s = e.copyOf; e.copied = s; e.copying = 0; e.copyOf = null; emit(g, 'copied', e.x, e.z, { skill: s }); e.q.unshift('mine'); begin(g, e, 'mine', tempo) }
   else if (m === 'erase') {
     const s = mostUsed(g, e.copied || 'bolt'), p = g.player; p.sealed = { skill: s, t: 0, dur: M.dur, hp0: e.hp, need: e.hpMax * M.need }
     e.seal = 1; e.sinceSeal = 0; emit(g, 'erase', p.x, p.z, { skill: s })
   } else if (m === 'mine') {
     const s = e.copied
     if (s === 'bolt') { hitAll(g, e, M.dmg, 'mine'); for (const pts of e.lines) emit(g, 'bolt', e.x, e.z, { pts, source: 'scribe' }) }
-    else if (s === 'dash') { hitAll(g, e, 24, 'mine'); e.hops++; e.rush = 12; e.actDur = 0.28; emit(g, 'land', e.x, e.z, { move: m, r: 1.2 }) }
+    else if (s === 'dash') { hitAll(g, e, M.dmg, 'mine'); e.hops++; e.rush = 12; e.actDur = 0.28; emit(g, 'land', e.x, e.z, { move: m, r: 1.2 }) }
     else if (s === 'raise') { const n = g.enemies.length > 12 ? 3 : 6; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; spawn(g, 'inkling', e.x + Math.sin(a) * 3, e.z + Math.cos(a) * 3) } emit(g, 'land', e.x, e.z, { move: m, r: 3 }) }
     else if (s === 'name' || s === 'name2') { e.ringN = 0; ring(g, e); e.actDur = 0.62 * 2 * tempo + 0.25 }
   }

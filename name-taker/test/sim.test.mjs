@@ -24,7 +24,7 @@ const ready = (g, x, z) => { const t = addThrall(g, x, z); t.act = 'idle'; t.coo
 function bossRoom(o) { const g = createGame({ seed: 3, at: 'boss', ...o }); until(g, (q) => q.phase === 'boss'); return g }
 function play(kind, seed, opt = {}, tick) {
   const g = createGame({ seed, ...opt }), bot = makeBot(kind, seed), ev = [], phases = []
-  for (let i = 0; i < 700 * 60 && g.phase !== 'win' && g.phase !== 'dead'; i++) { if (phases.at(-1) !== g.phase) phases.push(g.phase); step(g, bot(g)); tick?.(g); ev.push(...drain(g)) }
+  for (let i = 0; i < 1200 * 60 && g.phase !== 'win' && g.phase !== 'dead'; i++) { if (phases.at(-1) !== g.phase) phases.push(g.phase); step(g, bot(g)); tick?.(g); ev.push(...drain(g)) }
   phases.push(g.phase); return { g, ev, phases }
 }
 const LEFT = -Math.PI / 2, UP = Math.PI
@@ -34,19 +34,19 @@ test('同種子同輸入，整場一模一樣；不同種子不一樣', () => {
   assert.equal(sig(4), sig(4)); assert.notEqual(sig(4), sig(5))
 })
 
-test('整局流程：五間、每間選一件再選門、頭目、跪、撕名、屍潮、結算', () => {
+test('整局流程：五間、喪鐘王、屍潮、走進第二座，再三間、抄經王、屍潮、結算', () => {
   let won = null
-  for (let s = 1; s <= 8 && !won; s++) { const r = play('mix', s); if (r.g.phase === 'win') won = r }
-  assert.ok(won, '八場至少要贏一場')
+  for (let s = 1; s <= 12 && !won; s++) { const r = play('mix', s); if (r.g.phase === 'win') won = r }
+  assert.ok(won, '十二場至少要贏一場')
   const { g, ev, phases } = won
-  assert.deepEqual(phases, [...Array(5).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', 'win'])
-  assert.deepEqual(of(ev, 'wave').map((e) => e.n), [1, 2, 3, 4, 5]); assert.deepEqual(of(ev, 'clear').map((e) => e.n), [1, 2, 3, 4, 5])
-  const drops = of(ev, 'drop').map((e) => e.relic); assert.ok(drops.length >= 6); assert.equal(new Set(drops).size, drops.length, '掉過的不重複')
-  assert.equal(g.player.relics.length, 5); assert.equal(of(ev, 'doors').length, 5); assert.equal(of(ev, 'enter').at(-1).room, 'boss')
+  assert.deepEqual(phases, [...Array(5).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', 'door', 'enter', ...Array(3).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', 'win'])
+  assert.deepEqual(of(ev, 'wave').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8]); assert.deepEqual(of(ev, 'clear').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8])
+  const first = ev.slice(0, ev.findIndex((e) => e.type === 'boss')), drops = of(first, 'drop').map((e) => e.relic); assert.ok(drops.length >= 6); assert.equal(new Set(drops).size, drops.length, '掉過的不重複')
+  assert.equal(g.player.relics.length, 8); assert.equal(new Set(g.player.relics).size, 8); assert.equal(of(ev, 'doors').length, 9); assert.equal(of(first, 'enter').at(-1).room, 'boss'); assert.equal(of(ev, 'enter').at(-1).room, 'boss2')
   const seq = ev.map((e) => e.type).filter((t) => ['boss', 'bossKneel', 'take', 'taken', 'finale', 'win'].includes(t))
-  assert.deepEqual(seq, ['boss', 'bossKneel', 'take', 'taken', 'finale', 'win'])
-  assert.deepEqual(of(ev, 'bossPhase').map((e) => e.n), [2, 3])
-  assert.equal(g.player.cd.name.id, 'toll'); assert.ok(g.player.names.includes('toll'))
+  assert.deepEqual(seq, ['boss', 'bossKneel', 'take', 'taken', 'finale', 'boss', 'bossKneel', 'take', 'taken', 'finale', 'win'])
+  assert.deepEqual(of(ev, 'bossPhase').map((e) => e.n), [2, 3, 2, 3])
+  assert.equal(g.player.cd.name.id, 'toll'); assert.equal(g.player.cd.name2.id, 'edict'); assert.deepEqual(g.player.names, ['toll', 'edict'])
 })
 
 test('裝備二選一：走過去站著撿、按 use 撿，另一件消失', () => {
@@ -79,11 +79,12 @@ test('撕名演出中亂按的鍵，不會留到屍潮才放出來', () => {
   assert.equal(of(go(g, 20), 'cast').length, 0)
 })
 
-test('屍潮：喪鐘清得掉、不會死人、清完就贏', () => {
+test('屍潮：喪鐘清得掉、不會死人；第一座清完開門，第二座清完就贏', () => {
+  { const q = createGame({ seed: 2, at: 'finale2' }); q.player.hp = 3; const v = until(q, (k) => k.phase === 'win', (k) => ({ tx: k.enemies[0]?.x, tz: k.enemies[0]?.z, name: k.enemies.length > 8, name2: k.enemies.length > 4, bolt: true, dash: true, rain: true }), 60 * 60); assert.equal(of(v, 'dead').length, 0); assert.equal(of(v, 'win').length, 1) }
   const g = createGame({ seed: 2, at: 'finale' }); g.player.hp = 3
-  const ev = until(g, (q) => q.phase === 'win', (q) => ({ tx: q.enemies[0]?.x, tz: q.enemies[0]?.z, name: q.enemies.length > 8, bolt: true, dash: true, rain: true }), 60 * 60)
+  const ev = until(g, (q) => q.phase === 'door', (q) => ({ tx: q.enemies[0]?.x, tz: q.enemies[0]?.z, name: q.enemies.length > 8, bolt: true, dash: true, rain: true }), 60 * 60)
   assert.ok(of(ev, 'die').filter((e) => e.source === 'toll').length >= RULES.finaleN * 0.4)
-  assert.equal(of(ev, 'spawn').length, RULES.finaleN); assert.equal(of(ev, 'dead').length, 0)
+  assert.equal(of(ev, 'spawn').length, RULES.finaleN); assert.equal(of(ev, 'dead').length + of(ev, 'win').length, 0)
   const g2 = createGame({ seed: 2, at: 'finale' }); go(g2, 60 * 25); assert.equal(g2.phase, 'finale'); assert.ok(g2.player.hp >= 1, '站著不動也只剩一口氣')
 })
 
@@ -271,8 +272,8 @@ const EVENTS = {
   wave: 'n max', clear: 'n', drop: 'relic', relic: 'id', combo: 'id', boss: '', bossMove: 'move', bossPhase: 'n', domeBreak: '', domeBurst: '', bossKneel: '', take: 'id', taken: 'id', finale: '', win: '', dead: 'by',
   room: 'room', doors: '', enter: 'room', clear: 'n', bellHit: 'id', coffinHit: 'id', coffinBreak: 'id', lampHit: 'hp', lampOut: '', fall: 'id kind', heal: 'n',
 }
-/** 新裝備的事件與物件在 gear.test.mjs 驗，這裡只要求出現時不算錯 */
-const GEAR_EVENTS = new Set('freeze shatter orb beam echoDash hook wave2 implode giantSlam leash decoy decoyEnd'.split(' '))
+/** 新裝備的事件與物件在 gear.test.mjs 驗、第二座墓的在 tomb2.test.mjs 驗，這裡只要求出現時不算錯 */
+const GEAR_EVENTS = new Set('freeze shatter orb beam echoDash hook wave2 implode giantSlam leash decoy decoyEnd tomb water shock shelfFall split inkBurn link linkCut copied copyBreak mine scrolls tide erase unseal glyph glyphBoom edictEnd'.split(' '))
 test('契約：g 的欄位、每一種物件與事件都真的出現而且欄位齊全', () => {
   const seenO = new Set(), seenE = new Set(), ACTS = new Set(['idle', 'run', 'bolt', 'dash', 'rain', 'raise', 'name', 'roll', 'hurt', 'take', 'dead']), EACT = new Set(['spawn', 'walk', 'idle', 'windup', 'attack', 'recover', 'hurt', 'stun', 'kneel'])
   const G = 't freeze phase phaseT phaseDur wave waveMax kills combo comboT arena player boss'.split(' '), P = 'x z px pz a hp hpMax act actT actDur inv tx tz vx vz relics combos cd'.split(' ')
@@ -282,13 +283,13 @@ test('契約：g 的欄位、每一種物件與事件都真的出現而且欄位
     for (const k in FIELDS) for (const o of g[k]) { if (seenO.has(k) && k !== 'enemies') continue; seenO.add(k); for (const f of FIELDS[k].split(' ')) assert.notEqual(o[f], undefined, `${k}.${f}`); if (k === 'enemies') { assert.ok(EACT.has(o.act), o.act); assert.ok(Number.isFinite(o.x + o.z + o.a + o.hp)) } }
     for (const e of ev) { if (GEAR_EVENTS.has(e.type)) continue; assert.ok(e.type in EVENTS, `契約沒有的事件 ${e.type}`); seenE.add(e.type); for (const f of ['x', 'z', ...EVENTS[e.type].split(' ')]) if (f) assert.notEqual(e[f], undefined, `${e.type}.${f}`) }
   }
-  const drive = (o, bot, max = 700 * 60) => { const g = createGame(o); for (let i = 0; i < max && g.phase !== 'win' && g.phase !== 'dead'; i++) { step(g, bot(g)); watch(g, drain(g)) } return g }
+  const drive = (o, bot, max = 1200 * 60) => { const g = createGame(o); for (let i = 0; i < max && g.phase !== 'win' && g.phase !== 'dead'; i++) { step(g, bot(g)); watch(g, drain(g)) } return g }
   const g = createGame({}); for (const k of ['bolt', 'roll']) for (const f of ['n', 'max', 't', 'dur']) assert.ok(f in g.player.cd[k])
   for (const k of ['dash', 'rain', 'raise', 'name']) for (const f of ['t', 'dur']) assert.ok(f in g.player.cd[k]); assert.ok('again' in g.player.cd.dash); assert.equal(g.player.cd.name.id, null)
   assert.deepEqual([g.arena.hw, g.arena.hh], [15, 11])
   for (const [k, s, r] of [['mix', 1, []], ['fire', 2, ['cloak', 'boots', 'hilt']], ['thrall', 3, ['mask', 'rod', 'fork']], ['mash', 4, []]]) drive({ seed: s, relics: r }, makeBot(k, s))
   drive({ seed: 1, at: 'boss' }, () => ({})); { const h = faceMove('dome', 9); h.player.hp = 100; for (let i = 0; i < 300; i++) { h.boss.gap = 9; step(h, {}); watch(h, drain(h)) } }
-  for (let s = 1; s <= 8 && !seenE.has('win'); s++) drive({ seed: s }, makeBot('mix', s))
+  for (let s = 1; s <= 12 && !seenE.has('win'); s++) drive({ seed: s }, makeBot('mix', s))
   for (const id of ['pit', 'bells', 'hold', 'crypt']) drive({ seed: 6, at: 2, room: id }, makeBot('mix', 6), 60 * 60); drive({ seed: 6, at: 2, room: 'hold' }, () => ({}), 40 * 60)
   { const h = createGame({ seed: 1 }); h.reward = 'heal'; h.player.hp = 20; h.batch = 99; h.batchIn = 0; h.queue = []; for (let i = 0; i < 5; i++) { step(h, {}); watch(h, drain(h)) } }
   { const h = createGame({ seed: 6, at: 2, room: 'hold' }); h.arena.props[0].hp = 5; for (let i = 0; i < 900 && !seenE.has('lampOut'); i++) { h.player.x = 13; h.player.z = 9; h.player.inv = 1; step(h, {}); watch(h, drain(h)) } }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rng } from './stage-mats.js';
 import { M, chamfer, rock, bellGeo, chain } from './stage-build.js';
+import { LOOK2 } from './stage-tomb2.js';
 
 const L = (o) => ({ moon: [0x9cc4ee, 1.45], hemi: [0x7f9fc4, 0.95], hearth: [0xffa052, 1], back: [0x9fd0ff, 1.2], fire: 0xff8d38, fireK: 1, flame: [1.9, 0.72, 0.18], mist: [0.10, 0.16, 0.22], mistK: 1, floor: 0xb4c6d8, gain: 0.36, mark: 1, wall: 0xa4b8cc, ...o });
 export const LOOK = {
@@ -17,7 +18,7 @@ export const LOOK = {
   crypt: L({ moon: [0xb8cbdc, 1.0], hemi: [0x76848f, 0.8], hearth: [0x9fb4b4, 0.28], back: [0xbfe0d8, 1.1], fire: 0x6cffa0, fireK: 0.2, flame: [0.42, 1.75, 0.62], mist: [0.09, 0.13, 0.13], mistK: 1.3, floor: 0xb4bfca, gain: 0.33, mark: 0, wall: 0xa2acb4 }),
 };
 export const REWARD_COLOR = { bolt: [0.32, 0.85, 1.6], dash: [1.0, 1.1, 1.4], rain: [2.0, 0.6, 0.12], raise: [0.28, 1.3, 0.42], roll: [0.85, 0.5, 1.7], heal: [1.7, 0.12, 0.2], any: [1.9, 1.05, 0.32], boss: [1.7, 0.3, 0.1] };
-export const roomId = (g) => { const k = g.room?.id; return LOOK[k] ? k : 'hall'; };
+export const roomId = (g) => { const k = g.room?.id, T = g.tomb === 2 ? LOOK2 : LOOK; return T[k] ? k : g.tomb === 2 && /^boss/.test(k || g.phase || '') ? 'boss2' : 'hall'; };
 
 const cyl = (a, b, h, s = 12) => new THREE.CylinderGeometry(a, b, h, s);
 // 谷邊到牆：把貼牆那側多挖到牆腳
@@ -68,7 +69,7 @@ export function dress(room, arena, b, s, flames, { candles, rubble }) {
 
 // 北牆的兩個門洞（固定不動的石框）；鐵柵與光在 fx-rooms.js
 export const DOOR_X = 5, DOOR_Z = -11.35;
-export function portals(b, s) {
+export function portals(b, bells = true) {
   for (const sd of [-1, 1]) {
     const x = sd * DOOR_X, r = rng(80 + sd), shape = new THREE.Shape([[-1.85, 0], [1.85, 0], [1.85, 3.9], [1.2, 4.25], [0, 4.5], [-1.2, 4.25], [-1.85, 3.9]].map((p) => new THREE.Vector2(...p)));
     const h = new THREE.Path(); h.moveTo(-1.2, 0.01); h.lineTo(-1.2, 2.1); h.absarc(0, 2.1, 1.2, Math.PI, 0, true); h.lineTo(1.2, 0.01); h.lineTo(-1.2, 0.01); shape.holes.push(h);
@@ -76,7 +77,7 @@ export function portals(b, s) {
     for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8, k = i === 4 ? 1.35 : 1; b.add('slab', chamfer(0.42 * k, 0.5, 0.36 * k, 0.05), M(x + Math.cos(a) * 1.4, 2.1 + Math.sin(a) * 1.4, DOOR_Z + 0.03, 0, 0, a), { tint: 1.0 + r() * 0.4 }); }
     for (const e of [-1, 1]) for (let y = 0; y < 2; ) { const q = Math.min(2.05 - y, 0.4 + r() * 0.25); b.add('slab', chamfer(0.5 + r() * 0.1, q - 0.02, 0.44, 0.05), M(x + e * 1.42, y + q / 2, DOOR_Z + 0.03), { tint: 0.95 + r() * 0.4 }); y += q; }
     b.add('slab', chamfer(3, 0.14, 0.9, 0.04), M(x, 0.03, DOOR_Z + 0.35), { tint: 1.1 });
-    b.add('bronze', bellGeo(16), M(x, 3.72, DOOR_Z + 0.16, 0, 0, 0, [0.42, 0.42, 0.25]), { tint: 1.5, uv: 3 });
+    if (bells) b.add('bronze', bellGeo(16), M(x, 3.72, DOOR_Z + 0.16, 0, 0, 0, [0.42, 0.42, 0.25]), { tint: 1.5, uv: 3 });
   }
 }
 export function grateGeos() {

@@ -530,7 +530,7 @@ def scribe():
 def inkling():
     b, rig = husk(.22, .0, 0, (.050, .062, .066), height=1.36, curl=18, ribs=.006); P = rig.pos; hi = b
     for s in 'LR': stretch(b, rig, 'farm' + s, 1.22, .85); h = b.W['hand' + s][:, None]; b.V += h * (b.V - P['hand' + s]) * .35
-    b.L[:] = SMOOTH; b.color((.050, .066, .072)); mottle(b, .5, 9, 6, (.09, .14, .14)); V = b.V; run = np.sin(V[:, 0] * 70 + V[:, 2] * 50) * .5 + .5; V[:, 1] -= .012 * run * (b.W['chest'] + b.W['spine']); hd = b.W['head'][:, None]; b.V += hd * (b.V - P['head']) * .10; parts = [decimate(b, 1250)]; rn = np.random.default_rng(3)
+    b.L[:] = LEATHER; b.color((.085, .115, .120)); mottle(b, .5, 9, 6, (.15, .22, .21)); V = b.V; run = np.sin(V[:, 0] * 70 + V[:, 2] * 50) * .5 + .5; V[:, 1] -= .012 * run * (b.W['chest'] + b.W['spine']); hd = b.W['head'][:, None]; b.V += hd * (b.V - P['head']) * .10; parts = [decimate(b, 1250)]; rn = np.random.default_rng(3)
     top = b.V[:, 1].max(); fz = b.V[b.W['head'] > .5][:, 2].max()
     def drip(p, L, r, bone): p = np.asarray(p, float); return tube([p + [0, .02, 0], p, p + [0, -L * .5, 0], p + [0, -L * .82, 0], p + [0, -L, 0]], [r * .6, r, r * .38, r * .62, .001], 5, False, layer=SMOOTH, color=(.045, .07, .075)).rigid(bone)
     for s in 'LR':

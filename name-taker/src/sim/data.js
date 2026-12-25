@@ -65,7 +65,7 @@ export const KINDS = {
   inkling: { id: 'inkling', name: '墨童', desc: '死後留下一灘墨，別的墨童踩到就多一隻。火燒得掉。', hp: 22, r: 0.42, speed: 5.6, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1, bite: true },
   binder: { id: 'binder', name: '裝訂僧', desc: '用線把兩個同伴綁在一起分擔傷害。斬行切得斷線。', hp: 80, r: 0.55, speed: 3, dmg: 12, windup: 0.8, range: 5.5, recover: 1.4, turn: 5, power: 0.8 },
   bellking: { id: 'bellking', name: '喪鐘王', desc: '頭是一口青銅鐘。', hp: 5200, r: 1.5, speed: 2.6, dmg: 24, windup: 0.9, range: 5, recover: 0.7, turn: 3, power: 0 },
-  scribe: { id: 'scribe', name: '抄經王', desc: '四隻手各握一支筆，會抄你最常用的招。', hp: 8200, r: 1.4, speed: 2.5, dmg: 22, windup: 0.8, range: 6, recover: 0.6, turn: 3.2, power: 0 },
+  scribe: { id: 'scribe', name: '抄經王', desc: '四隻手各握一支筆，會抄你最常用的招。', hp: 12500, r: 1.4, speed: 2.5, dmg: 22, windup: 0.8, range: 6, recover: 0.6, turn: 3.2, power: 0 },
 }
 
 export const MOVES = {
@@ -78,9 +78,9 @@ export const MOVES = {
   // 抄經王（who＝誰的招）
   quill: { id: 'quill', who: 'scribe', name: '四筆', desc: '三道筆鋒往前刺。', windup: 0.8, len: 8, w: 1.4, fan: 0.42, dmg: 22 },
   inscribe: { id: 'inscribe', who: 'scribe', name: '落款', desc: '你走過的路會寫上字，過一會兒炸開。別往回走。', windup: 0.6, dur: 4, step: 1.1, fuse: 1.2, r: 1.1, dmg: 18 },
-  copy: { id: 'copy', who: 'scribe', name: '抄錄', desc: '舉筆抄你最常用的招，斬行打得斷。', windup: 1.8, stun: 3.2, look: 10 },
-  mine: { id: 'mine', who: 'scribe', name: '你的招', desc: '用抄來的招打你。', windup: 0.8, dmg: 20 },
-  scrolls: { id: 'scrolls', who: 'scribe', name: '捲軸牆', desc: '兩道捲軸往中間夾，從缺口或翻滾、斬行穿過去。', windup: 1.1, v: 5.5, gapW: 3.6, dmg: 24 },
+  copy: { id: 'copy', who: 'scribe', name: '抄錄', desc: '舉筆抄你最常用的招，斬行打得斷。', windup: 1.8, stun: 4, look: 10 },
+  mine: { id: 'mine', who: 'scribe', name: '你的招', desc: '用抄來的招打你。', windup: 0.8, dmg: 32 },
+  scrolls: { id: 'scrolls', who: 'scribe', name: '捲軸牆', desc: '兩道捲軸往中間夾，從缺口或翻滾、斬行穿過去。', windup: 1.1, v: 5, gapW: 3.6, dmg: 20 },
   tide: { id: 'tide', who: 'scribe', name: '墨潮', desc: '墨水淹上來，站到紙頁上。', windup: 0.7, warn: 1.8, on: 3.5, r: 1.8, tick: 0.5, dmg: 8 },
   erase: { id: 'erase', who: 'scribe', name: '除名', desc: '封住你最常用的招，打痛他就會解開。', windup: 0.8, dur: 8, need: 0.06 },
 }

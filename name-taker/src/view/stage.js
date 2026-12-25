@@ -4,6 +4,8 @@ import { createMaterials, rng, TILE } from './stage-mats.js';
 import { Batch, M, chamfer, rock, bellGeo, chain, chainFloor, bake } from './stage-build.js';
 import { LOOK, roomId, dress, portals, pitRects, REWARD_COLOR } from './stage-rooms.js';
 import { makeArena } from '../sim/rooms.js';
+import { LOOK2, shell2, dress2, MOUND_H } from './stage-tomb2.js';
+import { createWater } from './water.js';
 
 const cyl = (r0, r1, h, s = 12) => new THREE.CylinderGeometry(r0, r1, h, s);
 
@@ -145,8 +147,7 @@ export async function createStage(scene, quality) {
   for (const [x, z, n, s] of [[-13.4, -10.4, 26, 2], [13.2, -10, 22, 2], [-14.8, 5.6, 18, 1.6], [14.6, 9.8, 20, 1.8], [-14.6, 10.6, 16, 1.5], [15, -5.6, 14, 1.4], [15, 1, 10, 1.3]]) rubble(sb, x, z, n, s, 200 + x * 7 + z | 0);
   for (let i = 0; i < 46; i++) { const x = (r() - 0.5) * 30, z = (r() - 0.5) * 22; rubble(sb, x, z, 3, 0.8, 300 + i, 0.025, 0.09); }
   for (let i = 0; i < 26; i++) { const e = r() < 0.5; const x = e ? (r() < 0.5 ? -1 : 1) * (13.4 + r() * 1.6) : (r() - 0.5) * 29, z = e ? (r() - 0.5) * 21 : (r() < 0.6 ? -10.6 : 10.8); skull(sb, x, z, r() * 6, 0.9 + r() * 0.3); if (r() < 0.7) b.add('bone', cyl(0.025, 0.035, 0.5, 6), M(x + r() - 0.5, 0.04, z + r() - 0.5, r() * 6, 1.57)); }
-  b.meshes(mats, root);
-  sb.meshes(mats, root, { cast: false });
+  const shell1 = new THREE.Group(); root.add(shell1); b.meshes(mats, shell1); sb.meshes(mats, shell1, { cast: false });
 
   // 依 g.arena 擺的東西：斷柱、火盆
   const coal = new THREE.MeshStandardMaterial({ color: 0x1a0d08, emissive: 0xff5a14, emissiveIntensity: 2.4, roughness: 1 });
@@ -173,10 +174,19 @@ export async function createStage(scene, quality) {
   scene.add(back, hemi, moon, moon.target, hearth, hearth.target, ...fires, hero);
   scene.fog = new THREE.FogExp2(0x070b12, 0.0085);
 
+  // 第二座墓的殼：第一次踏進去（畫面全黑那一刻）才建，不拖慢開場
+  let second = null;
+  const tomb2 = () => {
+    if (second) return second;
+    const G2 = new THREE.Group(), fl = [], q = new Batch(), sq = new Batch(); shell2(q, sq, fl, { wall, buttress, rubble, candles, portals }); q.meshes(mats, G2); sq.meshes(mats, G2, { cast: false }); root.add(G2);
+    return (second = { group: G2, flames: fl });
+  };
+  const water = createWater(scene, [hero, ...fires]);
+
   // 每種場地只建一次：載入時先建好，換房只切換顯示
   const sets = new Map();
-  const keyOf = (room, A) => room + JSON.stringify([A.pillars.map((p) => [p.x, p.z, p.r]), A.braziers.length, (A.pits || []).length]);
-  const layout = (room, arena) => {
+  const keyOf = (room, A, tomb = 1) => tomb + room + JSON.stringify([A.pillars.map((p) => [p.x, p.z, p.r]), A.braziers.length, (A.pits || []).length, (A.mounds || []).map((m) => [m.x, m.z]), (A.props || []).map((p) => [p.kind, p.x, p.z])]);
+  const layout = (room, arena, tomb = 1) => {
     const local = new THREE.Group(), flames = [], braziers = [];
     const q = new Batch(), sq = new Batch();
     arena.pillars.forEach((p, i) => {
@@ -204,36 +214,38 @@ export async function createStage(scene, quality) {
       q.add('iron', new THREE.TorusGeometry(0.4, 0.025, 5, 16), M(p.x, 0.4, p.z, 0, Math.PI / 2));
       for (let k = 0; k < 9; k++) q.add('coal', rock, M(p.x + Math.cos(k * 2.4) * 0.05 * k, 1.13 + Math.sin(k) * 0.03, p.z + Math.sin(k * 2.4) * 0.05 * k, k, k, 0, 0.11), { jitter: 0.3 });
     });
-    dress(room, arena, q, sq, flames, { candles, rubble });
+    dress(room, arena, q, sq, flames, { candles, rubble }); if (tomb === 2) dress2(room, arena, q, sq, flames, { rubble });
     q.meshes(mats, local);
     sq.meshes(mats, local, { cast: false });
     root.add(local); local.visible = false;
     const PR = pitRects(arena), lamp = (arena.props || []).find((p) => p.kind === 'lamp');
     const set = { local, flames, braziers, pits: PR, lamp: lamp && { x: lamp.x, z: lamp.z } };
-    sets.set(keyOf(room, arena), set);
+    sets.set(keyOf(room, arena, tomb), set);
     return set;
   };
   for (const room in LOOK) { layout(room, makeArena({ nid: 0 }, room)); await new Promise((ok) => setTimeout(ok)); }
 
-  let key = '', fresh = true, was = 0, look = LOOK.hall, cur = null, all = flames, lampK = 1, bright = 1;
+  let tomb = 1, A0 = null, tide = null, key = '', fresh = true, was = 0, look = LOOK.hall, cur = null, all = flames, lampK = 1, bright = 1;
   const doorSrc = [{ x: -5, z: -10.4, s: 1, y: 1.6, k: 0 }, { x: 5, z: -10.4, s: 2, y: 1.6, k: 0 }], col = new THREE.Color();
-  const setLook = (id) => {
-    look = LOOK[id]; moon.color.setHex(look.moon[0]); hemi.color.setHex(look.hemi[0]); hearth.color.setHex(look.hearth[0]); back.color.setHex(look.back[0]);
+  const setLook = (id, tomb) => {
+    look = (tomb === 2 ? LOOK2 : LOOK)[id]; moon.color.setHex(look.moon[0]); hemi.color.setHex(look.hemi[0]); hearth.color.setHex(look.hearth[0]); back.color.setHex(look.back[0]);
     mats.floor.userData.u.uTint.value.setHex(look.floor); mats.floor.userData.u.uGain.value = look.gain; mats.stone.userData.u.uTint.value.setHex(look.wall); shared.uMark.value = look.mark;
     mats.wax.emissive.setHex(id === 'crypt' ? 0x1f6a3a : 0x9a4418); mats.wax.emissiveIntensity = 0.03;
-    coal.emissive.setRGB(...(id === 'crypt' ? [0.1, 0.8, 0.25] : [1, 0.1, 0.007]));
+    if (look.coal) coal.emissive.setRGB(...look.coal); else coal.emissive.setRGB(...(id === 'crypt' ? [0.1, 0.8, 0.25] : [1, 0.1, 0.007]));
   };
   return {
     root, mats, T, shared, hero,
     get flames() { return all; }, get look() { return look; }, get pits() { return cur?.pits || []; }, get bright() { return bright; }, get lampK() { return lampK; }, doorSrc, fires, hearth, moon, hemi,
     get braziers() { return braziers; },
-    get key() { return key; },
+    get key() { return key; }, water, get tomb() { return tomb; },
+    // 站得上去的地方有多高：書堆與墨潮的紙頁
+    ground(x, z) { if (tomb !== 2) return 0; let y = 0; for (const m of A0?.mounds || []) { const d = Math.hypot(x - m.x, z - m.z) / (m.r || 1.8); if (d < 1.12) y = Math.max(y, MOUND_H * Math.min(1, (1.12 - d) / 0.22)); } for (const p of tide?.pages || []) if (Math.hypot(x - p.x, z - p.z) < (p.r || 1.8)) y = Math.max(y, water.y + 0.04); return y; },
     update(g, t, dim, heroPos, menu) {
-      const id = roomId(g), A = g.arena, k = keyOf(id, A);
+      const T_ = g.tomb === 2 ? 2 : 1, id = roomId(g), A = g.arena, k = A === A0 && T_ === tomb && key ? key : keyOf(id, A, T_); A0 = A; tide = g.tide;
       if (k !== key) {
-        key = k; if (cur) cur.local.visible = false; cur = sets.get(k) || layout(id, A); cur.local.visible = true; all = flames.concat(cur.flames); braziers = cur.braziers;
+        key = k; tomb = T_; if (cur) cur.local.visible = false; cur = sets.get(k) || layout(id, A, tomb); cur.local.visible = true; const two = tomb === 2 ? tomb2() : null; shell1.visible = !two; if (second) second.group.visible = !!two; all = (two ? two.flames : flames).concat(cur.flames); water.clear(); water.snap(g.water?.level || 0); braziers = cur.braziers;
         shared.uPit.value.forEach((v, i) => { const q = cur.pits[i]; if (q) v.set(q.x0, q.z0, q.x1, q.z1); else v.set(1e4, 1e4, 1e4, 1e4); });
-        setLook(id); fires.forEach((l) => { l.userData.f = null; }); fresh = true; lampK = bright = 1;
+        setLook(id, tomb); fires.forEach((l) => { l.userData.f = null; }); fresh = true; lampK = bright = 1;
       }
       const dt = Math.min(0.1, Math.max(0, t - was));
       // 守燈：燈血越少越暗，滅了只剩主角與招式
@@ -261,6 +273,7 @@ export async function createStage(scene, quality) {
       coal.emissiveIntensity = (2 + Math.sin(t * 5) * 0.5) * L * (cur.lamp ? lampK : 1);
       hearth.intensity = (menu ? 620 : 700) * (hearth.castShadow ? 1 : 0.5) * look.hearth[1] * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
       moon.intensity = (menu ? 0.8 : look.moon[1]) * L; back.intensity = look.back[1] * (1 - dim * 0.5) * (0.35 + 0.65 * bright); hemi.intensity = look.hemi[1] * (1 - dim * 0.6) * (0.2 + 0.8 * bright); scene.environmentIntensity = 1.25 * (0.4 + 0.6 * bright);
+      water.update(g, t, dt, tomb === 2 && !menu, A);
       if (menu) { hero.position.set(heroPos.x + 1.1, 2.7, heroPos.z - 1.5); hero.intensity = 46; hero.color.setHex(0xff9a4a); } else { hero.color.setHex(0xdfeaff); hero.position.set(heroPos.x + 0.2, 3.3, heroPos.z - 1.1); hero.intensity = 34 + dim * 8; }
     },
   };

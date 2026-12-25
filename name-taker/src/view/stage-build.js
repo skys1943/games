@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './stage-mats.js';
 
-const SCALE = { slab: 12, floor: 12, stone: 4.6, iron: 1.7, bronze: 3.4, wood: 1.5, cloth: 1.1, wax: 1, bone: 5 };
+const SCALE = { slab: 12, floor: 12, stone: 4.6, iron: 1.7, bronze: 3.4, wood: 1.5, cloth: 1.1, wax: 1, bone: 5, book: 0.9, page: 0.75, shelfW: 1.5, shelfB: 0.9, shelfP: 0.75 };
 const V = new THREE.Vector3(), N = new THREE.Vector3();
 export const M = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
 
@@ -50,7 +50,7 @@ export class Batch {
     const out = [];
     for (const k in this.b) {
       const mesh = new THREE.Mesh(mergeGeometries(this.b[k]), mats[k]);
-      mesh.castShadow = cast && k !== 'wax'; mesh.receiveShadow = true;
+      mesh.castShadow = cast && k !== 'wax' && k !== 'spore'; mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       parent.add(mesh); out.push(mesh);
     }

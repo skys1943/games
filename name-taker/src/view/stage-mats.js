@@ -15,6 +15,10 @@ import woodC from '../../../studio/cc0-textures/wood-color.webp';
 import woodN from '../../../studio/cc0-textures/wood-normal.webp';
 import groundC from '../../../studio/cc0-textures/ground-color.webp';
 import groundN from '../../../studio/cc0-textures/ground-normal.webp';
+import leatherC from '../../../studio/cc0-textures/leather-color.webp';
+import leatherN from '../../../studio/cc0-textures/leather-normal.webp';
+import { paperCanvas } from './paper.js';
+import { HERO } from './fx-hero.js';
 
 export function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -144,11 +148,11 @@ function marks(W) {
 // 裂谷的範圍（x0,z0,x1,z1）：地板與貼地特效在這裡面不畫
 export const PITS = Array.from({ length: 4 }, () => new THREE.Vector4(1e4, 1e4, 1e4, 1e4));
 const COMMON = `
-uniform vec3 uTint; uniform float uSat; uniform float uGain; uniform sampler2D uGrime; uniform float uMode; uniform sampler2D uMarks; uniform float uGlow; uniform vec3 uGlowC; uniform float uMark; uniform vec4 uPit[4];
+uniform vec3 uTint; uniform float uSat; uniform float uGain; uniform sampler2D uGrime; uniform float uMode; uniform sampler2D uMarks; uniform float uGlow; uniform vec3 uGlowC; uniform float uMark; uniform vec4 uPit[4]; uniform float uVeil; uniform vec4 uHeroS;
 varying vec3 vWp; float gWet; float gCut; float gHeat; float gSoil;`;
 
 export async function createMaterials(quality) {
-  const names = { floorC, floorN, floorA, wallC, wallN, wallA, metalC, metalN, metalA, clothC, clothN, woodC, woodN, groundC, groundN };
+  const names = { floorC, floorN, floorA, wallC, wallN, wallA, metalC, metalN, metalA, clothC, clothN, woodC, woodN, groundC, groundN, leatherC, leatherN };
   const img = {};
   await Promise.all(Object.keys(names).map(async (k) => { img[k] = await load(names[k]); }));
   await Promise.race([document.fonts?.load('80px Brush', '鐘').catch(() => 0), new Promise((ok) => setTimeout(ok, 1500))]);
@@ -159,15 +163,16 @@ export async function createMaterials(quality) {
     wallC: tex(img.wallC, true), wallN: tex(img.wallN), wallA: tex(img.wallA),
     metalC: tex(img.metalC, true), metalN: tex(img.metalN), metalA: tex(img.metalA),
     clothC: tex(img.clothC, true), clothN: tex(img.clothN), woodC: tex(img.woodC, true), woodN: tex(img.woodN),
+    leatherC: tex(img.leatherC, true), leatherN: tex(img.leatherN), page: tex(paperCanvas(quality === 'low' ? 512 : 1024, { cols: 9, rows: 12, seed: 23, ink: 0.85 }), true, 4),
     grime: tex(img.groundC),
     marks: tex(marks(big)),
   };
   T.marks.wrapS = T.marks.wrapT = THREE.ClampToEdgeWrapping;
   const shared = { uGrime: { value: T.grime }, uMarks: { value: T.marks }, uGlow: { value: 0 }, uGlowC: { value: new THREE.Color(1, 0.62, 0.2) }, uMark: { value: 1 }, uPit: { value: PITS } };
   // mode 0 一般、1 地面、2 金屬（不去色）
-  const mk = (o, { tint = 0xffffff, sat = 0.3, gain = 1, mode = 0 } = {}) => {
+  const mk = (o, { tint = 0xffffff, sat = 0.3, gain = 1, mode = 0, veil = 0 } = {}) => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: mode !== 1, ...o });
-    const u = { ...shared, uTint: { value: new THREE.Color(tint) }, uSat: { value: sat }, uGain: { value: gain }, uMode: { value: mode } };
+    const u = { ...shared, uTint: { value: new THREE.Color(tint) }, uSat: { value: sat }, uGain: { value: gain }, uMode: { value: mode }, uVeil: { value: veil }, uHeroS: HERO };
     m.userData.u = u;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
@@ -180,6 +185,7 @@ wp0 = instanceMatrix * wp0;
 vWp = (modelMatrix * wp0).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + COMMON)
         .replace('#include <map_fragment>', `#include <map_fragment>
+if (uVeil > 0.5 && gl_FragCoord.z < uHeroS.w) { float hd = length((gl_FragCoord.xy - uHeroS.xy) / vec2(uHeroS.z * 0.85, uHeroS.z * 1.1)); vec2 ip = floor(mod(gl_FragCoord.xy, 4.0)); float th = fract(dot(ip, vec2(0.25, 0.5625)) + mod(ip.x + ip.y, 2.0) * 0.5); if (smoothstep(0.75, 1.25, hd) < th * 0.94 + 0.03) discard; }
 float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
 diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, uSat) * uTint * uGain;
 vec2 gp = uMode > 0.5 && uMode < 1.5 ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
@@ -227,6 +233,12 @@ totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035);`);
     bronze: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.85, roughness: 0.62, normalScale: n(1.4), side: THREE.DoubleSide }, { tint: 0xa8a884, sat: 0.22, gain: 1.05, mode: 2 }),
     wood: mk({ map: T.woodC, normalMap: T.woodN, roughness: 0.9 }, { tint: 0xa79a90, sat: 0.6, gain: 0.55 }),
     cloth: mk({ map: T.clothC, normalMap: T.clothN, roughness: 1, side: THREE.DoubleSide }, { tint: 0xffffff, sat: 0.4, gain: 0.8 }),
+    book: mk({ map: T.leatherC, normalMap: T.leatherN, roughness: 0.62, normalScale: n(0.8) }, { sat: 0.6, gain: 2.3 }),
+    page: mk({ map: T.page, normalMap: T.clothN, roughness: 0.72, normalScale: n(0.35), side: THREE.DoubleSide }, { tint: 0xd8dcc0, sat: 0.7, gain: 0.62 }),
+    shelfW: mk({ map: T.woodC, normalMap: T.woodN, roughness: 0.75 }, { tint: 0xb8967c, sat: 0.8, gain: 1.05, veil: 1 }),
+    shelfB: mk({ map: T.leatherC, normalMap: T.leatherN, roughness: 0.62 }, { sat: 0.6, gain: 5, veil: 1 }),
+    shelfP: mk({ map: T.page, roughness: 0.75, side: THREE.DoubleSide }, { tint: 0xd8dcc0, sat: 0.7, gain: 0.8, veil: 1 }),
+    spore: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0.25, 1.9, 1.4) }),
     bone: mk({ map: T.slabC, roughness: 0.8 }, { tint: 0xe6dcc6, sat: 0.4, gain: 0.8 }),
     wax: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x5c5140, emissive: 0xff7a28, emissiveIntensity: 0.04, roughness: 0.6 }),
   };

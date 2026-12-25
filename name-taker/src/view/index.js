@@ -6,7 +6,7 @@ import { createFx } from './fx.js';
 import { createCamera } from './camera.js';
 import { Post } from './post.js';
 
-const SHAKE = { toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2 };
+const SHAKE = { toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25 };
 
 function environment(renderer) {
   // 給金屬與濕石板反射：上方冷光、後方暖光、其餘近黑
@@ -50,12 +50,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (stage.moon.shadow.mapSize.x !== s) { stage.moon.shadow.mapSize.set(s, s); stage.moon.shadow.map?.dispose(); stage.moon.shadow.map = null; }
       stage.hearth.castShadow = v === 'high';
       stage.fires.forEach((l, i) => { l.visible = v !== 'low' || i < 4; });
-      fx.setQuality(v);
+      fx.setQuality(v); stage.water.low(v === 'low');
     }
     actors.setQuality?.(v);
     apply();
   };
-  const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; for (const k in s.mats) if (k !== 'coal') { s.mats[k].envMap = scene.environment; s.mats[k].envMapIntensity = k === 'bronze' || k === 'iron' ? 0.6 : 0.42; } fx = createFx(scene, s, quality, actors.hero); setQuality(q); }), actors.ready]).then(() => {
+  const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; for (const k in s.mats) if (k !== 'coal' && k !== 'spore') { s.mats[k].envMap = scene.environment; s.mats[k].envMapIntensity = k === 'bronze' || k === 'iron' ? 0.6 : 0.42; } fx = createFx(scene, s, quality, actors.hero); setQuality(q); }), actors.ready]).then(() => {
     // 先把所有材質（含還沒出現的特效）編好，第一次放招才不會卡一下
     if (post.rts) renderer.setRenderTarget(post.rts.main);
     renderer.compile(scene, camera.cam);
@@ -80,14 +80,18 @@ export function createView(canvas, { quality = 'high' } = {}) {
       hero.x = p.px + (p.x - p.px) * alpha; hero.z = p.pz + (p.z - p.pz) * alpha;
       const opt = { numbers, menu, dim: false, aim: menu ? null : aim };
       for (const e of events) {
+        if (/^(glyphBoom|loopBoom|copyBreak|shock)$/.test(e.type) || (e.type === 'taken' && e.id === 'edict')) post.fx.flashC.value.setRGB(0.45, 1, 0.9); else if (e.type === 'toll' || e.type === 'taken' || e.type.startsWith('dome')) post.fx.flashC.value.setRGB(1, 0.85, 0.6);
         fx.event(e, g, opt); actors.event?.(e, g);
         let k = SHAKE[e.type] || 0;
         if (e.type === 'toll') k = e.hostile ? 0.3 : 0.6 + e.n * 0.13;
         if (e.type === 'land' && (e.move === 'leap' || e.move === 'curse')) k = 0.12;
+        if (e.type === 'glyphBoom') k = e.hostile ? 0.25 : Math.min(0.75, 0.3 + (e.n || 1) * 0.02);
         if (k) camera.kick(k);
         if (e.type === 'hurt') hurt = 1;
         if (e.type === 'toll' && !e.hostile) { ca = 1; flash = Math.max(flash, e.n === 1 ? 0.5 : 0.22); camera.punch(1); }
         if (e.type === 'taken') { ca = 1; flash = 1; quiet = 0; camera.punch(1); }
+        if (e.type === 'copyBreak' || e.type === 'loopBoom') { ca = 0.8; flash = Math.max(flash, 0.3); camera.punch(1); }
+        if (e.type === 'glyphBoom' && !e.hostile) flash = Math.max(flash, 0.1);
         if (e.type === 'domeBreak' || e.type === 'domeBurst') { ca = 0.8; flash = Math.max(flash, 0.4); }
       }
       const want = g.phase === 'taking' ? 1 : g.phase === 'take' ? 0.45 : g.phase === 'dead' ? 0.8 : 0;
@@ -97,7 +101,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       opt.dim = quiet > 0.55;
       stage.update(g, t, quiet * 0.85, hero, menu);
       camera.update(g, dt, alpha, { menu, shake });
-      actors.update(g, dt, alpha, { menu });
+      actors.update(g, dt, alpha, { menu, ground: stage.ground });
       fx.update(g, fdt, alpha, camera.cam, opt);
       const u = post.fx;
       { const k = g.phase === 'enter' ? g.phaseT / (g.phaseDur || 0.9) : -1; u.fade.value = menu || k < 0 ? 0 : k < 0.5 ? Math.min(1, k / 0.36) ** 1.5 : k < 0.56 ? 1 : Math.max(0, 1 - (k - 0.56) / 0.44) ** 1.5; }

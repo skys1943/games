@@ -142,7 +142,7 @@ void main(){ vec2 p = (vUv - 0.5) * vec2(4.1, 4.4); float a = 0.0, h = 0.0; for 
     grate.begin();
     for (const D of doors) {
       const d = (g.doors || []).find((o) => Math.sign(o.x) === D.sd);
-      if (d) { D.c = REWARD_COLOR[d.room === 'boss' ? 'boss' : d.reward] || REWARD_COLOR.any; D.elite = d.elite ? 1 : 0; }
+      if (d) { D.c = REWARD_COLOR[/^boss/.test(d.room) ? 'boss' : d.reward] || REWARD_COLOR.any; D.elite = d.elite ? 1 : 0; }
       if (dt > 0) D.open += clamp((d ? 1 : 0) - D.open, -dt * 3, dt * 1.3);
       const o = sm(0, 1, D.open), c = D.c, x = D.sd * DOOR_X, near = clamp(d?.near || 0), src = stage.doorSrc[D.sd < 0 ? 0 : 1];
       D.u.c.value.setRGB(c[0], c[1], c[2]); D.u.k.value = o * (0.62 + near * 0.6) * (opt.dim ? 0.5 : 1); D.u.ek.value = o * D.elite; D.marks.visible = D.u.ek.value > 0.01;

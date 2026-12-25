@@ -14,7 +14,7 @@ const CHILD_HP = 14
 export const newWater = () => ({ level: 0, deep: false, next: WATER.low, rising: false })
 const onMound = (g, o) => { for (const m of g.arena.mounds) if (hyp(m.x - o.x, m.z - o.z) < m.r) return true; return false }
 /** 站在深水裡嗎（書堆上、跳在空中不算） */
-export const wet = (g, o) => !!g.water && g.water.deep && !airborne(g, o) && !onMound(g, o)
+export const wet = (g, o) => !!g.water && g.water.deep && !(o === g.player ? airborne(g, o) : o.leap && o.act === 'attack') && !onMound(g, o)
 function stepWater(g) {
   const w = g.water; if (!w) return
   if (g.phase !== 'wave' && !w.deep && !w.rising) { w.level = Math.max(0, w.level - STEP); w.next = WATER.low; return } // 打完就不再漲

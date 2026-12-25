@@ -52,7 +52,7 @@ function tick(skip) {
 }
 // 給截圖用：同一頁連續跳到多個場面
 window.__seek = (k, t) => { if (cur?.k !== k || n / 60 > t) { load(k); cur.k = k; } while (n < Math.round(t * 60) - 1) tick(true); tick(false); return { ...view.stats(), phase: cur.g.phase, n }; };
-window.__view = view; window.__cur = () => cur;
+window.__scenes = () => Object.keys(S); window.__view = view; window.__cur = () => cur;
 view.ready.then(() => {
   const k = P.get('fx') || 'still';
   if (P.has('t')) window.__seek(k, +P.get('t'));
@@ -102,3 +102,28 @@ S.bossTop = () => { const g = boss(); return { g, cmd: (i) => { g.boss.x = g.bos
 for (const [k, f] of [['nearCaster', (g) => { foe(g, 'caster', 0.9, 0.4, { cool: 9 }); foe(g, 'caster', -1.1, 0.2, { a: 2.6, cool: 9 }); }], ['nearGiant', (g) => { g.thralls.push({ id: 7, x: 1.2, z: 0, px: 1.2, pz: 0, a: 0.3, act: 'idle', actT: 0, actDur: 1, t: 1, dur: 9, giant: true, scale: 1.9 }); }], ['nearDecoy', (g) => { g.decoys = [{ id: 8, x: 1.2, z: 0.6, a: 0.3, t: 0.6, dur: 2 }]; }]]) S[k] = () => { const g = base(); f(g); return { g, freeze: true, near: true }; };
 // 換房要多久（毫秒）：逐一切過五間，含上傳貼圖與第一次繪製
 window.__roomMs = () => { const out = {}; for (const id of ['hall', 'pit', 'bells', 'hold', 'crypt', 'pit', 'hall']) { const g = room(id), t = performance.now(); view.render(g, [], 1 / 60, {}); view.renderer.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)); const a = performance.now(); view.render(g, [], 1 / 60, {}); view.renderer.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)); out[id + (out[id] ? '2' : '')] = [Math.round(a - t), Math.round(performance.now() - a)]; } return out; };
+
+// ── 第二座墓：用真的規則層擺；欄位沒有就自己塞 ──
+const crowd2 = (g, hp = 400) => { for (const [k, x, z] of [['inkling', -3, -2.4], ['inkling', -1.4, -3.4], ['inkling', 0.6, -2.6], ['ghoul', 2.2, -3.4], ['inkling', 3.6, -1.6], ['ghoul', -4.6, -4], ['shield', 0.8, -5], ['shield', -2.4, -5.4], ['binder', 4.8, -5.8], ['inkling', -5, 0.6], ['inkling', 4.6, 2], ['inkling', -3.6, 3.4], ['caster', -6.4, -6]]) foe(g, k, x, z, { hp, hpMax: hp }); };
+const room2 = (id, o = {}) => { const g = base({ at: { flood: 6, shelves: 7 }[id] || 8, room: id, ...o }); g.batch = 99; for (const p of g.arena.props) p.next = 99; return g; };
+const link2 = (g) => { const L = g.enemies.filter((e) => e.kind === 'shield'), b = g.enemies.find((e) => e.kind === 'binder'); if (L.length > 1 && b && g.links) { [L[0].link, L[1].link] = [L[1].id, L[0].id]; g.links.push({ id: 900, a: L[0].id, b: L[1].id, by: b.id, x1: L[0].x, z1: L[0].z, x2: L[1].x, z2: L[1].z, x: 0, z: 0, t: 0, dur: 12 }); } };
+for (const id of ['flood', 'shelves', 'crypt', 'pit', 'hold']) S[id + '2'] = () => { const g = room2(id); if (id === 'hold' || id === 'flood') Object.assign(g.player, { z: 2.4, pz: 2.4 }); crowd2(g); link2(g); g.inks?.push({ id: 5, x: 1.8, z: 0.2, r: 1.1, t: 0, dur: 8 }); return { g, cmd: (i) => ({ bolt: i === 34, tx: 1, tz: -3 }) }; };
+S.deep = () => { const g = room2('flood'); Object.assign(g.player, { x: -4.6, z: 1.4, px: -4.6, pz: 1.4 }); crowd2(g); g.water.next = 0.05; return { g, cmd: (i) => ({ bolt: i === 130, tx: -1.4, tz: -3.4, mx: i < 60 ? -0.5 : 0, mz: i < 60 ? 0.9 : 0 }) }; };
+S.shelfFall = () => { const g = room2('shelves'); Object.assign(g.player, { x: -5.8, z: -1, px: -5.8, pz: -1 }); crowd2(g); g.arena.props[1].burn = 0; return { g, cmd: (i) => { if (i === 4) { g.arena.props[2].burn = 0.02; g.arena.props[4].burn = 0.02; } return { dash: i === 10, tx: 4, tz: -4.6 }; } }; };
+S.shelfBurn = () => { const g = room2('shelves'); crowd2(g); g.arena.props[1].burn = 0.02; g.arena.props[4].burn = 0.02; return { g }; };
+const boss2 = (o = {}) => { const g = createGame({ seed: 5, at: 'boss2', names: ['toll', 'edict'], ...o }); for (let i = 0; i < 400 && g.phase !== 'boss'; i++) step(g, IDLE); drain(g); Object.assign(g.player, { x: 0.6, z: 3.2, px: 0.6, pz: 3.2, inv: 99 }); g.boss.hp = g.boss.hpMax = 1e6; return g; };
+const act2 = (m, prep, cmd) => () => { const g = boss2(); prep?.(g); return { g, cmd: (i) => { if (i === 1) { g.boss.q = [m]; g.boss.gap = 0; g.boss.act = 'walk'; } return cmd?.(i, g) || {}; } }; };
+const walk = (i) => { const a = i / 34; return { mx: Math.cos(a), mz: Math.sin(a) * 0.8, tx: 0, tz: -4 }; };
+S.quill = act2('quill'); S.inscribe = act2('inscribe', null, walk); S.scrolls = act2('scrolls'); S.tide = act2('tide'); S.erase = act2('erase', (g) => { g.boss.phase = 2; g.boss.hp = 0.6e6; });
+const log = (k) => (g) => { for (let i = 0; i < 6; i++) g.player.log?.push({ skill: k, t: g.t - 1 }); };
+for (const k of ['bolt', 'rain', 'dash', 'raise', 'name']) S['copy_' + k] = act2('copy', log(k));
+S.copyBreak = act2('copy', log('bolt'), (i, g) => ({ dash: i === 70, tx: g.boss.x, tz: g.boss.z }));
+S.edict = () => { const g = room2('shelves', { names: ['toll', 'edict'] }); g.arena.props.length = 4; Object.assign(g.player, { x: -5.5, z: 1.4, px: -5.5, pz: 1.4 }); crowd2(g, 60); for (let i = 0; i < 16; i++) foe(g, 'inkling', -5 + i * 0.75, -0.6 + (i % 3) * 1.5, { hp: 30, hpMax: 30 }); const slot = g.player.cd.name2?.id === 'edict' ? 'name2' : 'name'; return { g, cmd: (i) => { const u = i / 60; return { [slot]: i === 1 || i === 205, mx: 1, mz: Math.sin(u * 2.2) * 0.9, tx: 6, tz: 0 }; } }; };
+S.take2 = () => { const g = boss2({ names: ['toll'] }); g.boss.hp = 1; return { g, cmd: (i) => { if (g.phase === 'take' && g.phaseT < 0.3) Object.assign(g.player, { x: g.boss.x - 0.3, z: g.boss.z + 3, px: g.boss.x - 0.3, pz: g.boss.z + 3 }); return { bolt: i % 20 === 1 && g.phase === 'boss', tx: g.boss?.x, tz: g.boss?.z, use: g.phase === 'take' && i % 10 === 0 }; } }; };
+S.relics3 = () => { const g = base(); ['tongue', 'pall', 'loop', 'margin', 'nail', 'moon', 'coal', 'bind'].forEach((r, i) => g.drops.push({ id: uid++, relic: r, x: (i % 4 - 1.5) * 2.6, z: i < 4 ? -3.4 : 0.2, t: 0, near: 0 })); g.player.z = g.player.pz = 3; return { g, freeze: true, tickDrops: true }; };
+S.moon = gear(['moon'], () => (i) => ({ dash: i === 1, tx: 2, tz: -3 }), { x: -3 });
+S.coal = gear(['coal'], () => (i) => ({ rain: i === 1, tx: 0, tz: -3 }), { hp: 30 });
+S.bind = gear(['bind'], () => (i) => ({ raise: i === 1, tx: 0, tz: -2 }));
+S.fight2 = () => { const g = createGame({ seed: 7, relics: ['boots', 'fork', 'rod', 'mask'], names: ['toll', 'edict'], at: 7, room: 'flood' }); g.player.hp = g.player.hpMax = 1e6; return { g, cmd: pilot(g) }; };
+S.bossFight2 = () => { const g = boss2({ relics: ['boots', 'fork', 'rod', 'mask'] }); return { g, cmd: pilot(g) }; };
+S.inkA = () => { const g = room2('flood'); foe(g, 'inkling', 0.9, 0.4); foe(g, 'binder', -1.1, 0.2, { a: 0.6 }); return { g, freeze: true, near: true }; };

@@ -20,6 +20,7 @@ export function pool(scene, geo, mat, max, { cast = true, colors = false } = {})
     mesh: m,
     begin() { m.count = 0; },
     put(x, y, z, rx, ry, rz, sx, sy = sx, sz = sx, r, g, b) { if (m.count >= max) return; const i = m.count++; m.setMatrixAt(i, mt.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), s.set(sx, sy, sz))); if (colors) m.setColorAt(i, c.setRGB(r ?? 1, g ?? 1, b ?? 1)); },
+    putM(mx, r, g, b) { if (m.count >= max) return; const i = m.count++; m.setMatrixAt(i, mx); if (colors) m.setColorAt(i, c.setRGB(r ?? 1, g ?? 1, b ?? 1)); },
     end() { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (colors) m.instanceColor.needsUpdate = true; },
   };
 }
@@ -73,13 +74,13 @@ export function nameMeshes(scene, time) {
     x.shadowBlur = 0; x.fillStyle = '#ff0'; x.fillText(ch, 128, 134);
     return new THREE.CanvasTexture(c);
   };
-  return ['喪', '鐘'].map((ch) => {
+  return ['喪', '鐘', '落', '款'].map((ch, i) => {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { time, map: { value: null }, a: { value: 0 }, form: { value: 0 }, burst: { value: 0 }, seed: { value: ch.charCodeAt(0) % 9 } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { time, map: { value: null }, a: { value: 0 }, form: { value: 0 }, burst: { value: 0 }, seed: { value: ch.charCodeAt(0) % 9 }, tint: { value: i < 2 ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3(0.1, 1.05, 1.5) } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: `uniform sampler2D map; uniform float time, a, form, burst, seed; varying vec2 vUv;${NOISE}
+      fragmentShader: `uniform sampler2D map; uniform float time, a, form, burst, seed; uniform vec3 tint; varying vec2 vUv;${NOISE}
 void main(){ vec2 u = vUv; u.x += (vn(vec2(u.y * 9.0, time * 7.0 + seed)) - 0.5) * 0.10 * (1.0 - form); vec2 e = u - 0.5; u -= e * burst * 0.3; vec4 t = texture2D(map, u); float n = fbm(vUv * 5.0 + seed); float er = smoothstep(1.0 - form, 1.25 - form, n + 0.25) * (1.0 - smoothstep(burst * 1.3 - 0.25, burst * 1.3, 1.0 - n) * step(0.001, burst));
- float hl = t.r * t.r; vec3 c = vec3(1.3, 0.42, 0.07) * hl * hl * hl * 0.1 * (1.0 - t.g) + vec3(2.3, 1.55, 0.72) * t.g * (0.75 + 0.5 * n); gl_FragColor = vec4(max(c * er, 0.0), 1.0);${TAIL}
+ float hl = t.r * t.r; vec3 c = vec3(1.3, 0.42, 0.07) * hl * hl * hl * 0.1 * (1.0 - t.g) + vec3(2.3, 1.55, 0.72) * t.g * (0.75 + 0.5 * n); c *= tint; gl_FragColor = vec4(max(c * er, 0.0), 1.0);${TAIL}
  gl_FragColor = vec4(gl_FragColor.rgb * a, max(hl * hl * 0.25, t.g) * er * a * 0.8); }`,
     });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
@@ -124,6 +125,15 @@ export function relicModels(scene, mats) {
     leash: mk([...[0, 1, 2, 3, 4, 5, 6].map((i) => ['iron', new THREE.TorusGeometry(0.11, 0.032, 6, 12), M(Math.sin(i * 0.95) * 0.32, 0.5 - i * 0.16, Math.cos(i * 0.95) * 0.1, i % 2 ? 1.57 : 0, 0, 0, [0.85, 1.2, 1]), { tint: 1.9 }]), ['glow', sph(0.1), M(-0.2, -0.62, 0)], ['glow', tor(0.16, 0.024), M(0, 0.62, 0)]], 0x58ff90),
     frost: mk([['bone', tor(0.32, 0.07), M(0, -0.12, 0, 0, 1.25), { tint: 1.2 }], ...[0, 1, 2, 3, 4].map((i) => ['glow', cone(0.07, 0.3 + (i % 2) * 0.18, 5), M(Math.sin(i * 1.257) * 0.33, 0.06 + (i % 2) * 0.05, Math.cos(i * 1.257) * 0.33, i * 1.257, 0.25)])], 0x60b8ff),
     decoy: mk([['cloth', cape, M(0, -0.1, 0, 0.15, 0, 0, [0.8, 0.95, 1]), { color: 0xa090b8 }], ['bone', new THREE.SphereGeometry(0.2, 12, 8, 0, 6.3, 0, 1.9), M(0, 0.5, 0.02, 0, 0.5, 0, [0.85, 1.1, 0.8])], ['glow', sph(0.035), M(-0.07, 0.5, 0.17)], ['glow', sph(0.035), M(0.07, 0.5, 0.17)], ['glow', chamfer(0.02, 0.7, 0.02, 0.006), M(0, -0.1, 0.06)]], 0xb08cff),
+    // 第二座墓：鐘舌、蒙喪布、圈赦筆、眉批、穿喉釘、缺月刃、火種袋、同命線
+    tongue: mk([['bronze', curve([[0, 0.6, 0], [0, 0.2, 0], [0, -0.1, 0]], 0.05), M(), { tint: 1.4 }], ['bronze', sph(0.24), M(0, -0.3, 0), { tint: 1.6 }], ['bronze', tor(0.12, 0.035), M(0, 0.66, 0)], ['glow', tor(0.25, 0.028), M(0, -0.3, 0, 0, 1.57)], ['glow', sph(0.06), M(0, -0.58, 0)]], 0xffb040),
+    pall: mk([['cloth', cape, M(0, -0.05, 0, 0, 0, 0, [0.95, 1.05, 1]), { color: 0x5a5048 }], ['bronze', tor(0.2, 0.04), M(0, 0.46, 0, 0, 1.4), { tint: 1.6 }], ['glow', chamfer(0.5, 0.03, 0.02, 0.008), M(0, -0.42, 0.05)], ['glow', sph(0.07), M(0, 0.3, 0.1)]], 0xffb040),
+    loop: mk([['wood', cyl(0.035, 0.045, 0.95, 8), M(0.1, 0.06, 0, 0, 0, 0.5), { tint: 1.6 }], ['bronze', cyl(0.06, 0.06, 0.09, 8), M(-0.1, -0.29, 0, 0, 0, 0.5), { tint: 1.7 }], ['glow', cone(0.075, 0.3, 8), M(-0.2, -0.47, 0, 0, 0, 0.5 + Math.PI)], ['glow', tor(0.36, 0.024, 5.3), M(0, -0.05, 0.05, 0, 0, 0.6)]], 0x30ffcc),
+    margin: mk([['page', chamfer(0.34, 0.98, 0.03, 0.01), M(0, -0.04, 0, 0, 0, 0.12), { tint: 1.7, uv: 0.8 }], ['cloth', chamfer(0.05, 0.36, 0.03, 0.01), M(-0.04, 0.6, 0, 0, 0, 0.12), { color: 0xa02414 }], ['glow', chamfer(0.035, 0.7, 0.045, 0.01), M(0.1, -0.03, 0, 0, 0, 0.12)], ['glow', chamfer(0.12, 0.12, 0.05, 0.01), M(-0.09, 0.26, 0, 0, 0, 0.12)]], 0x30ffcc),
+    nail: mk([['iron', cone(0.075, 1.05, 4), M(0, -0.1, 0, 0, Math.PI), { tint: 2 }], ['iron', chamfer(0.3, 0.1, 0.3, 0.03), M(0, 0.46, 0), { tint: 2 }], ['iron', cone(0.05, 0.7, 4), M(0.24, -0.06, 0, 0, Math.PI, 0.3), { tint: 1.7 }], ['glow', tor(0.13, 0.022), M(0, 0.1, 0, 0, 1.57)], ['glow', chamfer(0.02, 0.6, 0.1, 0.006), M(0, 0.05, 0.04)]], 0x6fd8ff),
+    moon: mk([['iron', tor(0.42, 0.075, 3.7), M(0.12, 0, 0, 0, 0, 1.3), { tint: 2.2 }], ['wood', cyl(0.045, 0.045, 0.36), M(0.0, -0.52, 0, 0, 0, 0.6), { tint: 1.2 }], ['glow', tor(0.5, 0.022, 3.5), M(0.12, 0, 0, 0, 0, 1.4)]], 0xdce8ff),
+    coal: mk([['cloth', new THREE.SphereGeometry(0.34, 14, 10), M(0, -0.16, 0, 0, 0, 0, [1, 0.95, 0.85]), { color: 0x7a3a1c }], ['cloth', cyl(0.24, 0.12, 0.22, 10), M(0, 0.24, 0), { color: 0x8a4a24 }], ['bronze', tor(0.14, 0.035), M(0, 0.14, 0, 0, 1.57)], ['glow', sph(0.12), M(0, 0.36, 0)], ['glow', sph(0.06), M(0.16, 0.5, 0)], ['glow', sph(0.05), M(-0.13, 0.55, 0)]], 0xff6a18),
+    bind: mk([['cloth', tor(0.3, 0.05), M(-0.17, 0.06, 0, 0.4), { color: 0x9a2015 }], ['cloth', tor(0.3, 0.05), M(0.17, -0.06, 0, -0.4), { color: 0x3a6a3a }], ['glow', curve([[-0.42, -0.4, 0], [-0.1, -0.1, 0.12], [0.1, 0.1, -0.12], [0.42, 0.44, 0]], 0.026), M()], ['glow', sph(0.075), M(0, 0, 0.05)]], 0x58ff90),
   };
 }
-export const RELIC_COLOR = { fork: [0.35, 0.85, 1.5], cloak: [1.8, 0.5, 0.12], boots: [1.9, 0.62, 0.12], rod: [0.45, 0.95, 1.5], hilt: [1.0, 1.1, 1.35], mask: [0.3, 1.3, 0.45], orb: [0.4, 0.9, 1.5], beam: [0.45, 1.05, 1.5], echo: [0.75, 0.45, 1.7], hook: [0.9, 1.05, 1.4], wave: [1.9, 0.6, 0.12], crown: [1.8, 0.42, 0.1], giant: [0.35, 1.3, 0.4], leash: [0.3, 1.3, 0.55], frost: [0.45, 1.0, 1.6], decoy: [0.85, 0.62, 1.4] };
+export const RELIC_COLOR = { fork: [0.35, 0.85, 1.5], cloak: [1.8, 0.5, 0.12], boots: [1.9, 0.62, 0.12], rod: [0.45, 0.95, 1.5], hilt: [1.0, 1.1, 1.35], mask: [0.3, 1.3, 0.45], orb: [0.4, 0.9, 1.5], beam: [0.45, 1.05, 1.5], echo: [0.75, 0.45, 1.7], hook: [0.9, 1.05, 1.4], wave: [1.9, 0.6, 0.12], crown: [1.8, 0.42, 0.1], giant: [0.35, 1.3, 0.4], leash: [0.3, 1.3, 0.55], frost: [0.45, 1.0, 1.6], decoy: [0.85, 0.62, 1.4], tongue: [1.8, 1.0, 0.3], pall: [1.6, 0.95, 0.4], loop: [0.18, 1.35, 1.0], margin: [0.2, 1.3, 1.05], nail: [0.4, 0.95, 1.5], moon: [1.0, 1.15, 1.45], coal: [1.9, 0.6, 0.12], bind: [0.35, 1.25, 0.45] };

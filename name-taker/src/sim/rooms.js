@@ -14,7 +14,7 @@ export const ROOMS = {
   boss: { id: 'boss', name: '沉鐘', desc: '喪鐘王在裡面。' },
   flood: { id: 'flood', name: '漲水', desc: '水一直漲退。雷會順著水電到所有人，你站在水裡也一樣。' },
   shelves: { id: 'shelves', name: '書牆', desc: '書架擋得住雷。斬行推得倒，火燒得倒，會壓死下面的人。' },
-  boss2: { id: 'boss2', name: '抄經室', desc: '抄經王在裡面，他會抄你最常用的招。' },
+  boss2: { id: 'boss2', name: '抄經', desc: '抄經王在裡面，他會抄你最常用的招。' },
 }
 export const REWARDS = {
   bolt: { id: 'bolt', name: '雷', desc: '掉兩件改變鏈雷的裝備，選一件。' },
@@ -28,7 +28,7 @@ export const REWARDS = {
 export const HEAL = 35
 export const DOOR = { x: 5, z: -10.2, r: 1.4, hold: 0.35 }
 export const LAMP = { hp: 950, time: 35, dark: 1.3 }
-export const COFFIN = { hp: 130, r: 0.9 }
+export const COFFIN = { hp: 130, r: 0.9, hp2: 300 } // hp2：第二座墓的棺比較硬
 
 // ── 場地：大小都一樣，柱、谷、機關不同 ──
 const P = (...L) => L.map(([x, z, r = 0.9]) => ({ x, z, r }))
@@ -41,15 +41,16 @@ const LAYOUT = {
   hold: { pillars: P([-10, -6], [10, -6], [-10, 6], [10, 6]), props: [['lamp', 0, 0, 0.8, LAMP.hp]] },
   crypt: { pillars: P([-12, 0], [12, 0]), props: [-6, 0, 6].flatMap((x) => [['coffin', x, -5.4, COFFIN.r, COFFIN.hp], ['coffin', x, 3.6, COFFIN.r, COFFIN.hp]]) },
   flood: { pillars: P([-12, 0], [12, 0]), mounds: P([-6.5, -4.6, 1.8], [6.5, -4.6, 1.8], [-6.5, 4.4, 1.8], [6.5, 4.4, 1.8]) },
-  shelves: { pillars: P([-12.6, 0], [12.6, 0]), props: [[-8.4, -4.6, 0.2], [-3, -3.4, 0], [3, -4.6, -0.15], [8.4, -3.4, 0], [-8.4, 2.8, 0], [-3, 4, -0.2], [3, 2.8, 0], [8.4, 4, 0.15]].map(([x, z, a]) => ['shelf', x, z, 1.1, 1, a]) },
+  shelves: { pillars: P([-12, 0], [12, 0]), props: [[-8.4, -4.6, 0.2], [-3, -3.4, 0], [3, -4.6, -0.15], [8.4, -3.4, 0], [-8.4, 2.8, 0], [-3, 4, -0.2], [3, 2.8, 0], [8.4, 4, 0.15]].map(([x, z, a]) => ['shelf', x, z, 1.1, 1, a]) },
   boss2: { pillars: P([-10, -6], [10, -6], [-10, 6], [10, 6]) },
 }
 export function makeArena(g, room) {
   const L = LAYOUT[room], hw = 15, hh = 11, pits = [], bridges = L.rows || []
   for (const b of bridges) pits.push({ x0: -hw, z0: b.z0, x1: b.x - b.w / 2, z1: b.z1 }, { x0: b.x + b.w / 2, z0: b.z0, x1: hw, z1: b.z1 })
+  const hard = room === 'crypt' && g.tomb === 2
   return {
     hw, hh, pillars: L.pillars.map((p) => ({ ...p })), pits, bridges: bridges.map((b) => ({ ...b })),
-    props: (L.props || []).map(([kind, x, z, r, hp = 1, a]) => ({ id: id(g), kind, prop: true, x, z, r, hp, hpMax: hp, t: 0, cd: 0, dead: false, ...(kind === 'shelf' ? { a, burn: 0, fallA: null } : null) })),
+    props: (L.props || []).map(([kind, x, z, r, hp = 1, a]) => ({ id: id(g), kind, prop: true, x, z, r, hp: hard ? COFFIN.hp2 : hp, hpMax: hard ? COFFIN.hp2 : hp, t: 0, cd: 0, dead: false, ...(kind === 'shelf' ? { a, burn: 0, fallA: null } : null) })),
     mounds: (L.mounds || []).map((p) => ({ ...p })),
     braziers: [[-13.6, -9.6], [13.6, -9.6], [-8.6, -10.2], [8.6, -10.2], [-13.6, 9.4], [13.6, 9.4]].map(([x, z]) => ({ x, z })),
   }
@@ -65,15 +66,15 @@ export const BATCHES = [
   [B(14, 3, 2, 2, 8, 5.7), B(6, 6, 5, 3, 8, 6.3), B(16, 5, 3, 3, 9, 6.3), B(8, 6, 5, 2, 9, 6.3), B(12, 5, 5, 2, 0, 99)],
   [B(15, 4, 2, 3, 8, 5.7), B(8, 7, 5, 3, 9, 6.3), B(16, 5, 4, 3, 9, 6.3), B(14, 6, 5, 3, 0, 99)],
   // 浸書墓：墨童取代大部分爬屍，每波一兩名裝訂僧
-  [B2(9, 0, 2, 1, 1, 7, 6), B2(8, 4, 3, 1, 1, 8, 6.5), B2(12, 3, 3, 2, 1, 8, 6.5), B2(10, 5, 4, 2, 2, 0, 99)],
-  [B2(11, 0, 3, 1, 1, 8, 6), B2(8, 5, 4, 2, 1, 8, 6.5), B2(14, 3, 3, 2, 2, 9, 6.5), B2(10, 5, 5, 2, 1, 0, 99)],
-  [B2(12, 2, 3, 2, 1, 8, 6), B2(9, 6, 4, 2, 2, 9, 6.5), B2(14, 4, 4, 2, 1, 9, 6.5), B2(11, 6, 5, 3, 2, 0, 99)],
+  [B2(11, 2, 4, 1, 1, 8, 6.5), B2(10, 6, 5, 2, 1, 9, 7), B2(13, 5, 5, 3, 1, 10, 7), B2(11, 7, 6, 2, 2, 10, 7), B2(14, 7, 6, 3, 1, 0, 99)],
+  [B2(12, 3, 5, 2, 1, 8, 6.5), B2(10, 7, 6, 2, 1, 9, 7), B2(14, 5, 6, 3, 2, 10, 7), B2(11, 8, 6, 3, 1, 10, 7), B2(14, 7, 7, 3, 2, 0, 99)],
+  [B2(13, 4, 5, 2, 1, 9, 6.5), B2(10, 8, 6, 3, 1, 10, 7), B2(14, 6, 6, 3, 2, 10, 7), B2(12, 8, 7, 3, 1, 10, 7), B2(14, 8, 7, 3, 2, 0, 99)],
 ]
 /** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人） */
 export const MORE = [{ every: 4.6, at: { crawler: 8, ghoul: 3 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }, null, null, { every: 6.5, at: { inkling: 7, ghoul: 2 } }]
-export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }, null, { inkling: 10, ghoul: 3, shield: 1, binder: 1 }, { inkling: 11, ghoul: 3, shield: 2, caster: 1, binder: 1 }] }
+export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }, null, { inkling: 11, ghoul: 4, shield: 3, caster: 1, binder: 1 }, { inkling: 12, ghoul: 5, shield: 3, caster: 2, binder: 1 }] }
 /** 棺列：每具棺 every 秒爬出一組；過了 rush 秒還沒拆的棺爬得快一倍多 */
-export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiii', 'gi', 'sb', 'sk'], ['iiii', 'ggi', 'sb', 'sk']] }
+export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk']] }
 export const LETTER = { c: 'crawler', g: 'ghoul', s: 'shield', k: 'caster', i: 'inkling', b: 'binder' }
 export const ELITES = { ghoul: '啃名者 莫葛', shield: '不退的 赫敦', caster: '念名人 奧榭' }
 export const isElite = (n) => n === 3 || n === 5 || n === 8

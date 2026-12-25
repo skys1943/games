@@ -27,8 +27,8 @@ const K = {
   caster: { D: 9, st: 1, lift: 0, lean: 0.2, bob: 0, arm: 0, ref: 3, size: 1.05, rim: 0x3a2848, glow: 0xc27bff, glowK: 3.2, warm: 3 },
   bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
   scribe: { D: 1.5, st: 0.62, lift: 0.1, lean: 0.1, bob: 0.03, arm: 0.03, ref: 1.2, size: 0.86, rim: 0x4fb8a4, fill: 0xc2e4d8, fillK: 0.62, glow: 0x4dffd8, glowK: 2.6, warm: 0, rep: 1.25 },
-  inkling: { D: 1.6, st: 0.46, lift: 0.16, lean: 0.2, bob: 0.05, arm: 0.22, ref: 4, size: 1, rim: 0x3fc8b0, fill: 0x8fd8d0, fillK: 0.5, glow: 0x5dffdc, glowK: 3, warm: 10 },
-  binder: { D: 1.3, st: 0.62, lift: 0.07, lean: 0.08, bob: 0.02, arm: 0.03, ref: 2.4, size: 1.08, rim: 0x3a6868, fill: 0xbfd0d0, fillK: 0.35, glow: 0xff4a30, glowK: 2.4, warm: 2 },
+  inkling: { D: 1.6, st: 0.46, lift: 0.16, lean: 0.2, bob: 0.05, arm: 0.22, ref: 4, size: 1, rim: 0x5fe8d0, fill: 0xa0e8e0, fillK: 1.5, glow: 0x5dffdc, glowK: 3, warm: 10 },
+  binder: { D: 1.3, st: 0.62, lift: 0.07, lean: 0.08, bob: 0.02, arm: 0.03, ref: 2.4, size: 1.08, rim: 0x3a6868, fill: 0xd8dcd0, fillK: 0.8, glow: 0xff4a30, glowK: 2.4, warm: 2 },
 }
 // 命中閃光跟著招式色；沒列的用原本的暖白
 const HIT = { orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
@@ -199,7 +199,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
     if (A.big && !iced && A.u.uGlowK.value === A.cfg.glowK) A.big = false // 剛解凍：重設巨屍的顏色
     stitch(A, !!e.giant)
-    A.busy = kind === 'scribe' && (e.move === 'inscribe' || e.inscribe > 0)
+    A.busy = kind === 'scribe' && e.writeT > 0 && (e.act === 'walk' || e.act === 'idle')
     if (!iced) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
     if (A.model.shd >= 0) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }

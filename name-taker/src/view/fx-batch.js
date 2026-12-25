@@ -59,7 +59,7 @@ void main(){ float d = abs(vUv.y * 2.0 - 1.0), e = max(0.0, 1.0 - d); float core
   }
 }
 
-function instanced(scene, base, max, attrs, mat, order) {
+export function instanced(scene, base, max, attrs, mat, order) {
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
   for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
@@ -77,7 +77,7 @@ function instanced(scene, base, max, attrs, mat, order) {
 }
 
 // ── 貼地圖形。kind 見 G
-export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12, FROST: 13 };
+export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12, FROST: 13, INK: 14 };
 export function makeGround(scene, max, time) {
   const plane = new THREE.PlaneGeometry(2, 2); plane.rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
@@ -122,6 +122,8 @@ void main(){
  else if (k == 13) { // 結霜：羽狀冰晶從中心長出去
   float n = fbm(m * 2.2 + sd), e = smoothstep(t, t * 0.55, r + (n - 0.5) * 0.55); float an = ang * 6.0 / 6.2832 + sd; float f = abs(fract(an) - 0.5); float sp = smoothstep(0.05, 0.0, f * r - 0.004) ; float br = smoothstep(0.06, 0.0, abs(fract((r * 5.0 - f * 7.0)) - 0.5) - 0.02) * smoothstep(0.42, 0.1, f); float gl = pow(vn(m * 13.0 + sd), 6.0) * (0.6 + 0.4 * sin(time * 3.0 + n * 30.0));
   float edge = smoothstep(0.12, 0.0, abs(r + (n - 0.5) * 0.55 - t * 0.72)); col = vC.rgb * e * (0.07 + 0.13 * n + sp * 0.3 + br * 0.26 + gl * 1.4) + vC.rgb * edge * 0.22 * e; a = e * 0.5; }
+ else if (k == 14) { // 墨灘：邊緣參差、四面甩出細條，黑得發亮
+  float n = fbm(m * 1.7 + sd * 3.0), fg = pow(vn(vec2(ang * 5.0 + sd * 9.0, sd)), 2.0) * 0.42; float o = r * (1.28 - fg) + (n - 0.5) * 0.5; float e = smoothstep(t * 0.86, t * 0.86 - 0.07, o), rim = smoothstep(0.10, 0.0, abs(o - t * 0.80)); float sh = smoothstep(0.62, 0.8, vn(m * 2.1 + vec2(time * 0.25, sd))) * e; a = e * 0.95; col = vC.rgb * (rim * 0.75 * vS.w + sh * 0.10) + vec3(0.002, 0.006, 0.006) * e; }
  else { float d1 = line((r - 0.93) * R, 0.035 + px), d2 = line((r - 0.74) * R, 0.02 + px); float g = step(0.35, h21(vec2(floor((ang + time * 0.3) * 20.0 / 6.2832), sd))) * smoothstep(0.06, 0.03, abs(r - 0.835)) * step(0.25, fract((ang + time * 0.3) * 20.0 / 6.2832)); float br = smoothstep(0.25, 0.6, vn(vec2(ang * 4.0 + time * 0.5, sd))); float dia = smoothstep(0.055, 0.03, abs(r - 0.835) + abs(fract(ang * 12.0 / 6.2832 + time * 0.05) - 0.5) * 0.28); col = vC.rgb * (d1 * (0.35 + 0.6 * br) + d2 * 0.4 * (1.0 - br) + dia * 0.55 + g * 0.0); }
  gl_FragColor = vec4(max(col, 0.0), 1.0);${TAIL}
  gl_FragColor = vec4(gl_FragColor.rgb * vC.a, clamp(a, 0.0, 1.0) * vC.a); }`,
