@@ -1,5 +1,5 @@
 // 共用：亂數、幾何、傷害、放電、爆炸
-import { KINDS, RULES, STEP, SHIELD_BACK } from './data.js'
+import { KINDS, RULES, STEP, SHIELD_BACK, SHIELD_DASH } from './data.js'
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
 export const dist = (a, b) => hyp(a.x - b.x, a.z - b.z)
@@ -39,14 +39,84 @@ export function inPoly(x, z, pts) {
   }
   return c
 }
+/** 這個點在裂谷上嗎（m＞0 往內縮、m＜0 往外放） */
+export const inPit = (g, x, z, m = 0) => { const P = g.arena.pits; if (P) for (const q of P) if (x > q.x0 + m && x < q.x1 - m && z > q.z0 + m && z < q.z1 - m) return true; return false }
+/** 腳不著地：主角翻滾或斬行、敵人撲擊途中，或小怪正被打飛 */
+export const airborne = (g, o) => o === g.player ? !!(o.roll || o.dash) : !!(o.leap && o.act === 'attack') || (!!o.kind && !o.elite && hyp(o.kx || 0, o.kz || 0) > 0.5)
+/** 擋在牆、柱、機關、谷邊。落在谷上時推到最近的岸；airborne 的不推 */
 export function confine(g, o, r = 0.5) {
   const A = g.arena
+  if (A.pits && A.pits.length && !airborne(g, o)) for (const q of A.pits) {
+    if (o.x <= q.x0 - r || o.x >= q.x1 + r || o.z <= q.z0 - r || o.z >= q.z1 + r) continue
+    const up = o.z - (q.z0 - r), dn = q.z1 + r - o.z, lf = q.x0 > -A.hw + 0.1 ? o.x - (q.x0 - r) : 1e9, rt = q.x1 < A.hw - 0.1 ? q.x1 + r - o.x : 1e9
+    const m = Math.min(up, dn, lf, rt)
+    if (m === up) o.z = q.z0 - r; else if (m === dn) o.z = q.z1 + r; else if (m === lf) o.x = q.x0 - r; else o.x = q.x1 + r
+  }
   o.x = clamp(o.x, -A.hw + r, A.hw - r); o.z = clamp(o.z, -A.hh + r, A.hh - r)
-  for (const p of A.pillars) {
+  for (const L of [A.pillars, A.props]) if (L) for (const p of L) {
+    if (p.dead && p.kind !== 'lamp') continue
     const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz), m = p.r + r
     if (d < m) { if (d < 1e-6) o.x = p.x + m; else { o.x = p.x + (dx / d) * m; o.z = p.z + (dz / d) * m } }
   }
 }
+/** 要走去 to，下一步該朝哪裡走：隔著裂谷就先走到橋頭，再過橋 */
+export function steer(g, from, to, r = 0.5) {
+  let best = null, bd = 1e9
+  for (const b of g.arena.bridges || []) {
+    const above = from.z <= b.z0 - r + 0.05, below = from.z >= b.z1 + r - 0.05
+    const cross = above ? to.z > b.z0 : below ? to.z < b.z1 : Math.abs(from.x - b.x) < b.w / 2
+    if (!cross) continue
+    const d = above ? b.z0 - from.z : below ? from.z - b.z1 : -1; if (d >= bd) continue
+    bd = d
+    const slack = Math.max(0.1, b.w / 2 - r - 0.1), on = Math.abs(from.x - b.x) <= slack, x = clamp(from.x, b.x - slack, b.x + slack)
+    if (!above && !below) best = to.z > b.z0 && to.z < b.z1 ? to : { x: b.x, z: to.z <= b.z0 ? b.z0 - r - 0.5 : b.z1 + r + 0.5 } // 人在橋上
+    else if (on) best = { x, z: above ? b.z1 + r : b.z0 - r }
+    else best = { x, z: above ? Math.min(from.z, b.z0 - r - 0.15) : Math.max(from.z, b.z1 + r + 0.15) }
+  }
+  return best || to
+}
+/** 掉進裂谷：算擊殺，沒有屍體 */
+export function fall(g, e) {
+  if (e.dead) return
+  e.dead = true; dropWarns(g, e.id); g.kills++; g.combo++; g.comboT = 2.5
+  emit(g, 'fall', e.x, e.z, { id: e.id, kind: e.kind })
+}
+/** 直接搬動敵人（火浪推、拖屍鉤）用這個：進谷就掉下去，回傳 false＝掉了。菁英與頭目不會掉 */
+export function shove(g, e, dx, dz) {
+  e.x += dx; e.z += dz
+  if (!e.elite && e.kind !== 'bellking' && inPit(g, e.x, e.z)) { fall(g, e); return false }
+  confine(g, e, e.r); return true
+}
+
+// ── 機關（鐘、棺、燈）──
+export const BELL = { r: 3.5, stun: 1.2, cd: 6 }
+const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1 } // 棺不怕雷
+const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1 } // 本來就一跳一跳的傷害
+/** 招式打到機關：形狀是圓 {x,z,r} 或線 {x0,z0,x1,z1,w}（w＝半寬，跟 SKILLS.dash.w 同義）。
+ *  可以每一步都呼叫：同一來源 0.2 秒內只算一次（持續傷害照跳數算）。回傳打中幾個。 */
+export function hitProps(g, s, source, dmg = 0) {
+  const P = g.arena.props; if (!P || !P.length) return 0
+  let n = 0
+  for (const p of P) {
+    if (p.dead || p.kind === 'lamp') continue
+    if ((s.r != null ? hyp(p.x - s.x, p.z - s.z) - s.r : segDist(p.x, p.z, s.x0, s.z0, s.x1, s.z1) - (s.w || 0)) > p.r) continue
+    if (p.kind === 'bell') {
+      if (p.cd > 0) continue
+      p.cd = BELL.cd; p.t = 0; n++; emit(g, 'bellHit', p.x, p.z, { id: p.id })
+      for (const e of g.enemies) if (alive(e) && e.kind !== 'bellking' && dist(e, p) <= BELL.r + e.r) { e.stun = Math.max(e.stun, BELL.stun); if (e.act !== 'stun') { e.act = 'stun'; e.actT = 0; e.actDur = e.stun; e.leap = null; dropWarns(g, e.id) } }
+      continue
+    }
+    const k = p.lock || (p.lock = {}); if (!TICKS[source] && k[source] > g.t) continue
+    k[source] = g.t + 0.2
+    if (LIGHTNING[source]) { if (!(p.blockT > g.t)) { p.blockT = g.t + 0.25; emit(g, 'block', p.x, p.z, { id: p.id }) } continue }
+    n++; p.hp -= Math.round(dmg); p.t = 0; emit(g, 'coffinHit', p.x, p.z, { id: p.id })
+    if (p.hp <= 0) { p.hp = 0; p.dead = true; emit(g, 'coffinBreak', p.x, p.z, { id: p.id }); freeze(g, 0.06) }
+  }
+  return n
+}
+/** 鏈雷可以當跳躍節點的機關（鐘；冷卻中也能導電）。物件有 prop:true，打中請呼叫 hitProps，不要 damage() */
+export const boltProps = (g) => (g.arena.props || []).filter((p) => p.kind === 'bell' && !p.dead)
+
 export const inWarn = (w, x, z, r = 0) => {
   const dx = x - w.x, dz = z - w.z, d = hyp(dx, dz)
   if (w.shape === 'circle') return d <= w.r + r
@@ -60,7 +130,7 @@ export function addWarn(g, w) {
 }
 export const dropWarns = (g, owner) => { for (const w of g.warns) if (w.owner === owner) w.gone = true }
 
-export const fighting = (g) => g.phase === 'wave' || g.phase === 'relic' || g.phase === 'boss' || g.phase === 'finale'
+export const fighting = (g) => g.phase === 'wave' || g.phase === 'relic' || g.phase === 'door' || g.phase === 'boss' || g.phase === 'finale'
 
 export function hurtPlayer(g, dmg, by, x, z) {
   const p = g.player
@@ -96,22 +166,25 @@ export function damage(g, e, dmg, o) {
     if (src === 'dash' || src === 'toll') {
       e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; e.act = 'stun'; e.actT = 0; e.actDur = 1.5; dropWarns(g, e.id)
       emit(g, 'shieldBreak', e.x, e.z, { id: e.id }); freeze(g, 0.06); if (src === 'dash') return 0
-    } else if (BLOCKED[src] && Math.abs(wrap(Math.atan2(-dx, -dz) - e.a)) <= (70 * Math.PI) / 180) {
+    } else if (BLOCKED[src] && !(e.frozen > 0) && Math.abs(wrap(Math.atan2(-dx, -dz) - e.a)) <= (70 * Math.PI) / 180) {
       if (!(e.blockT > 0)) { emit(g, 'block', e.x, e.z, { id: e.id }); e.blockT = 0.2 }
       return -1
     }
   }
-  const crit = e.stun > 0 && !DOT[src] && !(o.noCrit)
+  const dot = DOT[src] || o.dot
+  if (e.frozen > 0 && !dot) { e.frozen = 0; dmg = dmg * 1.5 + 14; emit(g, 'shatter', e.x, e.z, { id: e.id }) } // 冰碎
+  const crit = e.stun > 0 && !dot && !(o.noCrit)
   if (crit) dmg *= 1.5
+  if (e.kind === 'shield' && (src === 'dash' || src === 'inferno')) dmg *= SHIELD_DASH
   dmg = Math.round(dmg)
   e.hp -= dmg; e.flash = 1
   emit(g, 'hit', e.x, e.z, { id: e.id, kind: e.kind, dmg, source: src, crit })
-  const K = KINDS[e.kind], push = (o.push ?? (DOT[src] ? 0 : 3)) * K.power * (e.elite ? 0.4 : 1)
+  const K = KINDS[e.kind], push = (o.push ?? (dot ? 0 : 3)) * K.power * (e.elite ? 0.4 : 1)
   e.kx += dx * push; e.kz += dz * push
   if (e.hp <= 0) {
     if (e.kind === 'bellking') { e.hp = 0; e.fall = true; return dmg }
     kill(g, e, dx, dz, o.power ?? 1, src)
-  } else if (!DOT[src] && K.power >= 0.9 && !e.elite && e.act !== 'attack' && e.act !== 'stun') {
+  } else if (!dot && K.power >= 0.9 && !e.elite && e.act !== 'attack' && e.act !== 'stun') {
     e.act = 'hurt'; e.actT = 0; e.actDur = 0.25; dropWarns(g, e.id)
   }
   return dmg
@@ -122,7 +195,7 @@ export function kill(g, e, dx, dz, power, source) {
   g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: e.kind === 'bellking' ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite })
   g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })
-  if (e.elite) { freeze(g, 0.1); if (e.loot) g.lootAt = { x: e.x, z: e.z } }
+  if (e.elite) freeze(g, 0.1)
 }
 export function multi(g, n, source, x, z) { if (n >= 4) { emit(g, 'multi', x, z, { n, source }); freeze(g, 0.05) } }
 

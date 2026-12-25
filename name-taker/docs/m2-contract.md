@@ -17,3 +17,7 @@
 - 規則甲：`sim/rooms.js`、`sim/index.js`、`sim/foes.js`、`sim/boss.js`、`sim/data.js` 的房間段
 - 規則乙：`sim/player.js`、`sim/gear.js`、`sim/data.js` 的 RELICS／COMBOS
 - 美術：`view/**`；外殼：`main.js`、`ui/**`、`save.js`、`input.js`；聲音：`audio/**`
+
+## view 新增
+- `render(..., {aim})`：`aim = null | {skill:'bolt'|'dash'|'rain'|'raise'|'name', x, z, cancel:boolean}`，觸控拖曳時由外殼給落點；畫面在地上畫落點圈（rain r3、raise r1.6、name r6.5）或方向線（bolt、dash 6.5 公尺），cancel 時變暗紅
+- `project` 可用來放門上的牌子

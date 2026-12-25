@@ -1,0 +1,113 @@
+// 房間：房型、場地、波次、門與獎賞、掉落。規則資料與純函式，不碰畫面
+import { RELICS, COMBOS } from './data.js'
+import { rnd, id, dist, hyp, inPit } from './core.js'
+
+export const ROOM_MAX = 5
+export const ROOMS = {
+  hall: { id: 'hall', name: '前廊', desc: '四根石柱，沒有花樣。把爬出來的都打回去。' },
+  pit: { id: 'pit', name: '斷橋', desc: '兩道裂谷，走不過去。斬行與翻滾飛得過，把敵人打下去就死。' },
+  bells: { id: 'bells', name: '懸鐘', desc: '任何招打到鐘，鐘就響，震暈旁邊的敵人。雷會經過鐘再跳。' },
+  hold: { id: 'hold', name: '守燈', desc: '守住中央的燈三十五秒。燈滅了，黑暗裡的東西會變快。' },
+  crypt: { id: 'crypt', name: '棺列', desc: '六具石棺一直爬出敵人，打破才停。斬行與火雨打得破，鏈雷打不動。' },
+  boss: { id: 'boss', name: '沉鐘', desc: '喪鐘王在裡面。' },
+}
+export const REWARDS = {
+  bolt: { id: 'bolt', name: '雷', desc: '掉兩件改變鏈雷的裝備，選一件。' },
+  dash: { id: 'dash', name: '斬', desc: '掉兩件改變斬行的裝備，選一件。' },
+  rain: { id: 'rain', name: '火', desc: '掉兩件改變火雨的裝備，選一件。' },
+  raise: { id: 'raise', name: '屍', desc: '掉兩件改變起屍的裝備，選一件。' },
+  roll: { id: 'roll', name: '影', desc: '掉兩件改變翻滾的裝備，選一件。' },
+  heal: { id: 'heal', name: '血', desc: '回復 35 點血，並掉一件裝備。' },
+  any: { id: 'any', name: '名', desc: '任意三件裝備，選一件。' },
+}
+export const HEAL = 35
+export const DOOR = { x: 5, z: -10.2, r: 1.4, hold: 0.35 }
+export const LAMP = { hp: 420, time: 35, dark: 1.3 }
+export const COFFIN = { hp: 60, r: 0.9 }
+
+// ── 場地：大小都一樣，柱、谷、機關不同 ──
+const P = (...L) => L.map(([x, z, r = 0.9]) => ({ x, z, r }))
+const pitRow = (z0, z1, bx, w) => ({ z0, z1, x: bx, w })
+const LAYOUT = {
+  hall: { pillars: P([-8, -4.5], [8, -4.5], [-8, 4.5], [8, 4.5]) },
+  boss: { pillars: P([-8, -4.5], [8, -4.5], [-8, 4.5], [8, 4.5]) },
+  pit: { pillars: P([-11.5, 0], [11.5, 0]), rows: [pitRow(-5.2, -2.8, -2.5, 3.6), pitRow(2.8, 5.2, 2.5, 3.6)] },
+  bells: { pillars: P([-12, 0], [12, 0]), props: [['bell', -6, -4.2, 0.8], ['bell', 6, -4.2, 0.8], ['bell', -6, 3.8, 0.8], ['bell', 6, 3.8, 0.8]] },
+  hold: { pillars: P([-10, -6], [10, -6], [-10, 6], [10, 6]), props: [['lamp', 0, 0, 0.8, LAMP.hp]] },
+  crypt: { pillars: P([-12, 0], [12, 0]), props: [-6, 0, 6].flatMap((x) => [['coffin', x, -5.4, COFFIN.r, COFFIN.hp], ['coffin', x, 3.6, COFFIN.r, COFFIN.hp]]) },
+}
+export function makeArena(g, room) {
+  const L = LAYOUT[room], hw = 15, hh = 11, pits = [], bridges = L.rows || []
+  for (const b of bridges) pits.push({ x0: -hw, z0: b.z0, x1: b.x - b.w / 2, z1: b.z1 }, { x0: b.x + b.w / 2, z0: b.z0, x1: hw, z1: b.z1 })
+  return {
+    hw, hh, pillars: L.pillars.map((p) => ({ ...p })), pits, bridges: bridges.map((b) => ({ ...b })),
+    props: (L.props || []).map(([kind, x, z, r, hp = 1]) => ({ id: id(g), kind, prop: true, x, z, r, hp, hpMax: hp, t: 0, cd: 0, dead: false })),
+    braziers: [[-13.6, -9.6], [13.6, -9.6], [-8.6, -10.2], [8.6, -10.2], [-13.6, 9.4], [13.6, 9.4]].map(([x, z]) => ({ x, z })),
+  }
+}
+
+// ── 波次：第幾間決定混哪些敵人。場上剩 next 隻以下就來下一批；過了 wait 秒也會來（清不完就越積越多）──
+const B = (crawler, ghoul, shield, caster, next, wait) => ({ at: { crawler, ghoul, shield, caster }, next, wait })
+export const BATCHES = [
+  [B(14, 0, 0, 0, 4, 5), B(12, 3, 0, 0, 6, 5.8), B(18, 0, 0, 0, 6, 5.8), B(9, 6, 0, 0, 6, 6.5), B(8, 3, 4, 0, 0, 99)],
+  [B(12, 0, 3, 0, 6, 5.7), B(4, 6, 4, 0, 6, 6.3), B(15, 2, 3, 0, 7, 6.3), B(8, 5, 4, 0, 0, 99)],
+  [B(14, 0, 0, 3, 7, 5.5), B(0, 6, 3, 4, 7, 6.1), B(16, 4, 0, 4, 8, 5.8), B(10, 2, 3, 3, 0, 99)],
+  [B(14, 4, 0, 3, 7, 5.5), B(6, 6, 4, 3, 7, 6), B(18, 4, 2, 4, 8, 6), B(12, 4, 4, 4, 0, 99)],
+  [B(16, 4, 0, 4, 7, 5.5), B(6, 7, 4, 4, 8, 6), B(18, 5, 3, 4, 8, 6), B(12, 4, 4, 4, 0, 99)],
+]
+/** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人） */
+export const MORE = [{ every: 5.5, at: { crawler: 8, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }]
+export const HOLD = { every: 4.4, at: [null, { crawler: 9, ghoul: 2, shield: 1 }, { crawler: 9, ghoul: 2, shield: 1, caster: 1 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }] }
+/** 棺列：每具棺 every 秒爬出一組；棺越少總量越少 */
+export const CRYPT = { every: 7, cap: 34, first: { crawler: 8 }, at: [null, ['ccc', 'g', 's', 'cc'], ['ccc', 'g', 's', 'k'], ['cccc', 'gg', 's', 'k'], ['cccc', 'gg', 'sc', 'kc']] }
+export const LETTER = { c: 'crawler', g: 'ghoul', s: 'shield', k: 'caster' }
+export const ELITES = { ghoul: '啃名者 莫葛', shield: '不退的 赫敦', caster: '念名人 奧榭' }
+export const isElite = (n) => n === 3 || n === 5
+
+// ── 裝備掉落 ──
+const SKILL0 = { fork: 'bolt', rod: 'bolt', boots: 'dash', hilt: 'dash', cloak: 'rain', mask: 'raise' }
+export const skillOf = (r) => RELICS[r].skill || SKILL0[r]
+const fits = (g, r) => Object.values(COMBOS).some((c) => c.parts.includes(r) && c.parts.some((q) => q !== r && g.player.relics.includes(q)))
+function draw(g, list, weight) {
+  let s = 0; for (const o of list) s += weight(o)
+  let r = rnd(g) * s; for (const o of list) { r -= weight(o); if (r < 0) return o } return list[list.length - 1]
+}
+/** 還沒在這場出現過的；全看過了才回頭拿沒撿的 */
+const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.relics.includes(r)), fresh = all.filter((r) => !g.shown.includes(r)); return fresh.length ? fresh : all }
+/** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */
+export function pickLoot(g, reward = null) {
+  const n = reward === 'heal' ? 1 : reward === 'any' ? 3 : 2, w = (r) => (g.last.includes(r) ? 0.5 : 1), out = []
+  const all = pool(g); let left = [...all]
+  const take = (L) => { const r = draw(g, L, w); out.push(r); left = left.filter((q) => q !== r) }
+  const themed = () => left.filter((r) => skillOf(r) === reward), fit = (L) => L.filter((r) => fits(g, r))
+  const first = [fit(themed()), fit(left), themed(), left].find((L) => L.length); if (first) take(first)
+  while (out.length < n && left.length) { const L = themed(); take(L.length ? L : left) }
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd(g) * (i + 1)); [out[i], out[j]] = [out[j], out[i]] }
+  for (const r of out) if (!g.shown.includes(r)) g.shown.push(r)
+  return out
+}
+/** 門：兩扇的房型與獎賞都不同；沒去過的房型優先；獎賞只提供還有貨的 */
+export function makeDoors(g) {
+  const n = g.wave + 1, door = (x, room, reward) => ({ id: id(g), x, z: DOOR.z, room, reward, elite: room !== 'boss' && isElite(n), near: 0 })
+  if (g.wave >= ROOM_MAX) return [door(DOOR.x, 'boss', null)]
+  const left = pool(g), kinds = ['bolt', 'dash', 'rain', 'raise', 'roll'].filter((k) => left.some((r) => skillOf(r) === k))
+  if (!g.room.dark) kinds.push('heal'); if (left.length >= 3) kinds.push('any')
+  if (!kinds.length) kinds.push('any')
+  const w = (k) => (k === 'heal' ? (g.player.hp < 50 ? 2 : g.player.hp > 90 ? 0.4 : 1) : 1)
+  const rooms = Object.keys(ROOMS).filter((r) => r !== 'boss' && r !== g.room.id), rw = (r) => (g.path.includes(r) ? 0.12 : 1)
+  const r1 = draw(g, rooms, rw), r2 = draw(g, rooms.filter((r) => r !== r1), rw)
+  const k1 = draw(g, kinds, w), rest = kinds.filter((k) => k !== k1), k2 = rest.length ? draw(g, rest, w) : k1
+  return [door(-DOOR.x, r1, k1), door(DOOR.x, r2, k2)]
+}
+
+/** 站得住的地方（不在谷、柱、機關上，也不貼牆） */
+export function clearSpot(g, x, z, m = 0.9) {
+  const A = g.arena
+  return Math.abs(x) < A.hw - m && Math.abs(z) < A.hh - m && !inPit(g, x, z, -m) && ![...A.pillars, ...A.props].some((p) => (!p.dead || p.kind === 'lamp') && hyp(p.x - x, p.z - z) < p.r + m)
+}
+/** n 件排成一列，找離 at 最近而且每一件都站得住的地方 */
+export function lootSpots(g, at, n) {
+  const gap = 3.2, off = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap); let best = { x: 0, z: 0 }, bd = 1e9
+  for (let x = -12; x <= 12; x += 1) for (let z = -7.5; z <= 9; z += 0.75) { const d = dist({ x, z }, at); if (d < bd && off.every((o) => clearSpot(g, x + o, z))) { bd = d; best = { x, z } } }
+  return off.map((o) => ({ x: best.x + o, z: best.z }))
+}

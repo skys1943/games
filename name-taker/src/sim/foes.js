@@ -1,27 +1,41 @@
 // 小怪、魂彈、預警、音波
 import { KINDS, RULES, STEP, ELITE_HP } from './data.js'
-import { hyp, dist, clamp, angTo, wrap, turn, emit, id, rnd, confine, damage, inWarn, addWarn, hurtPlayer, alive, multi, segDist } from './core.js'
+import { hyp, dist, clamp, angTo, wrap, turn, emit, id, rnd, confine, damage, inWarn, addWarn, hurtPlayer, alive, multi, segDist, inPit, fall, steer } from './core.js'
+import { LAMP } from './rooms.js'
 import { stepBoss } from './boss.js'
 import { stepToll } from './player.js'
 
 export function spawn(g, kind, x, z, o = {}) {
   const K = KINDS[kind], hp = o.elite ? ELITE_HP[kind] : o.hp ?? K.hp
   const e = { id: id(g), kind, x, z, px: x, pz: z, y: 0, a: angTo({ x, z }, g.player), hp, hpMax: hp, r: K.r * (o.elite ? 1.4 : 1), act: 'spawn', actT: 0, actDur: o.dur ?? 0.55,
-    move: null, stun: 0, burn: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: kind === 'bellking' ? 2.6 : o.elite ? 1.45 : 1,
-    kx: 0, kz: 0, cool: 0.3 + rnd(g) * 0.8, side: rnd(g) < 0.5 ? -1 : 1, sp: 0.9 + rnd(g) * 0.2, loot: !!o.elite, blockT: 0, bt: 0, dead: false, fall: false, downT: 0, n: 0, w: null, leap: null, aim: null, winT: 0,
+    move: null, stun: 0, burn: 0, frozen: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: kind === 'bellking' ? 2.6 : o.elite ? 1.45 : 1,
+    kx: 0, kz: 0, cool: 0.3 + rnd(g) * 0.8, side: rnd(g) < 0.5 ? -1 : 1, sp: 0.9 + rnd(g) * 0.2, blockT: 0, bt: 0, dead: false, fall: false, downT: 0, n: 0, w: null, leap: null, aim: null, winT: 0,
     phase: 0, dome: 0, gap: 0, last: null, since: 0, q: null, ringN: 0 }
   confine(g, e, e.r); e.px = e.x; e.pz = e.z; g.enemies.push(e); emit(g, 'spawn', e.x, e.z, { id: e.id, kind }); return e
 }
-/** 引開：6 公尺內有亡僕就打亡僕 */
+export const lampOf = (g) => (g.arena.props || []).find((p) => p.kind === 'lamp' && !p.dead) || null
+/** 引開：假人優先，再來是 6 公尺內的亡僕；守燈時離主角遠的都往燈走 */
 export function targetOf(g, e, R = 6) {
-  let best = null, bd = R
+  let best = null, bd = 8
+  for (const t of g.decoys) { const d = dist(t, e); if (d < bd) { bd = d; best = t } }
+  if (best) return best
+  bd = R
   for (const t of g.thralls) if (!t.dead) { const d = dist(t, e); if (d < bd) { bd = d; best = t } }
-  return best || g.player
+  if (best) return best
+  if (e.kind !== 'caster' && dist(e, g.player) > 3.2) { const L = lampOf(g); if (L) return L }
+  return g.player
 }
-/** 敵人一擊：打在形狀內的主角與亡僕 */
+/** 敵人打到燈 */
+export function hurtLamp(g, dmg) {
+  const L = lampOf(g); if (!L || g.phase !== 'wave') return
+  L.hp = Math.max(0, L.hp - Math.round(dmg)); L.t = 0; emit(g, 'lampHit', L.x, L.z, { hp: L.hp })
+  if (L.hp <= 0) { L.dead = true; g.room.dark = true; emit(g, 'lampOut', L.x, L.z) }
+}
+/** 敵人一擊：打在形狀內的主角、亡僕與燈 */
 export function strike(g, w, dmg, by) {
-  const p = g.player
+  const p = g.player, L = lampOf(g)
   for (const t of g.thralls) if (!t.dead && inWarn(w, t.x, t.z, 0.35)) t.hp -= dmg * 1.5
+  if (L && inWarn(w, L.x, L.z, L.r)) hurtLamp(g, dmg)
   return inWarn(w, p.x, p.z, 0.3) && hurtPlayer(g, dmg, by, w.x, w.z)
 }
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
@@ -40,9 +54,12 @@ export function stepEnemies(g) {
     e.x += e.kx * STEP; e.z += e.kz * STEP; e.kx *= 0.88; e.kz *= 0.88
     if (e.kind === 'bellking') { stepBoss(g, e); confine(g, e, e.r); continue }
     const K = KINDS[e.kind]
+    if (!e.elite && inPit(g, e.x, e.z, e.kx || e.kz ? -0.25 * Math.min(1, hyp(e.kx, e.kz)) : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
     if (e.downT > 0) { e.downT -= STEP; if (e.downT <= 0) e.shieldUp = true }
+    if (e.frozen > 0) { e.y = 0; confine(g, e, e.r); continue }
     if (e.stun > 0) { e.y = 0; e.stun = Math.max(0, e.stun - STEP); if (e.act !== 'stun') setAct(e, 'stun', e.stun); if (e.stun <= 0) { setAct(e, 'walk', 0); e.cool = 0.4 } confine(g, e, e.r); continue }
-    const T = targetOf(g, e), d = dist(e, T), want = angTo(e, T)
+    if (e.frozen > 0 && e.act !== 'spawn') { e.y = 0; confine(g, e, e.r); continue } // 凍住：倒數與碎裂在 gear.js
+    const T = targetOf(g, e), d = dist(e, T), want = angTo(e, T), way = steer(g, e, T, e.r), round = way !== T
     if (e.act === 'spawn' || e.act === 'hurt' || e.act === 'recover') { if (e.act !== 'spawn') e.a = turn(e.a, want, K.turn * 0.5 * STEP); if (e.actT >= e.actDur) setAct(e, 'walk', 0) }
     else if (e.act === 'windup') windup(g, e, K, T)
     else if (e.act === 'attack') attack(g, e, K)
@@ -52,17 +69,19 @@ export function stepEnemies(g) {
       const reach = K.range * (e.elite && e.kind !== 'ghoul' && e.kind !== 'caster' ? 1.25 : 1)
       if (e.kind === 'caster') {
         const k = d < 6 ? -1 : d > 9.5 ? 1 : 0
-        vx = Math.sin(want) * k + Math.cos(want) * e.side * 0.5; vz = Math.cos(want) * k - Math.sin(want) * e.side * 0.5
+        const to = k > 0 && round ? angTo(e, way) : want
+        vx = Math.sin(to) * k + Math.cos(want) * e.side * 0.5; vz = Math.cos(to) * k - Math.sin(want) * e.side * 0.5
         for (const r of g.rains) { const q = dist(e, r); if (q < r.r + 1) { vx += ((e.x - r.x) / (q || 1)) * 2; vz += ((e.z - r.z) / (q || 1)) * 2 } }
         if (Math.abs(e.x) > g.arena.hw - 1.5 || Math.abs(e.z) > g.arena.hh - 1.5) { if (rnd(g) < 0.02) e.side *= -1 }
         if (!calm && e.cool <= 0 && d < reach + 3 && ranged < RULES.ranged) { ranged++; begin(g, e, K, T); continue }
       } else {
         const near = e.kind === 'ghoul' ? 3.2 : reach * 0.8
-        if (d > near) { vx = Math.sin(want); vz = Math.cos(want) }
-        if (e.kind === 'ghoul' && d < 6.5 && d > 2) { vx = vx * 0.45 + Math.cos(want) * e.side * 0.75; vz = vz * 0.45 - Math.sin(want) * e.side * 0.75 }
+        if (round) { const to = angTo(e, way); vx = Math.sin(to); vz = Math.cos(to) }
+        else if (d > near) { vx = Math.sin(want); vz = Math.cos(want) }
+        if (!round && e.kind === 'ghoul' && d < 6.5 && d > 2) { vx = vx * 0.45 + Math.cos(want) * e.side * 0.75; vz = vz * 0.45 - Math.sin(want) * e.side * 0.75 }
         if (!calm && e.cool <= 0 && d < reach + (T.hpMax ? 0 : 0.2) && Math.abs(wrap(want - e.a)) < 0.5 && melee < meleeMax) { melee++; begin(g, e, K, T); continue }
       }
-      const l = hyp(vx, vz); if (l > 0.01) { const s = (K.speed * e.sp * (g.phase === 'finale' ? 1.15 : 1)) / Math.max(1, l); e.x += vx * s * STEP; e.z += vz * s * STEP }
+      const l = hyp(vx, vz); if (l > 0.01) { const s = (K.speed * e.sp * (g.phase === 'finale' ? 1.15 : g.room.dark ? LAMP.dark : 1)) / Math.max(1, l); e.x += vx * s * STEP; e.z += vz * s * STEP }
       const w = l > 0.1 ? 'walk' : 'idle'; if (e.act !== w) setAct(e, w, 0)
     }
     if (e.dead) continue
@@ -88,7 +107,7 @@ function begin(g, e, K, T) {
   else {
     e.n = (e.n || 0) + 1; mv = (e.n + e.id) % 2 ? 'orbs' : 'curse'
     if (mv === 'curse') {
-      const p = g.player, N = e.elite ? 3 : 1; dur = 0.95
+      const p = T.decoy ? T : g.player, N = e.elite ? 3 : 1; dur = 0.95
       for (let i = 0; i < N; i++) { const a = rnd(g) * 6.28, q = i ? 3.2 : 0; addWarn(g, { shape: 'circle', x: p.x + Math.sin(a) * q, z: p.z + Math.cos(a) * q, r: 2, dur, boom: { dmg: 15, by: 'caster', move: 'curse' }, owner: e.id }) }
     }
   }
@@ -100,7 +119,7 @@ function windup(g, e, K, T) {
     const lead = e.kind === 'ghoul' ? 0.3 : 0.15
     e.a = turn(e.a, angTo(e, { x: T.x + (T.vx || 0) * lead, z: T.z + (T.vz || 0) * lead }), 5 * STEP); if (e.w) e.w.a = e.a
   }
-  if (e.kind === 'caster') e.a = turn(e.a, angTo(e, g.player), K.turn * STEP)
+  if (e.kind === 'caster') e.a = turn(e.a, angTo(e, T.decoy ? T : g.player), K.turn * STEP)
   if (e.actT < e.actDur) return
   const dmg = K.dmg * (e.elite ? 1.25 : 1)
   if (e.kind === 'crawler') { e.leap = { len: 2.2, hit: false }; setAct(e, 'attack', 0.22) }
@@ -108,7 +127,7 @@ function windup(g, e, K, T) {
   else if (e.kind === 'shield') { const w = e.w; strike(g, w, dmg, 'shield'); w.gone = true; emit(g, 'land', w.x, w.z, { move: 'smash', r: w.r }); setAct(e, 'attack', 0.25) }
   else {
     if (e.move === 'orbs') {
-      const n = e.elite ? 5 : 3, a = angTo(e, g.player)
+      const n = e.elite ? 5 : 3, a = angTo(e, T.decoy ? T : g.player)
       for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * 0.26; g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.6, z: e.z + Math.cos(q) * 0.6, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * 5.5, vz: Math.cos(q) * 5.5, t: 0, dmg }) }
       emit(g, 'shoot', e.x, e.z, { id: e.id })
     }
@@ -121,6 +140,7 @@ function attack(g, e, K) {
     e.x += (Math.sin(e.a) * L.len * STEP) / e.actDur; e.z += (Math.cos(e.a) * L.len * STEP) / e.actDur; e.y = Math.sin(k * Math.PI) * (e.kind === 'ghoul' ? 0.8 : 0.25)
     const p = g.player
     if (!L.hit && segDist(p.x, p.z, ox, oz, e.x, e.z) < (e.kind === 'ghoul' ? 0.9 : 0.75) * (e.elite ? 1.3 : 1) && hurtPlayer(g, K.dmg * (e.elite ? 1.25 : 1), e.kind, ox, oz)) L.hit = true
+    const lamp = lampOf(g); if (lamp && !L.lamp && segDist(lamp.x, lamp.z, ox, oz, e.x, e.z) < lamp.r + e.r + 0.25) { L.lamp = true; hurtLamp(g, K.dmg) }
     for (const t of g.thralls) if (!t.dead && !(t.lh === e.id && t.lt > g.t - 0.5) && dist(t, e) < 0.9) { t.lh = e.id; t.lt = g.t; t.hp -= K.dmg * 1.5 }
   }
   if (e.actT >= e.actDur) {

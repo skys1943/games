@@ -5,7 +5,7 @@ import { createGame, step, drain, RELICS, COMBOS, SKILLS, KINDS, MOVES } from '.
 import { spawn } from '../src/sim/foes.js'
 import { addThrall, addRain } from '../src/sim/player.js'
 import { damage, kill, inWarn, dist } from '../src/sim/core.js'
-import { RULES } from '../src/sim/data.js'
+import { RULES, SHIELD_DASH } from '../src/sim/data.js'
 import { makeBot } from './bot.mjs'
 
 /** 走 n 步並收集事件；cmd 可以是物件（只在第一步按鍵）或 (g,i)=>cmd */
@@ -111,6 +111,12 @@ test('斬行：衝 6.5 公尺穿過敵人、途中無敵、破盾不扣血、暈
   assert.equal(of(ev, 'dashStart').length, 1); assert.equal(of(ev, 'dashEnd')[0].back, false)
   g.player.x = 0; s.a = LEFT; const v = go(g, 1, { bolt: true, tx: s.x, tz: s.z }); assert.equal(of(v, 'hit').find((e) => e.id === s.id).crit, true); assert.equal(s.hp, 9999 - 48)
   go(g, 170); assert.equal(s.shieldUp, true)
+})
+
+test('斬行打盾屍只有三成傷害，換別招才收得掉', () => {
+  const g = room(), s = dummy(g, 'shield', 3, 0); s.shieldUp = false; s.downT = 9
+  go(g, 20, { dash: true, tx: 9, tz: 0 }); assert.equal(s.hp, 9999 - Math.round(SKILLS.dash.dmg * SHIELD_DASH))
+  g.player.x = 0; g.player.z = 0; go(g, 1, { bolt: true, tx: 3, tz: 0 }); assert.equal(s.hp, 9999 - Math.round(SKILLS.dash.dmg * SHIELD_DASH) - SKILLS.bolt.dmg)
 })
 
 test('斬行：殺人退冷卻，有上限', () => {
