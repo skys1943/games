@@ -1,12 +1,15 @@
-// 真瀏覽器檢查：用觸控或滑鼠玩完一局。用法：node test/browser.mjs [phone|pc]（不給就兩種都跑）
+// 真瀏覽器檢查：用觸控或滑鼠玩完一局。用法：node test/browser.mjs [phone|pc][:段落]，不給就全部同時跑
+// 段落：play 玩一局、cases 各種局面、bones 骨頭與存檔、order 號令王、sizes 各尺寸
 // SHOTS 可指定截圖資料夾，CHROME_PATH 可指定瀏覽器。
 import { createRequire } from 'node:module';
-import { execSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { COLS, ROWS, RULES, act, chain, createRun, summary, targets } from '../src/sim.js';
+import { BONES, COLS, COMBOS, ROWS, RULES, act, chain, createRun, reach, rulesOf, summary, targets } from '../src/sim.js';
 import { KEY } from '../src/save.js';
+import { trace } from '../src/view.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = (() => {
@@ -18,6 +21,8 @@ const { chromium } = (() => {
 })();
 
 const url = new URL('../index.html', import.meta.url).href;
+// file:// 重新整理時 Chromium 常給空的 localStorage（和遊戲無關），所以除了開場，都從攔截下來的假網址讀同一個檔，不經過網路
+const home = 'http://dead-men.test/index.html';
 const shots = process.env.SHOTS || join(tmpdir(), 'dead-men-strike-shots');
 mkdirSync(shots, { recursive: true });
 const MODES = {
@@ -43,6 +48,7 @@ const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 // 測試用的打法：殺得到國王就殺，否則殺最長，偶爾轉人、有亡靈就放
 function plan(state) {
+  if (state.offer) return { type: 'bone', id: state.offer[state.seed % 3] };
   const enemies = state.units.filter((u) => !u.mine);
   const scored = enemies.map((u) => ({ u, c: chain(state, u.id) }))
     .sort((a, b) => b.c.kingDead - a.c.kingDead || b.c.count - a.c.count);
@@ -59,19 +65,20 @@ function plan(state) {
   if (state.turn % 4 === 2) return { type: 'turn', id: scored.at(-1).u.id };
   return { type: 'kill', id: scored[0].u.id };
 }
-// 挑一局：會放亡靈、會轉人，而且兩種結局都能靠種子指定
+// 挑一局：會放亡靈、會轉人、撿滿兩根骨頭
 function pickSeed() {
   for (let seed = 1; seed < 3000; seed++) {
     let s = createRun({ seed });
     while (s.phase === 'play') s = act(s, plan(s)).state;
     const kinds = new Set(s.history.map((a) => a.type));
-    if (kinds.size === 3 && s.history.length > 8) return seed;
+    if (kinds.size === 4 && s.bones.length === 2 && s.history.length > 8) return seed;
   }
   throw new Error('找不到合用的種子');
 }
 
 // 往後看一步的打法：盡量砍國王、少漏人。只用來把局面帶到想測的地方
 function clever(state) {
+  if (state.offer) return { type: 'bone', id: state.offer[0] };
   const { king } = state;
   let top = null;
   for (const u of state.units) {
@@ -93,16 +100,88 @@ function findScene(ok) {
   for (let seed = 1; seed < 400; seed++) {
     let s = createRun({ seed });
     while (s.phase === 'play') {
-      const hit = s.units.find((u) => !u.mine && ok(s, { type: 'kill', id: u.id }));
+      const hit = !s.offer && s.units.find((u) => !u.mine && ok(s, { type: 'kill', id: u.id }));
       if (hit) return { state: s, action: { type: 'kill', id: hit.id } };
       s = act(s, clever(s)).state;
     }
   }
   throw new Error('找不到需要的局面');
 }
+// 每根骨頭各找一個局面：場上只有這根，而且第一波或後面真的因為它多打到人
+const helps = (s, id, bone) => {
+  const who = new Map(s.units.map((u) => [u.id, u]));
+  return chain(s, id).waves.flat().some((w) => w.swings.some((sw) => trace(who.get(w.id), sw)
+    .some((m) => m.bone === bone && w.hits.some((h) => who.get(h).row === m.row && who.get(h).col === m.col))));
+};
+function boneScene(bone) {
+  for (let seed = 1; seed < 400; seed++) {
+    let s = createRun({ seed });
+    for (let n = 0; s.phase === 'play' && n < 14; n++) {
+      if (s.offer) {
+        if (s.bones.length || !s.offer.includes(bone)) break;
+        s = act(s, { type: 'bone', id: bone }).state;
+        continue;
+      }
+      if (s.bones[0] === bone) {
+        // 屍爆要先放亡靈，而且要被別人打到
+        const spots = bone !== 'burst' ? [s] : !s.hand.length ? [] : [...Array(ROWS * COLS).keys()]
+          .map((i) => act(s, { type: 'place', hand: 0, row: Math.floor(i / COLS), col: i % COLS, dir: 0 }))
+          .filter((r) => r.event).map((r) => r.state);
+        for (const t of spots) {
+          const u = t.units.find((x) => !x.mine && helps(t, x.id, bone));
+          if (u) return { state: t, action: { type: 'kill', id: u.id } };
+        }
+      }
+      s = act(s, clever(s)).state;
+    }
+  }
+  throw new Error(`找不到用得上 ${bone} 的局面`);
+}
 const enemyChains = (s) => s.units.filter((u) => !u.mine).map((u) => chain(s, u.id));
 
-async function run(browser, mode) {
+// 測試用的固定局面，各段落自己算
+function sorryRun() {
+  for (let k = 1; ; k++) {
+    let s = createRun({ seed: k });
+    for (let n = 0; s.phase === 'play'; n++) {
+      const enemies = s.units.filter((x) => !x.mine);
+      s = act(s, s.offer ? plan(s) : { type: 'kill', id: enemies[(n * 7) % enemies.length].id }).state;
+    }
+    if (summary(s).miss && s.bones.length === 2) return s;
+  }
+}
+function offeredRun(seed) {
+  let s = createRun({ seed });
+  while (s.bones.length < 1 || !s.offer) s = act(s, plan(s)).state;
+  return s;
+}
+// 不管他時的下一回合：大家前進、被標記的轉一格。只用在國王進場前
+function waited(s) {
+  const king = s.king ? { ...s.king, row: s.king.row + 1 } : s.turn + 1 === RULES.kingTurn ? { row: 0, col: RULES.kingCol, hp: s.kingHp, max: s.kingMax } : null;
+  if (king?.row >= ROWS) return null;
+  return {
+    ...s,
+    king,
+    turn: s.turn + 1,
+    units: [
+      ...s.units.map((u) => ({ ...u, row: u.row + 1, dir: (u.dir + (s.order.includes(u.id) ? 1 : 0)) % 4 })).filter((u) => u.row < ROWS),
+      ...s.preview.map((u) => ({ ...u, row: 0, mine: false })),
+    ],
+  };
+}
+// 畫面該寫的那句：看得到的兩波合計，「＋」是後面還會連
+function compareText(s, id) {
+  const size = (field) => {
+    const { waves } = chain(field, id);
+    return `${waves.slice(0, 3).flat().length}${waves.length > 3 ? '＋' : ''} 具`;
+  };
+  const later = waited(s);
+  const rest = !later ? '再等國王就走了' : later.units.some((u) => u.id === id) ? `等他轉完 ${size(later)}` : '等就漏掉';
+  return `現在看得到 ${size(s)}｜${rest}`;
+}
+
+async function run(browser, mode, part) {
+  const on = (name) => !part || part === name;
   const T = (name, ok, extra) => check(`${mode} ${name}`, ok, extra);
   const ctx = await browser.newContext(MODES[mode]);
   const p = await ctx.newPage();
@@ -111,8 +190,9 @@ async function run(browser, mode) {
   const network = [];
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  p.on('request', (r) => /^(https?|wss?):/.test(r.url()) && network.push(r.url()));
-  await p.addInitScript((k) => { window.__firstRead = localStorage.getItem(k); }, KEY);
+  p.on('request', (r) => /^(https?|wss?):/.test(r.url()) && !r.url().startsWith(home) && network.push(r.url()));
+  await p.addInitScript((k) => { if (location.protocol !== 'about:') window.__firstRead = localStorage.getItem(k); }, KEY);
+  await ctx.route(`${home}*`, (r) => r.fulfill({ path: fileURLToPath(new URL('../index.html', import.meta.url)), contentType: 'text/html' }));
   await ctx.setOffline(true);
 
   let glitches = 0;
@@ -134,7 +214,7 @@ async function run(browser, mode) {
     await idle();
   }
   async function loadRun(state, extra = {}) {
-    const raw = JSON.stringify({ v: 1, best: 3, wins: 0, games: 0, run: { seed: state.seed, history: state.history }, ...extra });
+    const raw = JSON.stringify({ v: 1, best: 3, wins: 0, games: 0, run: { seed: state.seed, rules: state.rules, boss: state.boss, history: state.history }, ...extra });
     await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, raw]);
     await reload();
     await ready();
@@ -148,12 +228,33 @@ async function run(browser, mode) {
   // 頁面一開始讀到的不是剛才存的，就再整理一次；真正的存檔沒動過，不重寫。一直讀不到才算失敗。
   async function reload() {
     const stored = await p.evaluate((k) => localStorage.getItem(k), KEY);
-    for (let i = 0; i < 8; i++) {
-      await p.reload();
+    for (let i = 0; i < 12; i++) {
+      if (i) {
+        // 同一個分頁常會連續讀到空的，離開再回來才會重讀
+        await p.goto('about:blank');
+        await p.waitForTimeout(i * 60);
+        await p.goto(home);
+      } else await p.reload();
       if ((await p.evaluate(() => window.__firstRead)) === stored) return;
       glitches++;
     }
-    throw new Error(`重新整理 8 次都讀不到存檔：${stored}`);
+    throw new Error(`重新整理 12 次都讀不到存檔：${stored}`);
+  }
+  async function takeBone(state, id) {
+    await press(`#bone${state.offer.indexOf(id)}`);
+    await press('#takeBone');
+    await idle();
+  }
+  // 照規則的行動，用點的做出來
+  async function perform(state, a) {
+    if (a.type === 'bone') {
+      await takeBone(state, a.id);
+      return;
+    }
+    const u = state.units.find((x) => x.id === a.id);
+    await tapCell(u.row, u.col);
+    await press(a.type === 'turn' ? '#turnBtn' : '#kill');
+    if (a.type === 'turn') await press('#turnOk');
   }
   // 畫面上站著的人、上方資訊、手上亡靈，都要跟規則狀態一致
   async function mismatch(state) {
@@ -165,6 +266,8 @@ async function run(browser, mode) {
       lamps: document.querySelectorAll('#lives .lit').length,
       hand: document.querySelectorAll('.soul.full').length,
       end: !document.querySelector('#end').hidden,
+      picking: !document.querySelector('#grave').hidden,
+      chips: [...document.querySelectorAll('#bones .chip:not(.next)')].map((x) => x.dataset.id),
     }));
     if (!same(seen.state, state)) return '規則狀態不同';
     const want = [
@@ -179,17 +282,25 @@ async function run(browser, mode) {
     if (seen.turn !== `第 ${state.turn} 回合`) return `回合顯示 ${seen.turn}`;
     if (seen.lamps !== state.lives) return `命顯示 ${seen.lamps}`;
     if (seen.hand !== state.hand.length) return `亡靈顯示 ${seen.hand}`;
+    if (seen.picking !== !!state.offer) return '選骨畫面不對';
+    if (!same(seen.chips, state.bones)) return `已撿的骨頭顯示 ${seen.chips}`;
     if (seen.end !== (state.phase !== 'play')) return '結局面板不對';
     return '';
   }
 
-  // 開場
+  // 開場：雙擊檔案就能玩
   await p.goto(url);
   await ready();
   await p.waitForTimeout(200);
   await shot('open');
   const rules = await p.evaluate(() => __game.rules);
   if (!same(rules, RULES)) throw new Error('index.html 是用舊的 src/sim.js 建的，先跑 npm run build');
+  const seed = pickSeed();
+  if (!on('play')) {
+    await p.goto(home);
+    await ready();
+  }
+  if (on('play')) {
   T('開場就是第 1 回合', (await game()).turn === 1);
   T('開場指著提示的人', await p.evaluate(() => __game.overlay.point?.text === '殺他'));
   // 新手第一串：點他、按殺，兩下就成
@@ -201,13 +312,19 @@ async function run(browser, mode) {
   T('第一次選人的說明夠短', (await p.innerText('#tip')).replace(/\s/g, '').length <= 16, await p.innerText('#tip'));
   await press('#kill');
   await skip();
+  T('第一次殺完就給三根骨頭', (await game()).offer?.length === 3 && await p.isVisible('#bone2') && !(await p.isEnabled('#takeBone')));
+  T('第一次撿骨教一句', (await p.textContent('#tip')).includes('撿一根骨頭，死人會照它出手'));
+  await shot('bone-first');
+  await takeBone(await game(), (await game()).offer[0]);
+  T('撿骨只教一次', await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).taughtBone, KEY));
   const second = await game();
   T('第 1 回合就開始扣國王的血，並說明一次', (await p.textContent('#tip')).includes('每倒下一具，國王就掉 1 血') && burn > 0 && second.kingHp === second.kingMax - burn && (await p.textContent('#tip')).includes(`−${burn}`), await p.textContent('#tip'));
   T('殺過一次就記住教過了', await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).taughtKill, KEY));
   T('兩下就殺出第一串（6 具以上）', second.turn === 2 && second.best >= 6, `連 ${second.best}`);
 
   // 玩完一局
-  const seed = pickSeed();
+  await p.goto(home);
+  await ready();
   let mirror = createRun({ seed });
   await loadRun(mirror, { taughtKill: true, taughtTurn: true, taughtLeak: true }); // 教學另外測，這裡每步都核對第一刀的人數
   T('教過就不再教', await p.evaluate(() => !__game.overlay.point) && !(await p.textContent('#tip')).includes('圈起來'));
@@ -218,7 +335,26 @@ async function run(browser, mode) {
     const a = plan(mirror);
     const step = `第 ${mirror.turn} 回合 ${a.type}`;
     used[a.type] = (used[a.type] || 0) + 1;
-    if (a.type === 'place') {
+    if (a.type === 'bone') {
+      const before = await game();
+      for (let i = 0; i < 3; i++) {
+        await press(`#bone${i}`);
+        const demo = await p.evaluate(() => ({ demo: __game.demo, hits: __game.overlay.hits, cells: __game.overlay.cells }));
+        const field = { ...mirror, offer: null, bones: [...mirror.bones, mirror.offer[i]] };
+        const who = demo.demo.unit;
+        if (who) {
+          if (!same(demo.hits, targets(field, who))) problems.push(`${step}：示範的人打到誰不對`);
+          const old = targets({ ...mirror, offer: null }, who);
+          if (!same(demo.demo.more, targets(field, who).filter((x) => !old.includes(x)))) problems.push(`${step}：示範多打到的人不對`);
+        } else {
+          const best = mirror.units.filter((x) => !x.mine && targets(field, x).length > targets({ ...mirror, offer: null }, x).length);
+          if (best.length) problems.push(`${step}：有人會多打到，卻沒示範`);
+        }
+      }
+      if (!same(await game(), before)) problems.push(`${step}：還沒撿就改了狀態`);
+      await shot(`bone-pick-${used.bone}`);
+      await takeBone(mirror, a.id);
+    } else if (a.type === 'place') {
       const before = await game();
       await press(`#soul${a.hand}`);
       await tapCell(a.row, a.col);
@@ -246,7 +382,12 @@ async function run(browser, mode) {
       await tapCell(u.row, u.col);
       const tip = await p.textContent('#tip');
       const n = targets(mirror, u).length;
-      if (mirror.turn > 1 && !tip.includes(n ? `打到 ${n} 人` : '揮空')) problems.push(`${step}：提示「${tip}」應為 ${n} 人`);
+      // 提示寫看得到的兩波合計，第三波以後只說有沒有
+      const seen = chain(mirror, u.id).waves;
+      const sum = seen.slice(0, 3).flat().length;
+      const want = sum === 1 ? '他自己' : seen.length > 3 ? `看得到的有 ${sum} 具，後面還會連` : `一共 ${sum} 具，到此為止`;
+      if (mirror.turn > 1 && !tip.includes(want)) problems.push(`${step}：提示「${tip}」應為「${want}」`);
+      if (!same(await p.evaluate(() => __game.overlay.hits), targets(mirror, u))) problems.push(`${step}：第一刀會打到的 ${n} 人標錯`);
       if (a.type === 'turn') {
         await press('#turnBtn');
         await press('#turnOk');
@@ -256,7 +397,7 @@ async function run(browser, mode) {
     }
     mirror = act(mirror, a).state;
     // 完整看一次不跳過的演出，其他都點擊跳過
-    if (!full && mirror.turn > 1) {
+    if (!full && a.type === 'kill' && mirror.turn > 1) {
       full = true;
       const t = Date.now();
       await p.waitForTimeout(700);
@@ -265,10 +406,10 @@ async function run(browser, mode) {
       T('整串演出不超過 6 秒（含軟體繪圖誤差）', Date.now() - t < 6000, `${Date.now() - t} ms`);
     } else await skip();
     const bad = await mismatch(mirror);
-    if (!mirror.king && (await p.textContent('#tip')).includes('再多掉')) problems.push(`${step}：國王還沒來就講加扣`);
+    if (!mirror.king && !mirror.offer && (await p.textContent('#tip')).includes('再多掉')) problems.push(`${step}：國王還沒來就講加扣`);
     if (bad) problems.push(`${step}：${bad}`);
   }
-  T(`用點擊玩完一局（${mirror.phase}，殺 ${used.kill} 轉 ${used.turn} 放 ${used.place}），每步畫面與規則一致`, !problems.length, problems.join('；'));
+  T(`用點擊玩完一局（${mirror.phase}，殺 ${used.kill} 轉 ${used.turn} 放 ${used.place} 撿骨 ${used.bone}），每步畫面與規則一致`, !problems.length && used.bone === 2, problems.join('；'));
   T('結局寫出最長連鎖與提示', (await p.textContent('#end')).includes(summary(mirror).tip));
   await shot('end');
   const counted = await p.evaluate(() => __game.data.games);
@@ -299,13 +440,23 @@ async function run(browser, mode) {
     await p.keyboard.press(' ');
     await idle();
     T('方向鍵選人、空白鍵殺', (await game()).history.at(-1)?.type === 'kill');
+    const give = await game();
+    await p.keyboard.press(' ');
+    T('沒選骨頭時空白不會亂撿', same(await game(), give) && give.offer?.length === 3);
+    await p.keyboard.press('3');
+    await p.keyboard.press('2');
+    T('數字鍵選骨', (await p.evaluate(() => __game.bonePick)) === give.offer[1]);
+    await p.keyboard.press(' ');
+    await idle();
+    T('空白鍵撿起', same((await game()).bones, [give.offer[1]]));
   }
 
   // 第 2 回合教轉：指著的人轉了，下一刀真的更長；沒有這種人就不提示
   const wrong = [];
   let hinted = 0;
   for (let k = 1; k <= 8; k++) {
-    const s = act(createRun({ seed: k }), plan(createRun({ seed: k }))).state;
+    let s = act(createRun({ seed: k }), plan(createRun({ seed: k }))).state;
+    while (s.offer) s = act(s, plan(s)).state;
     await loadRun(s);
     const id = await p.evaluate(() => __game.turnHint);
     const now = Math.max(...enemyChains(s).map((c) => c.count));
@@ -326,9 +477,11 @@ async function run(browser, mode) {
     }
   }
   T(`教轉的提示都驗算過（8 局有 ${hinted} 局提示）`, !wrong.length && hinted > 0, wrong.join());
+  }
 
+  if (on('cases')) {
   // 國王進場
-  const arrive = findScene((s, a) => s.turn === RULES.kingTurn - 1 && act(s, a).state.phase === 'play');
+  const arrive = findScene((s, a) => s.turn === RULES.kingTurn - 1 && act(s, a).state.phase === 'play' && !act(s, a).state.offer);
   await loadRun(arrive.state);
   const who = arrive.state.units.find((x) => x.id === arrive.action.id);
   await tapCell(who.row, who.col);
@@ -336,6 +489,21 @@ async function run(browser, mode) {
   await skip();
   T('國王進場時說明扣血', (await p.textContent('#tip')).includes('再多掉 3 血'));
   await shot('king-enter');
+
+  // 還沒別的要教時，先說魂燈；國王快到時，說放他過去會怎樣，各只說一次
+  const knows = { taughtKill: true, taughtTurn: true, taughtHand: true, taughtDrain: true, taughtBonus: true, taughtBone: true };
+  const early = findScene((s) => s.turn === 2);
+  await loadRun(early.state, knows);
+  T('第 2 回合先說魂燈', (await p.textContent('#tip')).includes('一個熄一盞魂燈'), await p.textContent('#tip'));
+  const near = findScene((s, a) => s.turn === RULES.kingTurn - 2 && act(s, a).state.phase === 'play' && !act(s, a).state.offer);
+  await loadRun(near.state, knows);
+  const doom = (await p.textContent('#tip')).includes('國王走過底線就輸');
+  await perform(near.state, near.action);
+  await skip();
+  T('國王快到時說一次：走過底線就輸', doom && !(await p.textContent('#tip')).includes('國王走過底線'), await p.textContent('#tip'));
+  await loadRun(arrive.state);
+  await perform(arrive.state, arrive.action);
+  await skip();
 
   // 規則說明只出現一次：再走一步就換掉
   const once = act(arrive.state, arrive.action).state;
@@ -389,6 +557,25 @@ async function run(browser, mode) {
   const turnedBad = await mismatch(act(wary.state, { type: 'turn', id: him.id }).state);
   T('確定才真的轉', !turnedBad, turnedBad);
   T('魂燈的說明只教一次', await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).taughtLeak, KEY));
+
+  // 這一步會讓燈全熄：按鈕直接說會輸，兩種規則都要
+  for (const rules of [1, 2]) {
+    let doomed = null;
+    for (let k = 1; !doomed; k++) {
+      let s = createRun({ seed: k, rules });
+      for (let n = 0; s.phase === 'play' && !doomed; n++) {
+        const foes = s.units.filter((x) => !x.mine);
+        const u = !s.offer && s.lives < 3 && foes.find((x) => ['kill', 'turn'].every((type) => act(s, { type, id: x.id }).event.livesAfter === 0));
+        if (u) doomed = { s, u };
+        else s = act(s, s.offer ? plan(s) : { type: 'kill', id: foes[(n * 7) % foes.length].id }).state;
+      }
+    }
+    await loadRun(doomed.s, { taughtKill: true, taughtTurn: true });
+    await tapCell(doomed.u.row, doomed.u.col);
+    const words = await p.evaluate(() => ['kill', 'turnBtn'].map((id) => document.querySelector(`#${id} small`).textContent));
+    T(`會熄光燈時按鈕說會輸（規則 ${rules}）`, words.every((x) => /就輸/.test(x)) && !(await p.evaluate(inspect)).length, `${words.join('、')} ${(await p.evaluate(inspect)).join('；')}`);
+    if (rules === 2) await shot('doomed');
+  }
 
   // 磨死：沒有人砍到國王，也有演出與結局
   const drained = findScene((s, a) => {
@@ -473,15 +660,7 @@ async function run(browser, mode) {
   T('壞檔不當機，直接開新局', !crashed.length, crashed.join(' '));
 
   // 輸局：有「當時殺他更好」的小圖，並和上一局比
-  let sorry = null;
-  for (let k = 1; !sorry; k++) {
-    let s = createRun({ seed: k });
-    for (let n = 0; s.phase === 'play'; n++) {
-      const enemies = s.units.filter((x) => !x.mine);
-      s = act(s, { type: 'kill', id: enemies[(n * 7) % enemies.length].id }).state;
-    }
-    if (summary(s).miss) sorry = s;
-  }
+  const sorry = sorryRun();
   await loadRun(sorry, { before: { best: 2, hp: sorry.kingHp + 1 } });
   const endText = await p.innerText('#end');
   T('輸局寫出國王剩幾血、和上一局比', endText.replace(/\s/g, '').includes(`國王剩${sorry.kingHp}血`) && endText.includes('上一局 2') && endText.includes('進步了'), endText);
@@ -498,25 +677,470 @@ async function run(browser, mode) {
   await loadRun(plain);
   T('沒有錯過的刀時也有建議', summary(plain).note && (await p.textContent('#end')).includes(summary(plain).note));
   await shot('lost-note');
+  }
 
+  if (on('bones')) {
+  // 每根骨頭：選人預覽和規則一致、演出真的演到它、演完狀態對
+  for (const bone of BONES) {
+    const { state: s, action } = boneScene(bone);
+    await loadRun(s, { taughtKill: true, taughtTurn: true, taughtLeak: true });
+    const u = s.units.find((x) => x.id === action.id);
+    await tapCell(u.row, u.col);
+    const seen = await p.evaluate(() => ({ hits: __game.overlay.hits, cells: __game.overlay.cells.map(({ row, col }) => ({ row, col })), second: __game.overlay.second.flatMap((x) => x.ids) }));
+    const order = (list) => list.map((c) => c.row * COLS + c.col).sort((a, b) => a - b);
+    const next = act(s, action);
+    let bad = same(seen.hits, targets(s, u)) && same(order(seen.cells), order(reach(s, u)))
+      && same(seen.second, (next.event.waves[1] || []).flatMap((x) => x.hits)) ? '' : '預覽和規則不同';
+    await p.waitForTimeout(250);
+    await shot(`use-${bone}-1`);
+    await p.evaluate(() => {
+      window.seen = { links: [], shouts: [], peak: 0 };
+      const watch = () => {
+        if (__game.links().length >= window.seen.links.length) window.seen.links = __game.links();
+        window.seen.shouts = __game.shouts();
+        window.seen.peak = Math.max(window.seen.peak, __game.motion().jolt);
+        if (__game.busy || !window.seen.begun) requestAnimationFrame(watch);
+        window.seen.begun ||= __game.busy;
+      };
+      watch();
+    });
+    const t = Date.now();
+    await press('#kill');
+    for (let i = 2; i < 5; i++) {
+      await p.waitForTimeout(260);
+      await shot(`use-${bone}-${i}`);
+    }
+    await idle();
+    const took = Date.now() - t;
+    const played = await p.evaluate(() => window.seen);
+    if (!played.shouts.includes(bone)) bad += `；沒演到（${played.shouts}）`;
+    if (!played.links.some((l) => l.bone === bone)) bad += '；連線沒標出骨頭';
+    // 連線要從出手的人連到被他打到的人；跨越半個棋盤的一定要走鬼牆，不可橫越
+    const cells = new Map(s.units.map((x) => [x.id, x]));
+    for (const l of played.links) {
+      const hit = next.event.waves.flat().find((w) => w.id === l.from);
+      if (l.to !== 'king' && !hit.hits.includes(l.to)) bad += `；多了連線 ${l.from}→${l.to}`;
+      if (l.shift && bone !== 'wrap') bad += '；沒有鬼牆卻繞牆';
+      if (bone === 'wrap' && l.bone === 'wrap' && Math.abs(l.shift) !== COLS) bad += '；鬼牆連線沒分兩段';
+      if (l.to !== 'king' && cells.get(l.from).type === 'blade' && !l.shift && Math.abs(cells.get(l.from).col - cells.get(l.to).col) > 1) bad += '；刀的連線橫越棋盤';
+    }
+    if (bone === 'burst' && played.peak < 5) bad += '；屍爆沒有震';
+    if (took > 7000) bad += `；演太久 ${took} ms`;
+    bad += await mismatch(next.state);
+    T(`骨頭 ${bone}：預覽、演出、結果都對`, !bad, bad);
+  }
+
+  // 屍爆：沒人第一刀打得到時，不標誰會倒；手上的和場上的都一樣
+  const quiet = (() => {
+    for (let k = 1; k < 400; k++) {
+      let s = createRun({ seed: k });
+      while (s.phase === 'play') {
+        if (!s.offer && s.bones.includes('burst') && s.hand.length) {
+          for (let i = 0; i < ROWS * COLS; i++) {
+            const r = act(s, { type: 'place', hand: 0, row: Math.floor(i / COLS), col: i % COLS, dir: 0 });
+            if (!r.event) continue;
+            const g = r.state.units.at(-1);
+            if (targets(r.state, g).length > 1 && !r.state.units.some((x) => !x.mine && targets(r.state, x).includes(g.id))) return { state: s, ghost: g, after: r.state };
+          }
+        }
+        s = act(s, s.offer?.includes('burst') ? { type: 'bone', id: 'burst' } : clever(s)).state;
+      }
+    }
+    throw new Error('找不到屍爆沒人引爆的局面');
+  })();
+  await loadRun(quiet.state, { taughtKill: true, taughtTurn: true, taughtLeak: true });
+  await press('#soul0');
+  if (!touch) {
+    const c = await p.evaluate(([r, k]) => __game.cell(r, k), [quiet.ghost.row, quiet.ghost.col]);
+    await p.mouse.move(c.x + c.size / 2, c.y + c.size / 2);
+    T('拿著亡靈滑到空格就先預覽，還不算放', await p.evaluate(() => __game.overlay.ghost && __game.placing.row === undefined) && !(await p.isEnabled('#ok')));
+  }
+  await tapCell(quiet.ghost.row, quiet.ghost.col);
+  const calm = () => p.evaluate(() => __game.overlay.idle && !__game.overlay.hits.length && document.querySelector('#tip').textContent.includes('等有人打到他才會爆'));
+  T('屍爆沒人引爆：手上的亡靈不標誰會倒', await calm());
+  await shot('burst-idle');
+  await press('#ok');
+  await idle();
+  await tapCell(quiet.ghost.row, quiet.ghost.col);
+  T('屍爆沒人引爆：場上的亡靈也不標', same(await game(), quiet.after) && await calm());
+
+  // 連 10 具：兩具亡靈都進手裡
+  const twins = findScene((s, a) => s.rules === 2 && !s.hand.length && chain(s, a.id).count >= rulesOf(s).twoAt && act(s, a).state.phase === 'play');
+  await loadRun(twins.state);
+  await perform(twins.state, twins.action);
+  await idle();
+  const twinsAfter = act(twins.state, twins.action).state;
+  T('連 10 具：兩具亡靈都留在手上', twinsAfter.hand.length === 2 && !(await mismatch(twinsAfter)), await mismatch(twinsAfter));
+
+  // 選骨時重新整理：接續在選骨，選過才輪到自己
+  const offered = offeredRun(seed);
+  await loadRun(offered);
+  T('選骨時重新整理，接著選', !(await mismatch(offered)), await mismatch(offered));
+  await tapCell(5, 2);
+  T('選骨時點棋盤沒事', same(await game(), offered) && (await p.evaluate(() => __game.pickedId)) === null);
+  await takeBone(offered, offered.offer[2]);
+  const chosen = act(offered, { type: 'bone', id: offered.offer[2] }).state;
+  T('第二根撿完，兩根都掛著', !(await mismatch(chosen)), await mismatch(chosen));
+  await press('#bones .chip');
+  const info = await p.evaluate(() => __game.boneInfo);
+  T('點小圖示看說明', (await p.textContent('#tip')).includes(info[chosen.bones[0]].desc));
+
+  // 結局記下這組骨頭的最長連
+  let lastStep = createRun({ seed });
+  let finish = null;
+  while (lastStep.phase === 'play') {
+    const a = plan(lastStep);
+    const n = act(lastStep, a).state;
+    if (n.phase !== 'play') {
+      finish = { state: lastStep, action: a, after: n };
+    }
+    lastStep = n;
+  }
+  const key = BONES.filter((id) => finish.after.bones.includes(id)).join('+');
+  const other = COMBOS.find((k) => k !== key);
+  await loadRun(finish.state, { combos: { [key]: 2, [other]: 9, 亂寫: 3 } });
+  await perform(finish.state, finish.action);
+  await idle();
+  const comboText = await p.textContent('#comboBtn');
+  T('結局寫出這組最長連、舊紀錄與湊過幾組', (await p.evaluate((k) => __game.data.combos[k], key)) === finish.after.best && comboText.includes(`連 ${finish.after.best} 具`) && comboText.includes('舊紀錄 2') && comboText.includes(`2／${COMBOS.length}`), comboText);
+  await p.waitForTimeout(320);
+  await press('#comboBtn');
+  T('組合表列出全部組合', (await p.locator('#combos .grid > div').count()) === COMBOS.length && (await p.locator('#combos .got').count()) === 2 && (await p.textContent('#combos')).includes('連 9'));
+  await shot('combos');
+  await press('#comboBack');
+  T('組合表可以關掉', await p.isVisible('#again') && !(await p.isVisible('#comboBack')));
+
+  // 舊存檔：沒有 rules 的局照原版規則接續，下一局才有骨頭
+  let old = createRun({ seed, rules: 1 });
+  for (let i = 0; i < 3; i++) old = act(old, plan(old)).state;
+  await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ v: 1, best: 17, wins: 3, games: 9, taughtKill: true, taughtTurn: true, run: { seed, history: old.history } })]);
+  await reload();
+  await ready();
+  T('舊存檔接續：同一局、同樣的國王血量，紀錄還在', !(await mismatch(old)) && old.kingMax === RULES.kingHp && await p.evaluate(() => __game.data.best === 17 && __game.data.wins === 3 && __game.data.games === 9), await mismatch(old));
+  while (old.phase === 'play') {
+    const a = clever(old);
+    await perform(old, a);
+    await skip();
+    old = act(old, a).state;
+    const bad = await mismatch(old);
+    if (bad) {
+      T('舊存檔玩到結局', false, bad);
+      break;
+    }
+  }
+  T('舊局的結局沒有骨頭那一行', !(await p.locator('#comboBtn').count()) && await p.isVisible('#again'));
+  await p.waitForTimeout(320);
+  await press('#retry');
+  T('舊局同一盤重打：還是原版規則', same(await game(), createRun({ seed, rules: 1 })));
+  await loadRun(old);
+  await p.waitForTimeout(320);
+  await press('#again');
+  T('舊局之後再來一局：新規則', (await game()).rules === 2);
+
+  // ?plain：原版，存檔分開
+  const PLAIN = 'dead-men-strike-v1-plain';
+  const kept = await p.evaluate((k) => localStorage.getItem(k), KEY);
+  await p.goto(`${home}?plain`);
+  await ready();
+  const bare = await game();
+  T('?plain 開原版的局', bare.rules === 1 && bare.kingMax === RULES.kingHp && bare.offer === null);
+  await perform(bare, { type: 'kill', id: bare.hint });
+  await skip();
+  const bareNext = act(bare, { type: 'kill', id: bare.hint }).state;
+  T('?plain 殺完不給骨頭', !(await mismatch(bareNext)), await mismatch(bareNext));
+  T('?plain 沒動到正式進度', (await p.evaluate((k) => localStorage.getItem(k), KEY)) === kept && await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).run.history.length === 1, PLAIN));
+  await shot('plain');
+  await p.goto(`${home}?plain`);
+  await ready();
+  if (!(await game()).history.length) await p.reload().then(ready);
+  T('?plain 重新整理可接續', same(await game(), bareNext));
+  await p.goto(home);
+  await ready();
+  }
+
+  // 號令王：贏過第一位才出現
+  if (on('order')) {
+    const taught = { taughtKill: true, taughtTurn: true, taughtLeak: true, taughtDrain: true, taughtBonus: true, taughtBone: true };
+    const last = findScene((s, a) => chain(s, a.id).kingDead);
+    await loadRun(last.state, taught);
+    T('沒贏過就看不到號令王', !(await p.innerText('body')).includes('號令') && !(await p.evaluate(() => __game.marks())).length);
+    await perform(last.state, last.action);
+    await idle();
+    const seen = await p.innerText('#end');
+    T('第一次贏：號令王來了，主按鈕挑戰他，次按鈕打原本的國王', seen.includes('號令王來了') && (await p.textContent('#again')).includes('挑戰號令王') && (await p.textContent('#other')).includes('再來一局') && (await p.evaluate(() => __game.data.bossWins[1])) === 1, seen);
+    await shot('herald');
+    await reload();
+    await ready();
+    T('重新整理後還是看得到他來了', (await p.innerText('#end')).includes('號令王來了') && (await p.evaluate(() => __game.data.bossWins[1])) === 1);
+    await p.waitForTimeout(320);
+    if (touch) await press('#again');
+    else await p.keyboard.press(' ');
+    const fight = await game();
+    T('挑戰號令王：開局就標兩排', fight.boss === 2 && fight.turn === 1 && fight.kingMax === rulesOf(fight).kingHp && fight.order.length > 1 && same(await p.evaluate(() => __game.marks()), fight.order) && (await p.textContent('#bossName')) === '號令王');
+    T('贏過的人不再教殺他、轉他', await p.evaluate(() => __game.data.taughtKill && __game.data.taughtTurn && __game.overlay.point?.text !== '殺他'));
+    T('第一次對上時教一句', (await p.textContent('#tip')).includes('等你動完手就會轉身'), await p.textContent('#tip'));
+    await p.waitForTimeout(900);
+    await shot('order-open');
+
+    // 「＋」第一次出現時說明，動過手就不再說
+    let plus = null;
+    for (let k = 1; !plus; k++) {
+      const s = createRun({ seed: k, boss: 2 });
+      const u = s.units.find((x) => chain(s, x.id).waves.length > 3);
+      if (u) plus = { s, u };
+    }
+    await loadRun(plus.s, { wins: 1, bossWins: { 1: 1, 2: 0 }, taughtLeak: true });
+    await tapCell(plus.u.row, plus.u.col);
+    const first = await p.textContent('#tip');
+    await press('#kill');
+    await skip();
+    T('「＋」第一次出現時說明一次', first.includes('「＋」：後面還會連') && await p.evaluate(() => __game.data.taughtPlus && __game.data.taughtKill), first);
+
+    // 被標記的人：現在、等他轉完、自己又轉，三種預覽都和規則一致
+    const wrong = [];
+    let shown = 0;
+    for (let seed2 = 1; seed2 <= 6; seed2++) {
+      const s = createRun({ seed: seed2, boss: 2 });
+      await loadRun(s, { ...taught, bossWins: { 1: 1, 2: 0 } });
+      for (const id of s.order.slice(0, 3)) {
+        const u = s.units.find((x) => x.id === id);
+        await tapCell(u.row, u.col);
+        const o = await p.evaluate(() => __game.overlay);
+        const later = waited(s);
+        const him = later.units.find((x) => x.id === id);
+        if (!same(o.hits, targets(s, u))) wrong.push(`${seed2}/${id} 第一刀`);
+        // 借別人前進時漏光命等情況才沒有「等他」，開局不會發生
+        if (!same(o.wait?.hits, targets(later, him)) || o.wait.dir !== (u.dir + 1) % 4) wrong.push(`${seed2}/${id} 等他轉完`);
+        if (!same(o.wait?.second.flatMap((x) => x.ids), (chain(later, id).waves[1] || []).flatMap((x) => x.hits))) wrong.push(`${seed2}/${id} 等他的第二波`);
+        if (o.wait?.hits.length && o.hits.length && !shown++) {
+          await p.waitForTimeout(400);
+          await shot('order-pick');
+        }
+        await press('#turnBtn');
+        const t = await p.evaluate(() => ({ faces: __game.overlay.faces, hits: __game.overlay.hits, dir: __game.overlay.turned.dir }));
+        const next = act(s, { type: 'turn', id }).state;
+        const after = next.units.find((x) => x.id === id);
+        if (t.dir !== after.dir || after.dir !== (u.dir + 2) % 4) wrong.push(`${seed2}/${id} 轉的方向`);
+        if (!same(t.hits, targets(next, after))) wrong.push(`${seed2}/${id} 轉的第一刀`);
+        if (next.units.some((x) => t.faces[x.id] !== x.dir)) wrong.push(`${seed2}/${id} 別人的面向`);
+        if (seed2 === 1 && id === s.order[0]) await shot('order-turn');
+        await press('#turnNo');
+        await tapCell(-0.8, 2);
+      }
+    }
+    T('號令王：選人與轉的預覽都和規則一致', !wrong.length && shown > 0, wrong.join('；'));
+
+    // 「現在 N 具｜等他轉完 M 具」：從開局到國王走到底，每個人都和規則推演一致；「等他」只在真的更長時才標
+    const lies = [];
+    let asked = 0;
+    let waits = 0;
+    let doors = 0;
+    for (let k = 1; k <= 7; k++) {
+      let r = createRun({ seed: k * 11, boss: 2 });
+      for (let n = 0; r.phase === 'play' && n < 40; n++) {
+        if (!r.offer && (r.turn % 3 === k % 3 || r.king?.row === ROWS - 1)) {
+          await loadRun(r, { ...taught, taughtOrder: true, taughtDoom: true, bossWins: { 1: 1, 2: 0 } });
+          const { id, point, edge } = await p.evaluate(() => ({ id: __game.waitHint, point: __game.overlay.point, edge: __game.overlay.edge }));
+          const foes = r.units.filter((x) => !x.mine);
+          const low = foes.filter((x) => x.row === ROWS - 1);
+          if ((edge?.cells.length || 0) !== low.length || (edge && edge.last !== (r.lives === 1))) lies.push(`第 ${r.turn} 回合底列警示`);
+          if (id !== null) {
+            const best = Math.max(...foes.map((x) => chain(r, x.id).count));
+            if (point.text !== '等他' || !(chain(waited(r), id).count > best)) lies.push(`${k} 第 ${r.turn} 回合「等他」沒有更長`);
+            // 泡泡在每種尺寸都不蓋到別人
+            const usual = p.viewportSize();
+            for (const [width, height] of SIZES[mode]) {
+              await p.setViewportSize({ width, height });
+              await p.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
+              const { box, zero } = await p.evaluate(() => ({ box: __game.bubble(), zero: __game.cell(0, 0) }));
+              for (const x of [...r.units, ...(r.king ? [r.king] : [])]) {
+                if (x.id === id) continue;
+                const [l, t] = [zero.x + x.col * zero.size, zero.y + x.row * zero.size];
+                if (Math.min(box.r, l + zero.size) - Math.max(box.l, l) > 0.5 && Math.min(box.b, t + zero.size) - Math.max(box.t, t) > 0.5) lies.push(`${k} 第 ${r.turn} 回合 ${width}×${height}「等他」蓋到 ${x.row},${x.col}`);
+              }
+            }
+            await p.setViewportSize(usual);
+            await p.waitForTimeout(120); // 等畫面排回原尺寸，後面才點得準
+            if (!waits++) {
+              T('第一次標「等他」時教一句', (await p.textContent('#tip')).includes('先動別人，下回合殺他會更長'), await p.textContent('#tip'));
+              await shot('order-wait');
+            }
+          }
+          for (const u of foes) {
+            await tapCell(u.row, u.col);
+            const want = compareText(r, u.id);
+            const text = await p.textContent('#tip');
+            if (!text.includes(want)) lies.push(`${k} 第 ${r.turn} 回合 ${u.id}：「${text}」應為「${want}」`);
+            if (want.includes('漏掉') && !doors++) await shot('order-leak');
+            asked++;
+            await tapCell(-0.8, 2);
+          }
+        }
+        // 頭幾局留著底列的人，才看得到漏人
+        r = act(r, k % 2 || r.offer ? clever(r) : plan(r)).state;
+      }
+    }
+    T(`號令王：等他轉完的具數和規則推演一致（問了 ${asked} 人，標了 ${waits} 次等他，${doors} 人等就漏掉）`, !lies.length && asked > 100 && waits > 0 && doors > 0, lies.slice(0, 4).join('；'));
+
+    // 玩完一局：每步演完，轉身、新標記都和規則一致
+    let s = createRun({ seed: 4, boss: 2 });
+    await loadRun(s, { ...taught, bossWins: { 1: 1, 2: 0 } });
+    const bad = [];
+    let turned = 0;
+    for (let n = 0; s.phase === 'play' && !bad.length; n++) {
+      const a = s.offer ? plan(s) : n % 5 === 3 ? { type: 'turn', id: s.order[0] ?? s.units.find((x) => !x.mine).id } : clever(s);
+      const r = act(s, a);
+      const t = Date.now();
+      await perform(s, a);
+      if (n === 0) {
+        // 第一步不跳過，看得到轉身
+        await idle();
+        if (Date.now() - t > 7000) bad.push('演太久');
+      } else if (a.type !== 'bone') await skip();
+      s = r.state;
+      turned += r.event.ordered.length;
+      const m = await mismatch(s) || (same(await p.evaluate(() => __game.marks()), s.order) ? '' : '標記不同');
+      if (m) bad.push(`第 ${s.turn} 回合 ${a.type}：${m}`);
+      if (n === 1) {
+        T('號令只教一次', !(await p.textContent('#tip')).includes('等你動完手') && await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).taughtOrder, KEY));
+        await reload();
+        await ready();
+        const back = await mismatch(s) || (same(await p.evaluate(() => __game.marks()), s.order) ? '' : '標記不同');
+        T('號令王的局重新整理可接續', !back && s.boss === 2, back);
+      }
+    }
+    T(`打完號令王一局（${s.phase}，號令轉了 ${turned} 人次），每步畫面與規則一致`, !bad.length && turned > 5, bad.join('；'));
+    T('對上號令王之後，結局兩位都選得到', (await p.textContent('#again')).includes('號令王') && (await p.textContent('#other')).includes('再戰國王') && (await p.textContent('#other')).includes('勝 1 場'));
+    await p.waitForTimeout(320);
+    await press('#retry');
+    T('同一盤重打：還是號令王', same(await game(), createRun({ seed: 4, boss: 2 })));
+
+    // 輸給號令王：標題寫對人；上一局是別的國王就不比
+    let beaten = createRun({ seed: 3, boss: 2 });
+    for (let n = 0; beaten.phase === 'play'; n++) {
+      const foes = beaten.units.filter((x) => !x.mine);
+      beaten = act(beaten, beaten.offer ? plan(beaten) : { type: 'kill', id: foes[(n * 7) % foes.length].id }).state;
+    }
+    await loadRun(beaten, { bossWins: { 1: 1, 2: 0 }, before: { best: 2, hp: 66 } });
+    const other = await p.innerText('#end');
+    await loadRun(beaten, { bossWins: { 1: 1, 2: 0 }, before: { best: 2, hp: 66, boss: 2 } });
+    const mate = await p.innerText('#end');
+    T('輸給號令王：寫號令王，只和同一位國王的上一局比', other.replace(/\s/g, '').includes(`號令王剩${beaten.kingHp}血`) && !other.includes('上一局') && mate.includes('上一局 2'), other);
+    await shot('order-lost');
+
+    // 舊存檔贏過的人直接看得到
+    const sorry = sorryRun();
+    await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ v: 1, best: 9, wins: 3, games: 5, run: { seed: sorry.seed, rules: 2, history: sorry.history } })]);
+    await reload();
+    await ready();
+    T('舊存檔贏過：直接選得到號令王', (await p.textContent('#other')).includes('挑戰號令王') && (await p.textContent('#again')).includes('勝 3 場'));
+    await p.waitForTimeout(320);
+    await press('#other');
+    T('按了就對上號令王', (await game()).boss === 2);
+
+    // 打贏號令王
+    const down = (() => {
+      for (let k = 1; k < 400; k++) {
+        let r = createRun({ seed: k, boss: 2 });
+        while (r.phase === 'play') {
+          const a = clever(r);
+          const n = act(r, a).state;
+          if (n.phase === 'won') return { state: r, action: a };
+          r = n;
+        }
+      }
+      throw new Error('找不到打贏號令王的局');
+    })();
+    await loadRun(down.state, { ...taught, wins: 2, bossWins: { 1: 2, 2: 0 } });
+    await perform(down.state, down.action);
+    await idle();
+    T('打贏號令王：各記各的勝場', (await p.innerText('#end')).includes('號令王倒下了') && await p.evaluate(() => __game.data.bossWins[1] === 2 && __game.data.bossWins[2] === 1 && __game.data.wins === 3));
+    await shot('order-won');
+  }
+
+  if (on('sizes')) {
   // 各種尺寸：一般、放亡靈、結局
+  // 「殺他／等他」的泡泡：不蓋到別人的格子，四周都有人時縮在他自己那格裡
+  const boards = [];
+  const crowded = (s, u) => [[-1, 0], [1, 0], [0, 1], [0, -1]].every(([r, c]) => u.row + r < 0 || u.row + r >= ROWS || u.col + c < 0 || u.col + c >= COLS
+    || s.units.some((x) => x.row === u.row + r && x.col === u.col + c));
+  for (let k = 1; boards.length < 6; k++) {
+    const s = createRun({ seed: k });
+    if (boards.length < 3 || crowded(s, s.units.find((x) => x.id === s.hint))) boards.push([s, {}]);
+  }
+  for (let k = 1; boards.length < 20; k++) {
+    let s = createRun({ seed: k, boss: 2 });
+    for (let n = 0; n < k % 4; n++) s = act(s, plan(s)).state;
+    if (s.phase === 'play' && !s.offer) boards.push([s, { wins: 1, bossWins: { 1: 1, 2: 0 } }]);
+  }
+  const covered = [];
+  const tally = { 殺他: 0, 等他: 0, 縮: 0 };
+  for (const [s, extra] of boards) {
+    await loadRun(s, extra);
+    for (const [width, height] of SIZES[mode]) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
+      const seen = await p.evaluate(() => ({ box: __game.bubble(), point: __game.overlay.point, zero: __game.cell(0, 0) }));
+      if (!seen.box) continue;
+      const { box, point, zero } = seen;
+      tally[point.text]++;
+      if (box.inside) tally.縮++;
+      const size = zero.size;
+      const cell = (row, col) => ({ l: zero.x + col * size, t: zero.y + row * size, r: zero.x + (col + 1) * size, b: zero.y + (row + 1) * size });
+      const hit = (c) => Math.min(box.r, c.r) - Math.max(box.l, c.l) > 0.5 && Math.min(box.b, c.b) - Math.max(box.t, c.t) > 0.5;
+      const who = `${width}×${height} 種子 ${s.seed} 王 ${s.boss} ${point.text}`;
+      for (const u of [...s.units, ...(s.king ? [s.king] : [])]) {
+        if ((u.row !== point.row || u.col !== point.col) && hit(cell(u.row, u.col))) covered.push(`${who} 蓋到 ${u.row},${u.col}`);
+      }
+      const own = cell(point.row, point.col);
+      if (box.t < zero.y - 0.5) covered.push(`${who} 蓋到預告列`);
+      if (box.inside && (box.l < own.l - 0.5 || box.r > own.r + 0.5 || box.t < own.t - 0.5 || box.b > own.b + 0.5)) covered.push(`${who} 超出本格`);
+      if (box.font < 13) covered.push(`${who} 字太小`);
+      if (box.inside && tally.縮 <= 3) await shot(`bubble-${tally.縮}`);
+    }
+  }
+  T(`泡泡不蓋到別人（殺他 ${tally.殺他}、等他 ${tally.等他}，其中縮在本格 ${tally.縮}）`, !covered.length && tally.殺他 > 0 && tally.等他 > 0 && tally.縮 > 2, covered.slice(0, 5).join('；'));
+
+  const sorry = sorryRun();
+  const offered = offeredRun(seed);
+  // 號令王第 2 回合起、選了被標記的人字最長：現在幾具、等他轉完幾具
+  let banner = null;
+  let flagged = null;
+  for (let k = 1; !flagged; k++) {
+    banner = createRun({ seed: k, boss: 2 });
+    flagged = banner.units.find((x) => banner.order.includes(x.id) && chain(banner, x.id).waves.length > 3 && x.row < 3);
+  }
+  const last = findScene((s, a) => chain(s, a.id).kingDead);
+  const herald = act(last.state, last.action).state;
   let holding = createRun({ seed });
-  while (!holding.hand.length) holding = act(holding, plan(holding)).state;
+  while (!holding.hand.length || holding.offer) holding = act(holding, plan(holding)).state;
   for (const [width, height] of SIZES[mode]) {
     await p.setViewportSize({ width, height });
-    for (const scene of ['play', 'pick', 'turn', 'place', 'end']) {
-      await loadRun(scene === 'end' ? sorry : holding);
+    for (const scene of ['play', 'pick', 'turn', 'place', 'bone', 'boneOn', 'end', 'combos', 'order', 'orderTurn', 'endBoth', 'herald']) {
+      const stage = { end: sorry, combos: sorry, bone: offered, boneOn: offered, order: banner, orderTurn: banner, endBoth: sorry, herald }[scene] || holding;
+      await loadRun(stage, { combos: Object.fromEntries(COMBOS.map((k) => [k, 23])), ...({ order: { taughtKill: true, taughtLeak: true }, orderTurn: { taughtKill: true, taughtLeak: true }, endBoth: { bossWins: { 1: 12, 2: 11 } }, herald: { bossWins: { 1: 1, 2: 0 } } })[scene] });
       if (scene === 'pick' || scene === 'turn') {
         const e = holding.units.find((x) => !x.mine);
         await tapCell(e.row, e.col);
       }
+      if (scene.startsWith('order')) {
+        await tapCell(flagged.row, flagged.col);
+        if (scene === 'orderTurn') await press('#turnBtn');
+      }
       if (scene === 'turn') await press('#turnBtn');
       if (scene === 'place') await press('#soul0');
+      if (scene === 'boneOn') await press('#bone1');
+      if (scene === 'combos') await press('#comboBtn');
+      if (scene.startsWith('bone')) await p.waitForTimeout(650);
       const bad = await p.evaluate(inspect);
+      if (scene === 'order' && !/現在看得到 \d+＋ 具｜等他轉完 \d+＋? 具/.test(await p.textContent('#tip'))) bad.push(`提示不是最長的那句：${await p.textContent('#tip')}`);
+      if (width < height && (await p.evaluate(() => [...document.querySelectorAll('#tip > *')].reduce((n, x) => n + x.getClientRects().length && Math.round(x.offsetHeight / parseFloat(getComputedStyle(x).lineHeight)) + n, 0))) > 2) bad.push('提示超過兩行');
       T(`${width}×${height} ${scene} 不溢出、不互蓋、夠大`, !bad.length, bad.join('；'));
       if (scene !== 'pick') await shot(`${width}x${height}-${scene}`);
     }
   }
+  }
+
   T('沒有程式錯誤', !errors.length, errors.join('；'));
   T('沒有連網', !network.length, network.join(' '));
   if (glitches) console.log(`註   ${mode} 瀏覽器有 ${glitches} 次給了空的 localStorage，已重新整理`);
@@ -558,7 +1182,8 @@ function inspect() {
   } else {
     const a = __game.cell(0, 0);
     const z = __game.cell(5, 4);
-    if (a.size < 44) bad.push(`格子只有 ${a.size}`);
+    const picking = !document.querySelector('#grave').hidden; // 選骨時棋盤只看不點
+    if (a.size < (picking ? 32 : 44)) bad.push(`格子只有 ${a.size}`);
     if (H < 420 && a.size * 6 < H * 0.84) bad.push(`橫向棋盤沒有用足高度：${a.size}`);
     const board = { l: a.x, t: a.y - a.size * 0.8, r: z.x + z.size, b: z.y + z.size };
     inView('棋盤', board);
@@ -579,17 +1204,52 @@ function inspect() {
   return bad;
 }
 
-const wanted = process.argv.slice(2).filter((m) => MODES[m]);
-const guess = '/opt/pw-browsers/chromium';
-const executablePath = process.env.CHROME_PATH || (existsSync(guess) ? guess : undefined);
-const browser = await chromium.launch({ executablePath });
+const PARTS = ['play', 'cases', 'bones', 'order', 'sizes'];
+const jobs = Object.keys(MODES).flatMap((mode) => PARTS.map((part) => `${mode}:${part}`));
+const wanted = process.argv.slice(2).filter((a) => MODES[a.split(':')[0]]);
 const began = Date.now();
-try {
-  for (const mode of wanted.length ? wanted : Object.keys(MODES)) await run(browser, mode);
-} catch (e) {
-  check('檢查跑到最後', false, e.stack);
-} finally {
-  await browser.close();
+const mine = wanted.length === 1 && jobs.includes(wanted[0]);
+
+if (mine) {
+  const guess = '/opt/pw-browsers/chromium';
+  const executablePath = process.env.CHROME_PATH || (existsSync(guess) ? guess : undefined);
+  const browser = await chromium.launch({ executablePath });
+  try {
+    await run(browser, ...wanted[0].split(':'));
+  } catch (e) {
+    check('檢查跑到最後', false, e.stack);
+  } finally {
+    await browser.close();
+  }
+} else {
+  // 每一段是獨立的行程與瀏覽器，同時跑；慢的先開始
+  const queue = (wanted.length ? jobs.filter((j) => wanted.some((w) => j.startsWith(w))) : jobs)
+    .sort((a, b) => ['order', 'sizes', 'cases', 'bones', 'play'].indexOf(a.split(':')[1]) - ['order', 'sizes', 'cases', 'bones', 'play'].indexOf(b.split(':')[1]));
+  const total = queue.length;
+  let done = 0;
+  let passed = 0;
+  const work = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const start = Date.now();
+      await new Promise((resolve) => {
+        const child = spawn(process.execPath, [new URL(import.meta.url).pathname, job], { env: process.env });
+        let out = '';
+        child.stdout.on('data', (d) => { out += d; });
+        child.stderr.on('data', (d) => { out += d; });
+        child.on('close', (code) => {
+          const bad = (out.match(/^FAIL/gm) || []).length;
+          passed += (out.match(/^OK/gm) || []).length;
+          failed += bad || (code ? 1 : 0);
+          done++;
+          console.log(`${out.trimEnd()}\n---- ${job}：${Math.round((Date.now() - start) / 1000)} 秒，結束碼 ${code}`);
+          resolve();
+        });
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: Number(process.env.JOBS) || 4 }, work));
+  check('每一段都跑完', done === total && total > 0, `${done}/${total}`);
+  console.log(`共 ${passed} 項通過`);
 }
 console.log(failed ? `${failed} 項沒過` : '全部通過', `${Math.round((Date.now() - began) / 1000)} 秒，截圖在 ${shots}`);
 process.exit(failed ? 1 : 0);

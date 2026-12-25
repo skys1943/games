@@ -13,6 +13,8 @@
   --red: #ff7a5a;
   --text: #f1e4dc;
   --dim: #b9a4a2;
+  --bone: #ffe0a0;
+  --order: #ff7fa5;
   --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
 }
 * { box-sizing: border-box; margin: 0; }
@@ -54,6 +56,7 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #hpLag { background: #ffe3c4; transition: width .4s .25s; }
 #hpNow { background: linear-gradient(#d03a2c, #861a1a); }
 #hpText { position: absolute; inset: 0; text-align: center; font: 700 14px/17px system-ui, sans-serif; color: #fff4e4; text-shadow: 0 0 3px #300, 0 1px 2px #300; }
+#boss.marshal > b { color: var(--order); }
 #king { font-size: 14px; color: var(--amber); }
 #king b { font-size: 17px; }
 #king.near { color: var(--red); }
@@ -100,7 +103,12 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   line-height: 1.4;
   text-shadow: 0 1px 4px #000, 0 0 8px #000;
 }
+#tip b, #tip i, #tip u { white-space: nowrap; }
 #tip b { color: var(--soul); }
+#tip u { text-decoration: none; font-weight: 700; color: var(--order); }
+#tip i { font-style: normal; font-weight: 700; color: var(--bone); }
+/* 中文只在標點與空白處換行，詞不拆開 */
+#tip > *, #end p, #comboBtn small, #end .miss { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 #tip small { font-size: 14px; color: var(--dim); }
 
 #bar { grid-area: bar; display: flex; gap: 8px; }
@@ -148,6 +156,56 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #app .act small.leak { color: #ffd34d; font-weight: 700; }
 #ok:enabled { flex: 1.3; border-color: var(--soul); color: #04211e; background: var(--soul); }
 
+/* 已撿的骨頭：掛在上方那列 */
+#bones { grid-area: top; justify-self: end; margin-right: 136px; display: flex; gap: 6px; }
+.chip {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--bone);
+  border: 1.5px solid #8f7548;
+  border-radius: 13px 11px 14px 10px;
+  background: radial-gradient(circle at 50% 35%, #4a3526, #1a0e10 80%);
+  box-shadow: inset 0 0 6px #000, 0 0 6px rgba(255, 214, 150, .18);
+}
+.glyph { width: 32px; height: 32px; display: block; margin: 0 auto; }
+.chip.lit { border-color: #fff0cc; box-shadow: 0 0 14px rgba(255, 222, 150, .85); }
+.chip.on { border-color: #fff0cc; background: #6b5230; }
+.chip.new { animation: tick .3s ease-out; }
+.chip.next span { display: block; }
+.chip .mark { width: 19px; height: 10px; margin-left: 2px; }
+.chip.next { width: 62px; letter-spacing: -.4px; border: 1.5px dashed #6b5846; color: #b8a48c; background: none; box-shadow: none; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+
+/* 撿骨：三張從墳裡撿起的骨牌 */
+#grave { grid-area: bar; justify-self: center; width: 100%; max-width: 500px; display: flex; flex-direction: column; gap: 6px; }
+#cards { flex: 1; min-height: 0; display: flex; gap: 7px; }
+.card {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 13px 9px 12px;
+  color: #2a120d;
+  background: center / 100% 100% no-repeat;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .75)) brightness(.86);
+  transition: translate .14s, filter .14s;
+  animation: unearth .34s calc(var(--n) * 70ms) backwards cubic-bezier(.2, 1.3, .5, 1);
+}
+.card .scene { flex: none; width: 100%; height: 78px; border-radius: 5px; background: center / 100% 100% no-repeat; box-shadow: 0 1px 0 rgba(255, 250, 225, .7), 0 0 0 1px rgba(60, 30, 20, .6); }
+.card .words { min-width: 0; text-align: center; }
+.card b { display: block; font: 900 18px/1.3 var(--serif); }
+.card small { display: block; text-wrap: balance; font: 600 13px/1.25 system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; color: #43231a; }
+.card.on { translate: 0 -5px; filter: drop-shadow(0 0 9px rgba(109, 255, 220, .95)) brightness(1.08); }
+.card.lifted { position: fixed; z-index: 5; margin: 0; pointer-events: none; animation: none; }
+@keyframes unearth { from { translate: 0 60px; rotate: 5deg; opacity: 0; } }
+#takeBone { flex: none; height: 46px; font-size: 20px; }
+#takeBone:enabled { border-color: var(--bone); color: #2a120d; background: linear-gradient(#f3e2b4, #b8965c); box-shadow: 0 0 16px rgba(255, 222, 150, .4); }
+.picking #app { grid-template: "top" 44px "boss" 26px "board" minmax(0, 1fr) "tip" 46px "bar" 236px / minmax(0, 1fr); }
+
 #end {
   position: fixed;
   inset: 0;
@@ -158,16 +216,24 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   overflow: auto;
   padding: 18px 18px 16px;
   text-align: center;
-  border: 1.5px solid #8d4636;
-  border-radius: 10px;
-  background: linear-gradient(rgba(38, 13, 18, .97), rgba(10, 6, 12, .97));
+  border: 0;
+  border-top: 2px solid #c4603f;
+  border-bottom: 2px solid #6b3229;
+  border-radius: 3px;
+  background: radial-gradient(120% 60% at 50% 0, rgba(92, 26, 26, .96), rgba(14, 7, 13, .97));
   box-shadow: 0 10px 60px #000;
   pointer-events: auto;
 }
-#end.won { border-color: var(--soul); background: linear-gradient(rgba(8, 52, 47, .97), rgba(6, 12, 15, .97)); }
+#end.won { border-color: var(--soul); background: radial-gradient(120% 60% at 50% 0, rgba(12, 76, 68, .95), rgba(5, 14, 17, .97)); }
+/* 打贏：框靠邊站，讓出倒下的國王與跪下的亡靈 */
+#end.won:not(.table) { margin-bottom: 8px; padding: 12px 18px; }
+#end.won.low:not(.table) { margin: 8px auto auto; }
 #end h1 { font: 900 30px/1.2 var(--serif); }
-#end .facts { margin-top: 4px; color: var(--dim); font-size: 14px; }
-#end p { margin-top: 10px; }
+#end .facts { color: var(--dim); font-size: 14px; }
+#end.won .stats, #end.won .acts { margin-top: 6px; }
+#end.won p { margin-top: 6px; }
+#end.won .stats b { font-size: 42px; }
+#end p { margin-top: 10px; text-wrap: balance; }
 #end h1 em { font: 900 58px/1 Georgia, var(--serif); color: #ffd394; margin: 0 4px; }
 #end .stats { display: flex; gap: 10px; margin-top: 8px; }
 #end .stats div { flex: 1; color: var(--amber); }
@@ -180,6 +246,28 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #end .miss small { font-size: 14px; color: var(--dim); }
 #end .miss b { color: var(--soul); }
 #end .acts { margin-top: 16px; }
+#end .herald { margin-top: 2px; font: 700 18px/1.3 var(--serif); color: var(--order); }
+#end .pair { flex-wrap: wrap; }
+#end .pair .act { flex: 1 1 40%; }
+#end .pair #retry { flex: 1 1 100%; height: 44px; font-size: 16px; }
+#comboBtn { width: 100%; min-height: 48px; margin-top: 10px; padding: 4px 10px; display: flex; align-items: center; gap: 6px; text-align: left; line-height: 1.3; border: 1.5px solid #8f7548; border-radius: 12px 9px 13px 8px; background: linear-gradient(#3a2820, #1d1112); color: var(--bone); }
+#comboBtn .glyph { flex: none; width: 28px; height: 28px; margin: 0; }
+#comboBtn span { flex: 1; }
+#comboBtn small { font-size: 13px; color: #cdb9a0; }
+#comboBtn em { font-style: normal; color: var(--soul); }
+#comboBtn .count { flex: none; text-align: center; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+#comboBtn .count b { display: block; font: 700 18px/1.2 Georgia, var(--serif); }
+#combos { display: none; }
+#end.table #combos { display: block; }
+#end.table #result { display: none; }
+#combos h2 { font: 900 22px/1.3 var(--serif); color: var(--bone); }
+#combos .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 8px 0; }
+#combos .grid div { padding: 3px 0; border: 1px solid #4a3a35; border-radius: 9px 7px 10px 6px; color: #a08c7e; font-size: 13px; line-height: 1.25; white-space: nowrap; }
+#combos .grid .got { border-color: #b8965c; color: var(--bone); background: rgba(120, 88, 46, .32); }
+#combos .grid .now { box-shadow: 0 0 0 1.5px var(--soul); }
+#combos .grid .glyph { display: inline-block; width: 24px; height: 24px; margin: 0 2px; vertical-align: middle; }
+#combos .grid span, #combos .grid b { display: block; }
+#combos .act { width: 100%; }
 #end .act { height: 56px; font-size: 19px; }
 #again { flex: 1.3; border-color: #ff9a70; background: linear-gradient(#a32f24, #5a1518); }
 
@@ -193,10 +281,23 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
     padding-top: 4px;
     padding-bottom: 4px;
   }
+  .picking #app { grid-template: "top board bar" 44px "boss board bar" 50px "tip board bar" minmax(0, 1fr) / minmax(150px, 220px) minmax(0, 290px) minmax(150px, 220px); }
+  #bones { grid-area: tip; align-self: end; justify-self: start; margin: 0; }
+  #cards { flex-direction: column; }
+  .card { flex-direction: row; gap: 8px; padding: 9px 14px 9px 13px; }
+  .card .scene { width: 96px; height: 100%; }
+  .card .words { flex: 1; text-align: left; }
+  .card.on { translate: -5px 0; }
+  #end #comboBtn { margin-top: 6px; }
+  #end .pair { flex-wrap: nowrap; }
+  #end .pair #retry { flex: 1 !important; height: 48px; }
+  #combos .grid { grid-template-columns: repeat(5, 1fr); }
   #turn { line-height: 44px; }
   #tip { padding-top: 6px; }
   #boss { flex-wrap: wrap; gap: 2px 8px; align-content: center; }
   #hp { flex: 1 0 100%; order: 5; }
+  #tip small span { display: block; }
+  #tip small .or { display: none; }
   #tip { justify-content: flex-start; align-items: flex-start; text-align: left; }
   #bar { flex-direction: column; justify-content: flex-end; }
   #hand { height: 66px; }
@@ -205,6 +306,10 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .act { flex: none !important; height: 62px; }
   #bar .place .act { height: 50px; }
   #end { width: min(560px, calc(100vw - 20px)); padding: 10px 18px; }
+  #end.won:not(.table), #end.won.low:not(.table) { width: 336px; margin: auto max(10px, env(safe-area-inset-right)) auto auto; padding: 6px 12px; }
+  #end.won:not(.table) .act { font-size: 17px; }
+  #end.won:not(.table) .acts { gap: 5px; }
+  #end.won:not(.table) #retry { font-size: 15px; }
   #end .acts { flex-direction: row; margin-top: 10px; }
   #end .act { flex: 1 !important; height: 48px; }
   #end .stats { margin-top: 0; }
@@ -213,7 +318,18 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   #end .miss img { width: 56px; height: 56px; }
   #end p { margin-top: 6px; }
 }
+@media (min-width: 1100px) {
+  #end.won:not(.table), #end.won.low:not(.table) { margin: auto auto auto calc(50vw + 206px); }
+}
 @media (max-width: 350px) {
+  #bones { margin-right: 114px; gap: 3px; }
+  .chip.next { width: 54px; letter-spacing: -.8px; }
+  .picking #app { grid-template-rows: 44px 26px minmax(0, 1fr) 42px 200px; }
+  .card { padding: 11px 6px 9px; gap: 1px; }
+  .card .scene { height: 54px; }
+  .card b { font-size: 16px; }
+  #cards { gap: 4px; }
+  #comboBtn { padding: 4px 7px; font-size: 14px; }
   #top { gap: 6px; }
   #turn { font-size: 17px; }
   #lives { gap: 0; }
@@ -237,13 +353,18 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
     <button id="mute"></button>
   </header>
   <div id="boss">
-    <b>國王</b>
+    <b id="bossName">國王</b>
     <div id="hp"><i id="hpLag"></i><i id="hpNow"></i><span id="hpText"></span></div>
     <span id="king"></span>
     <div id="hit" hidden></div>
   </div>
+  <div id="bones"></div>
   <main id="board"></main>
   <div id="tip" aria-live="polite"></div>
+  <div id="grave" hidden>
+    <div id="cards"></div>
+    <button class="act" id="takeBone" disabled>撿起來</button>
+  </div>
   <div id="bar">
     <div id="hand"></div>
     <div class="acts" id="fight">
