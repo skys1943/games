@@ -13,4 +13,5 @@ await p.goto(`file://${html}?wait&q=${process.env.Q || 'high'}`); await p.waitFo
 const err = await p.evaluate(() => window.__err); if (err) { console.log(err); process.exit(1); }
 for (const s of list) { const [k, t] = s.split('@'); const o = await p.evaluate(([a, c]) => window.__seek(a, c), [k, +t]); await p.screenshot({ path: `${dir}/${k}-${t}.png`, timeout: 180000 }); console.log(s, JSON.stringify(o)); }
 if (process.env.LOW) console.log("各材質層最低點", JSON.stringify(await p.evaluate(() => window.__heroLow())));
+if (process.env.ROOMMS) console.log('換房毫秒 [第一格, 第二格]', JSON.stringify(await p.evaluate(() => window.__roomMs())));
 await b.close();

@@ -35,17 +35,17 @@ if (!isMainThread) {
   const at = (a, q) => { a = a.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * q))] : null }, med = (a) => at(a, 0.5), p90 = (a) => at(a, 0.9)
   const tally = (a) => { const o = {}; for (const x of a) o[x] = (o[x] || 0) + 1; return Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v}`).join('、') || '–' }
   let bad = 0; const check = (ok, s) => { if (!ok) bad++; console.log(`${ok ? '過　' : '不過'}｜${s}`) }
-  console.log('只用一招（走位、翻滾、撿裝備都會）；mash＝五招亂按（不算單招，只要求打完整座 5% 以下）')
-  for (const k of SOLO) { const a = by(k), p = pct(a.filter((r) => r.room).length, a.length), w = pct(a.filter((r) => r.win).length, a.length); check(k === 'mash' ? w <= 5 : p <= 2 && w === 0, `${k}：過第一間 ${f(p)}%、打完整座 ${f(w)}%；最遠第 ${Math.max(...a.map((r) => r.wave))} 間；中位存活 ${f(med(a.map((r) => r.t)))} 秒；超時 ${a.filter((r) => r.timeout).length}；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`) }
+  console.log('只用一招（走位、翻滾、撿裝備都會）；mash＝五招亂按：清完第三間 2% 以下、通關 1% 以下')
+  for (const k of SOLO) { const a = by(k), p = pct(a.filter((r) => r.room).length, a.length), w = pct(a.filter((r) => r.win).length, a.length); const w3 = pct(a.filter((r) => r.waves >= 3).length, a.length); check(k === 'mash' ? w3 <= 2 && w <= 1 : p <= 2 && w === 0, `${k}：清完第三間 ${f(w3)}%；過第一間 ${f(p)}%、打完整座 ${f(w)}%；最遠第 ${Math.max(...a.map((r) => r.wave))} 間；中位存活 ${f(med(a.map((r) => r.t)))} 秒；超時 ${a.filter((r) => r.timeout).length}；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`) }
   console.log('會玩的')
   const rate = {}, G = ['mix', ...STYLES]
   for (const k of G) {
     const a = by(k); rate[k] = pct(a.filter((r) => r.win).length, a.length)
-    check(rate[k] >= 60 && rate[k] <= 85, `${k}：通關 ${f(rate[k])}%；清完第 1～5 間 ${[1, 2, 3, 4, 5].map((n) => f(pct(a.filter((r) => r.waves >= n).length, a.length))).join('/')}%；清完各間的血量 ${[0, 1, 2, 3, 4, 5].map((i) => f(med(a.map((r) => r.hp[i])))).join('/')}；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`)
+    check(rate[k] >= 60 && rate[k] <= 85 && pct(a.filter((r) => r.waves >= 3).length, a.length) >= 90, `${k}：通關 ${f(rate[k])}%；清完第 1～5 間 ${[1, 2, 3, 4, 5].map((n) => f(pct(a.filter((r) => r.waves >= n).length, a.length))).join('/')}%；清完各間的血量 ${[0, 1, 2, 3, 4, 5].map((i) => f(med(a.map((r) => r.hp[i])))).join('/')}；死於 ${tally(a.map((r) => r.by).filter(Boolean))}`)
   }
   const v = STYLES.map((k) => rate[k]); check(Math.max(...v) - Math.min(...v) <= 25, `三種打法差距 ${f(Math.max(...v) - Math.min(...v))} 點`)
   const S = R.filter((r) => !SOLO.includes(r.kind)), t = (key) => S.map((r) => r[key]), full = med(S.filter((r) => r.win).map((r) => r.t))
-  check(full >= 300 && full <= 420, `通關全長 中位 ${f(full)} 秒（要 300～420）；超時 ${S.filter((r) => r.timeout).length}`)
+  check(full >= 300 && full <= 420, `通關全長 中位 ${f(full)} 秒（要 300～420）；超時 ${S.filter((r) => r.timeout).length} ${S.filter((r) => r.timeout).map((r) => [r.kind, r.seed, r.end, r.wave].join(' ')).join('、')}`)
   for (const k of G) {
     const c = {}; for (const r of by(k)) for (const q in r.casts) c[q] = (c[q] || 0) + r.casts[q]
     const tot = Object.values(c).reduce((a, b) => a + b, 0), top = Math.max(...Object.values(c)), s = by(k).reduce((a, r) => a + r.solo10, 0), w = by(k).reduce((a, r) => a + r.win10, 0)

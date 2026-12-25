@@ -5,6 +5,8 @@ import { Ribbons, makeGround, G, makeCards, C, makeWaves, makeDigits, NOISE } fr
 import { pool, bellMesh, handGeo, shardGeo, chunkGeo, domeMesh, nameMeshes, relicModels, RELIC_COLOR } from './fx-props.js';
 
 import { makeGhosts } from './fx-ghost.js';
+import { createRoomFx } from './fx-rooms.js';
+import { createGearFx, ECHO, ICE } from './fx-gear.js';
 
 const R = Math.random, TAU = Math.PI * 2;
 const rr = (a, b) => a + R() * (b - a);
@@ -14,7 +16,7 @@ const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 
 const V1 = new THREE.Vector3();
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 const FIRE = [2.3, 0.68, 0.13], BOLT = [0.32, 0.85, 1.55], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
-const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD };
+const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE };
 
 export function createFx(scene, stage, quality, heroObj) {
   const ghosts = makeGhosts(scene, heroObj);
@@ -23,8 +25,8 @@ export function createFx(scene, stage, quality, heroObj) {
   let q = quality, scrH = 720;
   const parts = new Particles(scene, 2600);
   const rib = new Ribbons(scene, 1500);
-  const gnd = makeGround(scene, 220, time);
-  const cards = makeCards(scene, 260, time);
+  const gnd = makeGround(scene, 320, time);
+  const cards = makeCards(scene, 420, time);
   const waves = makeWaves(scene, 16, time);
   const digits = makeDigits(scene, 200);
   const ash = makeAsh(scene, 420);
@@ -38,10 +40,10 @@ export function createFx(scene, stage, quality, heroObj) {
   const relics = relicModels(scene, M_);
   // 貼地薄霧
   const mist = new THREE.Mesh(new THREE.PlaneGeometry(46, 36), new THREE.ShaderMaterial({
-    uniforms: { time, k: { value: 1 } }, transparent: true, depthWrite: false,
+    uniforms: { time, k: { value: 1 }, ca: { value: new THREE.Color(0.1, 0.16, 0.22) } }, transparent: true, depthWrite: false,
     vertexShader: 'varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `uniform float time, k; varying vec2 vP;${NOISE}
-void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(vP * 0.47 - vec2(time * 0.07, 0.0) + n); float e = max(smoothstep(8.0, 15.0, abs(vP.x)), smoothstep(6.0, 11.5, abs(vP.y))); float a = smoothstep(0.4, 0.85, n * 0.6 + m * 0.55) * (0.10 + 0.34 * e) * k; gl_FragColor = vec4(mix(vec3(0.10, 0.16, 0.22), vec3(0.16, 0.12, 0.1), smoothstep(-6.0, -13.0, vP.y)), a);
+    fragmentShader: `uniform float time, k; uniform vec3 ca; varying vec2 vP;${NOISE}
+void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(vP * 0.47 - vec2(time * 0.07, 0.0) + n); float e = max(smoothstep(8.0, 15.0, abs(vP.x)), smoothstep(6.0, 11.5, abs(vP.y))); float a = smoothstep(0.4, 0.85, n * 0.6 + m * 0.55) * (0.10 + 0.34 * e) * k; gl_FragColor = vec4(ca, a);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -99,8 +101,12 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     glow(x, 0.8, z, c, r * 1.5, 0.2, 0.6); light(x, 1.5, z, c, 60 * pow, 0.45, 12);
   };
 
+  const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
+  const rooms = createRoomFx(X), gear = createGearFx(X);
+
   function event(e, g, opt) {
     const { x, z } = e, p = g.player;
+    rooms.event(e, g); gear.event(e, g);
     switch (e.type) {
       case 'cast': {
         const hx = p.x + Math.sin(p.a) * 0.55, hz = p.z + Math.cos(p.a) * 0.55;
@@ -230,12 +236,14 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     { const e = camera.matrixWorldInverse.elements, vz = -(e[2] * px + e[6] * 0.95 + e[10] * pz + e[14]); V1.set(px, 0.95, pz).project(camera); HERO.value.set((V1.x * 0.5 + 0.5) * scrH * camera.aspect, (V1.y * 0.5 + 0.5) * scrH, opt.menu ? 0.01 : scrH * 0.5 * camera.projectionMatrix.elements[5] * 1.15 / Math.max(1, vz), V1.z * 0.5 + 0.5); }
     rib.begin(camera); gnd.begin(); cards.begin(); waves.begin(); digits.begin(); bells.begin(); hands.begin(); shards.begin(); chunks.begin();
 
+    const FL = stage.look.flame, lit = stage.bright < 0.45 ? Math.max(0, (stage.bright - 0.12) / 0.33) : 1, mu = mist.material.uniforms; mu.ca.value.setRGB(...stage.look.mist);
+    rooms.update(g, dt, opt); gear.update(g, dt, alpha, opt, px, pz);
     // 固定火：燭火與火盆
-    for (const f of stage.flames) cards.put(C.FLAME, f.x, f.y - 0.03, f.z, f.w, f.h, 1.9, 0.72, 0.18, opt.dim ? 0.35 : 0.95, 1, f.s);
+    for (const f of stage.flames) cards.put(C.FLAME, f.x, f.y - 0.03, f.z, f.w, f.h, FL[0], FL[1], FL[2], (opt.dim ? 0.35 : 0.95) * lit, 1, f.s);
     for (const f of stage.braziers) {
-      const k = opt.dim ? 0.4 : 1;
-      cards.put(C.FLAME, f.x, 1.02, f.z + 0.12, 1.25, 1.75, 1.9, 0.56, 0.1, 0.95 * k, 0.9, f.s); cards.put(C.FLAME, f.x - 0.14, 1.04, f.z - 0.05, 0.8, 1.25, 1.9, 0.62, 0.12, 0.8 * k, 1, f.s + 4); cards.put(C.FLAME, f.x + 0.16, 1.04, f.z + 0.02, 0.7, 1.1, 1.9, 0.62, 0.12, 0.8 * k, 1, f.s + 7);
-      if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, 4.5, 1.4, 0.25, 1, 1, -0.4, 0.4);
+      const k = (opt.dim ? 0.4 : 1) * lit; if (k < 0.02) continue; const F0 = FL[0], F1 = FL[1] * 0.8, F2 = FL[2] * 0.6;
+      cards.put(C.FLAME, f.x, 1.02, f.z + 0.12, 1.25, 1.75, F0, F1, F2, 0.95 * k, 0.9, f.s); cards.put(C.FLAME, f.x - 0.14, 1.04, f.z - 0.05, 0.8, 1.25, F0, F1, F2, 0.8 * k, 1, f.s + 4); cards.put(C.FLAME, f.x + 0.16, 1.04, f.z + 0.02, 0.7, 1.1, F0, F1, F2, 0.8 * k, 1, f.s + 7);
+      if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, F0 * 2.3, F1 * 2.3, F2 * 2.3, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
     gnd.put(G.GLOW, px, pz, 0, 2.1, 2.1, 0, 0, 0.40, 0.52, 0.70, opt.menu ? 0.12 : 0.62);
@@ -397,24 +405,24 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     for (let i = cardsL.length - 1; i >= 0; i--) { const c = cardsL[i]; c.t += dt; if (c.t < 0) continue; const k = c.t / c.dur; if (k >= 1) { cardsL.splice(i, 1); continue; } const s = 1 + c.grow * k; cards.put(c.kind, c.x, c.y, c.z, c.w * s, c.h * s * (c.kind === C.FLAME ? 0.4 + 0.6 * Math.sin(Math.min(1, k * 1.7 + 0.2) * 1.571) : 1), c.c[0], c.c[1], c.c[2], c.a * (1 - k * k), c.hot, c.seed); }
     for (let i = fly.length - 1; i >= 0; i--) {
       const f = fly[i]; f.t += dt; const k = f.t / f.dur; if (k >= 1) { fly.splice(i, 1); continue; }
-      if (f.set === 'streak') { const s = k * 0.55; rib.seg(lerp(f.x, f.x2, s), f.y, lerp(f.z, f.z2, s), f.x2, f.y, f.z2, f.s * 0.2, f.s * (1 - k), f.c[0], f.c[1], f.c[2], 0.1, 1.7 * (1 - k), 1); continue; }
+      if (f.t < 0) continue; if (f.set === 'streak') { const s = k * 0.55; rib.seg(lerp(f.x, f.x2, s), f.y, lerp(f.z, f.z2, s), f.x2, f.y, f.z2, f.s * 0.2, f.s * (1 - k), f.c[0], f.c[1], f.c[2], 0.1, 1.7 * (1 - k), 1); continue; }
       f.vy -= 17 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.rx += f.w * dt; f.rz += f.w * 0.7 * dt;
       if (f.y < f.s * 0.25) { f.y = f.s * 0.25; f.vy *= -0.32; f.vx *= 0.55; f.vz *= 0.55; f.w *= 0.45; }
-      const s = f.s * (1 - sm(0.75, 1, k)); (f.set === 'bronze' ? chunks : shards).put(f.x, f.y, f.z, f.rx, f.ry, f.rz, s, s * (f.set === 'bone' ? 0.6 : 1), s);
+      const s = f.s * (1 - sm(0.75, 1, k)); (f.set === 'bronze' ? chunks : f.set === 'ice' ? gear.ice : shards).put(f.x, f.y, f.z, f.rx, f.ry, f.rz, s, s * (f.set === 'bone' ? 0.6 : 1), s);
     }
     for (let i = nums.length - 1; i >= 0; i--) { const n = nums[i]; n.t += dt; const k = n.t / n.dur; if (k >= 1) { nums.splice(i, 1); continue; } const pop = 1 + Math.max(0, 0.12 - n.t) * 6; const m = 0.45; digits.num(n.n, n.x, n.y + n.v * n.t - 1.4 * n.t * n.t, n.z, n.s * pop, lerp(1.1, n.c[0], m), lerp(1.05, n.c[1], m), lerp(1, n.c[2], m), 1 - k * k * k); }
 
     for (const l of lights) { l.u.t += dt; const k = l.u.t / l.u.dur; l.intensity = k >= 1 ? 0 : l.u.k * (1 - k) * (1 - k); }
     ash.u.t.value = t; ash.u.c.value.set(px, 0, pz);
-    mist.material.uniforms.k.value = opt.dim ? 0.5 : 1;
+    mu.k.value = (opt.dim ? 0.5 : 1) * stage.look.mistK * (0.4 + 0.6 * stage.bright);
     parts.update(dt);
-    rib.end(); gnd.end(); cards.end(); waves.end(); digits.end(); bells.end(); hands.end(); shards.end(); chunks.end();
+    rib.end(); gnd.end(); cards.end(); waves.end(); digits.end(); bells.end(); hands.end(); shards.end(); chunks.end(); gear.ice.end();
   }
   const rainT = new Map();
   return {
     event, update, lights, light,
     setQuality(v) { q = v; lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
-    clear() { ghosts.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
+    clear() { ghosts.clear(); rooms.clear(); gear.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
     size(h, tan) { scrH = h; ash.u.s.value = h / (2 * tan) * 0.012; },
   };
 }

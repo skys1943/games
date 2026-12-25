@@ -47,7 +47,8 @@ function tick(skip) {
   const { g } = cur; n += 1;
   const c = cur.cmd?.(n);
   if (cur.freeze) { g.t += 1 / 60; if (cur.tickDrops) for (const d of g.drops) d.t += 1 / 60; } else { step(g, { ...IDLE, ...c }); g.player.inv = Math.max(g.player.inv, 0.1); }
-  view.render(g, drain(g), 1 / 60, { ...opt, menu: !!cur.menu, skip });
+  if (cur.near) { const C = view.camera, o = C.lookAt; if (!C.__near) { C.__near = 1; C.lookAt = function (v) { if (window.__cur().near) { this.position.set(0.4, 2.1, 5.6); return o.call(this, 0.3, 1.15, 0); } return o.call(this, v); }; } }
+  view.render(g, drain(g), 1 / 60, { ...opt, menu: !!cur.menu, aim: cur.aim || null, skip });
 }
 // 給截圖用：同一頁連續跳到多個場面
 window.__seek = (k, t) => { if (cur?.k !== k || n / 60 > t) { load(k); cur.k = k; } while (n < Math.round(t * 60) - 1) tick(true); tick(false); return { ...view.stats(), phase: cur.g.phase, n }; };
@@ -63,3 +64,41 @@ S.fight = () => { const g = createGame({ seed: 7, relics: ['boots', 'fork', 'rod
 for (const [k, x, z] of [['cornerA', 14, 10], ['cornerB', -14, -10], ['cornerC', -14, 9.5]]) S[k] = () => { const g = base(); Object.assign(g.player, { x, z, px: x, pz: z }); crowd(g); return { g, cmd: () => ({ tx: x, tz: z }) }; };
 // 量主角模型最低點：menu 用來確認劍尖與鞋底貼地
 window.__heroLow = () => { let m = null; view.scene.getObjectByName('hero').traverse((o) => { if (o.isSkinnedMesh) m = o; }); const v = m.position.clone(), L = m.geometry.attributes._misc, out = {}; for (let i = 0; i < L.count; i++) { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); const k = L.getX(i); if (!(out[k] <= v.y)) out[k] = +v.y.toFixed(3); } return out; };
+
+// ── 五種房間、門、瞄準、新裝備 ──
+const room = (id, o = {}) => { const g = base({ at: 2, room: id, ...o }); g.batch = 99; for (const p of g.arena.props) p.next = 99; return g; };
+const prop = (g, k) => g.arena.props.filter((p) => p.kind === k);
+for (const id of ['hall', 'pit', 'bells', 'hold', 'crypt']) {
+  S[id] = () => { const g = room(id); if (id === 'hold') Object.assign(g.player, { z: 3, pz: 3 }); crowd(g); if (id === 'crypt') { prop(g, 'coffin').forEach((c, i) => { c.hp = [130, 60, 0, 100, 25, 130][i]; c.dead = c.hp <= 0; c.next = i === 0 ? 1 : 99; }); } return { g, cmd: (i) => ({ bolt: i === 34, tx: 1, tz: -3 }) }; };
+  S[id + 'Fight'] = () => { const g = createGame({ seed: 7, relics: ['boots', 'fork', 'rod', 'mask'], at: 3, room: id }); g.player.hp = g.player.hpMax = 1e6; return { g, cmd: pilot(g) }; };
+}
+const pilot = (g) => (i) => { let b = null, d = 99; for (const e of g.enemies) { const q = Math.hypot(e.x - g.player.x, e.z - g.player.z); if (q < d) { d = q; b = e; } } const p = g.player, a = i / 50; return { mx: Math.cos(a) * 0.8 - p.x * 0.08, mz: Math.sin(a) * 0.8 - p.z * 0.08, tx: b ? b.x : 0, tz: b ? b.z : -3, bolt: i % 8 === 0, dash: i % 97 === 0, rain: i % 130 === 60, raise: i % 200 === 30 }; };
+S.fallPit = () => { const g = room('pit'); Object.assign(g.player, { x: 3, z: 0, px: 3, pz: 0 }); for (let i = 0; i < 6; i++) foe(g, i % 3 ? 'crawler' : 'ghoul', 1.2 + i * 0.7, -1.8 - (i % 2) * 0.3, { hp: 900, hpMax: 900 }); return { g, cmd: (i) => { if (i === 10) for (const e of g.enemies) e.kz = -16; return { tx: 3, tz: -5 }; } }; };
+S.bellHit = () => { const g = room('bells'); Object.assign(g.player, { x: -3, z: -2, px: -3, pz: -2 }); crowd(g); foe(g, 'ghoul', -6.8, -2.4); foe(g, 'crawler', -4.6, -5.6); return { g, cmd: (i) => ({ dash: i === 10, tx: -8, tz: -5 }) }; };
+S.lampLow = () => { const g = room('hold'); crowd(g); Object.assign(g.player, { z: 3.4, pz: 3.4 }); prop(g, 'lamp')[0].hp = 90; return { g }; };
+S.lampOut = () => { const g = room('hold'); crowd(g); Object.assign(g.player, { z: 3.4, pz: 3.4 }); return { g, cmd: (i) => { if (i === 5) { prop(g, 'lamp')[0].hp = 0; prop(g, 'lamp')[0].dead = true; g.room.dark = true; g.events.push({ type: 'lampOut', x: 0, z: 0 }); } return { bolt: i === 110, tx: 1, tz: -3 }; } }; };
+S.coffin = () => { const g = room('crypt'); Object.assign(g.player, { x: 0, z: 0.6, px: 0, pz: 0.6 }); return { g, cmd: (i) => { const c = prop(g, 'coffin')[2]; if (i === 5) c.hp = 40; return { dash: i === 40, tx: 0, tz: -6 }; } }; };
+const doorsOf = (a, b) => (g) => { g.doors = [a && { id: 1, x: -5, z: -10.2, near: 0.4, elite: false, ...a }, b && { id: 2, x: 5, z: -10.2, near: 0, elite: false, ...b }].filter(Boolean); };
+S.doors = () => { const g = room('hall'); Object.assign(g.player, { x: -1, z: -6.4, px: -1, pz: -6.4 }); g.phase = 'door'; doorsOf({ room: 'pit', reward: 'bolt' }, { room: 'crypt', reward: 'rain', elite: true })(g); return { g, freeze: true }; };
+S.doors2 = () => { const g = room('crypt'); Object.assign(g.player, { x: 1, z: -7.4, px: 1, pz: -7.4 }); g.phase = 'door'; doorsOf({ room: 'pit', reward: 'heal' }, { room: 'bells', reward: 'roll' })(g); return { g, freeze: true }; };
+S.doorBoss = () => { const g = room('bells'); Object.assign(g.player, { x: 2, z: -7, px: 2, pz: -7 }); g.phase = 'door'; doorsOf(null, { room: 'boss', reward: null })(g); return { g, freeze: true }; };
+S.enter = () => { const g = room('hall'); return { g, cmd: (i) => { if (i === 2) { g.phase = 'enter'; g.phaseT = 0; g.phaseDur = 0.9; g.next = { room: 'pit', reward: 'any' }; } } }; };
+for (const [k, x, z, c] of [['bolt', 5, -3], ['dash', 5, -3], ['rain', 4, -3.5], ['raise', 4, -2.5], ['name', 0, 0], ['rain', 4, -3.5, true]]) S['aim_' + k + (c ? '_x' : '')] = () => { const g = base(); crowd(g); return { g, aim: { skill: k, x, z, cancel: !!c } }; };
+const gear = (relics, cmd, o = {}, prep) => () => { const g = base({ relics }); crowd(g, o.hp || 400); if (o.x != null) g.player.x = g.player.px = o.x; prep?.(g); return { g, cmd: cmd(g) }; };
+S.orb = gear(['orb'], () => (i) => ({ bolt: i === 1, tx: 0.4, tz: -2.6 }));
+S.beam = gear(['beam', 'fork'], () => (i) => ({ bolt: i < 40, tx: -3, tz: -4 }), { x: 2 });
+S.echo = gear(['echo', 'boots'], () => (i) => ({ dash: i === 1, tx: 5, tz: -3.4 }), { x: -4 });
+S.hook = gear(['hook', 'frost'], () => (i) => ({ dash: i === 1, tx: 5, tz: -3.4 }), { x: -4 });
+S.wave = gear(['wave', 'orb'], () => (i) => ({ rain: i === 1, tx: 1, tz: -6 }));
+S.waveRing = gear(['wave', 'cloak'], () => (i) => ({ rain: i === 1, tx: 1, tz: -6 }));
+S.crown = gear(['crown', 'hook'], () => (i) => ({ rain: i === 1, dash: i === 60, tx: 2, tz: -3 }));
+S.giant = gear(['giant', 'rod'], () => (i) => ({ raise: i === 1, bolt: i === 100, tx: 0.5, tz: -2 }));
+S.leash = gear(['leash', 'mask'], () => (i) => ({ raise: i === 1 || i === 70, tx: i < 40 ? -2 : 4, tz: i < 40 ? 0 : -3 }));
+S.frost = gear(['frost'], () => (i) => ({ roll: i === 1 || i === 28, mx: 0.8, mz: -0.55, bolt: i === 62, tx: 2, tz: -2.6 }), { x: -4 });
+S.decoy = gear(['decoy', 'mask'], () => (i) => ({ roll: i === 1, mx: 0.6, mz: 0.8, tx: 0, tz: -3 }));
+S.relics2 = () => { const g = base(); ['orb', 'beam', 'echo', 'hook', 'wave', 'crown', 'giant', 'leash', 'frost', 'decoy'].forEach((r, i) => g.drops.push({ id: uid++, relic: r, x: (i % 5 - 2) * 2.6, z: i < 5 ? -3.4 : 0.2, t: 0, near: 0 })); g.player.z = g.player.pz = 3; return { g, freeze: true, tickDrops: true }; };
+S.bossTop = () => { const g = boss(); return { g, cmd: (i) => { g.boss.x = g.boss.px = 0; g.boss.z = g.boss.pz = -9.4; g.player.x = g.player.px = 0.8; g.player.z = g.player.pz = -5.6; if (i === 1) move(g, 'slam'); } }; };
+// 近看人物：把鏡頭壓低靠近
+for (const [k, f] of [['nearCaster', (g) => { foe(g, 'caster', 0.9, 0.4, { cool: 9 }); foe(g, 'caster', -1.1, 0.2, { a: 2.6, cool: 9 }); }], ['nearGiant', (g) => { g.thralls.push({ id: 7, x: 1.2, z: 0, px: 1.2, pz: 0, a: 0.3, act: 'idle', actT: 0, actDur: 1, t: 1, dur: 9, giant: true, scale: 1.9 }); }], ['nearDecoy', (g) => { g.decoys = [{ id: 8, x: 1.2, z: 0.6, a: 0.3, t: 0.6, dur: 2 }]; }]]) S[k] = () => { const g = base(); f(g); return { g, freeze: true, near: true }; };
+// 換房要多久（毫秒）：逐一切過五間，含上傳貼圖與第一次繪製
+window.__roomMs = () => { const out = {}; for (const id of ['hall', 'pit', 'bells', 'hold', 'crypt', 'pit', 'hall']) { const g = room(id), t = performance.now(); view.render(g, [], 1 / 60, {}); view.renderer.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)); const a = performance.now(); view.render(g, [], 1 / 60, {}); view.renderer.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)); out[id + (out[id] ? '2' : '')] = [Math.round(a - t), Math.round(performance.now() - a)]; } return out; };

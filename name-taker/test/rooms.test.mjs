@@ -152,3 +152,9 @@ test('五種房型機器人都走得完、不卡住；同種子可重播', () =>
     const a = f(3); assert.equal(a[0], 'enter', `${id} 第 ${at} 間卡在 ${a[0]}`); if (at === 2) assert.equal(a[1], f(3)[1])
   }
 })
+
+test('盾屍正面直接吃鏈雷會彈回一發魂彈；打背面、或雷跳過去的不會', () => {
+  const f = (face, first) => { const g = room('hall'); put(g, 0, 0); if (first) dummy(g, 'crawler', 3, 0); const s = dummy(g, 'shield', first ? 6 : 4, 0); s.a = face; go(g, 1, { bolt: true, tx: first ? 3 : 4, tz: 0 }); return g }
+  const g = f(-Math.PI / 2); assert.equal(g.shots.length, 1); assert.ok(g.shots[0].vx < 0); const ev = go(g, 60); assert.equal(of(ev, 'hurt').length, 1)
+  assert.equal(f(Math.PI / 2).shots.length, 0); assert.equal(f(-Math.PI / 2, true).shots.length, 0)
+})

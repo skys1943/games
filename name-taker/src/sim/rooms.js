@@ -22,7 +22,7 @@ export const REWARDS = {
 }
 export const HEAL = 35
 export const DOOR = { x: 5, z: -10.2, r: 1.4, hold: 0.35 }
-export const LAMP = { hp: 700, time: 35, dark: 1.3 }
+export const LAMP = { hp: 950, time: 35, dark: 1.3 }
 export const COFFIN = { hp: 130, r: 0.9 }
 
 // ── 場地：大小都一樣，柱、谷、機關不同 ──
@@ -50,16 +50,16 @@ export function makeArena(g, room) {
 const B = (crawler, ghoul, shield, caster, next, wait) => ({ at: { crawler, ghoul, shield, caster }, next, wait })
 export const BATCHES = [
   [B(14, 0, 0, 0, 5, 4.8), B(12, 4, 0, 0, 6, 5.2), B(18, 2, 0, 0, 7, 4.8), B(10, 7, 0, 0, 8, 5.4), B(12, 6, 6, 0, 0, 99)],
-  [B(14, 0, 3, 0, 6, 5.5), B(6, 6, 4, 0, 7, 6), B(16, 3, 3, 0, 7, 6), B(6, 8, 3, 0, 8, 6), B(12, 6, 5, 0, 0, 99)],
-  [B(14, 0, 0, 3, 7, 5.5), B(4, 6, 4, 4, 7, 6), B(18, 5, 0, 4, 8, 5.8), B(12, 4, 4, 4, 0, 99)],
-  [B(16, 4, 0, 3, 8, 5.5), B(8, 8, 5, 3, 9, 6), B(20, 6, 2, 4, 10, 6), B(8, 9, 5, 4, 10, 6), B(18, 7, 5, 4, 0, 99)],
-  [B(18, 6, 0, 4, 9, 5.5), B(8, 9, 5, 4, 10, 6), B(20, 7, 4, 5, 10, 6), B(18, 8, 6, 5, 0, 99)],
+  [B(10, 0, 5, 1, 6, 5.5), B(4, 6, 5, 1, 7, 6), B(11, 3, 5, 1, 7, 6), B(6, 7, 6, 2, 0, 99)],
+  [B(8, 0, 4, 3, 7, 6), B(4, 5, 5, 3, 7, 6.4), B(10, 4, 4, 2, 7, 6.4), B(8, 3, 5, 4, 0, 99)],
+  [B(14, 3, 2, 2, 8, 5.7), B(6, 6, 5, 3, 8, 6.3), B(16, 5, 3, 3, 9, 6.3), B(8, 6, 5, 3, 9, 6.3), B(12, 5, 5, 3, 0, 99)],
+  [B(15, 4, 2, 3, 8, 5.7), B(8, 7, 5, 3, 9, 6.3), B(16, 5, 4, 4, 9, 6.3), B(14, 6, 5, 4, 0, 99)],
 ]
 /** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人） */
 export const MORE = [{ every: 4.6, at: { crawler: 8, ghoul: 3 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }]
-export const HOLD = { every: 4.4, at: [null, { crawler: 9, ghoul: 2, shield: 1 }, { crawler: 9, ghoul: 2, shield: 1, caster: 1 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }] }
-/** 棺列：每具棺 every 秒爬出一組；棺越少總量越少 */
-export const CRYPT = { every: 5.4, cap: 42, first: { crawler: 10 }, at: [null, ['ccc', 'g', 's', 'cc'], ['ccc', 'g', 's', 'k'], ['cccc', 'gg', 's', 'k'], ['cccc', 'gg', 'sc', 'kc']] }
+export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }] }
+/** 棺列：每具棺 every 秒爬出一組；過了 rush 秒還沒拆的棺爬得快一倍多 */
+export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk']] }
 export const LETTER = { c: 'crawler', g: 'ghoul', s: 'shield', k: 'caster' }
 export const ELITES = { ghoul: '啃名者 莫葛', shield: '不退的 赫敦', caster: '念名人 奧榭' }
 export const isElite = (n) => n === 3 || n === 5

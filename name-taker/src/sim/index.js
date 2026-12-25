@@ -144,7 +144,7 @@ function stepRoom(g) {
     if (due && R.t > 6) sendElite(g)
     const live = g.arena.props.filter((p) => !p.dead), T = CRYPT.at[Math.max(1, i)]; R.goal = live.length
     for (const p of live) if (R.t > p.next && n < CRYPT.cap) {
-      p.next = R.t + CRYPT.every; const s = T[Math.floor(rnd(g) * T.length)], a = Math.atan2(g.player.x - p.x, g.player.z - p.z)
+      p.next = R.t + CRYPT.every * (R.t > CRYPT.rush ? 0.45 : 1); const s = T[Math.floor(rnd(g) * T.length)], a = Math.atan2(g.player.x - p.x, g.player.z - p.z)
       for (let k = 0; k < s.length; k++) { const q = a + (k - (s.length - 1) / 2) * 0.8; g.queue.push({ t: k * 0.12, kind: LETTER[s[k]], x: p.x + Math.sin(q) * 1.7, z: p.z + Math.cos(q) * 1.7 }) }
     }
     return !live.length

@@ -33,7 +33,7 @@ export function createCamera() {
         // 直向：至少看得到左右各 4.4 公尺（頭目 4.8）；窄高時主角略往上放，避開拇指
         h = Math.max(h, (g.phase === 'taking' ? 6 : g.phase === 'boss' ? 9.6 : 8.8) / a);
         const hw = Math.max(4.5, 19.5 - h * a * 0.5);
-        x = clamp(x, -hw, hw); { const zl = Math.max(4.6, 14 - h / 1.576); z = clamp(z, -zl, zl + 0.5); }
+        x = clamp(x, -hw, hw); { const zl = Math.max(4.6, 14 - h / 1.576), up = g.boss && g.phase === 'boss' ? clamp(-g.boss.z - 4.5, 0, 5.5) : 0; z = clamp(z - up * 0.35, -zl - up * 0.55, zl + 0.5); h += up * 0.42; }
         if (a < 0.8) z += h * 0.09;
       }
       const s = f.first ? 1 : 1 - Math.exp(-dt * spd), s2 = f.first ? 1 : 1 - Math.exp(-dt * 3);

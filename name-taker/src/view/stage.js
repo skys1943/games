@@ -80,7 +80,7 @@ function rubble(b, x, z, n, spread, seed, s0 = 0.08, s1 = 0.36) {
 function candles(b, x, z, n, seed, flames, y = 0) {
   const r = rng(seed);
   for (let i = 0; i < n; i++) { const a = r() * 7, d = r() * 0.42, h = 0.1 + r() * 0.34, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; b.add('wax', cyl(0.035 + r() * 0.02, 0.055 + r() * 0.03, h, 7), M(px, y + h / 2, pz)); if (r() < 0.75) flames.push({ x: px, y: y + h, z: pz, w: 0.13, h: 0.24, s: r() * 9 }); }
-  b.add('wax', cyl(0.3, 0.42, 0.03, 9), M(x, y + 0.015, z), { tint: 0.3 });
+  b.add('wax', cyl(0.24, 0.34, 0.03, 9), M(x, y + 0.015, z), { tint: 0.12 });
 }
 function bell(b, x, y, z, s, rx = 0, rz = 0, ry = 0) {
   const T = M(x, y, z, ry, rx, rz, s);
@@ -220,6 +220,7 @@ export async function createStage(scene, quality) {
   const setLook = (id) => {
     look = LOOK[id]; moon.color.setHex(look.moon[0]); hemi.color.setHex(look.hemi[0]); hearth.color.setHex(look.hearth[0]); back.color.setHex(look.back[0]);
     mats.floor.userData.u.uTint.value.setHex(look.floor); mats.floor.userData.u.uGain.value = look.gain; mats.stone.userData.u.uTint.value.setHex(look.wall); shared.uMark.value = look.mark;
+    mats.wax.emissive.setHex(id === 'crypt' ? 0x1f6a3a : 0x9a4418); mats.wax.emissiveIntensity = 0.03;
     coal.emissive.setRGB(...(id === 'crypt' ? [0.1, 0.8, 0.25] : [1, 0.1, 0.007]));
   };
   return {
@@ -253,7 +254,7 @@ export async function createStage(scene, quality) {
         const w = 0.82 + 0.12 * Math.sin(t * 9.1 + f.s * 5) + 0.09 * Math.sin(t * 23.7 + f.s * 11) + 0.06 * Math.sin(t * 3.3 + f.s);
         l.position.set(f.x + Math.sin(t * 7 + f.s) * 0.06, 2.15 + Math.sin(t * 11 + f.s) * 0.07, f.z + 0.1);
         l.color.setHex(look.fire); l.distance = 13; l.intensity = 62 * w * L * u.k * look.fireK;
-        if (f.lamp) { const w2 = lampK * (0.9 + 0.1 * w); l.color.setHex(0xffab48); l.distance = 24; l.position.y = 3.6; l.position.z += 0.5; l.intensity = 330 * w2 * u.k * (1 - dim * 0.8); }
+        if (f.lamp) { const w2 = lampK * (0.9 + 0.1 * w); l.color.setHex(0xffab48); l.distance = 24; l.position.y = 3.6; l.position.z += 0.5; l.intensity = 150 * w2 * u.k * (1 - dim * 0.8); }
         else if (f.c) { const m = Math.max(...f.c); l.color.copy(col.setRGB(f.c[0] / m, f.c[1] / m, f.c[2] / m)); l.position.y = f.y; l.intensity = 34 * f.k * u.k * L; }
       }
       fresh = false;

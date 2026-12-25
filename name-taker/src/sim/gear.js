@@ -6,14 +6,14 @@ import { slash, touchWalls, thrallZap, addRain, endThrall } from './player.js'
 export const GEAR = {
   orb: { r: 2.7, dur: 2.5, durOn: 5, tick: 0.5, dmg: 8, hits: 3, max: 4 },
   beam: { hold: 0.45, len: 16, w: 0.9, dmg: 115, guard: 0.4, push: 13, tree: 24 },
-  echo: { delay: 0.8, dmg: 26, max: 4 },
+  echo: { delay: 0.8, dmg: 20, max: 4 },
   hook: { ahead: 1.5, stun: 0.9, dur: 0.3 },
   wave: { len: 11, w: 5, v: 7, first: 8, big: 45, dmg: 7, tick: 0.2, prop: 24, ringLen: 6.3, ringN: 6, pulses: 3, gap: 1.5, max: 18, zap: 16 },
   crown: { r: 5, dur: 0.35, blast: 3.2, dmg: 48, max: 12 },
   giant: { corpses: 6, scale: 1.5, grow: 0.22, max: 2, cool: 1.5, act: 0.75, hit: 0.4 },
   leash: { win: 6.5, wait: 0.4, range: 14, dur: 0.38, dmg: 18, push: 11 },
   frost: { r: 1.25, dur: 2.5, step: 1.2, ice: 1.2, max: 20 },
-  decoy: { dur: 2, gap: 5 },
+  decoy: { dur: 2, gap: 5, r: 2.4, dmg: 18 },
   boom: { r: 2.8, dmg: 26, pull: 4.6 },
 }
 const LISTS = ['orbs', 'waves', 'echoes', 'frosts', 'decoys', 'implodes', 'drags', 'pulses']
@@ -87,7 +87,7 @@ export function castBeam(g) {
 export function afterSlash(g, seg, hit, back, isEcho) {
   if (has(g, 'hook') && hit.size) dragAll(g, seg, hit)
   if (isEcho) return
-  if (has(g, 'echo')) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back }, GEAR.echo.max)
+  if (has(g, 'echo') && !back) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back }, GEAR.echo.max)
   if (combo(g, 'crown+hook')) {
     for (const r of g.rains) if (!r.small) { r.x = r.px = seg.x1; r.z = r.pz = seg.z1 }
     for (const w of g.waves) {
@@ -239,7 +239,7 @@ export function rollTrail(g) {
   p.ice = { x: p.x, z: p.z }
   if (!inPit(g, p.x, p.z)) push(g.frosts, { id: id(g), x: p.x, z: p.z, r: F.r, t: 0, dur: F.dur }, F.max)
 }
-function dropDecoy(g, o) { emit(g, 'decoyEnd', o.x, o.z, { id: o.id }); if (combo(g, 'decoy+mask')) boom(g, o.x, o.z) }
+function dropDecoy(g, o) { const D = GEAR.decoy; emit(g, 'decoyEnd', o.x, o.z, { id: o.id }); if (combo(g, 'decoy+mask')) boom(g, o.x, o.z, D.r, D.dmg) }
 
 export function stepGear(g) {
   if (g.gearRoom !== g.room) { initGear(g); return } // 換房：場上的東西不帶走

@@ -149,6 +149,14 @@ export function hurtPlayer(g, dmg, by, x, z) {
   return true
 }
 
+/** 盾正面吃到鏈雷會彈回來：一發魂彈朝主角飛（看準再放就不會） */
+export const RIPOSTE = { v: 9, dmg: 20, cd: 0.8 }
+function riposte(g, e) {
+  if (g.t < (e.ripT || 0)) return
+  const p = g.player, a = angTo(e, p); e.ripT = g.t + RIPOSTE.cd
+  g.shots.push({ id: id(g), x: e.x + Math.sin(a) * 0.8, z: e.z + Math.cos(a) * 0.8, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(a) * RIPOSTE.v, vz: Math.cos(a) * RIPOSTE.v, t: 0, dmg: RIPOSTE.dmg, by: 'shield' })
+  emit(g, 'shoot', e.x, e.z, { id: e.id })
+}
 const BLOCKED = { bolt: 1, thrall: 1, rod: 1 }
 const DOT = { rain: 1, burn: 1, wall: 1, web: 1, thrall: 1 }
 /** 回傳造成的傷害；-1＝被擋。o: {source,sx,sz,push,power} */
@@ -168,6 +176,7 @@ export function damage(g, e, dmg, o) {
       emit(g, 'shieldBreak', e.x, e.z, { id: e.id }); freeze(g, 0.06); if (src === 'dash') return 0
     } else if (BLOCKED[src] && !(e.frozen > 0) && Math.abs(wrap(Math.atan2(-dx, -dz) - e.a)) <= (70 * Math.PI) / 180) {
       if (!(e.blockT > 0)) { emit(g, 'block', e.x, e.z, { id: e.id }); e.blockT = 0.2 }
+      if (src === 'bolt' && hyp(sx - g.player.x, sz - g.player.z) < 1) riposte(g, e) // 只算直接射中的，跳過去的不算
       return -1
     }
   }

@@ -1,6 +1,7 @@
 // 特效用的四種單次繪製批次：光帶、貼地圖形、直立火卡、貼地音波牆。全部是固定容量，每幀重填。
 import * as THREE from 'three';
 import { HERO, VEIL } from './fx-particles.js';
+import { PITS } from './stage-mats.js';
 
 const TAIL = `
 #include <tonemapping_fragment>
@@ -76,18 +77,19 @@ function instanced(scene, base, max, attrs, mat, order) {
 }
 
 // ── 貼地圖形。kind 見 G
-export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12 };
+export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12, FROST: 13 };
 export function makeGround(scene, max, time) {
   const plane = new THREE.PlaneGeometry(2, 2); plane.rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
-    ...blend, uniforms: { time }, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    ...blend, uniforms: { time, uPit: { value: PITS } }, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     // aA: x,z,旋轉,kind  aB: 半寬,半長,t(0..1),參數  aC: rgb,a  aD: y,傾斜,種子,亮度
-    vertexShader: `attribute vec4 aA, aB, aC, aD; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS;
+    vertexShader: `attribute vec4 aA, aB, aC, aD; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS; varying vec3 vW;
 void main(){ vec2 q = position.xz * aB.xy; float s = sin(aA.z), c = cos(aA.z); float ty = q.y * sin(aD.y); q.y *= cos(aD.y); vec3 w = vec3(aA.x + q.x * c + q.y * s, aD.x + ty, aA.y - q.x * s + q.y * c);
- vP = position.xz; vC = aC; vK = vec3(aA.w, aB.z, aB.w); vS = vec4(aB.xy, aD.z, aD.w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: `uniform float time; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS;${NOISE}
+ vP = position.xz; vC = aC; vK = vec3(aA.w, aB.z, aB.w); vS = vec4(aB.xy, aD.z, aD.w); vW = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+    fragmentShader: `uniform float time; uniform vec4 uPit[4]; varying vec3 vW; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS;${NOISE}
 float line(float d, float w){ return smoothstep(w, w * 0.35, abs(d)); }
 void main(){
+ if (vW.y < 0.3) for (int i = 0; i < 4; i++) if (vW.x > uPit[i].x && vW.x < uPit[i].z && vW.z > uPit[i].y + 0.1 && vW.z < uPit[i].w - 0.1) discard;
  int k = int(vK.x + 0.5); float t = vK.y, p = vK.z, r = length(vP), sd = vS.z; vec2 m = vP * vS.xy; float R = vS.x; float ang = r > 1e-4 ? atan(vP.x, vP.y) : 0.0;
  vec3 col = vec3(0.0); float a = 0.0; float px = fwidth(m.x) + fwidth(m.y);
  if (r > 1.0 && k != 5 && k != 10 && k != 7) discard;
@@ -117,6 +119,9 @@ void main(){
  else if (k == 10) { // 地上切痕：vP.y 沿線
   float w = (1.0 - abs(vP.y)); float x = abs(vP.x + (vn(vec2(vP.y * 9.0, sd)) - 0.5) * 0.36); float c = smoothstep(max(0.06, 0.26 * min(1.0, w * 5.0)), 0.05, x) * smoothstep(0.0, 0.04, w); a = c * 0.9; col = vC.rgb * (c * 1.3 + smoothstep(1.0, 0.0, x) * 0.22 * min(1.0, w * 4.0)) * vS.w; }
  else if (k == 11) { float n = fbm(m * 3.1 + sd * 3.0) + 0.35 * vn(vec2(ang * 6.0, sd)); float e = smoothstep(0.62, 0.52, r * 0.62 + n * 0.42); a = e * 0.72; col = vC.rgb * e; }
+ else if (k == 13) { // 結霜：羽狀冰晶從中心長出去
+  float n = fbm(m * 2.2 + sd), e = smoothstep(t, t * 0.55, r + (n - 0.5) * 0.55); float an = ang * 6.0 / 6.2832 + sd; float f = abs(fract(an) - 0.5); float sp = smoothstep(0.05, 0.0, f * r - 0.004) ; float br = smoothstep(0.06, 0.0, abs(fract((r * 5.0 - f * 7.0)) - 0.5) - 0.02) * smoothstep(0.42, 0.1, f); float gl = pow(vn(m * 13.0 + sd), 6.0) * (0.6 + 0.4 * sin(time * 3.0 + n * 30.0));
+  float edge = smoothstep(0.12, 0.0, abs(r + (n - 0.5) * 0.55 - t * 0.72)); col = vC.rgb * e * (0.07 + 0.13 * n + sp * 0.3 + br * 0.26 + gl * 1.4) + vC.rgb * edge * 0.22 * e; a = e * 0.5; }
  else { float d1 = line((r - 0.93) * R, 0.035 + px), d2 = line((r - 0.74) * R, 0.02 + px); float g = step(0.35, h21(vec2(floor((ang + time * 0.3) * 20.0 / 6.2832), sd))) * smoothstep(0.06, 0.03, abs(r - 0.835)) * step(0.25, fract((ang + time * 0.3) * 20.0 / 6.2832)); float br = smoothstep(0.25, 0.6, vn(vec2(ang * 4.0 + time * 0.5, sd))); float dia = smoothstep(0.055, 0.03, abs(r - 0.835) + abs(fract(ang * 12.0 / 6.2832 + time * 0.05) - 0.5) * 0.28); col = vC.rgb * (d1 * (0.35 + 0.6 * br) + d2 * 0.4 * (1.0 - br) + dia * 0.55 + g * 0.0); }
  gl_FragColor = vec4(max(col, 0.0), 1.0);${TAIL}
  gl_FragColor = vec4(gl_FragColor.rgb * vC.a, clamp(a, 0.0, 1.0) * vC.a); }`,

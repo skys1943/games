@@ -161,7 +161,7 @@ export function stepHazards(g) {
     s.t += STEP; s.x += s.vx * STEP; s.z += s.vz * STEP
     if (s.t > 6 || Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r)) { s.gone = true; continue }
     const t = g.thralls.find((o) => !o.dead && dist(o, s) < 0.6); if (t) { t.hp -= s.dmg; s.gone = true; continue }
-    if (dist(p, s) < 0.6 && hurtPlayer(g, s.dmg, 'caster', s.x - s.vx, s.z - s.vz)) s.gone = true
+    if (dist(p, s) < 0.6 && hurtPlayer(g, s.dmg, s.by || 'caster', s.x - s.vx, s.z - s.vz)) s.gone = true
   }
   if (g.shots.length) g.shots = g.shots.filter((s) => !s.gone)
   for (const r of g.rings) {

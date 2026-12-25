@@ -1,5 +1,6 @@
 // 所有人物：照規則層的狀態擺姿勢、換動作、布料、受擊閃光、屍體。只讀 g，不改規則。
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import heroB from '../../assets/hero.glb'
 import thrallB from '../../assets/thrall.glb'
 import crawlerB from '../../assets/crawler.glb'
@@ -23,6 +24,20 @@ const K = {
   bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
 }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
+// 縫在巨屍背上的東西（胸骨座標）
+function sewGeo() {
+  const bone = [], glow = [], put = (L, g, x, y, z, rx, ry, rz, c, s = 1) => { const q = g.index ? g.toNonIndexed() : g; q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s))); const n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = (L === glow ? 1 : 0.42) * (0.7 + 0.4 * Math.sin(i * 1.7 + x * 9)) * (0.6 + 0.4 * Math.max(0, q.attributes.normal.getY(i))); a[i * 3] = c[0] * k; a[i * 3 + 1] = c[1] * k; a[i * 3 + 2] = c[2] * k } q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); L.push(q) }
+  const B = [0.62, 0.6, 0.46], Fl = [0.3, 0.38, 0.27], I = [0.1, 0.1, 0.11], cap = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 7)
+  for (const s of [-1, 1]) { // 多出來的兩條手臂與肩上的頭
+    put(bone, cap(0.042, 0.24), s * 0.27, 0.32, -0.16, -0.3, 0, -s * 1.1, Fl); put(bone, new THREE.SphereGeometry(0.055, 8, 6), s * 0.4, 0.38, -0.13, 0, 0, 0, B); put(bone, cap(0.028, 0.24), s * 0.47, 0.51, -0.06, 0.45, 0, -s * 0.45, B); put(bone, new THREE.BoxGeometry(0.09, 0.09, 0.035), s * 0.53, 0.67, 0.02, 0.5, 0, -s * 0.4, B); for (let i = 0; i < 4; i++) put(bone, cap(0.011, 0.09), s * 0.555 + (i - 1.5) * 0.032, 0.75, 0.075, 0.8, 0, (i - 1.5) * -0.25, B)
+    put(bone, new THREE.SphereGeometry(0.115, 10, 8), s * 0.24, 0.36, 0.02, 0.3, s * 0.5, s * 0.4, B); put(bone, new THREE.BoxGeometry(0.11, 0.07, 0.1), s * 0.27, 0.28, 0.09, 0.3, s * 0.5, s * 0.4, B)
+    for (const k of [-1, 1]) put(glow, new THREE.SphereGeometry(0.02, 6, 4), s * 0.28 + k * 0.04, 0.37, 0.125, 0, 0, 0, [1, 1, 1])
+  }
+  put(bone, new THREE.SphereGeometry(0.24, 12, 9), 0, 0.2, -0.17, 0, 0, 0, Fl); for (let i = 0; i < 5; i++) put(bone, new THREE.TorusGeometry(0.2 - i * 0.012, 0.018, 5, 12, 3.4), 0, 0.3 - i * 0.075, -0.2, 1.5, 0, Math.PI, B)
+  for (let i = 0; i < 6; i++) put(bone, new THREE.ConeGeometry(0.028, 0.26, 5), Math.sin(i * 2.1) * 0.17, 0.3 - i * 0.05, -0.34, -1.1, 0, Math.sin(i * 2.1) * 0.7, I)
+  for (let i = 0; i < 9; i++) put(glow, cap(0.011, 0.09), -0.16 + i * 0.04, 0.12 + Math.sin(i * 0.8) * 0.06, 0.17 - Math.abs(i - 4) * 0.012, 0, 0, i % 2 ? 0.5 : -0.5, [1, 1, 1])
+  return [[mergeGeometries(bone), {}], [mergeGeometries(glow), { color: 0x0a0a0a, emissive: 0x5dff90, emissiveIntensity: 3 }]]
+}
 const clamp = THREE.MathUtils.clamp, lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => a - TAU * Math.round(a / TAU)
 
 export function createActors(scene, { quality = 'high' } = {}) {
@@ -39,6 +54,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     for (const k in BYTES) { models[k] = parseGlb(BYTES[k]); if (k === 'bellking') models[k].wpnBig = 1.4; pool[k] = []; await new Promise((r) => setTimeout(r)) }
     H = make('hero'); hero.add(H.root); H.root.visible = true
     for (const k in K) for (let i = 0; i < K[k].warm; i++) if (k !== 'hero') put(make(k))
+    put(make('hero')) // 蛻下的皮用的假人
   })
   function make(kind) {
     const c = K[kind], mat = actorMaterial(tx, { rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: kind === 'bellking' ? 2.1 : 1 }), A = makeActor(models[kind], mat)
@@ -50,7 +66,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   function put(A) { A.root.visible = false; if (!A.root.parent) root.add(A.root); (pool[A.kind] ||= []).push(A) }
   function take(kind, id, e) {
     const old = live.get(id); if (old) put(old)
-    const A = pool[kind].pop() || make(kind); if (A.kind !== 'hero' && !A.root.parent) root.add(A.root)
+    const A = pool[kind].pop() || make(kind); if (!A.root.parent) root.add(A.root)
     A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true
     A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = 0; live.set(id, A); return A
   }
@@ -122,7 +138,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (sd > 0) { const a = A.out[F.b] + A.out[F.hd] * 0.5 + A.out[F.c] * 0.5; A.clapV += ((-a * 0.9 - A.clapX) * 90 - A.clapV * 3.2) * sd; A.clapX = clamp(A.clapX + A.clapV * sd, -0.55, 0.55); A.clapZ = -A.out[F.b + 1] * 0.8 }
   }
   function finish(A, x, y, z, a, e, dt, sd) {
-    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; r.scale.setScalar(A.scale); A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
+    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.sew?.visible) r.scale.set(A.scale * 1.22, A.scale, A.scale * 1.25); else r.scale.setScalar(A.scale); A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
     applyPose(A, A.out); cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
   }
@@ -130,11 +146,38 @@ export function createActors(scene, { quality = 'high' } = {}) {
 
   function foe(e, kind, sd, dt, alpha) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)
-    A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; speed(A, e, sd); pose(A, e, sd, alpha, dt); if (kind === 'bellking') bell(A, e, sd)
+    A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; const iced = e.frozen > 0
+    if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
+    stitch(A, !!e.giant)
+    if (!iced) { speed(A, e, sd); pose(A, e, sd, alpha, dt) } if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
     if (A.model.shd >= 0) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
     if (e.act !== 'spawn' && kind !== 'caster') foot(lerp(e.px, e.x, alpha), lerp(e.pz, e.z, alpha), (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
     finish(A, lerp(e.px, e.x, alpha), e.y || 0, lerp(e.pz, e.z, alpha), A.yaw, e, dt, sd); return A
+  }
+  // 巨屍：背上多縫了別人的手、頭骨與鐵釘，用發光的線綁著
+  let sewn = null
+  function stitch(A, on) {
+    if (!on) { if (A.sew) A.sew.visible = false; return }
+    if (!A.sew) {
+      sewn ||= sewGeo(); A.sew = new THREE.Group(); A.sew.scale.setScalar(0.86); A.sew.position.set(0, -0.06, -0.03)
+      for (const [g, o] of sewn) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, ...o })); m.castShadow = true; m.frustumCulled = false; A.sew.add(m) }
+      A.bones[A.model.id('chest')].add(A.sew)
+    }
+    A.sew.visible = true
+  }
+  // 掉進裂谷：手腳亂揮往下墜，直到被霧吞掉
+  const falls = []
+  function drop(e, g) {
+    const A = live.get(e.id); if (!A) return; live.delete(e.id)
+    const pit = (g?.arena?.pits || []).find((q) => e.x > q.x0 - 0.6 && e.x < q.x1 + 0.6 && e.z > q.z0 - 0.6 && e.z < q.z1 + 0.6), cz = pit ? lerp(e.z, (pit.z0 + pit.z1) / 2 - 0.35, 0.85) : e.z, r = A.root.position; falls.push({ A, t: 0, x: r.x, z: r.z, tx: e.x, tz: cz, y: r.y, s: A.seed > 0.5 ? 1 : -1 })
+  }
+  function stepFalls(sd, dt) {
+    for (let i = falls.length - 1; i >= 0; i--) {
+      const f = falls[i], A = f.A; f.t += sd; if (f.t > 0.95) { falls.splice(i, 1); A.first = true; put(A); continue }
+      const k = Math.min(1, f.t / 0.32), o = A.out; o[F.r] += sd * 3.4 * f.s; o[F.r + 2] += sd * 1.6; o[F.R + 1] = 0.35 + Math.sin(f.t * 30) * 0.2; o[F.L + 1] = 0.35 + Math.cos(f.t * 27) * 0.2
+      finish(A, lerp(f.x, f.tx, k), f.y + 3.4 * f.t - 9.5 * f.t * f.t, lerp(f.z, f.tz, k), A.yaw + f.t * f.s, A, dt, sd)
+    }
   }
   function corpse(c, sd, dt) {
     let A = live.get(c.id); if (!A || A.kind !== c.kind) A = take(c.kind, c.id, c); const boss = c.kind === 'bellking'
@@ -164,12 +207,14 @@ export function createActors(scene, { quality = 'high' } = {}) {
       let B = null
       for (const x of g.enemies) { const A = foe(x, x.kind, sd, dt, alpha); if (x.kind === 'bellking') B = A }
       for (const x of g.thralls) foe(x, 'thrall', sd, dt, alpha)
+      if (!menu) for (const x of g.decoys || []) { const A = foe({ ...x, act: 'idle', actT: 0, actDur: 0, px: x.x, pz: x.z }, 'hero', sd, dt, alpha); A.u.uRim.value.set(0xb79cff); A.u.uFill.value.set(0xa894d8).multiplyScalar(1.1); A.u.uGlowK.value = 0.2 }
+      stepFalls(sd, dt)
       for (const c of g.corpses) corpse(c, sd, dt)
       blob.instanceMatrix.needsUpdate = true
       for (const [id, A] of live) if (A.stamp !== seen) { live.delete(id); put(A) }
       if (B) { B.root.updateMatrixWorld(true); B.bones[B.model.bell].getWorldPosition(bossHead.position) }
     },
-    event(e) { if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
+    event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
     setQuality(n) { q = n; const s = n !== 'low'; if (H) H.mesh.castShadow = s; for (const A of live.values()) A.mesh.castShadow = s; for (const k in pool) for (const A of pool[k]) A.mesh.castShadow = s },
     dispose() { dead = true; scene.remove(root); for (const k in models) models[k].geo.dispose(); tx?.dispose() },
   }

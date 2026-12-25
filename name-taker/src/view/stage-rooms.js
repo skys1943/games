@@ -8,13 +8,13 @@ export const LOOK = {
   hall: L({}),
   boss: L({}),
   // 斷橋：月光最冷，暖光只剩牆邊的火
-  pit: L({ moon: [0x7fbaff, 1.75], hemi: [0x5a94d8, 0.95], hearth: [0x5fa8e8, 0.45], back: [0x7fc4ff, 1.6], fireK: 0.55, mist: [0.10, 0.27, 0.42], mistK: 1.5, floor: 0x98b8dc, gain: 0.35, mark: 0, wall: 0x8fb0d8 }),
+  pit: L({ moon: [0x94c4ff, 1.7], hemi: [0x6a94c8, 0.85], hearth: [0x5fa8e8, 0.45], back: [0x7fc4ff, 1.6], fireK: 0.55, mist: [0.10, 0.27, 0.42], mistK: 1.5, floor: 0xa2bad4, gain: 0.35, mark: 0, wall: 0x8fb0d8 }),
   // 懸鐘：古銅與青綠
   bells: L({ moon: [0x9fd8c0, 1.0], hemi: [0x8a9a78, 0.9], hearth: [0xffb04a, 1.15], back: [0xffcf8a, 1.3], fire: 0xffa040, fireK: 1.1, flame: [1.9, 0.9, 0.24], mist: [0.17, 0.15, 0.08], floor: 0xd0bc92, gain: 0.37, mark: 0, wall: 0xc4b48e }),
   // 守燈：四周壓暗，光從中間來
   hold: L({ moon: [0x7f98c8, 0.6], hemi: [0x6a7aa0, 0.5], hearth: [0xff9a40, 0.3], back: [0xffb868, 0.8], fire: 0xff9030, fireK: 0.5, mist: [0.16, 0.10, 0.05], mistK: 0.7, floor: 0xd0bca0, gain: 0.38, mark: 1, wall: 0xb0a898 }),
   // 棺列：墓綠燭光
-  crypt: L({ moon: [0x8fd8b0, 0.95], hemi: [0x4f8a6c, 0.95], hearth: [0x58d890, 0.5], back: [0x8cffc0, 1.1], fire: 0x4dff96, fireK: 0.8, flame: [0.42, 1.75, 0.62], mist: [0.05, 0.22, 0.12], mistK: 1.5, floor: 0x9cc4aa, gain: 0.34, mark: 0, wall: 0x92b8a0 }),
+  crypt: L({ moon: [0xa0d0bc, 0.85], hemi: [0x5c8074, 0.8], hearth: [0x6cc89a, 0.32], back: [0x8cffc0, 1.1], fire: 0x62ff9c, fireK: 0.55, flame: [0.42, 1.75, 0.62], mist: [0.05, 0.22, 0.12], mistK: 1.5, floor: 0xa6bcae, gain: 0.32, mark: 0, wall: 0x92b8a0 }),
 };
 export const REWARD_COLOR = { bolt: [0.32, 0.85, 1.6], dash: [1.0, 1.1, 1.4], rain: [2.0, 0.6, 0.12], raise: [0.28, 1.3, 0.42], roll: [0.85, 0.5, 1.7], heal: [1.7, 0.12, 0.2], any: [1.9, 1.05, 0.32], boss: [1.7, 0.3, 0.1] };
 export const roomId = (g) => { const k = g.room?.id; return LOOK[k] ? k : 'hall'; };
@@ -28,12 +28,12 @@ export function dress(room, arena, b, s, flames, { candles, rubble }) {
   const r = rng(900 + room.length * 7);
   for (const q of pitRects(arena)) {
     // 谷壁：一層層往下變暗
-    for (let k = 0; k < 7; k++) for (let x = q.x0; x < q.x1; ) { const w = Math.min(q.x1 - x, 0.8 + r() * 1.3); s.add(k > 2 ? 'stone' : 'slab', chamfer(w - 0.02, 0.6, 0.6, 0.1), M(x + w / 2, -0.24 - k * 0.6, q.z0 - 0.3 + r() * 0.2 + k * 0.06), { tint: Math.max(0.05, 1.3 - k * 0.24) * (0.75 + r() * 0.4), jitter: 0.09 }); x += w; }
-    for (const [x, sd] of [[q.x0, 1], [q.x1, -1]]) if (Math.abs(x) < 15) for (let k = 0; k < 6; k++) s.add('slab', chamfer(0.7, 0.6, q.z1 - q.z0 + 0.3, 0.1), M(x - sd * 0.34, -0.24 - k * 0.6, (q.z0 + q.z1) / 2), { tint: Math.max(0.05, 1.1 - k * 0.24), jitter: 0.1 });
+    for (let k = 0; k < 7; k++) for (let x = q.x0; x < q.x1; ) { const w = Math.min(q.x1 - x, 0.8 + r() * 1.3); s.add(k > 2 ? 'stone' : 'slab', chamfer(w - 0.02, 0.6, 0.6, 0.1), M(x + w / 2, -0.24 - k * 0.6, q.z0 - 0.3 + r() * 0.2 + k * 0.06), { tint: [0.5, 0.26, 0.15, 0.1, 0.07, 0.05, 0.04][k] * (0.75 + r() * 0.5), jitter: 0.09 }); x += w; }
+    for (const [x, sd] of [[q.x0, 1], [q.x1, -1]]) if (Math.abs(x) < 15) for (let k = 0; k < 6; k++) s.add('slab', chamfer(0.7, 0.6, q.z1 - q.z0 + 0.3, 0.1), M(x - sd * 0.34, -0.24 - k * 0.6, (q.z0 + q.z1) / 2), { tint: [0.5, 0.26, 0.15, 0.1, 0.07, 0.05][k], jitter: 0.1 });
     // 斷裂的石板邊：參差、翹起、懸空
     for (const [z, sd] of [[q.z0, 1], [q.z1, -1]]) for (let x = q.x0; x < q.x1 - 0.2; ) {
       const w = Math.min(q.x1 - x, 0.55 + r() * 1.2), out = r() < 0.3 ? 0.3 + r() * 0.35 : r() * 0.16, d = 0.7 + r() * 0.3;
-      b.add('slab', chamfer(w - 0.05, 0.24 + r() * 0.1, d, 0.06), M(x + w / 2, -0.055 - r() * 0.03 + (out > 0.28 ? -0.05 : 0), z + sd * (out - d / 2 + 0.12), (r() - 0.5) * 0.1, sd * (out > 0.28 ? 0.16 : (r() - 0.5) * 0.05), (r() - 0.5) * 0.07), { tint: 0.95 + r() * 0.55, jitter: 0.05 }); x += w;
+      b.add('slab', chamfer(w - 0.05, 0.24 + r() * 0.1, d, 0.06), M(x + w / 2, -0.055 - r() * 0.03 + (out > 0.28 ? -0.05 : 0), z + sd * (out - d / 2 + 0.12), (r() - 0.5) * 0.1, sd * (out > 0.28 ? 0.16 : (r() - 0.5) * 0.05), (r() - 0.5) * 0.07), { tint: 1.35 + r() * 0.8, jitter: 0.05 }); x += w;
     }
   }
   for (const q of arena.bridges || []) { // 石橋：護欄與斷柱
