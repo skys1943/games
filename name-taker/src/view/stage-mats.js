@@ -173,7 +173,7 @@ export async function createMaterials(quality) {
   const mk = (o, { tint = 0xffffff, sat = 0.3, gain = 1, mode = 0, veil = 0 } = {}) => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: mode !== 1, ...o });
     const u = { ...shared, uTint: { value: new THREE.Color(tint) }, uSat: { value: sat }, uGain: { value: gain }, uMode: { value: mode }, uVeil: { value: veil }, uHeroS: HERO };
-    m.userData.u = u;
+    m.userData.u = u; if (veil && quality !== 'low') { m.alphaToCoverage = true; m.defines = { ...m.defines, VEIL_MS: 1 }; } // 靠 MSAA 變淡，不會有條紋
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
@@ -185,7 +185,13 @@ wp0 = instanceMatrix * wp0;
 vWp = (modelMatrix * wp0).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + COMMON)
         .replace('#include <map_fragment>', `#include <map_fragment>
-if (uVeil > 0.5 && gl_FragCoord.z < uHeroS.w) { float hd = length((gl_FragCoord.xy - uHeroS.xy) / vec2(uHeroS.z * 0.85, uHeroS.z * 1.1)); vec2 ip = floor(mod(gl_FragCoord.xy, 4.0)); float th = fract(dot(ip, vec2(0.25, 0.5625)) + mod(ip.x + ip.y, 2.0) * 0.5); if (smoothstep(0.75, 1.25, hd) < th * 0.94 + 0.03) discard; }
+if (uVeil > 0.5 && gl_FragCoord.z < uHeroS.w) { float hd = length((gl_FragCoord.xy - uHeroS.xy) / vec2(uHeroS.z * 0.85, uHeroS.z * 1.1)); float ig = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); float va = smoothstep(0.75, 1.3, hd);
+#ifdef VEIL_MS
+ diffuseColor.a = clamp(va + (ig - 0.5) * 0.25 * step(0.01, va) * step(va, 0.99), 0.0, 1.0); if (diffuseColor.a < 0.03) discard;
+#else
+ if (va < ig * 0.94 + 0.03) discard;
+#endif
+}
 float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
 diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, uSat) * uTint * uGain;
 vec2 gp = uMode > 0.5 && uMode < 1.5 ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
@@ -231,6 +237,7 @@ totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035);`);
     stone: mk({ map: T.wallC, normalMap: T.wallN, roughnessMap: T.wallA, normalScale: n(1.05), roughness: 1 }, { tint: 0xa4b8cc, sat: 0.35, gain: 0.62 }),
     iron: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.75, roughness: 0.85 }, { tint: 0xa9b2c0, sat: 0.35, gain: 0.75, mode: 2 }),
     bronze: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.85, roughness: 0.62, normalScale: n(1.4), side: THREE.DoubleSide }, { tint: 0xa8a884, sat: 0.22, gain: 1.05, mode: 2 }),
+    bell: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.85, roughness: 0.62, normalScale: n(1.4), side: THREE.DoubleSide }, { tint: 0xa8a884, sat: 0.22, gain: 1.05, mode: 2, veil: 1 }),
     wood: mk({ map: T.woodC, normalMap: T.woodN, roughness: 0.9 }, { tint: 0xa79a90, sat: 0.6, gain: 0.55 }),
     cloth: mk({ map: T.clothC, normalMap: T.clothN, roughness: 1, side: THREE.DoubleSide }, { tint: 0xffffff, sat: 0.4, gain: 0.8 }),
     book: mk({ map: T.leatherC, normalMap: T.leatherN, roughness: 0.62, normalScale: n(0.8) }, { sat: 0.6, gain: 2.3 }),

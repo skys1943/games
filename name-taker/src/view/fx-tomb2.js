@@ -14,7 +14,7 @@ const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - M
 export const JADE = [0.16, 1.35, 1.0], CINN = [1.75, 0.15, 0.055], PAPER = [1.25, 1.15, 0.85];
 export const isBoss = (k) => k === 'bellking' || k === 'scribe';
 const SKILL = { bolt: [0.32, 0.85, 1.55], dash: [0.95, 1.08, 1.35], rain: [2.3, 0.68, 0.13], raise: [0.28, 1.15, 0.38], name: [1.9, 1.02, 0.3], name2: JADE, toll: [1.9, 1.02, 0.3], edict: JADE, roll: [0.8, 0.6, 1.5] };
-const SH = 2.9, HEAD = 4.75;
+const SH = 2.9, HEAD = 5.3;
 
 export function createTomb2Fx(X) {
   const { scene, stage, time, parts, gnd, cards, rib, zag } = X, { FIRE, BOLT, STEEL, GREEN, GOLD } = X, water = stage.water, M_ = stage.mats;
@@ -173,10 +173,10 @@ export function createTomb2Fx(X) {
     const b = g.boss; if (b?.kind === 'scribe' && !opt.menu) {
       const x = ix(b), z = iz(b), cp = b.copying || 0; if (b.copyOf) last = b.copyOf;
       if (cp > 0) {
-        const c = SKILL[b.copyOf] || JADE, y = HEAD + 1.0 + cp * 0.3, s = 1.7 + cp * 1.1; gl.up.put(x, y, z, s, CH[b.copyOf] ?? 5, c[0] * 1.2, c[1] * 1.2, c[2] * 1.2, 1, 0.12 + cp * 0.95, Math.sin(t * 21) * 0.02 * cp, 0.95);
-        parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, 3.4 + cp * 2, 3.4 + cp * 2, CELL.GLOW, c[0], c[1], c[2], 0.10 + cp * 0.10, 1, 0, 0); gnd.put(G.WARN, x, z, 0, 2.6, 2.6, cp, 0, c[0], c[1], c[2], 0.95, 0.05, 0, 1); gnd.put(G.RUNE, x, z, 0, 3.3, 3.3, 0, 0, c[0], c[1], c[2], 0.9, 0.05, 0, 3);
+        const c = SKILL[b.copyOf] || JADE, y = HEAD + 1.1 + cp * 0.2, s = 1.2 + cp * 0.65; gl.up.put(x, y, z, s, CH[b.copyOf] ?? 5, c[0] * 1.2, c[1] * 1.2, c[2] * 1.2, 1, 0.12 + cp * 0.95, Math.sin(t * 21) * 0.02 * cp, 0.95);
+        parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, 2.4 + cp, 2.4 + cp, CELL.GLOW, c[0], c[1], c[2], 0.07 + cp * 0.06, 1, 0, 0); gnd.put(G.WARN, x, z, 0, 2.6, 2.6, cp, 0, c[0], c[1], c[2], 0.95, 0.05, 0, 1); gnd.put(G.RUNE, x, z, 0, 3.3, 3.3, 0, 0, c[0], c[1], c[2], 0.9, 0.05, 0, 3);
         if (dt > 0) for (let i = X.n_(3); i > 0; i--) if (R() < dt * 34) { const T = rr(0.45, 0.7), sx = px + rr(-0.3, 0.3), sz = pz + rr(-0.3, 0.3); parts.emit(sx, 1.2, sz, (x - sx) / T, (y - 1.2) / T, (z - sz) / T, T, 0.14, 0.05, CELL.SPARK, c[0] * 2.4, c[1] * 2.4, c[2] * 2.4, 1, 1, 0, 0, 0, 0.06); }
-        if (dt > 0 && R() < dt * 9) X.light(x, 5.5, z + 1.5, c, 12 + cp * 22, 0.3, 13);
+        if (dt > 0 && R() < dt * 9) X.light(x, 4.6, z - 1.8, c, 14 + cp * 22, 0.3, 13);
       } else if (b.copied && b.act !== 'kneel') { const c = SKILL[b.copied] || JADE; gl.up.put(x, HEAD + 0.75, z, 0.72, CH[b.copied] ?? 5, c[0], c[1], c[2], 0.75); }
       if (b.seal > 0) { const q = 1.15 + (1 - b.seal) * 0.4 + Math.sin(t * 7) * 0.05; gl.up.put(x + Math.sin(b.a) * 0.9, 2.5, z + Math.cos(b.a) * 0.9, q, CH.seal, CINN[0] * 1.1, CINN[1], CINN[2], 0.45 + b.seal * 0.55, 0.15 + b.seal * 0.85); rib.seg(px, 1.4, pz, x, 2.5, z, 0.03, 0.06, CINN[0], CINN[1], CINN[2], 0.35, 0.6, 0.2); }
       if (b.writeT > 0 && dt > 0 && R() < dt * 24) parts.emit(x + rr(-1.3, 1.3), rr(0.8, 2.4), z + rr(0, 1.2), rr(-1, 1), rr(-0.5, 0.5), rr(-1, 1), 0.6, 0.12, 0.03, CELL.GLOW, 3, 0.25, 0.08, 1, 1, 2, 0.5);

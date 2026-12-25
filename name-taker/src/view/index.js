@@ -55,7 +55,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
     actors.setQuality?.(v);
     apply();
   };
-  const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; for (const k in s.mats) if (k !== 'coal' && k !== 'spore') { s.mats[k].envMap = scene.environment; s.mats[k].envMapIntensity = k === 'bronze' || k === 'iron' ? 0.6 : 0.42; } fx = createFx(scene, s, quality, actors.hero); setQuality(q); }), actors.ready]).then(() => {
+  const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; for (const k in s.mats) if (k !== 'coal' && k !== 'spore') { s.mats[k].envMap = scene.environment; s.mats[k].envMapIntensity = k === 'bronze' || k === 'bell' || k === 'iron' ? 0.6 : 0.42; } fx = createFx(scene, s, quality, actors.hero); setQuality(q); }), actors.ready]).then(() => {
     // 先把所有材質（含還沒出現的特效）編好，第一次放招才不會卡一下
     if (post.rts) renderer.setRenderTarget(post.rts.main);
     renderer.compile(scene, camera.cam);

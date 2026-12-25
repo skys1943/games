@@ -36,7 +36,7 @@ void main(){ float d = abs(vUv.y * 2.0 - 1.0), e = max(0.0, 1.0 - d); float core
     this.eye = new THREE.Vector3();
   }
 
-  begin(camera) { this.n = 0; camera.getWorldPosition(this.eye); }
+  begin(camera, px = 0) { this.n = 0; camera.getWorldPosition(this.eye); this.px = px; } // px：每公尺距離一像素有多寬
 
   // 一段線，寬 w0→w1，亮度 k0→k1，core 為白芯比重
   seg(ax, ay, az, bx, by, bz, w0, w1, r, g, b, k0, k1, core = 1) {
@@ -47,6 +47,7 @@ void main(){ float d = abs(vUv.y * 2.0 - 1.0), e = max(0.0, 1.0 - d); float core
     const l = Math.hypot(nx, ny, nz);
     if (!(l > 1e-6)) return;
     nx /= l; ny /= l; nz /= l;
+    const lo = this.px * Math.hypot(mx, my, mz); if (w0 < lo) { k0 *= w0 / lo; w0 = lo; } if (w1 < lo) { k1 *= w1 / lo; w1 = lo; }
     const o = this.n++ * 4, P = this.pos.array, U = this.uv.array, C = this.col.array;
     const put = (i, x, y, z, w, u, v, k) => { const p = (o + i) * 3, q = (o + i) * 2, c = (o + i) * 4; P[p] = x + nx * w; P[p + 1] = y + ny * w; P[p + 2] = z + nz * w; U[q] = u; U[q + 1] = v; C[c] = r * k; C[c + 1] = g * k; C[c + 2] = b * k; C[c + 3] = core; };
     put(0, ax, ay, az, -w0, 0, 0, k0); put(1, ax, ay, az, w0, 0, 1, k0); put(2, bx, by, bz, -w1, 1, 0, k1); put(3, bx, by, bz, w1, 1, 1, k1);

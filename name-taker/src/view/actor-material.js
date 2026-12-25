@@ -103,7 +103,7 @@ float aW=clamp(dot(normal,vec3(-.38,.68,.63))*.5+.5,0.,1.);totalEmissiveRadiance
 totalEmissiveRadiance+=uGlow*(vGlowA*uGlowK*pow(vColor.rgb,vec3(1.6)))+uRim*(aF*aF*aF*smoothstep(-.35,.5,normal.y)*1.15*aG*(.3+1.3*min(1.,diffuseColor.g*1.6)));
 if(uBurn>0.){vec2 q=vT*9.;float n=aV(q+aV(q*2.3)*1.4),r=1.-abs(n*2.-1.),k=smoothstep(.86,1.,r),b=.65+.35*sin(uTime*6.+n*19.);
 diffuseColor.rgb*=1.-uBurn*.5*smoothstep(.35,.8,r);totalEmissiveRadiance+=uBurn*(vec3(1.9,.4,.04)*k*b+vec3(1.5,.34,.04)*aF*aF*aF*aF);}`)
-      .replace('#include <opaque_fragment>', 'float aP=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(aP>uCap)outgoingLight*=(uCap+(aP-uCap)*.12)/aP;outgoingLight+=uFlashC*uFlash*(.16+1.5*aF*aF)+outgoingLight*uFlash*1.4;\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', 'float aP=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(aP>uCap)outgoingLight*=(uCap+(aP-uCap)*.12)/aP;outgoingLight+=uFlashC*uFlash*(.10+.95*aF*aF)+outgoingLight*uFlash*.8;\n#include <opaque_fragment>')
   }
   m.customProgramCacheKey = () => 'nt-actor'
   return m

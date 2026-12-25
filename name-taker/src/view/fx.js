@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Particles, CELL, makeAsh, HERO } from './fx-particles.js';
 import { Ribbons, makeGround, G, makeCards, C, makeWaves, makeDigits, NOISE } from './fx-batch.js';
-import { pool, bellMesh, handGeo, shardGeo, chunkGeo, domeMesh, nameMeshes, relicModels, RELIC_COLOR } from './fx-props.js';
+import { pool, bellMesh, spectral, handGeo, shardGeo, chunkGeo, domeMesh, nameMeshes, relicModels, RELIC_COLOR } from './fx-props.js';
 
 import { makeGhosts } from './fx-ghost.js';
 import { createRoomFx } from './fx-rooms.js';
@@ -34,7 +34,8 @@ export function createFx(scene, stage, quality, heroObj) {
   const digits = makeDigits(scene, 200);
   const ash = makeAsh(scene, 420);
   const M_ = stage.mats;
-  const bells = pool(scene, bellMesh(), M_.bronze, 14, { colors: true });
+  const BG = bellMesh(), bells = pool(scene, BG, M_.bell, 14, { colors: true }), bellGhost = pool(scene, BG, spectral(), 4, { cast: false, colors: true });
+  bellGhost.mesh.renderOrder = 7;
   const hands = pool(scene, handGeo(), M_.bone, 24);
   const shards = pool(scene, shardGeo(), M_.slab, 60);
   const chunks = pool(scene, chunkGeo(), M_.bronze, 40);
@@ -65,7 +66,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   };
 
   // ── 一次性清單
-  const bolts = [], decals = [], fly = [], meteors = [], waveL = [], nums = [], cardsL = [], gore = [], bigBells = [], graves = [];
+  const bolts = [], decals = [], fly = [], meteors = [], waveL = [], nums = [], cardsL = [], gore = [], bigBells = [], graves = [], again = new Map();
   const cap = (a, n) => { if (a.length > n) a.splice(0, a.length - n); };
   const decal = (kind, x, z, o) => { decals.push({ kind, x, z, t: 0, dur: 1, rot: R() * TAU, sx: 1, c: FIRE, a: 1, seed: R() * 9, y: 0.03, tilt: 0, p: 0, grow: 0, k: 1, ...o }); cap(decals, 110); };
   const card = (kind, x, y, z, o) => { cardsL.push({ kind, x, y, z, t: 0, dur: 0.5, w: 1, h: 1, c: FIRE, a: 1, hot: 1, seed: R() * 9, grow: 0, vy: 0, ...o }); cap(cardsL, 90); };
@@ -158,6 +159,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       }
       case 'thrallDie': card(C.WISP, x, 0, z, { w: 1.3, h: 2, c: [0.06, 0.34, 0.12], hot: 0.4, a: 0.7, dur: 0.8 }); sparks(x, 0.8, z, GREEN, 8, 3, 0.08, 0.6, 2); decal(G.SCORCH, x, z, { sx: 0.9, c: GREEN, p: 0.8, dur: 2.5 }); break;
       case 'blast': { const many = decals.filter((d) => d.boom && d.t < 0.18).length; if (many) { decal(G.RING, x, z, { sx: e.r * 1.25, dur: 0.38, c: GREEN, p: 0.2, grow: 1 }); decal(G.CRACK, x, z, { sx: e.r * 0.9, dur: 3, c: GREEN, p: 11, a: 0.9, ember: 1 }); sparks(x, 0.4, z, GREEN, 14, 8, 0.11, 0.5); } else explode(x, z, e.r, GREEN, 0.7); decal(G.GLOW, x, z, { sx: 0.6, c: GREEN, dur: 0.2, a: 0.2, boom: 1 }); if (many > 1) break; } for (let i = 0; i < 5; i++) { const a = i * 1.257; card(C.FLAME, x + Math.cos(a) * 0.8, 0, z + Math.sin(a) * 0.7, { w: 1.5, h: 2.3, c: GREEN, dur: 0.5, grow: 0.6 }); } debris('bone', x, 0.7, z, 6, 6, 0.17); break;
+      case 'bellAgain': again.set(e.id, 0); break;
       case 'tollDrop': if (!e.hostile) { bigBells.push({ x, z: z - 2.5, t: 0, dur: 2.6, n: 0 }); cap(bigBells, 2); decal(G.WARN, x, z, { sx: 2.6, c: GOLD, dur: 0.36, fillT: 1, y: 0.04 }); } break;
       case 'toll': {
         if (e.hostile) { light(x, 2.5, z, RED, 40, 0.5, 14); decal(G.RING, x, z, { sx: 4, c: RED, dur: 0.4, p: 0.3, grow: 1 }); sparks(x, 2.6, z, RED, 10, 6, 0.1, 0.5, 6); break; }
@@ -239,7 +241,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     const px = ix(p), pz = iz(p);
     // 主角前方的特效讓路；畫面外快到的敵人在邊緣地上先亮一塊
     { const e = camera.matrixWorldInverse.elements, vz = -(e[2] * px + e[6] * 0.95 + e[10] * pz + e[14]); V1.set(px, 0.95, pz).project(camera); HERO.value.set((V1.x * 0.5 + 0.5) * scrH * camera.aspect, (V1.y * 0.5 + 0.5) * scrH, opt.menu ? 0.01 : scrH * 0.5 * camera.projectionMatrix.elements[5] * 1.15 / Math.max(1, vz), V1.z * 0.5 + 0.5); }
-    rib.begin(camera); gnd.begin(); cards.begin(); waves.begin(); digits.begin(); bells.begin(); hands.begin(); shards.begin(); chunks.begin();
+    rib.begin(camera, 1.1 / (scrH * 0.5 * camera.projectionMatrix.elements[5])); gnd.begin(); cards.begin(); waves.begin(); digits.begin(); bells.begin(); bellGhost.begin(); hands.begin(); shards.begin(); chunks.begin();
 
     const FL = stage.look.flame, lit = stage.bright < 0.45 ? Math.max(0, (stage.bright - 0.12) / 0.33) : 1, mu = mist.material.uniforms; mu.ca.value.setRGB(...stage.look.mist);
     rooms.update(g, dt, opt); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); ash.u.ember.value.setRGB(...(stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]));
@@ -251,7 +253,8 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, F0 * 2.3, F1 * 2.3, F2 * 2.3, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
-    gnd.put(G.GLOW, px, pz, 0, 2.1, 2.1, 0, 0, 0.40, 0.52, 0.70, opt.menu ? 0.12 : 0.62);
+    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.62, 0.74, 0.92, opt.menu ? 0.08 : 0.85);
+    if (!opt.menu) gnd.put(G.RING, px, pz, 0, 0.98, 0.98, 0, 0.09, 1.15, 1.3, 1.6, 0.8 + 0.12 * Math.sin(t * 3), stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03));
 
     // 血跡
     for (const b of gore) { b.t += dt; const a = 0.85 * (1 - sm(9, 13, b.t)); if (a > 0) gnd.put(G.BLOOD, b.x, b.z, b.rot, b.s * sm(0, 0.25, b.t + 0.08), b.s * sm(0, 0.25, b.t + 0.08), 0, 0, 0.038, 0.003, 0.004, a, 0.02, 0, b.seed); }
@@ -341,13 +344,23 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     }
     for (let i = bigBells.length - 1; i >= 0; i--) {
       const b = bigBells[i]; b.t += dt; if (b.t > b.dur) { bigBells.splice(i, 1); continue; }
-      const S = 5.4, k = clamp(b.t / 0.35), after = b.t - 0.35, sink = sm(1.5, 2.25, after), ring = after > 0 ? Math.exp(-((after % 0.35)) * 7) * (after < 1.05 ? 1 : Math.exp(-(after - 1.05) * 6)) : 0;
-      const y = after > 0 ? -0.22 - sink * 5.6 : 16 * (1 - k * k * k);
-      bells.put(b.x + Math.sin(t * 90) * 0.03 * ring, y, b.z, ring * 0.035 * Math.sin(after * 44), 0.4, ring * 0.03 * Math.sin(after * 37), S, S, S, 4.4 + ring * 3.4, 2.1 + ring * 1.8, 0.85 + ring * 0.6);
+      // 砸到地的那一下是實心，隨即抽成一口半透明的金色鐘影往上升，不擋人
+      const S = 4.6, k = clamp(b.t / 0.35), after = b.t - 0.35, up = sm(0.06, 1.35, after), ring = after > 0 ? Math.exp(-((after % 0.35)) * 7) * (after < 1.05 ? 1 : Math.exp(-(after - 1.05) * 6)) : 0;
+      const y = after > 0 ? -0.22 + up * 3.4 : 16 * (1 - k * k * k), rx = ring * 0.035 * Math.sin(after * 44), rz = ring * 0.03 * Math.sin(after * 37), bx = b.x + Math.sin(t * 90) * 0.03 * ring;
+      if (after < 0.1) bells.put(bx, y, b.z, rx, 0.4, rz, S, S, S, 4.4 + ring * 3.4, 2.1 + ring * 1.8, 0.85 + ring * 0.6);
+      else { const f = (1 - sm(0.7, 1.45, after)) * (0.2 + ring * 0.4), s = S * (1 - up * 0.18); if (f > 0.004) bellGhost.put(bx, y, b.z, rx, 0.4, rz, s, s, s, GOLD[0] * f, GOLD[1] * f, GOLD[2] * f); }
       if (k < 1) for (let j = 0; j < 5; j++) { const a = j * 1.257; rib.seg(b.x + Math.cos(a) * 2.4, y + 7, b.z + Math.sin(a) * 2.4, b.x + Math.cos(a) * 2.6, y + 0.6, b.z + Math.sin(a) * 2.6, 0.05, 0.3, GOLD[0], GOLD[1], GOLD[2], 0, 0.9, 0.3); }
       if (after > 0 && after < 1.6) stage.shared.uGlow.value = Math.max(stage.shared.uGlow.value, ring * 1.4);
       gnd.put(G.GLOW, b.x, b.z, 0, 4.2, 4.2, 0, 0, GOLD[0], GOLD[1], GOLD[2], after > 0 ? ring * 0.8 : k * 0.4);
     }
+    // 鐘舌：留在原地的小鐘，約人的一倍半高；擋到主角時自己變淡
+    for (const b of g.bells) {
+      if (b.hostile || !(b.dur > 4 || b.stay)) continue;
+      if (b.t < 1.1) continue;
+      let r = again.get(b.id) ?? 9; if (dt > 0) again.set(b.id, r + dt); r = Math.exp(-r * 5); const u = sm(1.1, 1.4, b.t) * sm(0, 0.35, b.dur - b.t), s = 2.05 * u;
+      bells.put(b.x, -0.06, b.z, r * 0.12 * Math.sin(t * 40), 0.4, r * 0.09 * Math.sin(t * 33), s, s, s, 2.6 + r * 4, 1.3 + r * 2, 0.6 + r * 0.8); gnd.put(G.RING, b.x, b.z, 0, 1.35 * u, 1.35 * u, 0, 0.06, GOLD[0], GOLD[1], GOLD[2], 0.5 + r * 0.5, 0.05); gnd.put(G.GLOW, b.x, b.z, 0, 1.9, 1.9, 0, 0, GOLD[0], GOLD[1], GOLD[2], (0.3 + r * 0.5) * u);
+    }
+    if (again.size > 8) for (const k of again.keys()) if (!g.bells.some((b) => b.id === k)) again.delete(k);
     stage.shared.uGlow.value *= Math.exp(-dt * 3.5);
 
     // 雷
@@ -364,7 +377,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
 
     // 斬行途中的尾光
     if (p.act !== 'dash') ghostT = 0;
-    ghosts.update(dt);
+    ghosts.update(dt); ghosts.show(!opt.menu && (g.phase === 'boss' || g.enemies.some((e) => Math.abs(e.x - px) < 2.6 && e.z - pz > -0.6 && e.z - pz < 3.4) || g.thralls.some((e) => Math.abs(e.x - px) < 2 && Math.abs(e.z - pz - 1) < 2) || (g.arena.props || []).some((e) => Math.hypot(e.x - px, e.z - pz) < 4.5)));
     if (p.act === 'dash' && p.dash) { ghostT -= dt; if (ghostT <= 0) { ghosts.capture(STEEL); ghostT = 0.052; } const ux = Math.sin(p.a), uz = Math.cos(p.a); for (let i = 0; i < 3; i++) { const s = (i - 1) * 0.32; rib.seg(p.dash.x0 + uz * s, 0.6 + i * 0.4, p.dash.z0 - ux * s, px + uz * s - ux * 0.5, 0.6 + i * 0.4, pz - ux * s - uz * 0.5, 0.02, 0.17, STEEL[0], STEEL[1], STEEL[2], 0, 1.3, 0.8); } }
 
     // 鐘罩
@@ -423,7 +436,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     ash.u.t.value = t; ash.u.c.value.set(px, 0, pz);
     mu.k.value = (opt.dim ? 0.5 : 1) * stage.look.mistK * (0.4 + 0.6 * stage.bright);
     parts.update(dt);
-    rib.end(); gnd.end(); cards.end(); waves.end(); digits.end(); bells.end(); hands.end(); shards.end(); chunks.end(); gear.ice.end();
+    rib.end(); gnd.end(); cards.end(); waves.end(); digits.end(); bells.end(); bellGhost.end(); hands.end(); shards.end(); chunks.end(); gear.ice.end();
   }
   const rainT = new Map();
   return {

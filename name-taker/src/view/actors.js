@@ -19,19 +19,19 @@ const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, 
 const BOSS = { bellking: 1, scribe: 1 }
 // D 一個循環走多遠、st 腳著地比例、lift 抬腳、lean 前傾、bob 起伏、arm 擺手、size 模型縮放、rim 邊光、glow 發光
 const K = {
-  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0xc4d4ec, fill: 0xffffff, fillK: 1.15, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
+  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0xe6eeff, rimK: 2.1, fill: 0xffffff, fillK: 1.4, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
   thrall: { D: 1.7, st: 0.55, lift: 0.14, lean: 0.12, bob: 0.03, arm: 0.12, ref: 3, size: 1, rim: 0x2fdc84, fill: 0x66ffae, fillK: 0.8, glow: 0x5dffa0, glowK: 3, warm: 4 },
   crawler: { D: 1.5, st: 0.5, lift: 0.14, ref: 4, size: 1, rim: 0x24353a, glow: 0x9dffb0, glowK: 2.4, warm: 14 },
   ghoul: { D: 2.5, st: 0.4, lift: 0.22, lean: 0.12, bob: 0.07, arm: 0.26, ref: 5, size: 1, rim: 0x2b383c, glow: 0xffb040, glowK: 2.6, warm: 5 },
   shield: { D: 1.35, st: 0.6, lift: 0.1, lean: 0.08, bob: 0.035, arm: 0.04, ref: 2.6, size: 1.06, rim: 0x263438, glow: 0xff8a40, glowK: 3, warm: 3 },
   caster: { D: 9, st: 1, lift: 0, lean: 0.2, bob: 0, arm: 0, ref: 3, size: 1.05, rim: 0x3a2848, glow: 0xc27bff, glowK: 3.2, warm: 3 },
   bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
-  scribe: { D: 1.5, st: 0.62, lift: 0.1, lean: 0.1, bob: 0.03, arm: 0.03, ref: 1.2, size: 0.86, rim: 0x4fb8a4, fill: 0xc2e4d8, fillK: 0.62, glow: 0x4dffd8, glowK: 2.6, warm: 0, rep: 1.25 },
+  scribe: { D: 1.5, st: 0.62, lift: 0.1, lean: 0.1, bob: 0.03, arm: 0.03, ref: 1.2, size: 1.0, rim: 0xffe2b0, rimK: 1.5, fill: 0xf4ecd8, fillK: 1.7, glow: 0x4dffd8, glowK: 2.6, warm: 0, rep: 1.25 },
   inkling: { D: 1.6, st: 0.46, lift: 0.16, lean: 0.2, bob: 0.05, arm: 0.22, ref: 4, size: 1, rim: 0x5fe8d0, fill: 0xa0e8e0, fillK: 1.5, glow: 0x5dffdc, glowK: 3, warm: 10 },
   binder: { D: 1.3, st: 0.62, lift: 0.07, lean: 0.08, bob: 0.02, arm: 0.03, ref: 2.4, size: 1.08, rim: 0x3a6868, fill: 0xd8dcd0, fillK: 0.8, glow: 0xff4a30, glowK: 2.4, warm: 2 },
 }
 // 命中閃光跟著招式色；沒列的用原本的暖白
-const HIT = { orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
+const HIT = { bolt: 0x7fb8f0, storm: 0x7fb8f0, web: 0x7fb8f0, wallbolt: 0x7fb8f0, shock: 0x7fb8f0, rod: 0x7fb8f0, orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
 // 巨屍的外身：好幾具屍體縫成一具。綁同一副骨架、用同一套人物材質，只多一次繪製
 function giantGeo(model) {
@@ -100,7 +100,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   })
   function make(kind) {
     const c = K[kind], mat = actorMaterial(tx, { rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat)
-    A.u.uFill.value.multiplyScalar(c.fillK || 0); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
+    A.u.uFill.value.multiplyScalar(c.fillK || 0); A.u.uRim.value.multiplyScalar(c.rimK || 1); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
     A.mesh.castShadow = q !== 'low'; A.root.visible = false
     if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'inkling') A.elbowOut = 1; if (kind === 'scribe') { A.kneeOut = 0.35; A.elbowOut = 1.3 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
     return A
@@ -110,7 +110,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     const old = live.get(id); if (old) put(old)
     const A = pool[kind].pop() || make(kind); if (!A.root.parent) root.add(A.root)
     A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true
-    A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = 0; live.set(id, A); return A
+    A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(e.elite ? 1 : A.cfg.rimK || 1); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = 0; live.set(id, A); return A
   }
 
   // ---------- 走路：腳著地時跟地面同速，不滑 ----------
@@ -191,12 +191,13 @@ export function createActors(scene, { quality = 'high' } = {}) {
     applyPose(A, A.out); cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
   }
-  function flash(A, e, dt) { const f = clamp((e.flash || 0) * 7, 0, 1); A.u.uFlash.value = f * (e.burn > 0 ? 0.3 : 0.75); const b = e.burn > 0 ? 1 : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
+  // 閃光一下就收；連續挨打會越閃越淡，不會整隻一直白著
+  function flash(A, e, dt) { const f = clamp(e.flash || 0, 0, 1), n = A.tired || 0; if (f > (A.fl || 0) + 0.2) A.tired = Math.min(1, n + 0.4); else A.tired = Math.max(0, n - dt * 1.6); A.fl = f; A.u.uFlash.value = f * f * (e.burn > 0 ? 0.3 : 0.8) * (1 - 0.7 * n); const b = e.burn > 0 ? (BOSS[A.kind] ? 0.3 : 1) : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
 
   function foe(e, kind, sd, dt, alpha) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)
-    A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; const iced = e.frozen > 0
-    if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
+    A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; if (!A.big) A.u.uCap.value = kind === 'hero' ? 99 : BOSS[kind] ? 0.95 : e.elite ? 0.5 : kind === 'thrall' ? 0.4 : 0.34; const iced = e.frozen > 0
+    if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(iced || e.elite ? 1 : A.cfg.rimK || 1); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
     if (A.big && !iced && A.u.uGlowK.value === A.cfg.glowK) A.big = false // 剛解凍：重設巨屍的顏色
     stitch(A, !!e.giant)
     A.busy = kind === 'scribe' && e.writeT > 0 && (e.act === 'walk' || e.act === 'idle')
@@ -250,7 +251,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
       speed(H, p, sd); const e = menu ? { act: 'menu', actT: 0, actDur: 1, x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a } : p; if (menu) H.sp = 0
       pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
-      H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : 1); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 0; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
+      H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : H.cfg.rimK); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 0; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
       H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
       const hx = lerp(p.px ?? p.x, p.x, alpha), hz = lerp(p.pz ?? p.z, p.z, alpha); finish(H, hx, ground(hx, hz), hz, H.yaw, p, dt, sd)
       foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }

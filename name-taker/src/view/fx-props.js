@@ -25,6 +25,14 @@ export function pool(scene, geo, mat, max, { cast = true, colors = false } = {})
   };
 }
 
+/** 半透明的鐘影：只亮輪廓，實例顏色就是亮度 */
+export function spectral() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    vertexShader: 'varying vec3 vN, vV, vC; varying float vY; void main(){ vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalMatrix * mat3(instanceMatrix) * normal; vV = -mv.xyz; vC = instanceColor; vY = position.y; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `varying vec3 vN, vV, vC; varying float vY; void main(){ float f = 1.0 - abs(dot(normalize(vN + vec3(0.0, 0.0, 1e-5)), normalize(vV))); gl_FragColor = vec4(vC * (0.05 + 0.9 * f * f * f + 0.25 * smoothstep(0.12, 0.0, vY)), 0.0);${TAIL} gl_FragColor.a = 0.0; }`,
+  });
+}
 export function bellMesh(seg = 48) {
   const a = bake(bellGeo(seg), 'bronze', { uv: 0.8 });
   const b = bake(new THREE.TorusGeometry(0.1, 0.032, 8, 16), 'bronze', { m: M(0, 1.03, 0), uv: 0.8, tint: 0.7 });
