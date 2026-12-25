@@ -149,7 +149,7 @@ export function hit3(g, e, dmg, src, o) {
 export function takeBack(g, e, stun = 2.5) {
   const p = g.player, q = p.robbed; if (!e.held) return
   const was = e.held; e.held = null; e.writeT = 0; e.sinceSeize = 0; if (q) { p.cd[q.slot].t = 0; p.robbed = null }
-  if (stun) { e.stun = stun; setAct(e, 'stun', stun); e.move = null; e.rush = 0; dropWarns(g, e.id); freeze(g, 0.12) }
+  if (stun) { stun /= 1 + (e.rage || 0); e.stun = stun; /* 拖太久，他也醒得快 */ setAct(e, 'stun', stun); e.move = null; e.rush = 0; dropWarns(g, e.id); freeze(g, 0.12) }
   emit(g, 'takeBack', e.x, e.z, { id: was })
 }
 
