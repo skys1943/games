@@ -20,10 +20,18 @@ export function makeCorpse(g, kind, opts = {}) {
   }
 }
 
-/** 接到鏈尾。silent＝開局配置，不發事件 */
-export function attach(g, corpse, { silent = false } = {}) {
+/** 有自己招式的人：不是普通骨兵 */
+const special = (c) => c.kind !== 'bone' || !!c.relic || !!c.buried
+
+/**
+ * 掛上鏈。silent＝開局配置，不發事件。
+ * 普通骨兵會滑到特殊的人前面，你挑的招才留得住；tail＝硬要當尾端（扯著換人時）
+ */
+export function attach(g, corpse, { silent = false, tail = false } = {}) {
   // 勝利後砍鏈人固定當尾端，讓你一路甩著他
-  if (g.lapOn && g.corpses.at(-1)?.kind === 'butcher') g.corpses.splice(-1, 0, corpse)
+  const last = g.corpses.at(-1)
+  const slip = last && ((g.lapOn && last.kind === 'butcher') || (!tail && !special(corpse) && special(last)))
+  if (slip) g.corpses.splice(-1, 0, corpse)
   else g.corpses.push(corpse)
   corpse.flying = true
   if (hasGear(g, 'freshhook') && !silent) corpse.fresh = 3
@@ -133,7 +141,7 @@ export function grabAlong(g, ax, az, bx, bz) {
     g.loose.splice(i, 1)
     const old = detach(g, w)
     g.grabbed.add(l.id)
-    attach(g, fromLoose(g, l)) // 他成為新的尾端
+    attach(g, fromLoose(g, l), { tail: true }) // 他成為新的尾端
     crumble(g, old, 1)
     emit(g, 'swap', l.x, l.z, { id: l.id, kind: l.kind })
     return // 一次扯最多換一具，不會連續換亂

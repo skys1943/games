@@ -25,6 +25,7 @@ export class Links {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
     this.flat = new THREE.InstancedMesh(g, planarShadowMaterial('', 'vec4 p = instanceMatrix * vec4(position, 1.0);', {}), MAX);
     this.flat.material.uniforms.uSun.value = sun;
     this.flat.instanceMatrix = this.mesh.instanceMatrix;

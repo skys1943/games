@@ -22,6 +22,7 @@ export function createHud(root, api) {
     <div id="plate" hidden></div>
     <div id="exit" hidden><i>➤</i><span>用鏈子把門撞開</span></div>
     <div id="beat"></div>
+    <div id="charge"></div>
     <div id="pop"></div>
     <div id="note"></div>
     <div id="lesson" hidden><p></p></div>
@@ -130,6 +131,7 @@ export function createHud(root, api) {
           ${corpseIcon(kindOf(last), crackOf(last))}${last.relic ? relicIcon(last.relic, nameOf(api.data.RELICS, last.relic)) : ''}</div>
           <div class="who"><b>${escape(nameFor(last))}</b><p>${escape(move.text)}</p><span>${EMPTY_HOOK.repeat(cap - g.corpses.length)}</span></div>`;
       }
+      if (last && tailId !== null && tailId !== last.id) flyAway();
       chainEl.innerHTML = small + tail;
     }
     if (last && tailId !== last.id) {
@@ -143,20 +145,39 @@ export function createHud(root, api) {
   function drawBeat(g) {
     const p = g.player;
     const open = p.flowT != null && p.act !== 'dead';
-    const tired = p.tired > 0.3; // 0～1，剛開始累還不用嚇人
+    // 掄圓：同一個位置改成慢慢填滿的圈
+    const charge = p.act === 'charge' ? Math.min(1, p.charge ?? 0) : 0;
+    const step = Math.round(charge * 24) / 24;
     if (changed('beat', open)) {
       $('#beat').classList.toggle('on', open);
       touchSweep?.classList.toggle('beat', open);
     }
-    if (changed('tired', tired)) {
-      touchSweep?.classList.toggle('tired', tired);
-      document.body.classList.toggle('tired', tired);
+    if (changed('charge', step)) {
+      for (const el of [$('#charge'), touchSweep]) {
+        el?.style.setProperty('--charge', step);
+        el?.classList.toggle('charging', step > 0);
+        el?.classList.toggle('full', step >= 1);
+      }
     }
+    if (step > 0) $('#charge').style.transform = `translate(${Math.round(api.input.cursor.x)}px,${Math.round(api.input.cursor.y)}px)`;
     if (!open) return;
     const at = api.input.cursor;
     const size = 1 + 0.55 * Math.min(1, p.flowT);
     $('#beat').style.transform = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px) scale(${size.toFixed(3)})`;
     touchSweep?.style.setProperty('--beat', size.toFixed(3));
+  }
+  /** 尾端換人：舊的那個人像甩飛出去，看得出是誰走了。 */
+  function flyAway() {
+    const old = chainEl.querySelector('.tail');
+    if (!old) return;
+    const from = old.getBoundingClientRect();
+    const at = $('#row').getBoundingClientRect();
+    const ghost = old.cloneNode(true);
+    ghost.className = `${old.className.replace('new', '')} gone`;
+    ghost.style.left = `${from.left - at.left}px`;
+    ghost.style.top = `${from.top - at.top}px`;
+    ghost.addEventListener('animationend', () => ghost.remove());
+    $('#row').append(ghost);
   }
   function popup(text, tone = '') {
     if (!text) return;
@@ -285,7 +306,7 @@ export function createHud(root, api) {
         el.className = `t-${p.tier}`;
         el.innerHTML = `<small>${p.tierName}　${p.slotName}</small><b>${escape(p.name)}</b>
           ${lines.map((l) => `<p class="${l.fixed ? 'fixed' : ''} ${l.sign < 0 ? 'worse' : ''}">${mark(l)}${escape(l.text)}${l.note ? `<span>${escape(l.note)}</span>` : ''}</p>`).join('')}
-          <footer>${key}${p.versus && !short ? `<span>身上：${escape(p.versus)}</span>` : ''}</footer>`;
+          <footer><div>${key}</div>${p.versus && !short ? `<span>身上：${escape(p.versus)}</span>` : ''}</footer>`;
         plateSize = { w: el.offsetWidth, h: el.offsetHeight };
       }
     }
@@ -384,6 +405,7 @@ export function createHud(root, api) {
         el.hidden = !now;
         if (now) el.querySelector('p').innerHTML = keyed(now.text[api.input.mode]);
       }
+      if (changed('lessonOn', tutorial.visible)) el.classList.toggle('faded', !tutorial.visible);
       if (changed('passed', tutorial.passed)) el.classList.toggle('ok', tutorial.passed);
     },
     update(g, view, dt) {

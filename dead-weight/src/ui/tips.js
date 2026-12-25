@@ -1,6 +1,6 @@
 // 死亡畫面：誰殺的，以及一句照死因給的建議。
 // 每句可以帶條件：when 是玩家最後那幾秒真的在做的事，沒帶的誰都適用。
-// swing＝正在掃或剛掃完　still＝幾乎沒動　tired＝按著不放甩到累　heavy＝鏈子很重　alone＝鏈上只剩一具
+// swing＝正在掃或剛掃完　still＝幾乎沒動　heavy＝鏈子很重　alone＝鏈上只剩一具
 const CAUSE = {
   bone: ['骨兵', [
     { when: 'still', text: '他舉刀到砍下有半秒。看到地上亮紅就往旁邊走。' },
@@ -32,7 +32,6 @@ const CAUSE = {
 const ALIAS = { pot: 'fire', arrow: 'archer', axe: 'butcher', boss: 'butcher', vomit: 'bloat', poison: 'bloat' };
 const GENERAL = [{ text: '被圍住就扯：衝出去的那一下打不到你。' }];
 const ANY = {
-  tired: '按著不放會累，越甩越慢。甩到底再按一次，才會順。',
   heavy: '太重走不動時，把尾端那具擲掉。',
 };
 

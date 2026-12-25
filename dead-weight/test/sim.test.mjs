@@ -111,7 +111,7 @@ test('所有招式：節點與屍體都不瞬移、不暴衝', () => {
 test('掃：時間隨重量變長，左右交替，第三下是砸地', () => {
   const g = arena()
   assert.ok(Math.abs(sweepTiming(g).dur - (0.34 + 0.035) * 0.76) < 1e-9) // 骨兵當尾端：快約四分之一
-  const events = run(g, 150, { swing: true, ...DOWN })
+  const events = run(g, 150, (i, s) => ({ swing: s.player.act !== 'sweep' && s.player.act !== 'slam' && !s.player.held, ...DOWN }))
   const seq = events.filter((e) => e.type === 'sweep' || e.type === 'slam')
   assert.deepEqual(seq.slice(0, 4).map((e) => e.type), ['sweep', 'sweep', 'slam', 'sweep'])
   assert.equal(seq[0].side, -seq[1].side)
@@ -368,7 +368,7 @@ test('尾端：掛上、擲掉、換屍都會立刻改變 tail，中間的人不
   killEnemy(g, dummy(g, 'archer', 0, 3))
   assert.equal(g.player.tail, 'archer')
   for (const k of Object.values(KINDS)) assert.ok(k.move && [...k.move].length <= 12, k.id)
-  const f = arena(['fire', 'bone'])
+  const f = arena(['fire', 'spear'])
   const e = dummy(f, 'bone', 0, 3.2, { hp: 1e6 })
   run(f, 40, tap('swing'))
   assert.equal(e.burn, 0)
@@ -520,16 +520,83 @@ test('滿扯落地後按掃也算順勢，扯不會洗掉層數', () => {
   assert.equal(of(ev, 'flow')[0].n, 2)
 })
 
-test('按住不放：第 4 下起越來越慢，最多慢四成，放開 0.4 秒恢復', () => {
+test('按一下只掃一下；按住不放只會轉、不出招', () => {
   const g = arena(['spear'])
-  const base = sweepTiming(g).dur
-  run(g, 60, { ...DOWN, swing: true })
-  assert.equal(g.player.tired, 0)
-  run(g, 360, { ...DOWN, swing: true })
-  assert.equal(g.player.tired, 1)
-  assert.ok(Math.abs(sweepTiming(g).dur / base - 1.4) < 1e-9)
-  run(g, 27)
-  assert.equal(g.player.tired, 0)
+  const e = dummy(g, 'bone', 0, 3.2, { hp: 1e7 })
+  const ev = run(g, 400, () => { e.x = g.player.x; e.z = g.player.z + 3.2; e.stun = 0; return { ...DOWN, swing: true } })
+  assert.equal(of(ev, 'sweep').length, 1)
+  assert.equal(of(ev, 'slam').length, 0)
+  assert.equal(of(ev, 'charge').length, 1)
+  assert.equal(of(ev, 'hit').length, 1)
+  assert.deepEqual([g.player.act, g.player.charge, g.player.tired], ['charge', 1, 0])
+})
+
+test('亂連點：太早按會被吃掉，節奏明顯比順勢慢', () => {
+  const count = (cmd) => { const g = arena(['spear']); return of(run(g, 600, (i, s) => ({ ...DOWN, swing: cmd(i, s) })), 'sweep').length }
+  let last = false
+  const flow = count((i, s) => (last = !last && (s.player.flowT !== null || s.player.act === 'idle')))
+  const mash = count((i) => i % 9 < 4)
+  assert.ok(flow > mash * 1.4, `順勢 ${flow} 下、亂點 ${mash} 下`)
+})
+
+test('掄圓：放開打一整圈，前後左右都中一次；蓄越久越痛；剛滿放開算順勢', () => {
+  const go = (steps) => {
+    const g = arena(['bone', 'spear'])
+    run(g, 40, tap('swing')) // 先掃完一下
+    g.player.heldT = 1
+    g.player.held = true
+    run(g, 1, { ...DOWN, swing: true })
+    assert.equal(g.player.act, 'charge')
+    const ring = [0, 1.57, 3.14, 4.71].map((a) => dummy(g, 'bone', Math.sin(a) * 3.2, Math.cos(a) * 3.2, { hp: 1e7 }))
+    const slow = run(g, steps, () => { ring.forEach((e, i) => { e.x = g.player.x + Math.sin(i * 1.57) * 3.2; e.z = g.player.z + Math.cos(i * 1.57) * 3.2 }); return { ...DOWN, swing: true } })
+    assert.equal(of(slow, 'hit').length, 0)
+    const ev = run(g, 60, DOWN)
+    assert.equal(of(ev, 'sweep')[0].full, true)
+    for (const e of ring) assert.equal(of(ev, 'hit').filter((h) => h.id === e.id && h.source === 'sweep').length, 1)
+    return { dmg: of(ev, 'hit').filter((h) => h.source === 'sweep').reduce((s, h) => s + h.dmg, 0), flow: of(ev, 'flow').length }
+  }
+  const short = go(5), perfect = go(50), late = go(80)
+  assert.ok(late.dmg > short.dmg * 1.3, `${late.dmg} vs ${short.dmg}`)
+  assert.deepEqual([short.flow, perfect.flow, late.flow], [0, 1, 0])
+})
+
+test('掄圓：移動變慢、被打會斷、可以改成扯', () => {
+  const g = arena(['spear'])
+  g.player.held = true
+  g.player.heldT = 1
+  run(g, 20, { ...DOWN, swing: true, mx: 1 })
+  assert.equal(g.player.act, 'charge')
+  assert.ok(Math.abs(g.player.vx) < 5.4 * 0.56)
+  g.player.inv = 0
+  hurtPlayer(g, 5, 'bone', 0, 0)
+  assert.deepEqual([g.player.act, g.player.charge, g.chain.move], ['hurt', 0, null])
+  run(g, 30, { ...DOWN, swing: true })
+  assert.equal(g.player.act, 'charge')
+  const ev = run(g, 3, (i) => ({ ...DOWN, swing: true, yank: i === 0 }))
+  assert.equal(of(ev, 'yank').length, 1)
+})
+
+test('掄圓也套用尾端效果：弓手灑箭、火祭點燃', () => {
+  const g = arena(['bone', 'archer'])
+  g.player.held = true
+  g.player.heldT = 1
+  run(g, 50, { ...DOWN, swing: true })
+  const ids = new Set(), angles = []
+  run(g, 60, (i, s) => { for (const o of s.shots) if (!ids.has(o.id)) { ids.add(o.id); angles.push(i) } return DOWN })
+  assert.ok(ids.size >= 5 && ids.size <= 7, `${ids.size}`)
+  assert.ok(angles.at(-1) - angles[0] > 8, '箭要沿路灑出，不是同時射')
+})
+
+test('普通骨兵會滑到特殊尾端前面；特殊的人才會換掉尾端', () => {
+  const g = arena(['shield'])
+  killEnemy(g, dummy(g, 'bone', 0, 3))
+  assert.deepEqual(g.corpses.map((c) => c.kind), ['bone', 'bone', 'shield'])
+  assert.equal(g.player.tail, 'shield')
+  killEnemy(g, dummy(g, 'fire', 0, 3))
+  assert.equal(g.player.tail, 'fire')
+  killEnemy(g, dummy(g, 'bone', 0, 2.4)) // 滿了，留在地上
+  run(g, 30, tap('yank'))
+  assert.equal(g.player.tail, 'bone') // 扯著換人照舊：他就是新尾端
 })
 
 test('最高一擊記的是同一招合計', () => {
@@ -922,7 +989,7 @@ test('頭目倒下：掛上鏈、二十秒狂甩、死不了，然後勝利', ()
   assert.equal(of(events, 'bossFall').length, 1)
   assert.equal(g.phase, 'victoryLap')
   assert.ok(g.corpses.some((c) => c.kind === 'butcher'))
-  const lap = run(g, 60 * 30, { swing: true, ...DOWN })
+  const lap = run(g, 60 * 30, (i) => ({ swing: i % 9 < 4, ...DOWN }))
   assert.equal(of(lap, 'win').length, 1)
   assert.equal(g.phase, 'win')
   assert.ok(g.player.hp > 0)

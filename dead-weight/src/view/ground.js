@@ -6,79 +6,44 @@ const AREA_W = 44;
 const AREA_H = 33;
 const TILE = 13;
 
-function tileNoise(size, cells, rand) {
-  const g = new Float32Array(cells * cells);
-  for (let i = 0; i < g.length; i++) g[i] = rand();
-  return (x, y) => {
-    const u = (x / size) * cells, v = (y / size) * cells;
-    const x0 = Math.floor(u), y0 = Math.floor(v);
-    let fx = u - x0, fy = v - y0;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-    const at = (a, b) => g[(((b % cells) + cells) % cells) * cells + (((a % cells) + cells) % cells)];
-    return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
-  };
-}
-
-// 可接縫的石板與骨灰：先做高度圖，再用低角度光烘出立體感
-function bakeTile(size) {
-  const rand = rng(7);
-  const n1 = tileNoise(size, 6, rand), n2 = tileNoise(size, 16, rand), n3 = tileNoise(size, 48, rand), n4 = tileNoise(size, 170, rand);
-  const N = 7;
-  const pts = [];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) pts.push([(i + 0.18 + rand() * 0.64 + (j % 2) * 0.3) / N, (j + 0.2 + rand() * 0.6) / N, rand(), (rand() - 0.5) * 0.9, (rand() - 0.5) * 0.9]);
-  const H = new Float32Array(size * size);
-  const S = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const w = (n3(x, y) - 0.5) * 0.022 + (n2(x, y) - 0.5) * 0.03;
-      const u = x / size + w, v = y / size - w;
-      let d1 = 9, d2 = 9, best = null, bx = 0, by = 0;
-      const ci = Math.floor(u * N), cj = Math.floor(v * N);
-      for (let oj = -2; oj <= 2; oj++) {
-        for (let oi = -2; oi <= 2; oi++) {
-          const p = pts[(((cj + oj) % N) + N) % N * N + ((((ci + oi) % N) + N) % N)];
-          let dx = u - p[0], dy = v - p[1];
-          dx -= Math.round(dx);
-          dy -= Math.round(dy);
-          const d = Math.sqrt(dx * dx + dy * dy);
-          if (d < d1) { d2 = d1; d1 = d; best = p; bx = dx; by = dy; } else if (d < d2) d2 = d;
-        }
-      }
-      const edge = (d2 - d1) * N;
-      const e = Math.min(1, edge / 0.13);
-      const sand = Math.min(1, Math.max(0, (n1(x, y) * 0.65 + n2(x, y) * 0.35 - 0.36) / 0.2));
-      const stone = e * e * (3 - 2 * e) * 0.9 + (best[3] * bx + best[4] * by) * 2.2 + (n3(x, y) - 0.5) * 0.34;
-      const dust = 0.72 + (n2(x, y) - 0.5) * 0.36 + (n3(x, y) - 0.5) * 0.2;
-      const grit = (n4(x, y) - 0.5) * 0.16;
-      H[y * size + x] = stone * (1 - sand) + dust * sand + grit;
-      S[y * size + x] = (0.8 + best[2] * 0.22) * (1 - sand) + 1.04 * sand - (1 - e) * 0.42 * (1 - sand) + (n1(x, y) - 0.5) * 0.12;
-    }
-  }
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d');
-  const img = ctx.createImageData(size, size);
-  const k = size / 1024 * 3.6;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = y * size + x;
-      const gx = H[i] - H[y * size + ((x + 1) % size)];
-      const gy = H[i] - H[((y + 1) % size) * size + x];
-      const lit = 1 + (-gx * 0.75 - gy * 0.7) * k;
-      const v = Math.max(0.1, Math.min(1.35, S[i] * Math.max(0.35, Math.min(1.4, lit)))) * 186;
-      img.data[i * 4] = v * 1.0;
-      img.data[i * 4 + 1] = v * 0.972;
-      img.data[i * 4 + 2] = v * 0.925;
-      img.data[i * 4 + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
+// 可接縫的石板與骨灰：高度圖加低角度光，用顯示卡烘一次（原本用 CPU 算要 0.6 秒，拖慢開機）
+function bakeTile(renderer, size) {
+  const rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+  const mat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `precision highp float; varying vec2 u;
+float h1(vec2 p, float s){ vec3 q = fract(vec3(p.xyx + s) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n(vec2 p, float c){ p *= c; vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+ return mix(mix(h1(mod(i, c), c), h1(mod(i + vec2(1,0), c), c), f.x), mix(h1(mod(i + vec2(0,1), c), c), h1(mod(i + 1.0, c), c), f.x), f.y); }
+const float N = 7.0;
+vec2 surf(vec2 p){
+ float a = n(p, 6.0), b = n(p, 16.0), c = n(p, 48.0), d = n(p, 170.0);
+ float w = (c - 0.5) * 0.022 + (b - 0.5) * 0.03; vec2 q = (p + vec2(w, -w)) * N; vec2 g = floor(q); float d1 = 9.0, d2 = 9.0; vec2 bd = vec2(0.0), id = vec2(0.0);
+ for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 cell = g + vec2(i, j); vec2 m = mod(cell, N);
+  vec2 pt = cell + vec2(0.12 + h1(m, 1.7) * 0.76, 0.14 + h1(m, 5.3) * 0.72); vec2 v = q - pt; float l = length(v); if (l < d1) { d2 = d1; d1 = l; bd = v; id = m; } else if (l < d2) d2 = l; }
+ float e = min(1.0, (d2 - d1) / 0.13); float sand = clamp((a * 0.65 + b * 0.35 - 0.36) / 0.2, 0.0, 1.0);
+ float stone = e*e*(3.0-2.0*e) * 0.9 + dot(bd, vec2(h1(id, 9.1), h1(id, 3.9)) - 0.5) * 0.28 + (c - 0.5) * 0.34;
+ float dust = 0.72 + (b - 0.5) * 0.36 + (c - 0.5) * 0.2;
+ return vec2(mix(stone, dust, sand) + (d - 0.5) * 0.16, (0.8 + h1(id, 7.7) * 0.22) * (1.0 - sand) + 1.04 * sand - (1.0 - e) * 0.42 * (1.0 - sand) + (a - 0.5) * 0.12); }
+void main(){ float px = 1.0 / ${size.toFixed(1)}; vec2 p = vec2(u.x, 1.0 - u.y); vec2 s = surf(p); float k = ${((size / 1024) * 3.6).toFixed(3)};
+ float gx = s.x - surf(p + vec2(px, 0.0)).x, gy = s.x - surf(p + vec2(0.0, px)).x;
+ float v = clamp(s.y * clamp(1.0 + (-gx * 0.75 - gy * 0.7) * k, 0.35, 1.4), 0.1, 1.35) * 0.7294;
+ gl_FragColor = vec4(pow(vec3(v, v * 0.972, v * 0.925), vec3(2.2)), 1.0); }`,
+  });
+  // 存線性值會在暗部損失一點精度，用半精度浮點避免色帶
+  rt.texture.type = THREE.HalfFloatType;
+  const scene = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+  quad.frustumCulled = false;
+  scene.add(quad);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
+  renderer.setRenderTarget(prev);
+  quad.geometry.dispose();
+  mat.dispose();
+  return rt.texture;
 }
 
 // 4×4 圖章：0-3 拖痕、4-7 血濺、8-11 放射裂痕、12-13 直裂、14 焦痕、15 柔點
@@ -221,7 +186,7 @@ export class Ground {
     this.fresh.texture.generateMipmaps = false;
     this.keep = { value: 0.36 };
     this.fadeT = 0;
-    this.mat = new THREE.MeshLambertMaterial({ map: bakeTile(quality === 'low' ? 512 : 1024) });
+    this.mat = new THREE.MeshLambertMaterial({ map: bakeTile(renderer, quality === 'low' ? 512 : 1024) });
     // 場景樣式：石板花樣、灰土比例、色調、井口挖空、石台邊界
     this.style = { uPat: { value: 0 }, uSand: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uArea: { value: new THREE.Vector2(AREA_W, AREA_H) }, uPits: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uDeck: { value: new THREE.Vector3() }, uT: { value: 0 }, uMid: { value: new THREE.Vector2() } };
     this.scroll = { value: new THREE.Vector3() }; // 標題：地面流動量；戰鬥時為 0

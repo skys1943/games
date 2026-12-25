@@ -273,6 +273,8 @@ void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.0); c.xy +=
 
   clear() { for (const i of this.items) i.on = false; }
 
+  has(id, src) { return this.items.some((i) => i.on && i.id === id && i.src === src && i.t < 0.32); }
+
   // big：0 小、1 重、2 大招；hot：0 骨白、1 燒紅
   add(id, src, v, x, y, z, big, hot) {
     for (const i of this.items) {

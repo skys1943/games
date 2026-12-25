@@ -70,6 +70,18 @@ export function posePlayer(out, st) {
     s(B.LAL, -0.5);
     legs('player', side * 1.2, 0.62, 0.3);
     cape(0.9, t, 0.3);
+  } else if (act === 'charge') {
+    // 掄圓：手舉過頭畫圈，身體跟著擰，越滿越低
+    const c = st.charge || 0, w = st.yaw;
+    s(B.PELVIS, 0.04, Math.sin(w) * 0.2, 0);
+    s(B.CHEST, -0.05 - c * 0.12 + Math.cos(w) * 0.12, Math.sin(w) * 0.35, Math.sin(w) * -0.14);
+    s(B.HEAD, 0.1, -Math.sin(w) * 0.3, 0);
+    s(B.UAR, -2.75 + Math.cos(w) * 0.32, 0, Math.sin(w) * 0.42);
+    s(B.LAR, -0.25);
+    s(B.UAL, -0.75 - c * 0.5, 0, 0.95);
+    s(B.LAL, -0.6);
+    legs('player', 1.35, 0.5, 0.2 + c * 0.22);
+    cape(0.35 + c * 0.5, t, c * 0.35);
   } else if (act === 'slam') {
     const up = smooth(0, 0.34, k) * (1 - smooth(0.4, 0.58, k));
     const dn = smooth(0.42, 0.6, k) * (1 - smooth(0.86, 1, k) * 0.6);

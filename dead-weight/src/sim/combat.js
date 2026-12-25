@@ -105,7 +105,7 @@ export function finishStrike(g, strike) {
   if (!strike || strike.done) return
   strike.done = true
   g.bestHit = Math.max(g.bestHit, Math.round(strike.dmg)) // 同一招合計，和畫面大字一致
-  if (!strike.byHold || strike.n === 0) addStreak(g, strike.n) // 按住不放不累積連擊
+  addStreak(g, strike.n)
   if (strike.n >= 3) emit(g, 'multi', g.player.x, g.player.z, { n: strike.n, dmg: Math.round(strike.dmg), source: strike.type })
 }
 
@@ -157,14 +157,13 @@ export function strikeChain(g, strike) {
       continue
     }
     const out = angleOf(e.x - p.x, e.z - p.z)
-    const knock = (yank ? 6 : 8.5) * (body ? clamp(0.75 + 0.25 * body.c.weight, 0.9, 1.6) : 0.7) * (tail.knock ?? 1)
+    const knock = (yank ? 6 : 8.5) * (body ? clamp(0.75 + 0.25 * body.c.weight, 0.9, 1.6) : 0.7) * (tail.knock ?? 1) * (strike.knock ?? 1)
     const heavy = body && body.c.weight >= 2 && !yank
     const burn = redhot || tail.ignite || body?.c.burning > 0 ? 2.5 : 0
-    const limp = yank ? 0 : p.tired // 累了：打得到，但壓不住人
-    const alive = damageEnemy(g, e, dmg * (tail.dmg ?? 1) * (1 - 0.3 * limp), {
+    const alive = damageEnemy(g, e, dmg * (tail.dmg ?? 1) * (strike.mul ?? 1), {
       source: strike.type, burn, isTail: body?.i === g.corpses.length - 1, crit: yank || (body && body.c.fresh > 0), n: strike.n + 1,
-      kx: (dirX * 0.65 + Math.sin(out) * 0.5) * knock * (1 - 0.6 * limp), kz: (dirZ * 0.65 + Math.cos(out) * 0.5) * knock * (1 - 0.6 * limp),
-      stun: 0.42 * (1 - limp), down: yank ? 0.9 : heavy ? 0.7 : 0,
+      kx: (dirX * 0.65 + Math.sin(out) * 0.5) * knock, kz: (dirZ * 0.65 + Math.cos(out) * 0.5) * knock,
+      stun: 0.42, down: yank ? 0.9 : heavy || strike.mul ? 0.7 : 0,
     })
     countHit(g, strike, alive)
     if (tail.knock && !isBoss(e)) { e.launched = 0.6; if (e.big) { e.stun = 0.5; e.act = 'hurt'; e.actT = 0; e.actDur = 0.5; removeWarns(g, e.id) } }
@@ -227,9 +226,13 @@ function touchingChain(g, e, limit) {
 function scatterArrows(g, strike, count) {
   const p = g.player, m = g.chain.move, c = g.corpses.at(-1)
   if (!m || m.type !== 'sweep') return
-  strike.arrows ??= 0
-  const rel = m.side * wrap(angleOf(c.x - p.x, c.z - p.z) - m.a) // 由 +半弧 掃到 −半弧
   if (m.t < m.windup) return
+  // 由 +半弧 掃到 −半弧；逐步累加角度，掄一整圈時才不會在正後方跳號
+  const now = m.side * wrap(angleOf(c.x - p.x, c.z - p.z) - m.a)
+  strike.rel = strike.rel === undefined ? (m.arc > 6 ? m.arc / 2 : now) : strike.rel + wrap(now - strike.lastRel)
+  strike.lastRel = now
+  strike.arrows ??= 0
+  const { rel } = strike
   while (strike.arrows < count) {
     const at = m.arc / 2 - (m.arc * (strike.arrows + 0.5)) / count
     if (rel > at) return
@@ -341,8 +344,9 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z, mo
   p.vx += Math.sin(a) * (heavy ? 13 : 4)
   p.vz += Math.cos(a) * (heavy ? 13 : 4)
   // 小傷不打斷出招，操作不會黏住；重擊才會
-  if (heavy || p.act === 'idle' || p.act === 'run') {
-    if (heavy) { bounceChain(g); finishStrike(g, p.strike); p.strike = null }
+  if (heavy || p.act === 'idle' || p.act === 'run' || p.act === 'charge') {
+    p.charge = 0
+    if (heavy || p.act === 'charge') { bounceChain(g); finishStrike(g, p.strike); p.strike = null }
     p.act = 'hurt'
     p.actT = 0
     p.actDur = heavy ? 0.4 : 0.16

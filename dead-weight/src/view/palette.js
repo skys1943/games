@@ -42,6 +42,9 @@ export const TAIL_COLOR = {
   bone: [0.95, 0.90, 0.78], spear: [0.86, 0.95, 1.1], shield: [0.55, 0.66, 0.82], archer: [0.95, 0.80, 0.52],
   bloat: [0.50, 0.72, 0.10], fire: [1.9, 0.42, 0.03], butcher: [1.25, 0.34, 0.05],
 };
+// 色彩規則：屬於我的＝暖，活敵人＝冷，地上的死人＝灰
+export const MINE = [1.35, 0.42, 0.075];
+export const FOE = [0.24, 0.52, 1.05];
 export function tailKind(g, e) {
   const t = e?.tail ?? g.player.tail ?? g.corpses[g.corpses.length - 1]?.kind;
   const k = t && typeof t === 'object' ? t.kind : t;

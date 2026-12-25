@@ -195,7 +195,17 @@ function poseYank(m, i, s, len) {
   }
 }
 
-const POSES = { sweep: poseSweep, slam: poseSlam, thrust: poseThrust, yank: poseYank }
+/** 掄圓蓄力：鏈子收短一點，舉到頭頂越轉越快 */
+function poseWhirl(m, i, s, len) {
+  const st = m.start[i], tail = m.start.at(-1)
+  const goal = tail.ang + m.side * 0.12 * (len - s) // 尾端拖在後面
+  const spin = m.t < 0.8 ? 5 * m.t + 6.5 * m.t * m.t : 8.16 + 15.4 * (m.t - 0.8)
+  const ang = goal + wrap(st.ang - goal) * (1 - smooth(m.t / 0.3)) - m.side * spin
+  const r = lerp(st.r, s * 0.72, smooth(m.t / 0.35))
+  return { x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: lerp(st.y, lerp(1.5, 2.3, Math.min(1, s / 2)), smooth(m.t / 0.3)) }
+}
+
+const POSES = { whirl: poseWhirl, sweep: poseSweep, slam: poseSlam, thrust: poseThrust, yank: poseYank }
 
 export function updateChain(g, dt) {
   const { nodes, move } = g.chain

@@ -2,7 +2,7 @@
 import { playAct } from './bot.mjs'
 
 const runs = Number(process.argv[2]) || 60, difficulty = Number(process.argv[3]) || 1
-const names = (process.argv[4] || 'spam,circle,holdcircle,smart').split(',')
+const names = (process.argv[4] || 'spam,circle,holdcircle,whirlcircle,smart').split(',')
 const avg = (list, f) => list.reduce((s, o) => s + f(o), 0) / (list.length || 1)
 const count = (list, f) => list.reduce((m, o) => { const k = f(o); m[k] = (m[k] || 0) + 1; return m }, {})
 const limits = { 1: { smart: [0.6, 0.85], other: [0, 0.05] }, 2: { smart: [0.3, 0.6], other: [0, 0.05] }, 3: { smart: [0, 1], other: [0, 0.05] } }[difficulty]

@@ -304,10 +304,8 @@ export class Arena {
     this.mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL); };
     this.planar = planarShadowMaterial('', 'vec4 p = vec4(position, 1.0);', {});
     this.planar.uniforms.uSun.value = sun;
-    this.out = new THREE.Mesh(outskirts(17, 12).build(false), this.mat);
-    this.out.castShadow = true;
-    this.out.receiveShadow = true;
-    scene.add(this.out, skyline(), sky());
+    this.out = null; // 原刑場的佈景，用到才建
+    scene.add(skyline(), sky());
     const row = titleRow().build(false);
     this.rows = [0, 1, 2].map(() => {
       const o = new THREE.Mesh(row, this.mat);
@@ -342,7 +340,14 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
     }
     this.set = this.shade = this.shadeFlat = this.lower = null;
     this.theme = theme;
-    if (theme === 'field') return null;
+    if (theme === 'field') {
+      if (!this.out) {
+        this.out = new THREE.Mesh(outskirts(17, 12).build(false), this.mat);
+        this.out.castShadow = this.out.receiveShadow = true;
+        this.scene.add(this.out);
+      }
+      return null;
+    }
     const b = buildScene(theme, arena.hw, arena.hh, doors);
     this.set = new THREE.Mesh(b.mesh.build(false), this.mat);
     this.set.castShadow = this.set.receiveShadow = true;
@@ -426,7 +431,7 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
   }
 
   update(menu, flat) {
-    this.out.visible = !menu && (this.theme || 'field') === 'field';
+    if (this.out) this.out.visible = !menu && (this.theme || 'field') === 'field';
     for (const o of [this.set, this.lower, this.shade]) if (o) o.visible = !menu;
     if (this.shadeFlat) this.shadeFlat.visible = !menu && flat;
     for (const o of this.rows) o.visible = menu;

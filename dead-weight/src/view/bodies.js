@@ -91,8 +91,8 @@ function player() {
   // 肩上的破毛領
   m.cyl(B.CHEST, 0.15, 0.4, 0.2, 9, { p: [0, d.torso - 0.05, -0.03], c: 0x3a343a, open: true, rough: 0.045 });
   // 斗篷：長、寬、撕成條
-  m.cloth(B.CAPE, B.CAPE2, 0.62, 1.12, 1.34, { p: [0, 0.03, -0.05], c: 0x302c30, cols: 17, rows: 6, curve: 0.55, rag: 0.55, seed: 4, shade: down(0, -1.3, 1.1, 0.65) });
-  m.cloth(B.CAPE, B.CAPE2, 0.46, 0.66, 0.92, { p: [0, 0.05, -0.12], c: 0x453e40, cols: 11, rows: 4, curve: 0.3, rag: 0.5, seed: 9 });
+  m.cloth(B.CAPE, B.CAPE2, 0.62, 1.12, 1.34, { p: [0, 0.03, -0.05], c: 0x3a3132, em: (x, y) => 4 + Math.min(1, Math.max(0, (-0.82 - y) / 0.75)), cols: 17, rows: 9, curve: 0.55, rag: 0.55, seed: 4, shade: down(0, -1.3, 1.1, 0.65) });
+  m.cloth(B.CAPE, B.CAPE2, 0.46, 0.66, 0.92, { p: [0, 0.05, -0.12], c: 0x54443f, em: (x, y) => 4 + Math.min(0.55, Math.max(0, (-0.62 - y) / 0.9)), cols: 11, rows: 5, curve: 0.3, rag: 0.5, seed: 9 });
   skirt(m, 0.17, 0.26, 0.5, C.cloth2, { rag: 0.4 });
   // 焊在右手腕的手鐐
   m.cyl(B.LAR, 0.095, 0.095, 0.15, 8, { p: [0, -d.arm2 + 0.04, 0], c: 0x2a2523, em: 1, rough: 0.004 });
@@ -226,7 +226,7 @@ function fire() {
   m.box(B.CHEST, 0.24, d.torso, 0.18, { p: [0, d.torso / 2, 0], c: 0x231f22, taper: 1.35 });
   // 頭是一座鐵火籠
   m.cyl(B.HEAD, 0.17, 0.11, 0.1, 7, { p: [0, 0.03, 0], c: C.iron });
-  m.ball(B.HEAD, 0.12, 0.18, 0.12, { p: [0, 0.2, 0], c: 0xff7a26, em: 2, detail: 0 });
+  m.ball(B.HEAD, 0.12, 0.18, 0.12, { p: [0, 0.2, 0], c: 0xffdf9a, em: 2, detail: 0 });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     m.box(B.HEAD, 0.028, 0.44, 0.028, { p: [Math.sin(a) * 0.17, 0.25, Math.cos(a) * 0.17], c: 0x1c1a1c, rough: 0 });
@@ -238,7 +238,7 @@ function fire() {
   for (const la of [B.LAL, B.LAR]) m.cyl(la, 0.05, 0.16, 0.36, 6, { p: [0, -0.18, 0], c: 0x2b2425, open: true });
   // 手上火罐
   m.ball(B.WEAPON, 0.13, 0.13, 0.13, { p: [0, 0.06, 0], c: 0x3a2f2a });
-  m.cyl(B.WEAPON, 0.05, 0.05, 0.08, 6, { p: [0, 0.2, 0], c: 0xff7a26, em: 2, rough: 0 });
+  m.cyl(B.WEAPON, 0.05, 0.05, 0.08, 6, { p: [0, 0.2, 0], c: 0xffdf9a, em: 2, rough: 0 });
   return m;
 }
 

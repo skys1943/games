@@ -3,7 +3,6 @@ const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
 const PICK = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 };
 const STICK = 52; // 搖桿推到底的像素
 const DRAG = 16; // 拖超過這個距離才算指定方向
-const HOLD = 100; // 按住這麼久還沒拖，就當成自動瞄準開打（毫秒）
 const DEAD = 0.22; // 手把死區
 
 const unit = (x, z) => {
@@ -152,7 +151,7 @@ export function createInput(canvas, root) {
       try { el.setPointerCapture(e.pointerId); } catch { /* 指標已經離開 */ }
       hold[name] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, at: performance.now(), aim: null };
       el.classList.add('down');
-      if (name === 'yank' || name === 'use') tapped[name] = true;
+      if (name !== 'hurl') tapped[name] = true;
     });
     el.addEventListener('pointermove', (e) => {
       const h = hold[name];
@@ -172,8 +171,8 @@ export function createInput(canvas, root) {
         tapped.hurl = true;
         tapAim = h.aim ?? 'auto';
       }
-      if (e.type === 'pointerup' && name === 'swing' && !h.fired) {
-        tapped.swing = true;
+      if (name === 'swing') {
+        // 放開的那一步還要記得拖的方向，掄圓才會往那邊甩
         tapAim = h.aim ?? 'auto';
       }
       releaseAct(name, el);
@@ -324,11 +323,9 @@ export function createInput(canvas, root) {
       aim = at && unit(at.x - g.player.x, at.z - g.player.z);
     } else if (mode === 'touch') {
       const h = hold.swing;
-      // 正在揮的時候不等拖曳：順勢的時機看的是按下那一刻
-      const mid = g.player.act === 'sweep' || g.player.act === 'slam' || g.player.flowT != null;
-      if (h && (h.aim || mid || performance.now() - h.at > HOLD)) {
-        if (!h.fired) tapped.swing = true;
-        h.fired = swing = true;
+      // 如實反映按住：點一下是掃，按住由規則算成掄圓
+      if (h) {
+        swing = true;
         aim = h.aim;
       }
       if (hold.hurl?.aim && !swing) aim = hold.hurl.aim;

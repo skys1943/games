@@ -21,8 +21,8 @@ function nearest(g) {
 /** 機器人自己的固定亂數，和規則的亂數分開 */
 function dice(seed = 1) { let r = seed; return () => (r = (r * 16807) % 2147483647) / 2147483647 }
 
-/** 連點：每 7 步按一下，不看時機 */
-const mash = (want, tick) => want && tick % 7 < 3
+/** 連點：每 0.15 秒按一下，不看時機 */
+const mash = (want, tick) => want && tick % 9 < 4
 
 /** 看著收招窗重新按下，rate 是按準的機率；沒按準就等收完再按 */
 function timedSwing(rate) {
@@ -55,7 +55,7 @@ export function spam() {
 }
 
 /** 一直繞圈加掃；circle 用連點，holdcircle 按住不放 */
-export function circle({ hold = false } = {}) {
+export function circle({ hold = false, whirl = false } = {}) {
   let tick = 0
   return (g) => {
     const { e } = nearest(g)
@@ -64,11 +64,14 @@ export function circle({ hold = false } = {}) {
     const [ox, oz] = unit(p.x, p.z)
     const pull = (Math.hypot(p.x, p.z) - 5.5) * 0.5
     const [mx, mz] = unit(-oz - ox * pull, ox - oz * pull)
-    return { mx, mz, ax, az, swing: hold ? !!e : mash(!!e && range(e, p) < 7, tick++), yank: false, hurl: false }
+    return { mx, mz, ax, az, swing: whirl ? tick++ % 80 < 75 : hold ? !!e : mash(!!e && range(e, p) < 7, tick++), yank: false, hurl: false }
   }
 }
 
 export const holdcircle = () => circle({ hold: true })
+
+/** 繞圈，按住 1.25 秒就放開，不管有沒有人、滿了沒 */
+export const whirlcircle = () => circle({ whirl: true })
 
 function inWarn(w, x, z, pad) {
   const dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz)
@@ -282,7 +285,7 @@ export function kite() {
   }
 }
 
-export const BOTS = { spam, circle, holdcircle, kite, lazy, smart }
+export const BOTS = { spam, circle, holdcircle, whirlcircle, kite, lazy, smart }
 
 /** 往某點走，繞開柱子與坑洞 */
 function walkTo(g, to, stop = 0.4) {

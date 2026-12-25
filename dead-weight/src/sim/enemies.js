@@ -212,8 +212,7 @@ function walk(g, e, at, d, face, dt) {
   e.a = turnTo(e.a, face, (e.kind === 'shield' ? 2.2 : 7) * dt)
   // 槍兵看準你收招的空檔
   const opening = e.kind === 'spear' && (p.act === 'sweep' || p.act === 'slam') && p.actT > p.actDur * 0.4
-  // 你按到手軟的時候，他們會一起壓上來
-  const ready = e.cd <= 0 || (opening && e.cd < 0.8) || (p.tired > 0.2 && e.cd < 1.5)
+  const ready = e.cd <= 0 || (opening && e.cd < 0.8)
   const facing = Math.abs(wrap(face - e.a)) < 0.5
   const calm = g.phase === 'dead'
   if (!calm && ready && facing && d < at.range && attackers(g) < MAX_ATTACKERS) return startAttack(g, e, at, face)

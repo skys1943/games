@@ -91,7 +91,7 @@ test('存不進去（無痕模式、空間滿）不當機', () => {
   assert.equal(createSave(undefined).setting('sfx', 0.3), 0.3);
 });
 
-const world = (x = 0, corpses = 1) => ({ player: { x, z: 0, flow: 0 }, corpses: Array(corpses).fill({}) });
+const world = (x = 0, corpses = 1) => ({ player: { x, z: 0, flow: 0, charge: 0 }, enemies: [], corpses: Array(corpses).fill({}) });
 
 test('教學依序走，做到才換下一句', () => {
   const log = [];
@@ -112,6 +112,12 @@ test('教學依序走，做到才換下一句', () => {
   act([{ type: 'sweep' }]);
   assert.equal(t.current.id, 'flow', '亂按不算順勢');
   act([{ type: 'flow', n: 1 }]);
+  assert.equal(t.current.id, 'charge');
+  const spin = world(4);
+  Object.assign(spin.player, { act: 'charge', charge: 0.9 });
+  t.update(spin, [], 0.1);
+  assert.equal(t.current.id, 'charge', '還沒放開');
+  act([]);
   assert.equal(t.current.id, 'hook');
   act([], 1);
   assert.equal(t.current.id, 'hook');
@@ -126,9 +132,22 @@ test('教學依序走，做到才換下一句', () => {
   assert.deepEqual(log.at(-1), [STEPS.length, true]);
 });
 
+test('同一句最多停 12 秒，之後時機對了才再出現', () => {
+  const t = createTutorial({ step: 1, done: false }, () => {});
+  const run = (g, seconds) => { for (let i = 0; i < seconds * 10; i++) t.update(g, [], 0.1); };
+  run(world(), 11);
+  assert.equal(t.visible, true);
+  run(world(), 2);
+  assert.equal(t.visible, false);
+  run(world(), 20);
+  assert.equal(t.visible, false, '沒有敵人，不用提醒怎麼掃');
+  run({ ...world(), enemies: [{}] }, 1);
+  assert.equal(t.visible, true);
+});
+
 test('教學做完就不再出現，做一半會接著', () => {
   assert.equal(createTutorial({ step: 0, done: true }, () => {}).current, null);
-  assert.equal(createTutorial({ step: 4, done: false }, () => {}).current.id, 'yank');
+  assert.equal(createTutorial({ step: 5, done: false }, () => {}).current.id, 'yank');
   assert.equal(createTutorial({ step: 99, done: false }, () => {}).current, null);
 });
 
@@ -157,7 +176,6 @@ test('死因建議只講玩家真的做過的事', () => {
     assert.doesNotMatch(deathReport('bone', { runs, doing: { still: true } }).tip, /掃完|累|太重/);
   }
   assert.match(deathReport('spear', { doing: { swing: true } }).tip, /掃完/);
-  assert.match(deathReport('bone', { runs: 1, doing: { swing: true, tired: true } }).tip, /累/);
   assert.equal(deathReport('poison').kind, 'bloat');
 });
 

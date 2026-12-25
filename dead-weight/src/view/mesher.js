@@ -57,7 +57,7 @@ export class Mesher {
         const s = o.shade ? o.shade(t.x, t.y, t.z) * j : j;
         this.pos.push(t.x, t.y, t.z);
         this.nor.push(ab.x, ab.y, ab.z);
-        this.col.push(r * s, gg * s, b * s, o.em || 0);
+        this.col.push(r * s, gg * s, b * s, typeof o.em === 'function' ? o.em(t.x, t.y, t.z) : o.em || 0);
         this.bone.push(bone, o.b2 ?? bone, o.w ? Math.min(1, Math.max(0, o.w(t.x, t.y, t.z))) : 0);
       }
     }

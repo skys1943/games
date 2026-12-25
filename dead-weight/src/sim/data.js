@@ -65,7 +65,10 @@ export const GRADE = [1, 1.25, 1.7, 2.4]
 /** 一局內的成長：連續不落空、殺人數、鏈重，三者相乘 */
 export const GROWTH = { perStreak: 0.11, streakMax: 30, streakAct: 10, hold: 3.5, perKill: 0.006, perKillAct: 0.0015, perWeight: 0.2 }
 
-/** 順勢：收招窗內重新按下。mul 依層數；按住不放則會累 */
-export const FLOW = { mul: [1, 1.35, 1.7, 2.2], early: 0.13, len: 0.18, yankAt: 0.2, yankLen: 0.2, speed: 0.8, gap: 0.5, tiredSlow: 0.4, rest: 0.4 }
+/** 順勢：收招窗內重新按下。mul 依層數；spoil＝按太早時，收招多拖的時間 */
+export const FLOW = { mul: [1, 1.35, 1.7, 2.2], early: 0.13, len: 0.18, yankAt: 0.2, yankLen: 0.2, speed: 0.8, gap: 0.5, spoil: 0.12 }
+
+/** 掄圓：按住 hold 秒後開始轉，full 秒蓄滿，剛滿的 perfect 秒內放開算順勢 */
+export const WHIRL = { hold: 0.3, full: 0.8, perfect: 0.2, move: 0.55, mul: [1.6, 2.4], knock: 1.6, dur: 1.3 }
 
 export const MAX_ATTACKERS = 3

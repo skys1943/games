@@ -2,11 +2,10 @@
 import { Figures, POSE_LEN, mulTR } from './figures.js';
 import { DIMS, B } from './bodies.js';
 import { posePlayer, poseTitle, poseEnemy, poseLimp } from './anim.js';
-import { TAIL_COLOR, clamp, angDiff, relicType, RELIC_COLOR, lin, lerp, smooth } from './palette.js';
+import { MINE, FOE, clamp, angDiff, relicType, RELIC_COLOR, lin, lerp, smooth } from './palette.js';
 
 const RELIC_LIN = Object.fromEntries(Object.entries(RELIC_COLOR).map(([k, v]) => [k, lin(v)]));
 const FLUNG = 14;
-const COLD = [0.30, 0.52, 0.85];
 
 function newRec() {
   return {
@@ -153,10 +152,11 @@ export class Actors {
     const sp = Math.hypot(p.vx, p.vz);
     r.run += (clamp(sp / 5, 0, 1.1) - r.run) * (1 - Math.exp(-14 * dt));
     r.ph += dt * (3 + sp * 1.75);
-    posePlayer(r.tgt, { act: p.act, k: p.actDur > 0 ? clamp(p.actT / p.actDur, 0, 1) : 1, ph: r.ph, run: p.act === 'idle' || p.act === 'run' ? r.run : 0.4, t: g.t, yaw: chainYaw, side: p.side || 1, tired: clamp(p.tired || 0, 0, 1) });
+    posePlayer(r.tgt, { act: p.act, k: p.actDur > 0 ? clamp(p.actT / p.actDur, 0, 1) : 1, ph: r.ph, run: p.act === 'idle' || p.act === 'run' ? r.run : 0.4, t: g.t, yaw: chainYaw, side: p.side || 1, tired: clamp(p.tired || 0, 0, 1), charge: p.charge || 0 });
     this.ease(r, p.act === 'idle' || p.act === 'run' ? 16 : 30, dt);
     const flash = p.act === 'hurt' && p.actT < 0.09 ? 0.75 : 0;
-    this.setFx(flash, 0.5 + heat * 0.5, p.act === 'dead' ? 0.25 : 1.25, 1, null, 1.25);
+    this.setFx(flash, 0.5 + heat * 0.5, p.act === 'dead' ? 0.25 : 1.25, 1, null, 1.6);
+    this.setRim(MINE, 1.5);
     this.stand(p.x, p.y || 0, p.z, p.a, DIMS.player.scale);
     const o = this.fig.human('player', this.M, r.cur, this.fx);
     this.readHand(o);
@@ -212,7 +212,8 @@ export class Actors {
     const scale = S * (relic ? 1.16 : 1);
     const burn = e.burn > 0 ? 0.35 + Math.sin(g.t * 30 + e.id) * 0.15 : 0;
     this.setFx(r.flash * 0.85, burn, 1, alpha, relic, e.kind === 'butcher' ? 1.05 : 0.92);
-    this.setRim(COLD, e.kind === 'butcher' ? 0.28 : 0.8); // 活人才有冷色邊光
+    this.setRim(FOE, e.kind === 'butcher' ? 0.4 : 0.8);
+    this.fx.ash = -0.62; // 負值＝偏冷
     const jx = e.stun > 0 && !down ? Math.sin(g.t * 70) * 0.03 : 0;
     // 倒地時以身體中心為準
     const back = r.fallen * 0.95 * scale;
@@ -277,8 +278,8 @@ export class Actors {
     r.hp = c.hp ?? r.hp;
     this.setFx(r.flash, c.fresh > 0 ? 0.5 : 0, c.fresh > 0 ? 0.9 : 0.25, opt.alpha ?? 1, relic, lerp(1.0, 0.72, hurt) * (opt.tint || 1));
     if (opt.tail) {
-      this.setRim(TAIL_COLOR[c.kind] || TAIL_COLOR.bone, c.kind === 'fire' || c.kind === 'butcher' ? 0.9 : 1.7);
-      this.fx.tint *= c.kind === 'bone' ? 1.7 : 1.4;
+      this.setRim(MINE, 2.0);
+      this.fx.tint *= c.kind === 'bone' ? 1.7 : 1.45;
       if (c.kind === 'fire') this.fx.life = 1.5;
     } else if (opt.ash) {
       // 地上的死人：壓平、蒙上一層灰
@@ -287,6 +288,9 @@ export class Actors {
       const M = this.M;
       M[4] *= 0.62; M[5] *= 0.62; M[6] *= 0.62;
       M[7] = 0.09 * S;
+    } else {
+      this.setRim(MINE, 1.0);
+      this.fx.tint *= 1.15;
     }
     const o = this.drawHuman(c.kind, r, relic, c.kind === 'spear', sg);
     if (o >= 0 && opt.tail && !relic) this.signature(c, o, sg);

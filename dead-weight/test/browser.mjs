@@ -115,6 +115,16 @@ const endWith = (page, phase) => page.evaluate((p) => {
   if (p === 'dead') g.events.push({ type: 'dead', by: 'spear', x: 0, z: 0 });
   __dw.step(60);
 }, phase);
+/** 滑鼠連點 count 下，每下之間推進 gap 步。 */
+const clicks = (page, count, gap = 40) => page.evaluate(([n, k]) => {
+  const key = (type) => document.querySelector('#stage').dispatchEvent(new MouseEvent(type, { button: 0, bubbles: true }));
+  for (let i = 0; i < n; i++) {
+    key('mousedown');
+    __dw.step(2);
+    key('mouseup');
+    __dw.step(k);
+  }
+}, [count, gap]);
 /** 等戰鬥跳出來的畫面開始收按鍵（手放開夠久）。 */
 const armed = (page) => page.waitForFunction(() => document.querySelector('section.on.armed'));
 /** 放一個不會動手的靶子在玩家旁邊；other 清場，免得測試中途被打死。 */
@@ -137,7 +147,11 @@ const toChoose = (page) => page.evaluate(() => {
     for (const e of g.enemies) e.hp = Math.min(e.hp, 0.01);
     // 用真的攻擊收尾：把人搬到面前再掃
     g.enemies.forEach((e, k) => { if (e.act !== 'spawn') { e.x = g.player.x + 2 + (k % 3) * 0.5; e.z = g.player.z; e.shield = false; } });
-    __dw.step(20);
+    const key = (type) => document.querySelector('#stage').dispatchEvent(new MouseEvent(type, { button: 0, bubbles: true }));
+    key('mousedown');
+    __dw.step(2);
+    key('mouseup');
+    __dw.step(18);
   }
   return __dw.state;
 });
@@ -207,12 +221,10 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   await dummy(page, -2.4, 0);
   const aim = await page.evaluate(() => { const { g, view } = __dw; return view.project(g.player.x - 3, 0, g.player.z); });
   await page.mouse.move(aim.x, aim.y);
-  await page.mouse.down();
-  await step(150);
-  await page.mouse.up();
+  await clicks(page, 4);
   const a = await page.evaluate(() => Math.sin(__dw.g.player.a));
   check('左鍵朝滑鼠掃', await happened('sweep') > 0 && a < -0.5, { a });
-  check('按住第三下砸地', await happened('slam') > 0);
+  check('連點第三下砸地', await happened('slam') > 0);
   check('打得到人', await happened('hit') > 0);
   await shot('fight');
   check('戰鬥介面不重疊', !(await overlap(page)).length, await overlap(page));
@@ -286,9 +298,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   check('按 2 裝上第二件', await page.evaluate((id) => __dw.g.player.gear.includes(id), want), want);
 
   await page.mouse.move(aim.x + 200, aim.y);
-  await page.mouse.down();
   const reached = await toChoose(page);
-  await page.mouse.up();
   check('真的打完一波會出現三選一', reached === 'choose', reached);
 
   await page.evaluate(() => __dw.start());
@@ -322,37 +332,41 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   check('死亡後世界不會比真實時間快', pace.ratio <= 1.15, pace);
 
   // 真的規則走一次：清場 → 地上三件 → 按 E 換上 → 撞門 → 下一處
+  await page.evaluate(() => __dw.start());
   await page.mouse.move(640, 200);
-  await page.mouse.down();
   const cleared = await page.evaluate(() => {
-    __dw.start();
+    const key = (type) => document.querySelector('#stage').dispatchEvent(new MouseEvent(type, { button: 0, bubbles: true }));
     const { g } = __dw;
     for (let i = 0; i < 900 && __dw.state === 'play' && g.phase !== 'exit'; i++) {
       g.player.hp = g.player.hpMax = 1e6;
       g.enemies.forEach((e, k) => { if (e.act !== 'spawn') { e.hp = Math.min(e.hp, 0.01); e.x = g.player.x + (k % 3 - 1); e.z = g.player.z - 2; } });
-      __dw.step(10);
+      key('mousedown');
+      __dw.step(2);
+      key('mouseup');
+      __dw.step(12);
     }
     return { phase: g.phase, drops: g.drops.length, stage: g.stage.id };
   });
   check('清完第一處掉三件、等撞門', cleared.phase === 'exit' && cleared.drops >= 3, cleared);
-  await page.mouse.up();
   await page.evaluate(() => { const { g } = __dw; const d = g.drops[0]; g.player.x = d.x; g.player.z = d.z; __dw.step(2); });
   await page.waitForFunction(() => !document.querySelector('#plate').hidden);
   await shot('real-loot');
   await page.keyboard.press('KeyE');
   await step(5);
   check('按 E 真的換上', await page.evaluate(() => __dw.g.player.gears.length) === 1);
-  await page.mouse.down();
   const next = await page.evaluate(() => {
+    const key = (type) => document.querySelector('#stage').dispatchEvent(new MouseEvent(type, { button: 0, bubbles: true }));
     const { g } = __dw;
     for (let i = 0; i < 300 && g.stage.id === 'ash'; i++) {
       const d = g.stage.doors[0];
       if (!d.open) { g.player.x = d.x; g.player.z = d.z + 2.5; }
-      __dw.step(10);
+      key('mousedown');
+      __dw.step(2);
+      key('mouseup');
+      __dw.step(12);
     }
     return { stage: g.stage.id, state: __dw.state };
   });
-  await page.mouse.up();
   check('撞開門到下一處', next.stage === 'cage' && next.state === 'play', next);
   await page.waitForFunction(() => /籠巷/.test(document.querySelector('#wave').textContent));
   await shot('real-cage');
@@ -392,7 +406,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   check('勝利結算不重疊', !(await overlap(page)).length, await overlap(page));
 
   // 教學做完就不再出現
-  await page.evaluate(() => { __dw.save.tutorial(6, true); __dw.start(); });
+  await page.evaluate(() => { __dw.save.tutorial(7, true); __dw.start(); });
   await page.waitForFunction(() => document.querySelector('#lesson').hidden);
   check('學過之後不再提示', true);
 });
@@ -443,15 +457,17 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
   await touch('touchMove', [[sweep[0] - 60, sweep[1], 4]]);
   // 繪圖很慢時，按下與拖曳之間可能已經先自動瞄準打了一下；看拖曳之後新出的那幾下
   const before = await page.evaluate(() => window.seenEvents.length);
+  await step(45);
+  await shot('aim');
+  const arrow = await page.locator('.act.sweep.aim').count();
+  await touch('touchEnd', []);
   await step(75);
   const left = await page.evaluate((k) => {
     const swings = window.seenEvents.slice(k).filter((e) => e.type === 'sweep' || e.type === 'slam');
-    return swings.length ? Math.max(...swings.map((e) => Math.sin(e.a))) : 9;
+    return swings.length ? Math.sin(swings.at(-1).a) : 9;
   }, before);
-  check('拖掃會朝拖的方向', left < -0.7 && await page.locator('.act.sweep.aim').count() === 1, { left });
-  await shot('aim');
-  await touch('touchEnd', []);
-  await step(90);
+  check('拖掃會朝拖的方向', left < -0.7 && arrow === 1, { left, arrow });
+  await step(60);
 
   await touch('touchStart', [[...yank, 5]]);
   await touch('touchEnd', []);

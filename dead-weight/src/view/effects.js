@@ -33,6 +33,12 @@ export class Effects {
     this.na = 0;
     this.later = [];
     for (let i = 0; i < 12; i++) this.later.push({ t: -1, x: 0, z: 0, r: 0, dur: 0, c: null, a: 0 });
+    // 這一幀的命中先收著，再決定哪些數字要顯示
+    this.hits = [];
+    for (let i = 0; i < 64; i++) this.hits.push({ id: 0, src: '', dmg: 0, x: 0, y: 0, z: 0, lvl: 0, hot: 0 });
+    this.nh = 0;
+    this.multi = false;
+    this.shown = 0; // 近 0.18 秒內已顯示幾個
     this.owed = 0; // 停頓結束後要補的順勢火星
   }
 
@@ -50,6 +56,25 @@ export class Effects {
     const o = this.rings[this.nr];
     this.nr = (this.nr + 1) % RINGS;
     o.t = 0; o.dur = dur; o.x = x; o.z = z; o.r = r; o.c = c; o.a = a; o.type = type;
+  }
+
+  /** 同一瞬間最多 4 個數字：留最痛的，其餘併成一個大合計（multi 事件本身就是合計） */
+  flushHits() {
+    const n = Math.min(this.nh, this.hits.length);
+    const room = Math.max(0, 4 - this.shown - (this.multi ? 1 : 0));
+    if (n) {
+      const list = this.hits.slice(0, n).sort((a, b) => b.dmg - a.dmg);
+      let sum = 0, sx = 0, sz = 0, m = 0;
+      list.forEach((h, i) => {
+        if (i < (n > room ? room - 1 : room) || this.num.has(h.id, h.src)) {
+          this.num.add(h.id, h.src, h.dmg, h.x, h.y, h.z, h.lvl, h.hot);
+          this.shown++;
+        } else { sum += h.dmg; sx += h.x; sz += h.z; m++; }
+      });
+      if (m && !this.multi) this.num.add(-3, 'sum', sum, sx / m, 3.0, sz / m, 2, 0);
+    }
+    this.nh = 0;
+    this.multi = false;
   }
 
   // 延遲的衝擊環（一圈接一圈）
@@ -111,6 +136,19 @@ export class Effects {
   // 尾端決定招式：掃
   tailSweep(e, g, x, z) {
     const k = tailKind(g, e), a = e.a || 0, R = e.reach || 4;
+    if (e.full) {
+      // 掄圓放開：整圈
+      this.shake(0.6);
+      this.punch = 1;
+      this.ring(x, z, R + 2.2, 0.45, [0.03, 0.025, 0.022], 1);
+      this.ring(x, z, R + 1.2, 0.34, [2.2, 0.3, 0.02], 1);
+      this.ringLater(0.09, x, z, R + 4, 0.5, [0.04, 0.035, 0.03], 0.8);
+      for (let i = 0; i < 14; i++) {
+        const b = (i / 14) * 6.28;
+        this.dust(x + Math.sin(b) * R, z + Math.cos(b) * R, 2, 4, 1.1, 0.42, 1.6);
+        this.sparks(x + Math.sin(b) * R, 0.6, z + Math.cos(b) * R, b + 1.57, 0.5, 2, 9);
+      }
+    }
     if (k === 'spear') this.wave(G.WAVE, x, z, a, (R + 1.6) * 2, (R + 1.6) * 2, 0.26, 1.45, [1.5, 1.55, 1.6], 0.55);
     else if (k === 'shield') {
       this.wave(G.WAVE, x, z, a, (R + 1.5) * 2, (R + 1.5) * 2, 0.5, 1.45, [0.55, 0.52, 0.47], 1);
@@ -293,11 +331,13 @@ export class Effects {
         }
         const hot = src === 'fire' || src === 'yank' || !!e.crit;
         const lvl = dot ? 0 : e.crit || src === 'wall' || src === 'slam' || e.dmg >= 60 ? 1 : 0;
-        this.num.add(e.id ?? -1, src, e.dmg || 0, x, big ? 4.2 : 2.1, z, lvl, hot ? 1 : 0);
+        const h = this.hits[Math.min(this.nh++, this.hits.length - 1)];
+        Object.assign(h, { id: e.id ?? -1, src, dmg: e.dmg || 0, x, y: big ? 4.2 : 2.1, z, lvl, hot: hot ? 1 : 0 });
         break;
       }
       case 'multi': {
         const n = e.n || 3;
+        this.multi = true;
         this.num.add(-2, 'm' + Math.random(), e.dmg || 0, x, 2.9, z, 2, 1);
         this.shake(0.12 + Math.min(0.4, n * 0.05));
         this.punch = Math.max(this.punch, Math.min(1, 0.25 + n * 0.09));
@@ -434,7 +474,7 @@ export class Effects {
     }
     for (const e of g.enemies) {
       if (e.burn > 0 && Math.random() < dt * 16) this.p.emit(e.x + rnd(-0.25, 0.25), rnd(0.5, 1.7), e.z + 0.1, 0, rnd(1, 2), 0, rnd(0.25, 0.5), 0.6, 0.15, CELL.FLAME, 2.1, 0.38, 0.02, 0.9, 0.35);
-      if (e.kind === 'fire' && Math.random() < dt * 9) this.p.emit(e.x, 2.1, e.z, 0, rnd(0.7, 1.5), 0, 0.5, 0.42, 0.1, CELL.FLAME, 1.9, 0.34, 0.02, 0.8, 0.35);
+      if (e.kind === 'fire' && Math.random() < dt * 9) this.p.emit(e.x, 2.1, e.z, 0, rnd(0.7, 1.5), 0, 0.5, 0.42, 0.1, CELL.FLAME, 2.2, 1.6, 0.75, 0.8, 0.35);
       if (e.act === 'attack' && e.move === 'charge') this.dust(e.x, e.z, dt * 40, 2.5, 1, 0.42, 1.4);
     }
     if (this.owed && !(g.freeze > 0)) {
@@ -473,6 +513,7 @@ export class Effects {
       if (l.t < 0) this.ring(l.x, l.z, l.r, l.dur, l.c, l.a);
     }
     const f = (v, k) => Math.max(0, v - dt * k);
+    this.shown = f(this.shown, 22);
     this.trauma = f(this.trauma, 1.9);
     this.punch = f(this.punch, 3.6);
     this.dip *= Math.exp(-9 * dt);

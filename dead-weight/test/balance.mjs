@@ -29,7 +29,7 @@ const checks = [
   ['smart 過關率 ≥ 70%', smart.win >= 0.7],
   ['spam 過關率 ≤ 15%', spam.win <= 0.15],
   ['circle 過關率 ≤ 15%', circle.win <= 0.15],
-  ['holdcircle 過第二波 ≤ 30%、過第一波 ≥ 70%', holdcircle.past2 <= 0.3 && holdcircle.past1 >= 0.7],
+  ['holdcircle（按住只會轉）過不了第一波', holdcircle.past1 <= 0.05],
   ['kite 過關率 ≤ 25%', kite.win <= 0.25],
   [`lazy 比 smart 差 25% 以上（過關 ${lazy.win}：${smart.win}，每分鐘扣血 ${lazy.perMin.toFixed(1)}：${smart.perMin.toFixed(1)}）`, lazy.win <= smart.win * 0.75 || lazy.perMin >= smart.perMin * 1.25],
   ['smart 每局五人以上命中 ≥ 6', smart.big >= 6],

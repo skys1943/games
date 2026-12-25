@@ -74,10 +74,25 @@ export class Figures {
     this.depth = this.makeDepth();
     this.planar = planarShadowMaterial(COMMON, 'vec4 p = skinM() * vec4(position, 1.0);', this.uni);
     this.planar.uniforms.uSun.value = sun;
+    this.ghostMat = new THREE.ShaderMaterial({
+      uniforms: this.uni, depthFunc: THREE.GreaterDepth, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: `${COMMON}\nvarying float vY; void main(){ vY = (skinM() * vec4(position, 1.0)).y; gl_Position = projectionMatrix * viewMatrix * skinM() * vec4(position, 1.0); }`,
+      fragmentShader: `varying float vY; void main(){ if (vY < 0.12 || mod(floor(gl_FragCoord.x * 0.5) + floor(gl_FragCoord.y * 0.5), 3.0) > 1.5) discard; gl_FragColor = vec4(1.25, 0.26, 0.02, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+    });
     this.groups = {};
     this.rows = 0;
     this.root = new Float32Array(12);
-    for (const k of Object.keys(MODELS)) {
+    this.scene = scene;
+    this.queue = Object.keys(MODELS); // 沒用到的模型先不建：第一次出現時、或標題閒著時才補
+    this.flatShadows = false;
+  }
+
+  build(k) {
+    this.queue = this.queue.filter((q) => q !== k);
+    {
       const m = MODELS[k]();
       const geo = m.build(true);
       const cap = CAP[k] || 56;
@@ -95,10 +110,24 @@ export class Figures {
       flat.frustumCulled = false;
       flat.visible = false;
       flat.renderOrder = 2;
-      scene.add(mesh, flat);
-      this.groups[k] = { mesh, flat, attr, cap, n: 0, tris: m.tris };
+      this.scene.add(mesh, flat);
+      const g = { mesh, flat, attr, cap, n: 0, tris: m.tris };
+      if (k === 'player') {
+        // 被擋住時透出來的暖色剪影：排在其他人之後、玩家本體之前，只畫被遮住的像素
+        mesh.renderOrder = 5;
+        g.ghost = new THREE.Mesh(geo, this.ghostMat);
+        g.ghost.frustumCulled = false;
+        g.ghost.renderOrder = 4;
+        this.scene.add(g.ghost);
+      }
+      this.groups[k] = g;
+      return g;
     }
-    this.flatShadows = false;
+  }
+
+  // 標題閒置時一次補一個
+  idle() {
+    if (this.queue.length) this.build(this.queue[0]);
   }
 
   makeMaterial() {
@@ -107,25 +136,29 @@ export class Figures {
       Object.assign(s.uniforms, this.uni);
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${COMMON}
-varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim;`)
+varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim; varying float vLin;`)
         .replace('#include <beginnormal_vertex>', `mat4 bm = skinM();
 vec3 objectNormal = normalize(mat3(bm) * normal);
 vec4 fx = texelFetch(uBones, ivec2(${BONES * 3}, int(aRow + 0.5)), 0);
 vec4 fc = texelFetch(uBones, ivec2(${BONES * 3 + 1}, int(aRow + 0.5)), 0);
 vRim = texelFetch(uBones, ivec2(${BONES * 3 + 2}, int(aRow + 0.5)), 0);
 vCol = aCol.rgb * fc.a;
-vCol = mix(vCol, vec3(0.30, 0.292, 0.28) * (0.55 + dot(vCol, vec3(1.1))), vRim.a); vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
-if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
+vCol = mix(vCol, vec3(0.30, 0.292, 0.28) * (0.55 + dot(vCol, vec3(1.1))), max(0.0, vRim.a));
+if (vRim.a < 0.0) vCol = mix(vCol, dot(vCol, vec3(0.34)) * vec3(0.80, 0.95, 1.22), -vRim.a);
+vFx = vec2(fx.x, fx.w); vEm = vec3(0.0);
+vLin = 0.0;
+if (aCol.a > 3.5) { float e = aCol.a - 4.0; vLin = 1.0; vEm = vec3(1.7, 0.17, 0.010) * e * e * (0.55 + 0.75 * fx.y); }
+else if (aCol.a > 2.5) { vEm = fc.rgb * 1.7; vCol = vec3(0.05); }
 else if (aCol.a > 1.5) { vEm = aCol.rgb * 2.1 * fx.z; }
 else if (aCol.a > 0.5) { float h = fx.y; vEm = vec3(h * h * 2.4, h * h * h * 0.42 + max(0.0, h - 0.82) * 1.5, max(0.0, h - 0.86) * 0.9); }
 vEm += fc.rgb * 0.045 * step(0.001, fc.r + fc.g + fc.b);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = (bm * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim;`)
+uniform vec3 uRim; uniform float uFill; varying vec3 vCol; varying vec3 vEm; varying vec2 vFx; varying vec4 vRim; varying float vLin;`)
         .replace('#include <color_fragment>', `diffuseColor.rgb *= vCol;
 if (vFx.y < 0.995) { float n = fract(sin(dot(floor(gl_FragCoord.xy / 2.0), vec2(12.9898, 78.233))) * 43758.5453); if (n > vFx.y) discard; }`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm; if (vLin > 0.5 && gl_FrontFacing) totalEmissiveRadiance += vec3(0.75, 0.085, 0.008);')
         .replace('#include <opaque_fragment>', `outgoingLight += vCol * vec3(0.95, 0.98, 1.08) * (0.30 + 0.75 * clamp(normal.z, 0.0, 1.0)) * uFill;
 float ink = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.6);
 outgoingLight *= 1.0 - 0.8 * ink * smoothstep(0.08, 0.3, vCol.r); // 淺色零件壓一圈墨邊，才不會跟骨白地面混在一起
@@ -159,7 +192,7 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
   }
 
   alloc(kind) {
-    const g = this.groups[kind];
+    const g = this.groups[kind] || (MODELS[kind] ? this.build(kind) : null);
     if (!g || g.n >= g.cap || this.rows >= ROWS) return -1;
     const row = this.rows++;
     g.attr.array[g.n++] = row;
@@ -236,6 +269,7 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
       const on = g.n > 0;
       g.mesh.visible = on;
       g.flat.visible = on && this.flatShadows;
+      if (g.ghost) g.ghost.visible = on;
       g.mesh.geometry.instanceCount = g.n;
       if (on) g.attr.needsUpdate = true;
     }

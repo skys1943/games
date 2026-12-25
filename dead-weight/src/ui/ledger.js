@@ -8,7 +8,6 @@ export function createLedger() {
   let best = { dmg: 0, kind: null, name: '' };
   const path = []; // 最近一秒走過的位置
   let swungAt = -9;
-  let tiredAt = -9;
   let doing = {};
   let killer = { by: '', move: null };
 
@@ -22,11 +21,10 @@ export function createLedger() {
       const p = g.player;
       if (g.phase !== 'dead') {
         if (p.act === 'sweep' || p.act === 'slam') swungAt = g.t;
-        if (p.tired) tiredAt = g.t;
         path.push([p.x, p.z]);
         if (path.length > 60) path.shift();
         const moved = Math.hypot(p.x - path[0][0], p.z - path[0][1]);
-        doing = { swing: g.t - swungAt < 0.6, tired: g.t - tiredAt < 1.5, still: path.length > 30 && moved < 1.2, heavy: (p.weight ?? 0) >= 5 };
+        doing = { swing: g.t - swungAt < 0.6, still: path.length > 30 && moved < 1.2, heavy: (p.weight ?? 0) >= 5 };
       }
       for (const c of g.corpses) {
         if (seenIds.has(c.id)) continue;
