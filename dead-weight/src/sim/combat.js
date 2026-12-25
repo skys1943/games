@@ -86,7 +86,7 @@ function countHit(g, strike, dmg) {
 export function addStreak(g, n) {
   const p = g.player
   if (n > 0) {
-    p.streak = Math.min(GROWTH.streakMax, p.streak + 1 + (n >= 3 ? 1 : 0) + (n >= 5 ? 1 : 0))
+    p.streak = Math.min(g.stage ? GROWTH.streakAct : GROWTH.streakMax, p.streak + 1 + (n >= 3 ? 1 : 0) + (n >= 5 ? 1 : 0))
     p.streakT = GROWTH.hold
   } else p.streak = Math.floor(p.streak * 0.6)
 }
@@ -114,7 +114,7 @@ export function chainPower(g, c) {
   const weight = c ? 0.55 + 0.45 * c.weight : 0.45
   const crowd = 1 + 0.1 * Math.max(0, g.corpses.length - 1)
   const load = 1 + GROWTH.perWeight * Math.max(0, g.corpses.reduce((s, o) => s + o.weight, 0) - 1)
-  return growth(g) * load * weight * crowd * (hasGear(g, 'coffin') ? 4 : 1) * (c && c.fresh > 0 ? 2 : 1)
+  return growth(g) * load * weight * crowd * (c?.grade ?? 1) * (hasGear(g, 'coffin') ? 4 : 1) * (c && c.fresh > 0 ? 2 : 1)
 }
 
 /** 盾兵正面 120° 會擋；出招和倒地時沒有防備 */

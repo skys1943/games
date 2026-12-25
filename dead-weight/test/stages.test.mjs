@@ -81,10 +81,10 @@ test('路線與門：三選一去三個不同地方，獎勵不同，最後一�
   assert.deepEqual([end.last, end.doors[0].to, end.boss.kind], [true, null, 'butcher'])
 })
 
-test('一趟總擊殺 180～230，三條路差不多；波次格式能直接用', () => {
+test('一趟總擊殺 250～300，三條路差不多；波次格式能直接用', () => {
   for (const mid of ['gallows', 'firepit', 'well']) for (let s = 1; s <= 20; s++) {
     const n = killsOf(routeOf(mid).map((id) => buildStage(id, rng(s), 1)))
-    assert.ok(n >= 180 && n <= 230, `${mid} ${n}`)
+    assert.ok(n >= 250 && n <= 300, `${mid} ${n}`)
   }
   for (const s of builds(10)) for (const w of s.waves) {
     for (const k of ['max', 'gap', 'hp', 'thin', 'dmg', 'count']) assert.ok(w[k] > 0 && Number.isFinite(w[k]), `${s.id} ${k}`)

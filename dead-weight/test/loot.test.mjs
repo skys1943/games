@@ -186,7 +186,7 @@ test('難度：越高越兇、掉越好；贏了只開下一重；舊存檔贏�
   assert.equal(finishRun({ ...m, heatMax: 3 }, { win: true, heat: 3 }).opened, null)
   assert.equal(finishRun(m, { win: false }).opened, null)
   assert.deepEqual(normalizeMeta(defaults()), newMeta())
-  assert.equal(normalizeMeta({ ...defaults(), best: { wins: 2 } }).heatMax, 2)
+  assert.equal(normalizeMeta({ ...defaults(), meta: undefined, best: { wins: 2 } }).heatMax, 2)
   assert.deepEqual(normalizeMeta(null), newMeta())
   assert.equal(normalizeMeta({ meta: { heat: 3, heatMax: 1 } }).heat, 1)
 })

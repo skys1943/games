@@ -1,5 +1,5 @@
 // 屍體：掛上鏈、換屍、碎裂、脫鏈、地上的屍體。
-import { CHAIN, DAMAGE, KINDS } from './data.js'
+import { CHAIN, DAMAGE, GRADE, KINDS } from './data.js'
 import { chainLength, refreshLoad, resizeChain } from './chain.js'
 import { avoidHazards, collideWorld, dist, emit, hasGear, nextId, segDist } from './util.js'
 import { growth } from './combat.js'
@@ -16,7 +16,7 @@ export function makeCorpse(g, kind, opts = {}) {
     x: opts.x ?? 0, y: opts.y ?? 0.2, z: opts.z ?? 0, a: opts.a ?? 0, roll: 0,
     hp: opts.hp ?? wear, hpMax: opts.hpMax ?? wear, weight: k.weight + (relic ? 1 : 0),
     vx: 0, vz: 0, speed: 0, shield: opts.shield ?? kind === 'shield', fresh: 0,
-    forever: !!opts.forever, ox: 0, oy: 0, oz: 0, slide: 0, slideDur: 0, px: 0, pz: 0, drip: 0, flying: false, burning: opts.burning ?? 0, buried: opts.buried ?? null,
+    forever: !!opts.forever, ox: 0, oy: 0, oz: 0, slide: 0, slideDur: 0, px: 0, pz: 0, drip: 0, flying: false, burning: opts.burning ?? 0, buried: opts.buried ?? null, grade: opts.grade ?? (opts.forever ? 1 : GRADE[g.stage?.index ?? 0]),
   }
 }
 
@@ -68,7 +68,7 @@ export function crumble(g, c, power) {
 }
 
 export function dropLoose(g, c, dur = DAMAGE.looseTime, extra = {}) {
-  g.loose.push({ id: c.id, kind: c.kind, relic: c.relic, name: c.name, x: c.x, y: 0, z: c.z, a: c.a || 0, t: 0, dur, hp: c.hp, hpMax: c.hpMax, shield: c.shield, buried: c.buried, forever: c.forever, rise: false, ...extra })
+  g.loose.push({ id: c.id, kind: c.kind, relic: c.relic, name: c.name, x: c.x, y: 0, z: c.z, a: c.a || 0, t: 0, dur, hp: c.hp, hpMax: c.hpMax, shield: c.shield, buried: c.buried, grade: c.grade, forever: c.forever, rise: false, ...extra })
   if (g.loose.length > 16) g.loose.shift()
 }
 

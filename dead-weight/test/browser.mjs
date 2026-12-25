@@ -80,7 +80,7 @@ const overlap = (page) => page.evaluate(() => {
 });
 const small = (page, sel, min) => page.evaluate(([s, m]) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()).filter((r) => r.width < m - 1 || r.height < m - 1).length, [sel, min]);
 
-/** 規則接上前的假場景：清完一處，地上三件，腳邊有一件。 */
+/** 固定的假場景：清完一處，地上三件，腳邊有一件。 */
 const fakeStage = (page) => page.evaluate(() => {
   __dw.start();
   __dw.step(2);
@@ -130,7 +130,7 @@ const untilEnemies = (page) => page.evaluate(() => {
   return __dw.g.enemies.length;
 });
 const toChoose = (page) => page.evaluate(() => {
-  __dw.start({ wave: 2 });
+  __dw.start({ mode: 'waves', wave: 2 });
   for (let i = 0; i < 200 && __dw.state === 'play'; i++) {
     const { g } = __dw;
     g.player.hp = g.player.hpMax = 1e6;
@@ -188,6 +188,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   check('第一次開始先放開場', await state() === 'story');
   await page.waitForTimeout(500);
   await shot('story');
+  check('開場的字看得到', /收屍三十年|第一具死人|鏈子還/.test(await page.textContent('section[data-screen=story] p')));
   for (let i = 0; i < 8 && await state() === 'story'; i++) {
     await page.keyboard.press('Space');
     await page.waitForTimeout(350);
@@ -251,6 +252,7 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   await page.keyboard.press('Enter');
 
   const guard = await page.evaluate(() => {
+    __dw.start({ mode: 'waves' });
     const { g } = __dw;
     g.enemies.length = 0;
     g.offer = Object.keys(__dw.gear).slice(0, 3);
@@ -319,7 +321,43 @@ const pc = () => open('pc', { viewport: { width: 1280, height: 720 } }, async ({
   }));
   check('死亡後世界不會比真實時間快', pace.ratio <= 1.15, pace);
 
-  // 規則還沒接上場景前，用假狀態檢查打寶、門、墓窖的介面
+  // 真的規則走一次：清場 → 地上三件 → 按 E 換上 → 撞門 → 下一處
+  await page.mouse.move(640, 200);
+  await page.mouse.down();
+  const cleared = await page.evaluate(() => {
+    __dw.start();
+    const { g } = __dw;
+    for (let i = 0; i < 900 && __dw.state === 'play' && g.phase !== 'exit'; i++) {
+      g.player.hp = g.player.hpMax = 1e6;
+      g.enemies.forEach((e, k) => { if (e.act !== 'spawn') { e.hp = Math.min(e.hp, 0.01); e.x = g.player.x + (k % 3 - 1); e.z = g.player.z - 2; } });
+      __dw.step(10);
+    }
+    return { phase: g.phase, drops: g.drops.length, stage: g.stage.id };
+  });
+  check('清完第一處掉三件、等撞門', cleared.phase === 'exit' && cleared.drops >= 3, cleared);
+  await page.mouse.up();
+  await page.evaluate(() => { const { g } = __dw; const d = g.drops[0]; g.player.x = d.x; g.player.z = d.z; __dw.step(2); });
+  await page.waitForFunction(() => !document.querySelector('#plate').hidden);
+  await shot('real-loot');
+  await page.keyboard.press('KeyE');
+  await step(5);
+  check('按 E 真的換上', await page.evaluate(() => __dw.g.player.gears.length) === 1);
+  await page.mouse.down();
+  const next = await page.evaluate(() => {
+    const { g } = __dw;
+    for (let i = 0; i < 300 && g.stage.id === 'ash'; i++) {
+      const d = g.stage.doors[0];
+      if (!d.open) { g.player.x = d.x; g.player.z = d.z + 2.5; }
+      __dw.step(10);
+    }
+    return { stage: g.stage.id, state: __dw.state };
+  });
+  await page.mouse.up();
+  check('撞開門到下一處', next.stage === 'cage' && next.state === 'play', next);
+  await page.waitForFunction(() => /籠巷/.test(document.querySelector('#wave').textContent));
+  await shot('real-cage');
+
+  // 後面的介面用假狀態，畫面才會每次一樣
   await fakeStage(page);
   await page.waitForFunction(() => !document.querySelector('#plate').hidden);
   await shot('loot');
@@ -425,6 +463,7 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
   check('點擲', await happened('hurl') > 0);
 
   await page.evaluate(() => {
+    __dw.start({ mode: 'waves' });
     const { g } = __dw;
     g.enemies.length = 0;
     g.offer = Object.keys(__dw.gear).slice(3, 6);
@@ -453,7 +492,7 @@ const phone = (width, height) => open(`phone${width}`, { viewport: { width, heig
   await page.waitForFunction(() => __dw.state === 'play');
   check('點選第三件', await page.evaluate(() => __dw.g.player.gear.length) === 1);
 
-  await page.evaluate(() => { __dw.start({ bossOnly: true }); __dw.step(120); });
+  await page.evaluate(() => { __dw.start({ mode: 'waves', bossOnly: true }); __dw.step(120); });
   await page.waitForFunction(() => !document.querySelector('#boss').hidden);
   await shot('boss');
   check('頭目血條不壓到東西', !(await overlap(page)).length, await overlap(page));

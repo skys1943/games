@@ -240,7 +240,7 @@ async function main() {
     }
     Promise.resolve(ask.call(el)).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
   }
-  const stats = () => ({ kills: g.kills, hit: g.bestHit, wave: g.wave, time: g.t, win: g.phase === 'win' });
+  const stats = () => ({ kills: g.kills, hit: g.bestHit, wave: g.stage ? 0 : g.wave, stage: g.stage?.name, time: g.t, win: g.phase === 'win' });
 
   /** 第一局什麼都是新紀錄，不用特別標。 */
   function finishRun() {
@@ -373,7 +373,7 @@ async function main() {
       }
     }
     // 暫停時畫面不動，偶爾重畫就好
-    if (state !== 'pause' || frame % 20 === 0) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
+    if (state !== 'story' && (state !== 'pause' || frame % 20 === 0)) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
     if (state !== 'title') {
       ui.hud.update(g, view, state === 'play' ? dt : 0);
       ui.hud.lesson(tutorial, g);

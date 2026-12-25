@@ -1,5 +1,5 @@
 // 平衡機器人與單元測試共用的駕駛。每個工廠回傳 (g) => cmd。
-import { gearPower } from '../src/sim/loot.js'
+import { damageMul, statsOf } from '../src/sim/loot.js'
 import { hazardEdge } from '../src/sim/util.js'
 import { STEP, chooseGear, createGame, drain, step } from '../src/sim/index.js'
 
@@ -167,7 +167,8 @@ function smartMoves({ react = 11, picky = true } = {}) {
     const p = g.player, { e, d } = nearest(g)
     tick++
     if (!e) {
-      const [mx, mz] = Math.hypot(p.x, p.z) > 2 ? toward(p, { x: 0, z: 0 }) : [0, 0]
+      const rest = g.arena.hazards.length ? { x: 0, z: 5.5 } : { x: 0, z: 0 } // 場中有坑就在旁邊等
+      const [mx, mz] = range(p, rest) > 2 ? walkTo(g, rest, 1) : [0, 0]
       return { mx, mz, ax: 0, az: 1 }
     }
     let target = e
@@ -302,6 +303,14 @@ function walkTo(g, to, stop = 0.4) {
   return dir
 }
 
+/** 一套裝備大概多強：常用三招的平均倍率，生存類詞綴算一點分 */
+export function kitValue(gears) {
+  const s = statsOf(gears)
+  const hit = (source, w, isTail) => w * damageMul(s, { source, isTail, tail: 'shield', corpses: 4, flow: 1, big: false })
+  return hit('sweep', 0.35, true) + hit('sweep', 0.15, false) + hit('slam', 0.25, true) + hit('yank', 0.25, true) + s.leech * 0.15 + (s.elite - 1) * 0.3 + s.reach * 0.1 + (1 - s.yankCd) * 0.5 + s.relics.length * 0.15
+}
+const gainOf = (gears, gear) => kitValue(gears.filter((o) => o.slot !== gear.slot).concat(gear)) - kitValue(gears)
+
 /** 第一幕的共同行為：清完場就挑比較強的裝備，然後走去撞門。所有機器人都會，差別只在打法 */
 export function actPilot(fight) {
   let tick = 0, stuck = 0
@@ -312,9 +321,8 @@ export function actPilot(fight) {
     const calm = !g.enemies.length && (g.phase === 'exit' || g.drops.length > 0)
     if (!calm) return fight(g)
     const cmd = { mx: 0, mz: 0, ax: 0, az: -1, swing: false, yank: false, hurl: false, use: false }
-    const worn = (slot) => p.gears.find((o) => o.slot === slot)
-    const want = g.drops.filter((d) => !skip.has(d.id) && gearPower(d.gear) > gearPower(worn(d.gear.slot)) * 1.05)
-      .sort((a, b) => gearPower(b.gear) - gearPower(worn(b.gear.slot)) - gearPower(a.gear) + gearPower(worn(a.gear.slot)))[0]
+    const want = g.drops.filter((d) => !skip.has(d.id) && gainOf(p.gears, d.gear) > 0.05)
+      .sort((a, b) => gainOf(p.gears, b.gear) - gainOf(p.gears, a.gear))[0]
     if (want) {
       ;[cmd.mx, cmd.mz] = walkTo(g, want, 0.5)
       cmd.use = g.near === want && tick % 10 === 0
@@ -344,6 +352,8 @@ export function playAct(botName, { seed = 1, limit = 1500, ...opts } = {}) {
     step(g, bot(g))
     if (g.stage.id !== cur?.id) { cur = { id: g.stage.id, at: g.t, t: 0, peak: 0, lost: 0, hits: 0, dmg: 0 }; out.stages[cur.id] = cur; out.route.push(cur.id) }
     cur.t = g.t - cur.at
+    cur.kit ??= kitValue(g.player.gears)
+    if (g.boss) cur.kitBoss ??= kitValue(g.player.gears)
     for (const e of drain(g)) {
       if (e.type === 'hit' && !g.lapOn) { cur.peak = Math.max(cur.peak, e.dmg); if (['sweep', 'slam', 'yank'].includes(e.source)) { cur.hits++; cur.dmg += e.dmg } }
       if (e.type === 'hurt') { cur.lost += e.dmg; out.lost += e.dmg }

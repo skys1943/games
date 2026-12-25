@@ -44,7 +44,7 @@ export const CHAIN = { base: 1.7, per: 1.05, baseSegs: 5, perSegs: 3, handY: 1.0
 
 export const DAMAGE = {
   sweep: 13, slam: 27, yank: 17, yankMul: 2, inner: 1, crumble: 16, crumbleR: 1.5, crush: 7,
-  slamHalfWidth: 1.0, hookRange: 6.5, looseTime: 12, burn: 7, poison: 6, stuckMul: 1.5,
+  slamHalfWidth: 1.0, hookRange: 6.5, looseTime: 12, burn: 7, poison: 6, stuckMul: 2,
 }
 
 /** 尾端那個人決定你的招。掃：時間／傷害／弧度／擊退倍率；砸地：形狀 */
@@ -59,8 +59,11 @@ export const TAIL = {
 }
 export const WALL = { dmg: 30, speed: 7 }
 
+/** 越後面的死人越能打：在第幾處掛上的，傷害就乘多少。逼你換掉舊的 */
+export const GRADE = [1, 1.25, 1.7, 2.4]
+
 /** 一局內的成長：連續不落空、殺人數、鏈重，三者相乘 */
-export const GROWTH = { perStreak: 0.11, streakMax: 30, hold: 3.5, perKill: 0.006, perKillAct: 0.0015, perWeight: 0.2 }
+export const GROWTH = { perStreak: 0.11, streakMax: 30, streakAct: 10, hold: 3.5, perKill: 0.006, perKillAct: 0.0015, perWeight: 0.2 }
 
 /** 順勢：收招窗內重新按下。mul 依層數；按住不放則會累 */
 export const FLOW = { mul: [1, 1.35, 1.7, 2.2], early: 0.13, len: 0.18, yankAt: 0.2, yankLen: 0.2, speed: 0.8, gap: 0.5, tiredSlow: 0.4, rest: 0.4 }

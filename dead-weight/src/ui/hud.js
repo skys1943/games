@@ -81,7 +81,12 @@ export function createHud(root, api) {
   }
 
   const on = {
-    wave: (e) => call(`第${NUMERAL[e.n] ?? e.n}波`),
+    // 有場景時，大字留給場景名；波次只在下面提一句
+    wave: (e) => {
+      const text = `第${NUMERAL[e.n] ?? e.n}波`;
+      if (!api.g.stage) call(text);
+      else if (e.n > 1) note(text);
+    },
     stage: (e) => call(e.name, api.g.stage?.sub ?? '', 'stage', 2),
     door: () => note('門開了'),
     equip: (e) => note(`換上<b>${escape(e.gear?.name ?? '')}</b>`, 'hot'),
@@ -90,7 +95,7 @@ export function createHud(root, api) {
     bossPhase: () => call('他把斧頭丟出來了', '', 'boss small'),
     bossFall: () => note('他倒了。往死裡打', 'hot'),
     elite: (e) => call(e.name || nameOf(api.data.RELICS, e.relic), '', 'relic'),
-    clear: () => note('清完了'),
+    clear: (e) => note(e.stage ? '清完了。地上三件，看清楚再換' : '清完了'),
     cut: (e) => note(`鏈子被砍斷，掉了 ${e.n ?? 1} 具。他們會站起來`, 'hot'),
     saved: () => note('掛著的盾兵替你擋了一下'),
     shieldBreak: () => note('盾碎了'),

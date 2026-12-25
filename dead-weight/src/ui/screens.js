@@ -247,7 +247,7 @@ export function createScreens(root, api) {
       done();
       return;
     }
-    const p = $('[data-screen="story"] p');
+    const p = $('section[data-screen="story"] p');
     p.className = '';
     void p.offsetWidth;
     p.textContent = story.lines[story.i];
@@ -278,7 +278,7 @@ export function createScreens(root, api) {
       const { heat, heatMax, crypt } = api.save.data.meta;
       $('.heat').innerHTML = api.campaign ? DIFFICULTY.map((d) => `<button data-heat="${d.n}" class="${d.n === heat ? 'on' : ''}" ${d.n > heatMax ? 'disabled' : ''} aria-label="${d.name}${d.n > heatMax ? '，還沒開' : ''}">${d.n > heatMax ? '？' : d.name}</button>`).join('') : '';
       const b = api.save.data.best;
-      $('.record').textContent = b.runs ? `最遠第 ${b.wave} 波　最多殺 ${b.kills} 人${b.wins ? `　最快 ${clock(b.time)}` : ''}` : '';
+      $('.record').textContent = b.runs ? `${api.campaign ? '' : `最遠第 ${b.wave} 波　`}最多殺 ${b.kills} 人${b.wins ? `　最快 ${clock(b.time)}` : ''}` : '';
       if (api.campaign) $('.record').innerHTML = `${escape(difficultyOf(heat).desc)}${crypt ? `<br>墓窖裡：<b>${escape(cryptName(crypt))}</b>` : `<br>${escape($('.record').textContent)}`}`;
     },
     how() {
@@ -306,7 +306,7 @@ export function createScreens(root, api) {
       tally(s.querySelector('.tally'), [
         ['殺了', `${stats.kills} 人`, broke.includes('kills')],
         ['最大一擊', Math.round(stats.hit), broke.includes('hit')],
-        ['撐到', `第 ${stats.wave} 波`, broke.includes('wave')],
+        stats.stage ? ['死在', escape(stats.stage), false] : ['撐到', `第 ${stats.wave} 波`, broke.includes('wave')],
       ]);
       s.querySelector('.tip').textContent = report.tip;
     },

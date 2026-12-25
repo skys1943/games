@@ -21,7 +21,9 @@ const HALF = Math.PI / 2
 export const DOOR = { hits: 3, w: 3 }
 export const PROP_GAP = 2.6
 /** 預留給裝備的血量：模擬 3000 趟、每次挑最有用的一件，到各處時的平均傷害倍率。沒接裝備前可除掉它來測 */
-export const LOOT_HP = [1, 1.15, 1.5, 1.9]
+export const LOOT_HP = [0.75, 1.05, 2.3, 5]
+/** 各處掉落的等級 */
+const LEVELS = [1, 4, 6, 8]
 const SQUAD = 3
 
 const pillar = (x, z) => ({ kind: 'pillar', x, z, r: 0.75, a: 0 })
@@ -41,6 +43,7 @@ export const STAGES = {
     waves: [
       { groups: [{ bone: 10 }], max: 5, gap: 0.8, hp: 1 },
       { groups: [{ bone: 5 }, { bone: 4, spear: 2 }, { bone: 5, spear: 4 }], max: 7, gap: 0.65, hp: 1.6 },
+      { groups: [{ bone: 6, spear: 2 }, { bone: 5, spear: 3 }], max: 9, gap: 0.55, hp: 2.2, pack: 3 },
     ],
   },
   // 窄：掃容易撞籠子，兩側是牆。直線的砸地與槍兵長刺最好用
@@ -55,6 +58,7 @@ export const STAGES = {
     waves: [
       { groups: [{ bone: 10, spear: 2 }, { squad: 1, bone: 2 }], max: 8, gap: 0.55, hp: 4.5, thin: 3.6, pack: 3 },
       { groups: [{ squad: 1, bone: 4 }, { bone: 10, spear: 3 }], max: 9, gap: 0.5, hp: 6.5, thin: 5, pack: 4 },
+      { groups: [{ bone: 9, archer: 1 }, { shield: 2, bone: 5 }], max: 11, gap: 0.45, hp: 7.5, thin: 5.5, pack: 5 },
       { groups: [{ bone: 6, shield: 1 }, { squad: 2, bone: 7, spear: 2 }], max: 11, gap: 0.45, hp: 8.5, thin: 6, pack: 4, elite: 'any' },
     ],
   },
@@ -71,6 +75,7 @@ export const STAGES = {
     waves: [
       { groups: [{ archer: 3, bone: 7 }, { archer: 3, bone: 8, spear: 1 }], max: 11, gap: 0.45, hp: 13, thin: 9, dmg: 1.2, pack: 3 },
       { groups: [{ archer: 4, bone: 9 }, { squad: 1, archer: 3, bone: 5 }], max: 13, gap: 0.4, hp: 16, thin: 10, dmg: 1.3, pack: 3 },
+      { groups: [{ bone: 14, archer: 2 }, { spear: 3, archer: 3 }], max: 15, gap: 0.3, hp: 17, thin: 10, dmg: 1.35, pack: 6 },
       { groups: [{ archer: 5, bone: 10 }, { bone: 5, archer: 3, bloat: 2 }], max: 15, gap: 0.35, hp: 19, thin: 11, dmg: 1.4, pack: 5, elite: 'own' },
     ],
   },
@@ -84,6 +89,7 @@ export const STAGES = {
     waves: [
       { groups: [{ bone: 12, spear: 2 }, { fire: 2, bone: 7 }], max: 12, gap: 0.4, hp: 13, thin: 9, dmg: 1.2, pack: 5 },
       { groups: [{ bone: 12, fire: 2 }, { spear: 4, bone: 6, fire: 1 }], max: 14, gap: 0.35, hp: 16, thin: 10, dmg: 1.3, pack: 5 },
+      { groups: [{ bone: 14 }, { fire: 3, spear: 3, bone: 2 }], max: 16, gap: 0.3, hp: 17, thin: 10, dmg: 1.35, pack: 6 },
       { groups: [{ bone: 12, spear: 3 }, { bone: 6, fire: 2, bloat: 1 }], max: 16, gap: 0.3, hp: 19, thin: 11, dmg: 1.4, pack: 6, elite: 'own' },
     ],
   },
@@ -95,20 +101,22 @@ export const STAGES = {
     hazards: [{ kind: 'pit', x: 0, z: -1.6, r: 2.7 }], bodies: ['shield'],
     risk: '盾兵與脹屍。掉進井裡的都不會回來。',
     waves: [
-      { groups: [{ shield: 3, bone: 11 }, { shield: 2, bone: 4, spear: 2 }], max: 11, gap: 0.45, hp: 13, thin: 9, dmg: 1.2, pack: 4 },
-      { groups: [{ bloat: 2, bone: 12 }, { squad: 2, bone: 4, shield: 1 }], max: 13, gap: 0.4, hp: 16, thin: 10, dmg: 1.3, pack: 4 },
-      { groups: [{ shield: 4, bone: 9 }, { squad: 1, bloat: 3, bone: 5 }], max: 15, gap: 0.35, hp: 19, thin: 11, dmg: 1.4, pack: 5, elite: 'own' },
+      { groups: [{ shield: 3, bone: 11 }, { shield: 2, bone: 4, spear: 2 }], max: 11, gap: 0.45, hp: 13, thin: 9, dmg: 1.05, pack: 4 },
+      { groups: [{ bloat: 2, bone: 12 }, { squad: 2, bone: 4, shield: 1 }], max: 13, gap: 0.4, hp: 16, thin: 10, dmg: 1.15, pack: 4 },
+      { groups: [{ bone: 14, shield: 2 }, { shield: 3, spear: 2, bloat: 1 }], max: 14, gap: 0.35, hp: 17, thin: 10, dmg: 1.2, pack: 6 },
+      { groups: [{ shield: 4, bone: 9 }, { squad: 1, bloat: 3, bone: 5 }], max: 14, gap: 0.35, hp: 19, thin: 11, dmg: 1.3, pack: 5, elite: 'own' },
     ],
   },
   // 前兩波讓你把鏈子掛滿，再打砍鏈人；兩具吊著的是被砍斷後的補給
   block: {
     id: 'block', index: 3, name: '斬首台', sub: '他一次只砍一個。鏈子也算一個。', tip: '斧頭高舉就把鏈子收走；他劈空卡住時全力打', theme: 'block', hw: 17, hh: 12, spawn: { x: 0, z: 7 },
-    gates: [{ x: 0 }], next: [null], boss: { kind: 'butcher', hp: 1.3 }, mirror: true,
+    gates: [{ x: 0 }], next: [null], boss: { kind: 'butcher', hp: 0.9 }, mirror: true,
     props: [pillar(-11.8, -6.4), pillar(11.8, -6.4), gibbet(-9, 3.6, 'spear'), gibbet(9, 3.6, 'shield'), stump(-5.6, -9, 0.6), stump(12.6, 8.4, 0.2)],
     hazards: [], bodies: ['spear', 'shield'],
     risk: '砍鏈人在等你。',
     waves: [
       { groups: [{ bone: 10, spear: 2 }, { squad: 1, bone: 5, archer: 2 }], max: 15, gap: 0.3, hp: 15, thin: 6.5, dmg: 1.6, pack: 5 },
+      { groups: [{ bone: 14, shield: 1 }, { spear: 3, archer: 2, fire: 1 }], max: 18, gap: 0.28, hp: 16.5, thin: 7, dmg: 1.7, pack: 6 },
       { groups: [{ bone: 18, fire: 1 }, { squad: 1, bone: 8, archer: 2, bloat: 1 }], max: 20, gap: 0.25, hp: 18, thin: 7.5, dmg: 1.8, pack: 6 },
     ],
   },
@@ -180,7 +188,7 @@ export function buildStage(id, rand, difficulty = 1) {
   const doors = nextDoors(id, rand).map((o, i) => ({ ...o, x: s.gates[i].x * flip || 0, z: -s.hh, a: 0, w: DOOR.w, hp: DOOR.hits, hpMax: DOOR.hits, open: false }))
   return {
     id, index: s.index, name: s.name, sub: s.sub, tip: s.tip, theme: s.theme, hw: s.hw, hh: s.hh,
-    level: s.index + 1 + d.level, spawn: { x: s.spawn.x * flip || 0, z: s.spawn.z, a: Math.PI },
+    level: LEVELS[s.index] + d.level, spawn: { x: s.spawn.x * flip || 0, z: s.spawn.z, a: Math.PI },
     props, hazards: s.hazards.map(mirror), waves,
     boss: s.boss ? { kind: s.boss.kind, hp: +(s.boss.hp * d.hp * budget).toFixed(2), dmg: d.dmg } : null, doors, last: s.next[0] === null,
   }
