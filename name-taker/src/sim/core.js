@@ -150,7 +150,7 @@ export function hurtPlayer(g, dmg, by, x, z) {
 }
 
 /** 盾正面吃到鏈雷會彈回來：一發魂彈朝主角飛（看準再放就不會） */
-export const RIPOSTE = { v: 9, dmg: 20, cd: 0.8 }
+export const RIPOSTE = { v: 11, dmg: 26, cd: 0.5 }
 function riposte(g, e) {
   if (g.t < (e.ripT || 0)) return
   const p = g.player, a = angTo(e, p); e.ripT = g.t + RIPOSTE.cd

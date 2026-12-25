@@ -14,6 +14,9 @@ const VOICES = {
   horn: { s: 'horn', g: 0.4, a: 0.05, r: 0.18 },
   flute: { s: 'flute', g: 0.36, a: 0.14, r: 0.35 },
   wind: { s: 'wind', g: 0.3, a: 3, r: 3 },
+  gale: { s: 'wind', g: 0.75, a: 1.6, r: 1.6 },
+  chant: { s: 'choir', g: 0.62, a: 0.12, r: 0.3 },
+  tock: { s: 'wood', g: 0.3 },
   chop: { s: 'chop', g: 0.46 },
   drum: { s: 'drum', g: 0.72 },
   frame: { s: 'frame', g: 0.38 },
@@ -30,6 +33,7 @@ export function createMusic(mix) {
   let old = [];
   let heat = 0;
   let phase = 1;
+  let place = {}; // {room, tension, calm}
 
   function open(name) {
     const song = SONGS[name];
@@ -62,7 +66,7 @@ export function createMusic(mix) {
     const v = VOICES[n.i];
     const held = v.r !== undefined;
     const base = BASE[v.s];
-    const rate = n.m && base ? hz(n.m) / base : 0.95 + r() * 0.1;
+    const rate = n.m && base ? hz(n.m) / base : n.i === 'tock' ? 2.2 * 2 ** ((n.m - 60) / 12) : 0.95 + r() * 0.1;
     const dur = n.d * spb;
     const src = mix.play(v.s, d.layers[n.l], {
       t: t + (held ? 0 : r() * 0.006), rate, pool: 'music',
@@ -90,10 +94,10 @@ export function createMusic(mix) {
     const d = deck;
     if (!d) return;
     if (d.name === 'battle') for (const l of LAYERS) {
-      const target = layerGain(l, heat);
+      const target = layerGain(l, heat, place.calm);
       if (Math.abs(target - (d.level[l] ?? 0)) > 0.01) {
         d.level[l] = target;
-        d.layers[l].gain.setTargetAtTime(target, now, 0.4);
+        d.layers[l].gain.setTargetAtTime(target, now, place.calm ? 0.7 : 0.4);
       }
     }
     // 分頁被凍結太久：不補播，從現在接著下一小節
@@ -102,7 +106,7 @@ export function createMusic(mix) {
       if (!d.queue.length) {
         if (d.next > now + LOOKAHEAD) break;
         const spb = 60 / tempo(d.name, phase);
-        d.queue = barNotes(d.name, d.bar, { phase }).map((n) => ({ n, spb, at: d.next + n.t * spb }));
+        d.queue = barNotes(d.name, d.bar, { phase, ...place }).map((n) => ({ n, spb, at: d.next + n.t * spb }));
         d.next += spb * d.song.beats;
         d.bar++;
       }
@@ -118,6 +122,8 @@ export function createMusic(mix) {
     play, tick,
     /** 升得快、退得慢，免得殺光一批人音樂就斷掉。 */
     follow(v, dt) { heat += (v - heat) * (1 - Math.exp(-dt / (v > heat ? 0.3 : 1.8))); },
+    /** 現在的房間、守燈緊張度、是否在選門。 */
+    set place(v) { place = v; },
     set phase(v) { phase = Math.max(1, Math.min(3, v || 1)); },
     get phase() { return phase; },
     get name() { return deck?.name; },

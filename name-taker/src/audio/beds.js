@@ -1,12 +1,12 @@
-// 持續聲：火雨與火牆、雷網、鐘罩蓄力、撕名漸強、屍群底噪、低血心跳。全部由遊戲狀態推動。
+// 持續聲：火雨、火牆與火浪、雷網與雷球、吞雷管蓄力、鐘罩蓄力、撕名漸強、屍群底噪、低血心跳。全部由遊戲狀態推動。
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ACTIVE = new Set(['wave', 'relic', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
+const ACTIVE = new Set(['wave', 'relic', 'door', 'enter', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
 
 /** 由遊戲狀態算出各持續聲的音量與音高；純函式，可在 Node 測。 */
 export function bedLevels(g) {
   const p = g.player || { x: 0, z: 0 };
-  const out = { fire: 0, arcs: 0, domehum: 0, tearing: 0, horde: 0 };
-  const rate = { fire: 1, arcs: 1, domehum: 1, tearing: 1, horde: 1 };
+  const out = { fire: 0, arcs: 0, domehum: 0, tearing: 0, horde: 0, whine: 0 };
+  const rate = { fire: 1, arcs: 1, domehum: 1, tearing: 1, horde: 1, whine: 1 };
   if (!ACTIVE.has(g.phase)) return { gain: out, rate };
   const near = (x, z, ref) => 1 / (1 + (Math.hypot(x - p.x, z - p.z) / ref) ** 2);
   // 火：每一塊都算，總和有上限；快熄時變小
@@ -17,8 +17,17 @@ export function bedLevels(g) {
     fire += life * (f.small ? 0.5 : 1) * near(f.x, f.z, 9);
   }
   for (const w of g.walls || []) fire += 0.45 * Math.min(1, Math.max(0, w.dur - w.t) / 0.5) * near((w.x1 + w.x2) / 2, (w.z1 + w.z2) / 2, 8);
+  for (const w of g.waves || []) fire += 1.3 * Math.min(1, Math.max(0, w.dur - w.t) / 0.3) * near(w.x, w.z, 9);
   out.fire = 0.62 * (1 - Math.exp(-fire * 1.2));
   out.arcs = g.web?.length ? Math.min(0.2, 0.09 + g.web.length * 0.025) : 0;
+  let orb = 0;
+  for (const o of g.orbs || []) orb += Math.min(1, o.t / 0.15, Math.max(0, o.dur - o.t) / 0.4) * near(o.x, o.z, 8);
+  if (orb > 0.01) { out.arcs = Math.max(out.arcs, 0.3 * (1 - Math.exp(-orb * 1.3))); rate.arcs = 1.3; }
+  if (p.charge > 0) { // 吞雷管：越滿越尖，滿了就繃在最高處
+    out.whine = 0.06 + 0.26 * p.charge ** 1.5;
+    rate.whine = 0.7 + 1.5 * p.charge ** 1.3;
+    out.arcs = Math.max(out.arcs, 0.22 * p.charge ** 2);
+  }
   const b = g.boss;
   if (b && b.move === 'dome' && b.act === 'windup') { // 越滿越高越大聲，聽得出要爆了
     const k = clamp(b.actT / (b.actDur || 4), 0, 1);
@@ -33,7 +42,7 @@ export function bedLevels(g) {
     rate.domehum = 0.5 * 2 ** (k * 2);
   }
   const n = g.enemies?.length || 0;
-  out.horde = g.phase === 'finale' ? 0.2 + Math.min(0.3, n * 0.01) : clamp((n - 10) * 0.008, 0, 0.2);
+  out.horde = g.phase === 'finale' ? 0.2 + Math.min(0.3, n * 0.01) : clamp((n - 10) * 0.008, 0, 0.2) + (g.room?.dark && g.phase === 'wave' ? 0.2 : 0);
   return { gain: out, rate };
 }
 
@@ -46,7 +55,7 @@ export function heartGap(hp, max) {
 export function createBeds(mix, sfx) {
   const { ctx } = mix;
   const loops = new Map();
-  let lastUpdate = -1, nextBeat = 0;
+  let lastUpdate = -1, nextBeat = 0, full = false;
 
   function set(name, gain, rate) {
     let l = loops.get(name);
@@ -83,6 +92,9 @@ export function createBeds(mix, sfx) {
       for (const name in gain) set(name, gain[name], rate[name]);
       if (gain.fire > 0.08) sfx.ember(gain.fire);
       const p = g.player;
+      const charged = p?.charge >= 1;
+      if (charged && !full) sfx.charged();
+      full = charged;
       const gap = p && ACTIVE.has(g.phase) ? heartGap(p.hp, p.hpMax) : 0;
       if (gap && t >= nextBeat) {
         sfx.heartbeat(1 - p.hp / p.hpMax / 0.3);

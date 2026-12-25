@@ -47,8 +47,8 @@ export function dress(room, arena, b, s, flames, { candles, rubble }) {
   for (const p of arena.props || []) {
     if (p.kind === 'bell') { // 鐘下的青銅地盤
       b.add('slab', cyl(1.25, 1.35, 0.1, 24), M(p.x, 0.03, p.z), { tint: 1.1 });
-      for (const [R, w] of [[1.22, 0.05], [0.95, 0.03], [0.4, 0.04]]) b.add('bronze', new THREE.TorusGeometry(R, w, 5, 36), M(p.x, 0.08, p.z, 0, Math.PI / 2), { tint: 1.7 });
-      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; b.add('bronze', chamfer(0.07, 0.05, 0.22, 0.015), M(p.x + Math.sin(a) * 1.08, 0.08, p.z + Math.cos(a) * 1.08, a), { tint: 1.5 }); }
+      for (const [R, w] of [[1.22, 0.05], [0.95, 0.03], [0.4, 0.04]]) s.add('bronze', new THREE.TorusGeometry(R, w, 4, 30), M(p.x, 0.08, p.z, 0, Math.PI / 2), { tint: 1.7 });
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; s.add('bronze', chamfer(0.07, 0.05, 0.22, 0.015), M(p.x + Math.sin(a) * 1.08, 0.08, p.z + Math.cos(a) * 1.08, a), { tint: 1.5 }); }
       rubble(s, p.x, p.z, 5, 1.7, 720 + p.x + p.z | 0, 0.04, 0.12);
     } else if (p.kind === 'lamp') { // 長明燈：八角台、銅柱、大盆與四支彎角
       for (const [R, h, y, t] of [[1.5, 0.14, 0.05, 0.9], [1.15, 0.22, 0.2, 1.1], [0.8, 0.26, 0.42, 1.25]]) b.add('slab', cyl(R - 0.05, R, h, 8), M(p.x, y, p.z, 0.39), { tint: t });
@@ -62,7 +62,7 @@ export function dress(room, arena, b, s, flames, { candles, rubble }) {
       rubble(s, p.x, p.z, 7, 1.8, 780 + p.x + p.z | 0, 0.04, 0.16);
     }
   }
-  if (room === 'bells') for (const [x, y, z, k] of [[-10.6, 3.6, -8.7, 0.7], [-2.8, 3.9, -9.4, 0.55], [2.6, 3.5, -9.5, 0.75], [10.7, 3.9, -8.6, 0.6], [-12.2, 3.3, 5.4, 0.8], [12.3, 3.5, 5.2, 0.7]]) { b.add('bronze', bellGeo(20), M(x, y, z, 0, 0.05, 0.06, k), { uv: 3, tint: 1.3 }); chain(s, x, y + k, 7.4, z, 0.05, 1); }
+  if (room === 'bells') for (const [x, y, z, k] of [[-10.6, 3.6, -8.7, 0.7], [-2.8, 3.9, -9.4, 0.55], [2.6, 3.5, -9.5, 0.75], [10.7, 3.9, -8.6, 0.6], [-12.2, 3.3, 5.4, 0.8], [12.3, 3.5, 5.2, 0.7]]) { s.add('bronze', bellGeo(14), M(x, y, z, 0, 0.05, 0.06, k), { uv: 3, tint: 1.3 }); chain(s, x, y + k, 7.4, z, 0.05, 1); }
   if (room === 'crypt') for (let i = 0; i < 30; i++) { const x = (r() - 0.5) * 27, z = (r() - 0.5) * 19; if (Math.abs(x) < 3 && Math.abs(z) < 3) continue; s.add('bone', new THREE.SphereGeometry(0.13, 8, 6), M(x, 0.1, z, r() * 6, 0.2, 0, [1, 0.95, 1.2])); s.add('bone', cyl(0.025, 0.035, 0.5, 5), M(x + 0.3, 0.04, z + r() * 0.4, r() * 6, 1.57)); }
 }
 

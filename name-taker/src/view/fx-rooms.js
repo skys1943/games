@@ -12,7 +12,7 @@ const rr = (a, b) => a + R() * (b - a), clamp = (v, a = 0, b = 1) => (v < a ? a 
 const PIVOT = 5.6, BS = 1.62; // 鐘的吊點高度與大小
 
 function hangBell() {
-  const b = bellMesh().applyMatrix4(M(0, 0.62 - PIVOT, 0, 0, 0, 0, BS)), parts = [b];
+  const b = bellMesh(28).applyMatrix4(M(0, 0.62 - PIVOT, 0, 0, 0, 0, BS)), parts = [b];
   const y0 = 0.62 + BS * 1.06 - PIVOT, n = 17;
   for (let i = 0; i <= n; i++) parts.push(bake(linkGeo, 'bronze', { m: M(0, y0 + (-y0 + 0.6) * i / n, 0, i % 2 ? Math.PI / 2 : 0, 0, 0, [1.7, 2.1, 1.9]), tint: 0.55 }));
   parts.push(bake(new THREE.SphereGeometry(0.15, 10, 8), 'bronze', { m: M(0, 0.58 - PIVOT, 0), tint: 0.6 }), bake(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), 'bronze', { m: M(0, 0.95 - PIVOT, 0), tint: 0.5 }));

@@ -24,8 +24,8 @@ export function pool(scene, geo, mat, max, { cast = true, colors = false } = {})
   };
 }
 
-export function bellMesh() {
-  const a = bake(bellGeo(48), 'bronze', { uv: 0.8 });
+export function bellMesh(seg = 48) {
+  const a = bake(bellGeo(seg), 'bronze', { uv: 0.8 });
   const b = bake(new THREE.TorusGeometry(0.1, 0.032, 8, 16), 'bronze', { m: M(0, 1.03, 0), uv: 0.8, tint: 0.7 });
   const parts = [a, b];
   // 鐘身浮雕：一圈凸釘與兩道帶
