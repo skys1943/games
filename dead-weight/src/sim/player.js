@@ -54,6 +54,7 @@ const setAct = (p, act, dur) => {
   p.actDur = dur
   if (act === 'idle') return // 窗口會延續到收招之後一點點
   p.win = null
+  p.flowT = null
   p.opened = p.spoil = p.flowNext = false
 }
 
