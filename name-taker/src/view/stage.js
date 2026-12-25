@@ -78,7 +78,7 @@ function rubble(b, x, z, n, spread, seed, s0 = 0.08, s1 = 0.36) {
 function candles(b, x, z, n, seed, flames, y = 0) {
   const r = rng(seed);
   for (let i = 0; i < n; i++) { const a = r() * 7, d = r() * 0.42, h = 0.1 + r() * 0.34, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; b.add('wax', cyl(0.035 + r() * 0.02, 0.055 + r() * 0.03, h, 7), M(px, y + h / 2, pz)); if (r() < 0.75) flames.push({ x: px, y: y + h, z: pz, w: 0.13, h: 0.24, s: r() * 9 }); }
-  b.add('wax', cyl(0.3, 0.42, 0.03, 9), M(x, y + 0.015, z), { tint: 0.7 });
+  b.add('wax', cyl(0.3, 0.42, 0.03, 9), M(x, y + 0.015, z), { tint: 0.3 });
 }
 function bell(b, x, y, z, s, rx = 0, rz = 0, ry = 0) {
   const T = M(x, y, z, ry, rx, rz, s);
@@ -205,26 +205,33 @@ export async function createStage(scene, quality) {
     sq.meshes(mats, local, { cast: false });
   };
 
-  let key = '';
+  let key = '', fresh = true, was = 0;
   return {
     root, mats, T, shared, flames, hero, fires, hearth, moon, hemi,
     get braziers() { return braziers; },
     get key() { return key; },
     update(g, t, dim, heroPos, menu) {
       const k = JSON.stringify([g.arena.pillars, g.arena.braziers]);
-      if (k !== key) { key = k; flames.length = Math.min(flames.length, this.baseFlames ??= flames.length); layout(g.arena); }
-      const L = 1 - dim * 0.8;
+      if (k !== key) { key = k; flames.length = Math.min(flames.length, this.baseFlames ??= flames.length); layout(g.arena); fires.forEach((l) => { l.userData.f = null; }); fresh = true; }
+      const L = 1 - dim * 0.8, step = Math.min(0.1, Math.max(0, t - was)) * 2.4; was = t;
+      // 四盞火光輪流服務離主角最近的火盆：先暗下去再換位置，看不出跳動
+      const nearest = braziers.length > fires.length ? [...braziers].sort((a, b2) => Math.hypot(a.x - heroPos.x, a.z - heroPos.z) - Math.hypot(b2.x - heroPos.x, b2.z - heroPos.z)).slice(0, fires.length) : braziers;
+      const free = nearest.filter((f) => !fires.some((l) => l.userData.f === f));
       for (let i = 0; i < fires.length; i++) {
-        const f = braziers[i], l = fires[i];
+        const l = fires[i], u = l.userData, keep = nearest.includes(u.f);
+        u.k = Math.max(0, Math.min(1, (u.k || 0) + (keep ? step : -1.5 * step)));
+        if (!keep && (u.k <= 0 || !u.f)) { u.f = free.shift(); if (fresh) u.k = 1; }
+        const f = u.f;
         if (!f) { l.intensity = 0; continue; }
         const w = 0.82 + 0.12 * Math.sin(t * 9.1 + f.s * 5) + 0.09 * Math.sin(t * 23.7 + f.s * 11) + 0.06 * Math.sin(t * 3.3 + f.s);
         l.position.set(f.x + Math.sin(t * 7 + f.s) * 0.06, 2.15 + Math.sin(t * 11 + f.s) * 0.07, f.z + 0.1);
-        l.intensity = 62 * w * L;
+        l.intensity = 62 * w * L * u.k;
       }
+      fresh = false;
       coal.emissiveIntensity = (2 + Math.sin(t * 5) * 0.5) * L;
-      hearth.intensity = (menu ? 1300 : 760) * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
-      moon.intensity = 1.45 * L; back.intensity = 1.2 * (1 - dim * 0.5); hemi.intensity = 0.95 * (1 - dim * 0.6);
-      if (menu) { hero.position.set(heroPos.x - 1.5, 2.5, heroPos.z + 1.9); hero.intensity = 30; } else { hero.position.set(heroPos.x + 0.2, 3.3, heroPos.z - 1.1); hero.intensity = 26 + dim * 14; }
+      hearth.intensity = (menu ? 1300 : 760) * (hearth.castShadow ? 1 : 0.5) * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
+      moon.intensity = (menu ? 0.8 : 1.45) * L; back.intensity = 1.2 * (1 - dim * 0.5); hemi.intensity = 0.95 * (1 - dim * 0.6);
+      if (menu) { hero.position.set(heroPos.x + 1.1, 2.7, heroPos.z - 1.5); hero.intensity = 20; } else { hero.position.set(heroPos.x + 0.2, 3.3, heroPos.z - 1.1); hero.intensity = 34 + dim * 8; }
     },
   };
 }

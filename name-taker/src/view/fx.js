@@ -12,7 +12,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
-const FIRE = [2.3, 0.68, 0.13], BOLT = [0.32, 0.85, 1.55], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.7, 0.3, 0.09], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
+const FIRE = [2.3, 0.68, 0.13], BOLT = [0.32, 0.85, 1.55], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
 const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD };
 
 export function createFx(scene, stage, quality, heroObj) {
@@ -112,7 +112,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       case 'bolt': {
         const w = e.source === 'player' ? 0.17 : 0.12;
         bolts.push({ pts: e.pts.map((v) => ({ ...v })), t: 0, dur: e.source === 'rain' ? 0.32 : 0.27, w, s: R() * 99, sky: e.source === 'rain' }); cap(bolts, 26);
-        for (let i = 1; i < e.pts.length; i++) { const v = e.pts[i]; flare(v.x, v.y, v.z, BOLT, 0.85); sparks(v.x, v.y, v.z, BOLT, 9, 5.5, 0.075, 0.3, 13); decal(G.GLOW, v.x, v.z, { sx: 1.7, c: BOLT, dur: 0.3, a: 0.7 }); decal(G.CRACK, v.x, v.z, { sx: 0.75, c: BOLT, dur: 0.9, p: 7, a: 0.75, ember: 1 }); }
+        for (let i = 1; i < e.pts.length; i++) { const v = e.pts[i]; flare(v.x, v.y, v.z, BOLT, 0.7, 0.09); sparks(v.x, v.y, v.z, BOLT, 12, 9, 0.07, 0.16, 9); decal(G.GLOW, v.x, v.z, { sx: 1.5, c: BOLT, dur: 0.16, a: 0.7 }); for (let j = 0; j < 5; j++) { const a = R() * TAU, l = rr(0.45, 1.05), y2 = v.y + rr(-0.5, 0.7); fly.push({ set: 'streak', x: v.x, y: Math.max(0.08, y2), z: v.z, x2: v.x + Math.cos(a) * l, z2: v.z + Math.sin(a) * l, c: BOLT, s: 0.05, t: 0, dur: rr(0.09, 0.15) }); } }
         const m = e.pts[e.pts.length >> 1]; light(m.x, 1.7, m.z, BOLT, e.source === 'player' ? 46 : 30, 0.24, 11);
         if (e.source === 'rain') { const l = e.pts[e.pts.length - 1]; decal(G.RING, l.x, l.z, { sx: 1.5, dur: 0.28, c: BOLT, p: 0.3, grow: 1 }); }
         break;
@@ -161,7 +161,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       }
       case 'hit': {
         const c = HUE[e.source] || STEEL, y = e.kind === 'crawler' ? 0.45 : e.kind === 'bellking' ? 2.4 : 1.05, soft = e.source === 'rain' || e.source === 'wall' || e.source === 'burn' || e.source === 'web';
-        if (opt.numbers && nums.length < 60) nums.push({ x: x + rr(-0.35, 0.35), y: y + 0.7, z, n: e.dmg, t: 0, c, s: (e.crit ? 0.78 : soft ? 0.4 : 0.56) * (e.dmg > 60 ? 1.25 : 1), dur: soft ? 0.5 : 0.75, v: rr(1.4, 2.2) });
+        if (opt.numbers && nums.length < 60) nums.push({ x: x + rr(-0.35, 0.35), y: y + 0.7, z, n: e.dmg, t: 0, c, s: (e.crit ? 0.78 : soft ? 0.4 : e.source === 'toll' ? 0.42 : 0.56) * (e.dmg > 60 ? 1.25 : 1), dur: soft ? 0.5 : 0.75, v: rr(1.4, 2.2) });
         if (soft) { sparks(x, y, z, c, 3, 3, 0.07, 0.3); break; }
         flare(x, y, z, c, e.crit ? 1.7 : 1.15, 0.12); sparks(x, y, z, c, 7, 7, 0.1, 0.3);
         if (e.kind === 'bellking') sparks(x, y, z, GOLD, 10, 7, 0.09, 0.5);
@@ -199,7 +199,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       case 'clear': wave(x, z, 1, 14, 0.9, [0.5, 0.62, 0.8], 0.5, 0.5); break;
       case 'drop': { const c = RELIC_COLOR[e.relic] || GOLD; decal(G.RING, x, z, { sx: 2.4, c, dur: 0.6, p: 0.25, grow: 1 }); sparks(x, 0.5, z, c, 20, 5, 0.1, 0.8, 6); light(x, 1.5, z, c, 26, 0.8, 9); break; }
       case 'relic': case 'combo': { const c = e.type === 'relic' ? RELIC_COLOR[e.id] || GOLD : GOLD; decal(G.RUNE, x, z, { sx: 2.2, c, dur: 1, y: 0.05 }); decal(G.RING, x, z, { sx: 3, c, dur: 0.5, p: 0.2, grow: 1 }); sparks(x, 0.6, z, c, 26, 5, 0.1, 0.9, -2); light(x, 2, z, c, 34, 0.7, 10); card(C.PILLAR, x, 0, z, { w: 1.4, h: 4.6, c, dur: 0.7, a: 0.7, hot: 0.4 }); break; }
-      case 'boss': decal(G.CRACK, x, z, { sx: 6, c: FOE, dur: 6, p: 15, ember: 1 }); dust(x, z, 1.6, 30, 6, [0.2, 0.18, 0.17], 0.6, 2.2); debris('stone', x, 0.2, z, 16, 7, 0.3); light(x, 3, z, FOE, 80, 1.6, 18); wave(x, z, 1, 11, 0.7, FOE, 1.2, 0.8); break;
+      case 'boss': decal(G.CRACK, x, z, { sx: 4.5, c: [0.3, 0.04, 0.02], dur: 3, p: 15, ember: 1 }); dust(x, z, 1.6, 30, 6, [0.2, 0.18, 0.17], 0.6, 2.2); debris('stone', x, 0.2, z, 16, 7, 0.3); light(x, 3, z, FOE, 80, 1.6, 18); wave(x, z, 1, 7, 0.5, [0.45, 0.42, 0.4], 0.8, 0.5); break;
       case 'bossPhase': wave(x, z, 1, 13, 0.7, RED, 1.5); light(x, 3, z, RED, 90, 0.9, 18); sparks(x, 2.5, z, GOLD, 40, 9, 0.12, 0.9); debris('bronze', x, 3, z, 10, 6, 0.24); break;
       case 'domeBreak': dome.userData.break = 0; flare(x, 3, z, GOLD, 7, 0.25); debris('bronze', x, 2.6, z, 26, 9, 0.5, 0.9, 2.6); sparks(x, 2.6, z, GOLD, 60, 12, 0.14, 0.9); wave(x, z, 2, 9, 0.5, GOLD, 2); light(x, 3, z, GOLD, 130, 0.6, 18); break;
       case 'domeBurst': for (let i = 0; i < 3; i++) wave(x, z, 2, 22, 0.8, RED, 3 - i * 0.7, 1, i * 0.09); decal(G.RING, x, z, { sx: 20, c: RED.map((v) => v * 1.4), dur: 0.8, p: 0.2, grow: 1 }); light(x, 4, z, RED, 180, 0.9, 26); sparks(x, 2, z, RED, 70, 16, 0.14, 1); break;
@@ -235,10 +235,10 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, 4.5, 1.4, 0.25, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
-    gnd.put(G.GLOW, px, pz, 0, 1.5, 1.5, 0, 0, 0.42, 0.5, 0.62, opt.menu ? 0.25 : 0.5);
+    gnd.put(G.GLOW, px, pz, 0, 2.1, 2.1, 0, 0, 0.40, 0.52, 0.70, opt.menu ? 0.12 : 0.62);
 
     // 血跡
-    for (const b of gore) { b.t += dt; const a = 0.85 * (1 - sm(9, 13, b.t)); if (a > 0) gnd.put(G.BLOOD, b.x, b.z, b.rot, b.s * sm(0, 0.25, b.t + 0.08), b.s * sm(0, 0.25, b.t + 0.08), 0, 0, 0.055, 0.004, 0.006, a, 0.02, 0, b.seed); }
+    for (const b of gore) { b.t += dt; const a = 0.85 * (1 - sm(9, 13, b.t)); if (a > 0) gnd.put(G.BLOOD, b.x, b.z, b.rot, b.s * sm(0, 0.25, b.t + 0.08), b.s * sm(0, 0.25, b.t + 0.08), 0, 0, 0.038, 0.003, 0.004, a, 0.02, 0, b.seed); }
 
     // 預警
     for (const w of g.warns) {
@@ -257,7 +257,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       const s = rainT.get(r.id) || 0; const n = s + dt * (r.small ? 7 : q === 'low' ? 8 : 20) * (r.t < r.dur - 0.35 ? 1 : 0);
       for (let i = Math.floor(s); i < Math.floor(n); i++) { const a = R() * TAU, d = Math.sqrt(R()) * r.r * 0.92, x = (r.follow ? px : r.x) + Math.cos(a) * d, z = (r.follow ? pz : r.z) + Math.sin(a) * d; meteors.push({ x, z, x0: x + rr(1.6, 2.6), z0: z - rr(1.5, 2.5), h: 8.5, t: 0, dur: rr(0.3, 0.4), s: rr(0.24, 0.4) * (r.small ? 0.75 : 1), r: 0.8 }); }
       rainT.set(r.id, n); cap(meteors, 34);
-      if (dt > 0 && R() < dt * 6) light((r.follow ? px : r.x) + rr(-1, 1), 1.6, (r.follow ? pz : r.z) + rr(-1, 1), FIRE, r.small ? 14 : 34, 0.35, 10);
+      if (dt > 0 && R() < dt * 6) light((r.follow ? px : r.x) + rr(-1, 1), 1.6, (r.follow ? pz : r.z) + rr(-1, 1), FIRE, r.small ? 9 : 17, 0.35, 10);
     }
     if (rainT.size > 12) for (const k of rainT.keys()) if (!g.rains.some((r) => r.id === k)) rainT.delete(k);
     for (let i = meteors.length - 1; i >= 0; i--) {
@@ -265,7 +265,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (k >= 1) {
         meteors.splice(i, 1);
         if (m.big) { explode(m.x, m.z, m.r * 1.15, FIRE, 1.8); debris('stone', m.x, 0.1, m.z, 12, 7, 0.28); for (let j = 0; j < 9; j++) { const a = j * 0.7; card(C.FLAME, m.x + Math.cos(a) * m.r * 0.5, 0, m.z + Math.sin(a) * m.r * 0.45, { w: 2, h: rr(2.2, 3.6), c: FIRE, dur: rr(0.5, 0.9), grow: 0.4 }); } decal(G.SCORCH, m.x, m.z, { sx: m.r * 1.3, c: FIRE, p: 1.8, dur: 5 }); light(m.x, 2, m.z, FIRE, 130, 0.7, 16); } else {
-          decal(G.GLOW, m.x, m.z, { sx: 1.5, c: FIRE, dur: 0.35, a: 0.9 }); decal(G.SCORCH, m.x, m.z, { sx: rr(0.55, 0.85), c: FIRE, p: 1.5, dur: 1.8 }); card(C.FLAME, m.x, 0, m.z, { w: 1.1, h: rr(1.2, 1.8), c: FIRE, dur: rr(0.3, 0.5), grow: 0.5 }); sparks(m.x, 0.2, m.z, FIRE, 6, 5.5, 0.09, 0.45);
+          decal(G.GLOW, m.x, m.z, { sx: 1.5, c: FIRE, dur: 0.35, a: 0.9 }); decal(G.SCORCH, m.x, m.z, { sx: rr(0.5, 0.75), c: FIRE, p: 0.8, dur: 1.4 }); card(C.FLAME, m.x, 0, m.z, { w: 1.1, h: rr(1.2, 1.8), c: FIRE, dur: rr(0.3, 0.5), grow: 0.5 }); sparks(m.x, 0.2, m.z, FIRE, 6, 5.5, 0.09, 0.45);
         }
         continue;
       }
@@ -350,7 +350,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
 
     // 鐘罩
     const boss = g.boss; dome.visible = false;
-    if (boss && boss.dome > 0) { const c = clamp(boss.actT / (boss.actDur || 1)); dome.visible = true; dome.position.set(ix(boss), -0.05, iz(boss)); dome.scale.set(5.9, 6.3, 5.9); const u = dome.material.uniforms; u.k.value = boss.dome; u.charge.value = c; u.crack.value = dome.userData.crack || 0; gnd.put(G.RUNE, dome.position.x, dome.position.z, 0, 3.9, 3.9, 0, 0, FOE[0], FOE[1], FOE[2], 0.6, 0.04, 0, 3); gnd.put(G.GLOW, dome.position.x, dome.position.z, 0, 3 + c * 5, 3 + c * 5, 0, 0, FOE[0], FOE[1], FOE[2], 0.25 + c * 0.6); }
+    if (boss && boss.dome > 0) { const c = clamp(boss.actT / (boss.actDur || 1)); dome.visible = true; dome.position.set(ix(boss), -0.05, iz(boss)); dome.scale.set(5.9, 6.3, 5.9); const u = dome.material.uniforms; u.k.value = boss.dome; u.charge.value = c; u.crack.value = c * 0.55; gnd.put(G.RUNE, dome.position.x, dome.position.z, 0, 3.9, 3.9, 0, 0, FOE[0], FOE[1], FOE[2], 0.6, 0.04, 0, 3); gnd.put(G.GLOW, dome.position.x, dome.position.z, 0, 3 + c * 5, 3 + c * 5, 0, 0, FOE[0], FOE[1], FOE[2], 0.25 + c * 0.6); }
     if (dome.userData.break !== undefined) { const b = (dome.userData.break += dt); if (b < 0.16) { dome.visible = true; dome.material.uniforms.k.value = 1; dome.material.uniforms.crack.value = 0.6 + b * 6; dome.scale.setScalar(6 * (1 + b * 0.9)); } else dome.userData.break = undefined; }
 
     // 撕名
@@ -388,7 +388,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       const u = 1 - Math.pow(1 - k, 2.4), s = d.sx * (d.grow ? 0.15 + 0.85 * u : 1), sz = (d.sz ?? d.sx) * (d.grow ? 0.15 + 0.85 * u : 1);
       const slow = d.kind === G.CRACK || d.kind === G.SCORCH || d.kind === G.BLOOD || d.kind === G.CUT, a = d.a * (slow ? 1 - sm(0.55, 1, k) : 1 - k * k);
       const pt = d.kind === G.CRACK ? clamp(d.t / 0.14) * 1.02 + 0.001 : d.lin ? 0.15 + k * 1.3 : d.fillT ? k : k;
-      gnd.put(d.kind, d.x, d.z, d.rot, s, sz, pt, d.kind === G.SCORCH ? d.p * Math.exp(-d.t * 1.6) : d.p, d.c[0], d.c[1], d.c[2], a, d.y, d.tilt, d.seed, d.ember ? Math.exp(-d.t * 1.9) * 1.6 : d.k);
+      gnd.put(d.kind, d.x, d.z, d.rot, s, sz, pt, d.kind === G.SCORCH ? d.p * Math.exp(-d.t * 1.6) : d.p, d.c[0], d.c[1], d.c[2], a, d.y, d.tilt, d.seed, d.ember ? Math.exp(-d.t * 3.2) * 1.5 : d.k);
     }
     for (let i = cardsL.length - 1; i >= 0; i--) { const c = cardsL[i]; c.t += dt; if (c.t < 0) continue; const k = c.t / c.dur; if (k >= 1) { cardsL.splice(i, 1); continue; } const s = 1 + c.grow * k; cards.put(c.kind, c.x, c.y, c.z, c.w * s, c.h * s * (c.kind === C.FLAME ? 0.4 + 0.6 * Math.sin(Math.min(1, k * 1.7 + 0.2) * 1.571) : 1), c.c[0], c.c[1], c.c[2], c.a * (1 - k * k), c.hot, c.seed); }
     for (let i = fly.length - 1; i >= 0; i--) {

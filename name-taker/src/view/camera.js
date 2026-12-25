@@ -28,8 +28,8 @@ export function createCamera() {
         if (g.phase === 'dead') { h = 9; spd = 1.5; }
         // 直向：至少看得到左右各 5.6 公尺；窄高時主角略往上放，避開拇指
         h = Math.max(h, (g.phase === 'taking' ? 6.5 : 11.2) / a);
-        const hw = Math.max(4, 19 - h * a * 0.5);
-        x = clamp(x, -hw, hw); z = clamp(z, -7.5, 6.5);
+        const hw = Math.max(4.5, 19.5 - h * a * 0.5);
+        x = clamp(x, -hw, hw); z = clamp(z, -5, 5.6);
         if (a < 0.8) z += h * 0.09;
       }
       const s = f.first ? 1 : 1 - Math.exp(-dt * spd), s2 = f.first ? 1 : 1 - Math.exp(-dt * 3);

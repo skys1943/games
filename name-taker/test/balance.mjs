@@ -1,11 +1,12 @@
-// 平衡表：node test/balance.mjs [每種場數=100]
+// 平衡表：node test/balance.mjs [每種場數=100] [起始種子=1]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { run, SOLO, STYLES } from './bot.mjs'
 if (!isMainThread) {
   for (const j of workerData) parentPort.postMessage(run(...j)); process.exitCode = 0
 } else {
   const N = +process.argv[2] || 100, t0 = Date.now(), jobs = []
-  for (let s = 1; s <= N; s++) { for (const k of STYLES) jobs.push([k, s]); jobs.push(['mix', s]); for (const k of SOLO) jobs.push([k, s, { stopAtBoss: true }]) }
+  const S0 = +process.argv[3] || 1
+  for (let s = S0; s < S0 + N; s++) { for (const k of STYLES) jobs.push([k, s]); jobs.push(['mix', s]); for (const k of SOLO) jobs.push([k, s, { stopAtBoss: true }]) }
   const W = 3, parts = Array.from({ length: W }, (_, i) => jobs.filter((_, j) => j % W === i)), R = []
   await Promise.all(parts.map((p) => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: p }); w.on('message', (m) => R.push(m)); w.on('error', no); w.on('exit', ok) })))
   const by = (k) => R.filter((r) => r.kind === k), pct = (n, d) => (100 * n) / (d || 1), f = (x, d = 0) => (x == null || Number.isNaN(x) ? '–' : x.toFixed(d))

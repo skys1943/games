@@ -3,7 +3,7 @@ export const STEP = 1 / 60
 
 export const SKILLS = {
   bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '瞬發的雷，跳三個敵人。盾牌正面擋得住。', charges: 3, cd: 2, gap: 0.28, range: 12, dmg: 32, jumps: 3, jumpR: 4.5, act: 0.22 },
-  dash: { id: 'dash', name: '斬行', key: '右鍵', desc: '朝準心衝過去，穿過敵人、破盾，殺人退冷卻。', cd: 3, len: 6.5, dmg: 30, act: 0.2, refund: 0.5, refundMax: 1, w: 1.15 },
+  dash: { id: 'dash', name: '斬行', key: '右鍵', desc: '朝準心衝過去，穿過敵人、破盾，殺人退冷卻。', cd: 3, len: 6.5, dmg: 30, act: 0.2, refund: 0.5, refundMax: 1, w: 1.15, backDmg: 22 },
   rain: { id: 'rain', name: '火雨', key: 'Q', desc: '指定地點落火四秒，盾牌擋不住。', cd: 5.8, r: 3, dur: 4, delay: 0.5, dmg: 7, tick: 0.4, range: 12, act: 0.32 },
   raise: { id: 'raise', name: '起屍', key: 'E', desc: '地裡爬出亡僕替你挨打，旁邊屍體越多爬出越多。', cd: 8, life: 10, taunt: 6, range: 10, act: 0.36, n: 2, max: 4, hp: 32, dmg: 8 },
   name: { id: 'name', name: '奪來的名', key: 'R', desc: '王的招。撕下他的名字才有。', cd: 16, act: 0.7 },
@@ -56,15 +56,15 @@ export const WAVES = [
     { at: { crawler: 14 }, next: 4, wait: 5.0 },
     { at: { crawler: 12, ghoul: 3 }, next: 6, wait: 5.8 },
     { at: { crawler: 18 }, next: 6, wait: 5.8 },
-    { at: { crawler: 12, ghoul: 6 }, next: 5, wait: 6.5 },
+    { at: { crawler: 9, ghoul: 6 }, next: 6, wait: 6.5 },
     { at: { crawler: 18, ghoul: 3 }, next: 7, wait: 6.5 },
-    { at: { crawler: 14, ghoul: 5 }, elite: 'ghoul', next: 0, wait: 99 },
+    { at: { crawler: 12, ghoul: 5 }, elite: 'ghoul', next: 0, wait: 99 },
   ] },
   { name: '盾列', elite: '不退的 赫敦', every: 6, more: { shield: 1, crawler: 8, ghoul: 3 }, batches: [
     { at: { shield: 3, crawler: 12 }, next: 5, wait: 6.5 },
     { at: { shield: 5, ghoul: 8 }, next: 5, wait: 7.2 },
     { at: { crawler: 15, shield: 4, ghoul: 2 }, next: 6, wait: 7.2 },
-    { at: { shield: 5, ghoul: 8, crawler: 8 }, next: 6, wait: 7.9 },
+    { at: { shield: 5, ghoul: 7, crawler: 5 }, next: 6, wait: 7.9 },
     { at: { shield: 5, ghoul: 6, crawler: 12 }, elite: 'shield', next: 0, wait: 99 },
   ] },
   { name: '送葬', elite: '念名人 奧榭', every: 6, more: { caster: 2, crawler: 8, ghoul: 2 }, batches: [
@@ -72,7 +72,7 @@ export const WAVES = [
     { at: { shield: 4, caster: 4, ghoul: 7 }, next: 5, wait: 7.2 },
     { at: { crawler: 20, ghoul: 5, caster: 5 }, next: 7, wait: 6.8 },
     { at: { shield: 5, caster: 5, ghoul: 7 }, next: 6, wait: 7.9 },
-    { at: { shield: 4, caster: 4, crawler: 16 }, elite: 'caster', next: 0, wait: 99 },
+    { at: { shield: 4, caster: 5, crawler: 9 }, elite: 'caster', next: 0, wait: 99 },
   ] },
 ]
 export const SHIELD_BACK = 2.6 // 盾被撞開後，幾秒重新舉起

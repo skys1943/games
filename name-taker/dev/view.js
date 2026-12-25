@@ -35,7 +35,7 @@ const S = {
   sweep: () => { const g = boss(); return { g, cmd: (i) => { if (i === 1) move(g, 'sweep'); } }; },
   rings: () => { const g = boss(); return { g, cmd: (i) => { if (i === 1) move(g, 'rings'); } }; },
   bells: () => { const g = boss(); return { g, cmd: (i) => { if (i === 1) move(g, 'bells'); } }; },
-  dome: () => { const g = boss(); return { g, cmd: (i) => { if (i === 1) move(g, 'dome'); return { dash: i === 150, tx: g.boss.x, tz: g.boss.z }; } }; },
+  dome: () => { const g = boss(); return { g, cmd: (i) => { if (i === 1) move(g, 'dome'); if (i === 148) { g.player.z = g.boss.z + 4.2; } return { dash: i === 150, tx: g.boss.x, tz: g.boss.z }; } }; },
   take: () => { const g = boss(); g.boss.hp = 1; return { g, cmd: (i) => { if (g.phase === 'take' && g.phaseT < 0.3) Object.assign(g.player, { x: g.boss.x - 0.3, z: g.boss.z + 3, px: g.boss.x - 0.3, pz: g.boss.z + 3 }); return { bolt: i % 20 === 1 && g.phase === 'boss', tx: g.boss?.x, tz: g.boss?.z, use: g.phase === 'take' && i % 10 === 0 }; } }; },
   drops: () => { const g = base(); ['fork', 'cloak', 'boots', 'rod', 'hilt', 'mask'].forEach((r, i) => g.drops.push({ id: uid++, relic: r, x: (i - 2.5) * 2.5, z: -2 + (i % 2) * 0.8, t: 0, near: i === 2 ? 0.6 : 0 })); return { g, freeze: true, tickDrops: true }; },
   curse: () => { const g = base(); foe(g, 'caster', -4, -5, { cool: 0, side: 1 }); foe(g, 'caster', 4, -5, { cool: 0.4 }); foe(g, 'ghoul', 2.6, -1.6, { cool: 0 }); foe(g, 'shield', -1.4, -1, { cool: 0 }); foe(g, 'ghoul', -5, 2, { elite: true, scale: 1.45, name: '啃名者', cool: 1 }); g.player.inv = 99; return { g }; },
@@ -60,3 +60,4 @@ view.ready.then(() => {
 }, (e) => { window.__err = String(e && e.stack || e); });
 // 真的打起來的樣子：四件裝備混戰
 S.fight = () => { const g = createGame({ seed: 7, relics: ['boots', 'fork', 'rod', 'mask'], names: ['toll'], at: 2 }); g.player.hp = g.player.hpMax = 1e6; return { g, cmd: (i) => { let b = null, d = 99; for (const e of g.enemies) { const q = Math.hypot(e.x - g.player.x, e.z - g.player.z); if (q < d) { d = q; b = e; } } const p = g.player, a = i / 50; return { mx: Math.cos(a) * 0.8 - p.x * 0.08, mz: Math.sin(a) * 0.8 - p.z * 0.08, tx: b ? b.x : 0, tz: b ? b.z : -3, bolt: i % 8 === 0, dash: i % 97 === 0, rain: i % 130 === 60, raise: i % 200 === 30 }; } }; };
+for (const [k, x, z] of [['cornerA', 14, 10], ['cornerB', -14, -10], ['cornerC', -14, 9.5]]) S[k] = () => { const g = base(); Object.assign(g.player, { x, z, px: x, pz: z }); crowd(g); return { g, cmd: () => ({ tx: x, tz: z }) }; };

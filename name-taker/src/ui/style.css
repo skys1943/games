@@ -40,6 +40,7 @@ body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="
 #hud.low:not([data-phase="take"]):not([data-phase="taking"]) #veil { opacity: 1; background: radial-gradient(ellipse 75% 75% at 50% 50%, transparent 55%, rgba(110,14,10,.62) 100%); animation: pulse 1s infinite alternate ease-in-out; }
 @keyframes pulse { to { opacity: .55; } }
 
+#skills { transition: opacity .3s; } #hud[data-phase="taking"] #skills { opacity: .25; }
 #life { position: absolute; left: var(--l); bottom: var(--b); width: 286px; height: 26px; display: flex; align-items: center; gap: 10px; }
 #life > i { flex: 1; height: 100%; position: relative; background: var(--copper); clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%); }
 #life > i::before { content: ""; position: absolute; inset: 1.5px 3px 1.5px 1.5px; background: var(--iron); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }

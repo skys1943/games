@@ -29,10 +29,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
   renderer.setClearColor(0x04060a, 1);
   const scene = new THREE.Scene();
   scene.environment = environment(renderer);
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 1.25; // 給人物；場景材質另設較低的反射量，人物才會比地面亮
   const camera = createCamera(), post = new Post(renderer);
   const actors = createActors(scene, { quality });
-  let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, menuWas = null, t = 0;
+  let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0;
   const hero = { x: 0, z: 0 };
 
   const apply = () => {
@@ -53,7 +53,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
     actors.setQuality?.(v);
     apply();
   };
-  const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; fx = createFx(scene, s, quality, actors.hero); setQuality(q); }), actors.ready]);
+  const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; for (const k in s.mats) if (k !== 'coal') { s.mats[k].envMap = scene.environment; s.mats[k].envMapIntensity = k === 'bronze' || k === 'iron' ? 0.6 : 0.42; } fx = createFx(scene, s, quality, actors.hero); setQuality(q); }), actors.ready]).then(() => {
+    // 先把所有材質（含還沒出現的特效）編好，第一次放招才不會卡一下
+    if (post.rts) renderer.setRenderTarget(post.rts.main);
+    renderer.compile(scene, camera.cam);
+    renderer.setRenderTarget(null);
+  });
 
   const v = new THREE.Vector3(), ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), nd = new THREE.Vector2();
   return {
@@ -62,7 +67,9 @@ export function createView(canvas, { quality = 'high' } = {}) {
     setQuality,
     render(g, events = [], dt = 1 / 60, { alpha = 1, menu = false, shake = 1, flash: flashOn = true, numbers = true, skip = false /* 只推進動畫不繪製，預覽頁用 */ } = {}) {
       if (!stage) return;
+      const same = g === lastG, gt = same ? g.t - lastT : 0; lastT = g.t;
       dt = Math.min(dt, 0.1); t += dt;
+      const fdt = Math.max(dt, Math.min(gt, 0.4)); // 掉幀時特效跟著規則時間走，不拖慢
       if (g !== lastG) { fx.clear(); quiet = hurt = flash = ca = 0; }
       if (g !== lastG || menu !== menuWas) { camera.snap(); menuWas = menu; lastG = g; }
       const p = g.player;
@@ -87,7 +94,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       stage.update(g, t, quiet * 0.85, hero, menu);
       camera.update(g, dt, alpha, { menu, shake });
       actors.update(g, dt, alpha, { menu });
-      fx.update(g, dt, alpha, camera.cam, opt);
+      fx.update(g, fdt, alpha, camera.cam, opt);
       const u = post.fx;
       u.hurt.value = Math.max(hurt, lowHp); u.flash.value = flashOn ? flash : flash * 0.12; u.quiet.value = quiet; u.ca.value = flashOn ? ca : 0; u.left.value = menu && camera.cam.aspect > 0.8 ? 1 : 0;
       if (!skip) post.render(scene, camera.cam, dt);

@@ -14,7 +14,7 @@ import { CLIPS, basePose, sample } from './actor-moves.js'
 const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, shield: shieldB, caster: casterB, bellking: bellB }
 // D 一個循環走多遠、st 腳著地比例、lift 抬腳、lean 前傾、bob 起伏、arm 擺手、size 模型縮放、rim 邊光、glow 發光
 const K = {
-  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0x8d97a8, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
+  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0x5a6472, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
   thrall: { D: 1.7, st: 0.55, lift: 0.14, lean: 0.12, bob: 0.03, arm: 0.12, ref: 3, size: 1, rim: 0x1f6b45, glow: 0x5dffa0, glowK: 3, warm: 4 },
   crawler: { D: 1.5, st: 0.5, lift: 0.14, ref: 4, size: 1, rim: 0x24353a, glow: 0x9dffb0, glowK: 2.4, warm: 14 },
   ghoul: { D: 2.5, st: 0.4, lift: 0.22, lean: 0.12, bob: 0.07, arm: 0.26, ref: 5, size: 1, rim: 0x2b383c, glow: 0xffb040, glowK: 2.6, warm: 5 },
@@ -45,6 +45,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   }
   function put(A) { A.root.visible = false; if (!A.root.parent) root.add(A.root); (pool[A.kind] ||= []).push(A) }
   function take(kind, id, e) {
+    const old = live.get(id); if (old) put(old)
     const A = pool[kind].pop() || make(kind); if (A.kind !== 'hero' && !A.root.parent) root.add(A.root)
     A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true
     A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = 0; live.set(id, A); return A
@@ -109,6 +110,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (v > 0.3) { const s = Math.sin(e.a), c = Math.cos(e.a), lz = (vx * s + vz * c) / v, lx = (vx * c - vz * s) / v; A.dx += (lx - A.dx) * k; A.dz += (lz - A.dz) * k; const n = Math.hypot(A.dx, A.dz) || 1; A.dx /= n; A.dz /= n }
   }
   function bell(A, e, sd) {
+    A.out[F.b] -= 0.42 // 鐘往後仰，斜俯視才看得到鐘口的光
     if (e.act === 'attack' && e.move === 'rings') { const T = Math.max(0.2, (e.actDur - 0.25) / 2); A.out[F.b] += Math.cos((e.actT / T) * TAU * 0.5 * 2) * -0.42; A.out[F.b + 1] += Math.sin((e.actT / T) * TAU) * 0.12 }
     if (e.act === 'windup' && e.move === 'dome') { const k = e.actT / e.actDur, s = k * k * 0.05; A.out[F.b] += Math.sin(time * 47) * s; A.out[F.b + 1] += Math.sin(time * 53) * s; A.out[F.c + 2] += Math.sin(time * 41) * s * 0.5 }
     if (sd > 0) { const a = A.out[F.b] + A.out[F.hd] * 0.5 + A.out[F.c] * 0.5; A.clapV += ((-a * 0.9 - A.clapX) * 90 - A.clapV * 3.2) * sd; A.clapX = clamp(A.clapX + A.clapV * sd, -0.55, 0.55); A.clapZ = -A.out[F.b + 1] * 0.8 }
@@ -118,7 +120,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     applyPose(A, A.out); cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
   }
-  function flash(A, e, dt) { const f = clamp((e.flash || 0) * 7, 0, 1); A.u.uFlash.value = f * 0.75; const b = e.burn > 0 ? 1 : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
+  function flash(A, e, dt) { const f = clamp((e.flash || 0) * 7, 0, 1); A.u.uFlash.value = f * 0.5; const b = e.burn > 0 ? 1 : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
 
   function foe(e, kind, sd, dt, alpha) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)
@@ -148,7 +150,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
       speed(H, p, sd); const e = menu ? { act: 'menu', actT: 0, actDur: 1, x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a } : p; if (menu) H.sp = 0
       pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
-      H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.6 - p.actT * 5) : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
+      H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
       finish(H, lerp(p.px ?? p.x, p.x, alpha), 0, lerp(p.pz ?? p.z, p.z, alpha), H.yaw, p, dt, sd)
       let B = null
       for (const x of g.enemies) { const A = foe(x, x.kind, sd, dt, alpha); if (x.kind === 'bellking') B = A }

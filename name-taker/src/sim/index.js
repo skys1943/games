@@ -97,7 +97,7 @@ function director(g) {
     } else if (!n) { g.phase = 'relic'; g.phaseT = 0; emit(g, 'clear', p.x, p.z, { n: g.wave }) }
   } else if (g.phase === 'relic') {
     if (g.drops.length) g.phaseT = 0
-    else if (g.phaseT > 1) { if (g.wave < g.waveMax) startWave(g, g.wave + 1); else startBoss(g) }
+    else if (g.phaseT > 0.7) { if (g.wave < g.waveMax) startWave(g, g.wave + 1); else startBoss(g) }
   } else if (g.phase === 'bossIntro') { if (g.phaseT >= g.phaseDur) { g.phase = 'boss'; g.phaseT = 0 } }
   else if (g.phase === 'boss') {
     if (g.boss.fall) {

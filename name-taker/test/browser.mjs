@@ -65,11 +65,16 @@ const small = (page, sel, min) => page.evaluate(([s, m]) => [...document.querySe
 
 async function play(mode, page, context, errors) {
   const touch = mode !== 'pc';
+  /** 大字停在最清楚的那一刻，軟體繪圖再慢也拍得到。 */
+  const holdShout = () => page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    for (const a of document.querySelector('#shout').getAnimations()) { a.pause(); a.currentTime = 600; }
+  });
   const shot = async (n) => {
     // 只有截圖前才真的繪製，其餘時間只算鏡頭
     await page.evaluate(async () => {
       __nt.still = false;
-      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
       await new Promise((done) => setTimeout(done, 260)); // 畫面淡入
     });
     await page.screenshot({ path: join(shots, `${mode}-${n}.png`), timeout: SLOW });
@@ -229,8 +234,9 @@ async function play(mode, page, context, errors) {
   await step(200, {});
   await step(1, { rain: true, tx: 3, tz: 0 });
   await step(60, { bolt: true, tx: 4, tz: 0 });
-  await page.evaluate(() => { __nt.g.player.hpMax = 100; __nt.g.player.hp = 72; });
+  await page.evaluate(() => { const { g } = __nt; g.player.hpMax = 100; g.player.hp = 72; const near = g.enemies.filter((e) => e.act !== 'spawn').sort((a, b) => Math.hypot(a.x - g.player.x, a.z - g.player.z) - Math.hypot(b.x - g.player.x, b.z - g.player.z))[0]; Object.assign(near, { elite: true, name: '不退的 赫敦' }); });
   await frames(3);
+  check('菁英頭上有名字', (await page.textContent('#elite b')) === '不退的 赫敦' && await page.locator('#elite').isVisible());
   await shot('06-fight');
   await tidy('戰鬥中');
 
@@ -259,7 +265,7 @@ async function play(mode, page, context, errors) {
   }
   check(touch ? '站上去就撿起來' : 'F 撿起來', await page.evaluate(() => __nt.g.player.relics.length) === 2);
   check('湊成共鳴', await count('combo') === 1);
-  await page.waitForTimeout(500);
+  await holdShout();
   check('共鳴大字', (await page.textContent('#shout strong')) === '雷火牆', await page.textContent('#shout strong'));
   await tidy('共鳴大字');
   await shot('08-combo');
@@ -303,10 +309,10 @@ async function play(mode, page, context, errors) {
   /* ---------- 頭目、撕名、屍潮 ---------- */
   await page.evaluate(() => { __nt.start({ at: 'boss', seed: 3, relics: ['boots', 'fork', 'hilt'], names: [] }); __nt.g.player.hp = __nt.g.player.hpMax = 1e6; });
   await step(60, {});
-  await page.waitForTimeout(400);
+  await holdShout();
   await shot('11-boss-intro');
   await page.evaluate(() => { for (let i = 0; i < 80 && !seen.some((e) => e.type === 'bossMove'); i++) __nt.step(10, {}); __nt.step(20, {}); });
-  await page.waitForTimeout(1800); // 等開場大字收掉
+  await page.evaluate(() => { document.querySelector('#shout').className = ''; });
   await page.evaluate(() => { const n = seen.filter((e) => e.type === 'bossMove').length; for (let i = 0; i < 80 && seen.filter((e) => e.type === 'bossMove').length === n; i++) __nt.step(10, {}); __nt.step(15, {}); __nt.g.player.hpMax = 100; __nt.g.player.hp = 60; });
   await frames(3);
   check('頭目血條分三段、有招式名', await page.locator('#boss .bar i').count() === 3 && (await page.textContent('#boss p')).length > 0);
@@ -338,7 +344,7 @@ async function play(mode, page, context, errors) {
   await shot('14-taking');
   await page.evaluate(() => { for (let i = 0; i < 40 && __nt.g.phase === 'taking'; i++) __nt.step(10, {}); });
   check('到手當下就存檔', await page.evaluate(() => JSON.parse(localStorage['name-taker-v1']).names.includes('toll')));
-  await page.waitForTimeout(600);
+  await holdShout();
   check('大字「喪鐘」與第五招亮起', (await page.textContent('#shout strong')) === '喪鐘' && await page.locator('[data-act=name].lit').count() === 1);
   await tidy('喪鐘到手');
   await shot('15-taken');

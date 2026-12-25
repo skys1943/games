@@ -19,6 +19,7 @@ const LESSON = {
   toll: { mouse: ['R', '他的招現在是你的，敲下去'], touch: ['喪鐘', '他的招現在是你的，敲下去'], pad: ['B', '他的招現在是你的，敲下去'] },
 };
 const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+const BIG = new Set(['combo', 'boss', 'taken']);
 const LIVE = new Set(['wave', 'relic', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
 
 export function createHud(root, api) {
@@ -63,10 +64,16 @@ export function createHud(root, api) {
   const tags = new Map();
   let shoutQueue = [];
   let shoutLeft = 0;
+  let shoutNow = '';
   let moveLeft = 0;
   let bossGhost = 1;
 
   function shout(small, big, text = '', { cls = '', time = 2 } = {}) {
+    // 共鳴、頭目、奪名是大事：小字直接讓位
+    if (BIG.has(cls)) {
+      shoutQueue = shoutQueue.filter((o) => BIG.has(o.cls));
+      if (!BIG.has(shoutNow)) shoutLeft = 0;
+    }
     shoutQueue.push({ small, big, text, cls, time });
     if (shoutQueue.length > 2) shoutQueue = shoutQueue.slice(-2);
   }
@@ -79,6 +86,7 @@ export function createHud(root, api) {
       return;
     }
     shoutLeft = next.time;
+    shoutNow = next.cls;
     shoutEl.querySelector('small').textContent = next.small;
     shoutEl.querySelector('strong').textContent = next.big;
     shoutEl.querySelector('p').textContent = next.text;
@@ -110,7 +118,7 @@ export function createHud(root, api) {
   function skills(g) {
     const { cd } = g.player;
     slot('bolt', cd.bolt);
-    slot('dash', { ...cd.dash, t: cd.dash.again > 0 ? 0 : cd.dash.t, lit: cd.dash.again > 0 });
+    slot('dash', { ...cd.dash, t: cd.dash.again > 0 ? 0 : cd.dash.t, lit: cd.dash.again > 0 && !['take', 'taking'].includes(g.phase) });
     put('dash.label', cd.dash.again > 0 ? '回斬' : '斬行', (v) => { slots.dash.el.querySelector('span').textContent = v; });
     slot('rain', cd.rain);
     slot('raise', cd.raise);
@@ -201,7 +209,7 @@ export function createHud(root, api) {
 
   function boss(g, dt) {
     const b = g.boss;
-    const on = !!b && ['bossIntro', 'boss', 'take', 'taking'].includes(g.phase);
+    const on = !!b && (g.phase === 'bossIntro' || g.phase === 'boss');
     put('boss', on, (v) => { bossEl.hidden = !v; });
     if (!on) return;
     const hp = Math.max(0, b.hp / b.hpMax);

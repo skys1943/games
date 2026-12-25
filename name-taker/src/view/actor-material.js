@@ -18,13 +18,13 @@ import woodA from '../../../studio/cc0-textures/wood-arm.webp'
 
 // 層：0 布 1 皮革 2 金屬 3 骨 4 鎖甲 5 木 6 皮膚 7 平滑。rep＝每公尺重複、str＝貼圖顏色強度、nrm＝凹凸、rough 加值、metal
 const LAYERS = [
-  { t: 'cloth', rep: 4.4, str: 0.75, nrm: 1.1, rough: [0.62, 0.35], metal: 0 },
+  { t: 'cloth', rep: 3.6, str: 0.8, nrm: 1.7, rough: [0.62, 0.35], metal: 0 },
   { t: 'leather', rep: 2.2, str: 0.7, nrm: 1.2, rough: [0.3, 0.5], metal: 0 },
   { t: 'metal', rep: 1.7, str: 0.62, nrm: 0.9, rough: [0.16, 0.5], metal: 0.55 },
   { t: 'ground', rep: 1.6, str: 0.4, nrm: 0.7, rough: [0.45, 0.4], metal: 0 },
   { t: 'mail', rep: 5.2, str: 1, nrm: 1.5, rough: [0.26, 0.4], metal: 0.5 },
   { t: 'wood', rep: 1.6, str: 0.8, nrm: 1.1, rough: [0.4, 0.5], metal: 0 },
-  { t: 'leather', rep: 3.1, str: 0.55, nrm: 1.0, rough: [0.38, 0.45], metal: 0 },
+  { t: 'ground', rep: 2.6, str: 0.8, nrm: 1.5, rough: [0.3, 0.45], metal: 0 },
   { t: 'flat', rep: 1, str: 0, nrm: 0, rough: [0.22, 0], metal: 0.5 },
 ]
 const SRC = { cloth: [clothC, clothN, clothA], leather: [leatherC, leatherN, leatherA], metal: [metalC, metalN, metalA], ground: [groundC, groundN, groundA], wood: [woodC, woodN, woodA] }

@@ -81,10 +81,10 @@ export function makeGround(scene, max, time) {
   const mat = new THREE.ShaderMaterial({
     ...blend, uniforms: { time }, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     // aA: x,z,旋轉,kind  aB: 半寬,半長,t(0..1),參數  aC: rgb,a  aD: y,傾斜,種子,亮度
-    vertexShader: `attribute vec4 aA, aB, aC, aD; varying vec2 vP; varying vec4 vC; varying vec3 vK; varying vec4 vS;
+    vertexShader: `attribute vec4 aA, aB, aC, aD; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS;
 void main(){ vec2 q = position.xz * aB.xy; float s = sin(aA.z), c = cos(aA.z); float ty = q.y * sin(aD.y); q.y *= cos(aD.y); vec3 w = vec3(aA.x + q.x * c + q.y * s, aD.x + ty, aA.y - q.x * s + q.y * c);
  vP = position.xz; vC = aC; vK = vec3(aA.w, aB.z, aB.w); vS = vec4(aB.xy, aD.z, aD.w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: `uniform float time; varying vec2 vP; varying vec4 vC; varying vec3 vK; varying vec4 vS;${NOISE}
+    fragmentShader: `uniform float time; varying vec2 vP; flat varying vec4 vC; flat varying vec3 vK; flat varying vec4 vS;${NOISE}
 float line(float d, float w){ return smoothstep(w, w * 0.35, abs(d)); }
 void main(){
  int k = int(vK.x + 0.5); float t = vK.y, p = vK.z, r = length(vP), sd = vS.z; vec2 m = vP * vS.xy; float R = vS.x; float ang = r > 1e-4 ? atan(vP.x, vP.y) : 0.0;
@@ -98,8 +98,8 @@ void main(){
   float dE = min((1.0 - r) * R, k == 4 ? da : 99.0);
   float fill = smoothstep(t + 0.02, t - 0.02, r); float n = fbm(m * 1.6 + sd); float cut = smoothstep(0.50, 0.40, abs(fract((ang + sd) * 24.0 / 6.2832) - 0.5)) ;
   float edge = line(dE - 0.09, 0.09 + px) ; float in2 = line(dE - 0.32, 0.03 + px) * cut; float tick = line(dE - 0.55, 0.12) * smoothstep(0.42, 0.47, abs(fract(ang * 36.0 / 6.2832) - 0.5));
-  float front = smoothstep(0.10, 0.0, abs(r - t)) * step(r, 1.0); float pul = 0.85 + 0.15 * sin(time * 16.0) * t;
-  float gr = 0.7 + 0.6 * vn(m * 5.0 + sd); col = vC.rgb * (edge * 1.35 * pul * gr + in2 * 0.5 * gr + tick * 0.35 + fill * (0.05 + n * n * 0.75) + front * 0.35); a = 0.42 * (0.55 + 0.45 * fill) + edge * 0.5; }
+  float front = smoothstep(max(0.05, 0.12 / R), 0.0, abs(r - t)) * step(r, 1.0); float pul = 0.85 + 0.15 * sin(time * 16.0) * t;
+  float gr = 0.7 + 0.6 * vn(m * 5.0 + sd); col = vC.rgb * (edge * 1.35 * pul * gr + in2 * 0.5 * gr + tick * 0.35 + fill * (0.11 + n * n * 0.5) + front * 0.8); a = 0.42 * (0.55 + 0.45 * fill) + edge * 0.5; }
  else if (k == 5) { vec2 q = vP; float dE = min((1.0 - abs(q.x)) * vS.x, (1.0 - abs(q.y)) * vS.y); float along = q.y * 0.5 + 0.5; float edge = line(dE - 0.08, 0.08 + px), fill = smoothstep(t + 0.02, t - 0.02, along); col = vC.rgb * (edge * 1.35 + fill * (0.08 + 0.4 * fbm(m * 1.6)) + smoothstep(0.06, 0.0, abs(along - t)) * 0.7); a = 0.34 + edge * 0.4; }
  else if (k == 6) { // 放射裂縫：t 往外長，p 為餘燼亮度
   float n = 0.0, w = 0.0; float sec = ang * p / 6.2832 + sd; float id = floor(sec); float f = fract(sec) - 0.5; float j = (vn(vec2(r * R * 1.9, mod(id, p) * 7.3 + sd)) - 0.5) * 0.85; float dd = abs(f + j) * 6.2832 / p * r * R; float len = 0.45 + 0.55 * h21(vec2(mod(id, p), sd)); float on = smoothstep(len * t, len * t - 0.16, r); w = 0.055 * (1.2 - r / len) + 0.012; float c = smoothstep(w + px, w * 0.4, dd) * on;
@@ -108,8 +108,9 @@ void main(){
  else if (k == 7) { // 新月刀光：t 掃過的進度，p 為全角
   float u = ang / p + 0.5; if (u < 0.0 || u > 1.0 || r > 1.0) discard; float th = 0.42 * sin(3.1416 * u); float x = (r - (1.0 - th)) / max(th, 1e-3); if (x < 0.0) discard; float sw = smoothstep(t * 1.35, t * 1.35 - 0.12, u) * smoothstep(t * 1.35 - 1.0, t * 1.35 - 0.1, u);
   float st = 0.55 + 0.6 * vn(vec2(r * 26.0, u * 2.0 + sd)); float e = smoothstep(1.0, 0.95, r); col = vC.rgb * sw * e * (x * x * st + smoothstep(0.78, 1.0, x) * 1.7); }
- else if (k == 8) { // 火雨範圍
-  float n = fbm(m * 1.1 + vec2(sd, -time * 0.35)), n2 = fbm(m * 2.6 - vec2(time * 0.2, sd)); float dE = (1.0 - r) * R; float en = vn(vec2(ang * 7.0, time * 0.8 + sd)); float edge = line(dE - 0.12 - n * 0.35, 0.05 + 0.1 * en + px) * (0.35 + 0.9 * en); float v = smoothstep(0.47, 0.66, n2); col = vC.rgb * (edge * 0.95 + v * v * 0.6 + 0.03 + smoothstep(0.6, 1.0, r) * 0.13); a = 0.4 * smoothstep(1.0, 0.8, r); }
+ else if (k == 8) { // 火雨範圍：焦黑地面、裂縫裡的餘燼、細邊
+  float n = fbm(m * 1.1 + sd), en = vn(vec2(ang * 7.0, time * 0.8 + sd)), dE = (1.0 - r) * R - n * 0.22; float edge = line(dE - 0.1, 0.035 + 0.045 * en + px) * (0.3 + 0.8 * en);
+  float c1 = abs(vn(m * 1.5 + vn(m * 3.0 + sd) * 0.9 + sd) - 0.5); float cr = smoothstep(0.045, 0.0, c1) * smoothstep(0.35, 0.65, fbm(m * 0.9 + time * 0.25 + sd)); col = vC.rgb * (edge * 0.62 + cr * 0.55 * smoothstep(1.0, 0.85, r)); a = (0.5 + 0.25 * n) * smoothstep(1.0, 0.86, r); }
  else if (k == 9) { // 墳口：t 為張開程度
   float n = fbm(vec2(ang * 2.0 + sd, 1.0)) * 0.35 + fbm(m * 2.0 + sd) * 0.3; float o = r + n; float hole = smoothstep(t * 0.78, t * 0.62, o); float rim = smoothstep(0.16, 0.0, abs(o - t * 0.74)); a = hole * 0.96; col = vC.rgb * (rim * 1.5 + smoothstep(1.3, 0.5, o) * 0.16 * t + hole * smoothstep(0.35, 0.75, fbm(m * 2.4 + vec2(0.0, time))) * 0.5); }
  else if (k == 10) { // 地上切痕：vP.y 沿線
@@ -135,10 +136,10 @@ export function makeCards(scene, max, time) {
   const mat = new THREE.ShaderMaterial({
     ...blend, uniforms: { time }, side: THREE.DoubleSide,
     // aA: xyz,種子  aB: 寬,高,kind,濃度  aC: rgb（火焰＝外焰色）,白熱度
-    vertexShader: `attribute vec4 aA, aB, aC; varying vec2 vUv; varying vec4 vC; varying vec3 vK;
+    vertexShader: `attribute vec4 aA, aB, aC; varying vec2 vUv; flat varying vec4 vC; flat varying vec3 vK;
 void main(){ vec3 cr = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]); cr = normalize(cr + vec3(1e-5, 0.0, 0.0)); vec3 up = vec3(0.0, 1.0, 0.0); vec3 cu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); up = normalize(mix(up, cu, aB.z < 0.5 ? 0.45 : aB.z > 2.5 ? 0.6 : 0.0));
  vec3 w = aA.xyz + cr * position.x * aB.x + up * position.y * aB.y; vUv = uv; vC = aC; vK = vec3(aB.z, aB.w, aA.w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: `uniform float time; varying vec2 vUv; varying vec4 vC; varying vec3 vK;${NOISE}
+    fragmentShader: `uniform float time; varying vec2 vUv; flat varying vec4 vC; flat varying vec3 vK;${NOISE}
 void main(){ int k = int(vK.x + 0.5); vec2 u = vUv; float x = u.x * 2.0 - 1.0; vec3 col = vec3(0.0); float a = 0.0, s = vK.z;
  if (k == 0) { float n = fbm(vec2(u.x * 2.4 + s * 5.3, u.y * 1.9 - time * 2.3 - s)); float n2 = vn(vec2(u.x * 5.0 - s * 3.1, u.y * 3.6 - time * 3.6)); float sway = (vn(vec2(s * 9.0, u.y * 1.6 - time * 1.7)) - 0.5) * u.y * 0.9; float w = mix(0.72, 0.06, pow(u.y, 0.8)); float d = 1.0 - abs(x + sway) / max(w, 0.02); float f = d * 0.9 + (n - 0.5) * 1.5 + (n2 - 0.5) * 0.5 - u.y * 0.55; f *= smoothstep(0.0, 0.1, u.y); float m = smoothstep(0.08, 0.34, f); float h = smoothstep(0.42, 1.0, f);
   vec3 fc = vC.rgb * 0.74;

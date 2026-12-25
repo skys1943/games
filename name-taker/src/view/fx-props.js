@@ -55,8 +55,8 @@ void main(){ vec3 n = normalize(vN + vec3(0.0, 0.0, 1e-5)); float f = 1.0 - abs(
  vec3 tx = texture2D(map, vec2(an * 0.95, vL.y * 1.6)).rgb; float band = smoothstep(0.012, 0.0, abs(vL.y - 0.45)) + smoothstep(0.012, 0.0, abs(vL.y - 0.16)) + smoothstep(0.01, 0.0, abs(vL.y - 0.7)) + smoothstep(0.05, 0.02, vL.y);
  vec2 q = vec2(an * 2.6, vL.y * 5.0); float c1 = abs(vn(q + vn(q * 2.0) * 0.6) - 0.5); float cr = smoothstep(0.035 * crack, 0.0, c1) * step(0.01, crack) * smoothstep(0.2, 0.7, vn(q * 0.6 + 3.0) + crack * 0.5);
  float grow = smoothstep(k * 1.15, k * 1.15 - 0.15, 1.0 - vL.y); float pulse = 0.6 + 0.4 * sin(time * (6.0 + charge * 14.0));
- vec3 col = tx * vec3(0.75, 0.5, 0.3) * (0.35 + 0.8 * f) + vec3(1.9, 0.6, 0.16) * (pow(f, 2.4) * 0.9 + band * (0.35 + charge * pulse * 1.3)) + vec3(3.2, 1.3, 0.35) * cr; col += vec3(1.6, 0.25, 0.08) * charge * charge * 0.35 * pulse;
- float a = (0.24 + 0.55 * pow(f, 1.6) + band * 0.35 + cr) * grow; gl_FragColor = vec4(max(col, 0.0), clamp(a, 0.0, 0.92));${TAIL} }`,
+ float lit = 0.35 + 0.75 * max(0.0, dot(n, normalize(vec3(-0.35, 0.8, 0.45)))); float bump = 0.55 + 0.9 * vn(vec2(an * 9.0, vL.y * 22.0)); vec3 col = tx * tx * vec3(1.25, 0.95, 0.7) * lit * bump * 1.5 + vec3(0.9, 0.42, 0.14) * pow(f, 3.0) * 0.8 + vec3(1.9, 0.6, 0.16) * band * (0.12 + charge * pulse * 0.9) + vec3(3.2, 1.3, 0.35) * cr; col += vec3(1.6, 0.25, 0.08) * charge * charge * 0.35 * pulse;
+ float a = (gl_FrontFacing ? 0.42 + 0.4 * pow(f, 1.6) + 0.12 * bump : 0.3) + band * 0.35 + cr; a *= grow; gl_FragColor = vec4(max(col, 0.0), clamp(a, 0.0, 0.92));${TAIL} }`,
   });
   const m = new THREE.Mesh(bellGeo(56), mat);
   m.visible = false; m.renderOrder = 11; m.frustumCulled = false;

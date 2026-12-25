@@ -275,7 +275,7 @@ async function main() {
     }
     // 暫停時畫面不動，偶爾重畫就好
     if (state !== 'pause' || frame % 20 === 0) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
-    if (state !== 'title') ui.hud.update(g, view, state === 'play' ? dt : 0, { lessons, mode: input.mode });
+    if (state !== 'title') ui.hud.update(g, view, state !== 'play' ? 0 : manual ? STEP : dt, { lessons, mode: input.mode });
     audio.update(g, dt);
   }
 

@@ -116,7 +116,7 @@ function slash(g, ax, az, bx, bz, hit, refund, noCrit) {
   const S = SKILLS.dash; let n = 0
   for (const e of g.enemies) if (alive(e) && !hit.has(e.id) && segDist(e.x, e.z, ax, az, bx, bz) <= S.w + e.r * 0.8) {
     hit.add(e.id)
-    if (damage(g, e, S.dmg, { source: 'dash', sx: ax, sz: az, push: 4, power: 2, noCrit }) > 0) n++
+    if (damage(g, e, noCrit ? S.backDmg : S.dmg, { source: 'dash', sx: ax, sz: az, push: 4, power: 2, noCrit }) > 0) n++
     if (e.dead && refund) { const D = g.player, k = Math.min(S.refund, S.refundMax - (D.back || 0)); if (k > 0) { D.back = (D.back || 0) + k; D.cd.dash.t = Math.max(0, D.cd.dash.t - k) } }
   }
   return n
