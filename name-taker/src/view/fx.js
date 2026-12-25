@@ -101,7 +101,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     glow(x, 0.8, z, c, r * 1.5, 0.2, 0.6); light(x, 1.5, z, c, 60 * pow, 0.45, 12);
   };
 
-  const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
+  const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, low: () => q === 'low', fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
   const rooms = createRoomFx(X), gear = createGearFx(X);
 
   function event(e, g, opt) {
@@ -154,7 +154,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
         cap(graves, 24); break;
       }
       case 'thrallDie': card(C.WISP, x, 0, z, { w: 1.3, h: 2, c: [0.06, 0.34, 0.12], hot: 0.4, a: 0.7, dur: 0.8 }); sparks(x, 0.8, z, GREEN, 8, 3, 0.08, 0.6, 2); decal(G.SCORCH, x, z, { sx: 0.9, c: GREEN, p: 0.8, dur: 2.5 }); break;
-      case 'blast': explode(x, z, e.r, GREEN, 1); for (let i = 0; i < 5; i++) { const a = i * 1.257; card(C.FLAME, x + Math.cos(a) * 0.8, 0, z + Math.sin(a) * 0.7, { w: 1.5, h: 2.3, c: GREEN, dur: 0.5, grow: 0.6 }); } debris('bone', x, 0.7, z, 6, 6, 0.17); break;
+      case 'blast': { const many = decals.filter((d) => d.boom && d.t < 0.18).length; if (many) { decal(G.RING, x, z, { sx: e.r * 1.25, dur: 0.38, c: GREEN, p: 0.2, grow: 1 }); decal(G.CRACK, x, z, { sx: e.r * 0.9, dur: 3, c: GREEN, p: 11, a: 0.9, ember: 1 }); sparks(x, 0.4, z, GREEN, 14, 8, 0.11, 0.5); } else explode(x, z, e.r, GREEN, 0.7); decal(G.GLOW, x, z, { sx: 0.6, c: GREEN, dur: 0.2, a: 0.2, boom: 1 }); if (many > 1) break; } for (let i = 0; i < 5; i++) { const a = i * 1.257; card(C.FLAME, x + Math.cos(a) * 0.8, 0, z + Math.sin(a) * 0.7, { w: 1.5, h: 2.3, c: GREEN, dur: 0.5, grow: 0.6 }); } debris('bone', x, 0.7, z, 6, 6, 0.17); break;
       case 'tollDrop': if (!e.hostile) { bigBells.push({ x, z: z - 2.5, t: 0, dur: 2.6, n: 0 }); cap(bigBells, 2); decal(G.WARN, x, z, { sx: 2.6, c: GOLD, dur: 0.36, fillT: 1, y: 0.04 }); } break;
       case 'toll': {
         if (e.hostile) { light(x, 2.5, z, RED, 40, 0.5, 14); decal(G.RING, x, z, { sx: 4, c: RED, dur: 0.4, p: 0.3, grow: 1 }); sparks(x, 2.6, z, RED, 10, 6, 0.1, 0.5, 6); break; }

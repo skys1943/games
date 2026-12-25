@@ -13,8 +13,8 @@ export const LOOK = {
   bells: L({ moon: [0x9fd8c0, 1.0], hemi: [0x8a9a78, 0.9], hearth: [0xffb04a, 1.15], back: [0xffcf8a, 1.3], fire: 0xffa040, fireK: 1.1, flame: [1.9, 0.9, 0.24], mist: [0.17, 0.15, 0.08], floor: 0xd0bc92, gain: 0.37, mark: 0, wall: 0xc4b48e }),
   // 守燈：四周壓暗，光從中間來
   hold: L({ moon: [0x7f98c8, 0.6], hemi: [0x6a7aa0, 0.5], hearth: [0xff9a40, 0.3], back: [0xffb868, 0.8], fire: 0xff9030, fireK: 0.5, mist: [0.16, 0.10, 0.05], mistK: 0.7, floor: 0xd0bca0, gain: 0.38, mark: 1, wall: 0xb0a898 }),
-  // 棺列：墓綠燭光
-  crypt: L({ moon: [0xa0d0bc, 0.85], hemi: [0x5c8074, 0.8], hearth: [0x6cc89a, 0.32], back: [0x8cffc0, 1.1], fire: 0x62ff9c, fireK: 0.55, flame: [0.42, 1.75, 0.62], mist: [0.05, 0.22, 0.12], mistK: 1.5, floor: 0xa6bcae, gain: 0.32, mark: 0, wall: 0x92b8a0 }),
+  // 棺列：冷灰石，只有棺縫與燭火是綠的
+  crypt: L({ moon: [0xb8cbdc, 1.0], hemi: [0x76848f, 0.8], hearth: [0x9fb4b4, 0.28], back: [0xbfe0d8, 1.1], fire: 0x6cffa0, fireK: 0.2, flame: [0.42, 1.75, 0.62], mist: [0.09, 0.13, 0.13], mistK: 1.3, floor: 0xb4bfca, gain: 0.33, mark: 0, wall: 0xa2acb4 }),
 };
 export const REWARD_COLOR = { bolt: [0.32, 0.85, 1.6], dash: [1.0, 1.1, 1.4], rain: [2.0, 0.6, 0.12], raise: [0.28, 1.3, 0.42], roll: [0.85, 0.5, 1.7], heal: [1.7, 0.12, 0.2], any: [1.9, 1.05, 0.32], boss: [1.7, 0.3, 0.1] };
 export const roomId = (g) => { const k = g.room?.id; return LOOK[k] ? k : 'hall'; };

@@ -121,7 +121,7 @@ void main(){ vec2 p = (vUv - 0.5) * vec2(4.1, 4.4); float a = 0.0, h = 0.0; for 
         const L = [p.x + jx + 0.1 + soon * 0.18, 0.92 + lift, p.z + 0.06, 0, ry + 0.09 + soon * 0.12, dmg * 0.05 + soon * 0.05, 1, 1, 1];
         body.put(p.x + jx, 0.05, p.z, 0, ry, 0, 1); lid.put(...L);
         const cr = clamp(dmg * 1.6 + hot * 0.5) * (1.2 + hot * 4 + 0.3 * Math.sin(t * 5 + p.x)); if (cr > 0.06) crack.put(...L, gr[0] * cr * 1.1, gr[1] * cr * 1.15, gr[2] * cr);
-        gnd.put(G.GLOW, p.x, p.z, 0, 2.2, 2.6, 0, 0, gr[0], gr[1], gr[2], 0.16 + soon * 0.5 + hot * 0.4, 0.13);
+        gnd.put(G.GLOW, p.x, p.z, 0, 1.7, 2.1, 0, 0, gr[0], gr[1], gr[2], 0.13 + soon * 0.5 + hot * 0.4, 0.13);
         cards.put(C.WISP, p.x, 0.7, p.z + 0.1, 1.5, 1.1 + soon * 1.2, 0.06, 0.4 + soon * 0.4, 0.14, 0.55, 0.12, p.id % 9);
         if (dt > 0 && R() < dt * (3 + soon * 20)) parts.emit(p.x + rr(-0.7, 0.7), 0.9, p.z + rr(-1.2, 1.2), 0, rr(0.6, 1.6), 0, 1.1, 0.09, 0.02, CELL.GLOW, 0.5, 2.8, 0.9, 1, 1, 0, 0.4);
       } else if (p.kind === 'lamp') {

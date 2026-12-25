@@ -1,6 +1,5 @@
 // 所有人物：照規則層的狀態擺姿勢、換動作、布料、受擊閃光、屍體。只讀 g，不改規則。
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import heroB from '../../assets/hero.glb'
 import thrallB from '../../assets/thrall.glb'
 import crawlerB from '../../assets/crawler.glb'
@@ -23,20 +22,55 @@ const K = {
   caster: { D: 9, st: 1, lift: 0, lean: 0.2, bob: 0, arm: 0, ref: 3, size: 1.05, rim: 0x3a2848, glow: 0xc27bff, glowK: 3.2, warm: 3 },
   bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
 }
+// 命中閃光跟著招式色；沒列的用原本的暖白
+const HIT = { orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
-// 縫在巨屍背上的東西（胸骨座標）
-function sewGeo() {
-  const bone = [], glow = [], put = (L, g, x, y, z, rx, ry, rz, c, s = 1) => { const q = g.index ? g.toNonIndexed() : g; q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s))); const n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = (L === glow ? 1 : 0.42) * (0.7 + 0.4 * Math.sin(i * 1.7 + x * 9)) * (0.6 + 0.4 * Math.max(0, q.attributes.normal.getY(i))); a[i * 3] = c[0] * k; a[i * 3 + 1] = c[1] * k; a[i * 3 + 2] = c[2] * k } q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); L.push(q) }
-  const B = [0.62, 0.6, 0.46], Fl = [0.3, 0.38, 0.27], I = [0.1, 0.1, 0.11], cap = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 7)
-  for (const s of [-1, 1]) { // 多出來的兩條手臂與肩上的頭
-    put(bone, cap(0.042, 0.24), s * 0.27, 0.32, -0.16, -0.3, 0, -s * 1.1, Fl); put(bone, new THREE.SphereGeometry(0.055, 8, 6), s * 0.4, 0.38, -0.13, 0, 0, 0, B); put(bone, cap(0.028, 0.24), s * 0.47, 0.51, -0.06, 0.45, 0, -s * 0.45, B); put(bone, new THREE.BoxGeometry(0.09, 0.09, 0.035), s * 0.53, 0.67, 0.02, 0.5, 0, -s * 0.4, B); for (let i = 0; i < 4; i++) put(bone, cap(0.011, 0.09), s * 0.555 + (i - 1.5) * 0.032, 0.75, 0.075, 0.8, 0, (i - 1.5) * -0.25, B)
-    put(bone, new THREE.SphereGeometry(0.115, 10, 8), s * 0.24, 0.36, 0.02, 0.3, s * 0.5, s * 0.4, B); put(bone, new THREE.BoxGeometry(0.11, 0.07, 0.1), s * 0.27, 0.28, 0.09, 0.3, s * 0.5, s * 0.4, B)
-    for (const k of [-1, 1]) put(glow, new THREE.SphereGeometry(0.02, 6, 4), s * 0.28 + k * 0.04, 0.37, 0.125, 0, 0, 0, [1, 1, 1])
+// 巨屍的外身：好幾具屍體縫成一具。綁同一副骨架、用同一套人物材質，只多一次繪製
+function giantGeo(model) {
+  const A = { position: [], normal: [], uv: [], color: [], _misc: [], skinIndex: [], skinWeight: [] }, P = (n) => model.pos[model.id(n)].clone(), V = (x, y, z) => new THREE.Vector3(x, y, z)
+  const tone = [[0.4, 0.44, 0.33], [0.42, 0.29, 0.32], [0.52, 0.46, 0.36], [0.28, 0.33, 0.33]], BONE = [0.82, 0.76, 0.6], IRON = [0.34, 0.33, 0.34], RAG = [0.3, 0.24, 0.2]
+  const nz = (p) => Math.sin(p.x * 13 + p.y * 7) * 0.5 + Math.sin(p.z * 17 - p.y * 11 + 2) * 0.3 + Math.sin(p.x * 29 + p.z * 23) * 0.2
+  // 把幾何體推進去：b 骨頭；layer 材質層；c 顏色或 null（拼皮）；glow 發光；rough 起伏
+  const add = (g, m, b, layer, c, { glow = 0, rough = 0, k = 0 } = {}) => {
+    g = g.index ? g.toNonIndexed() : g; g.applyMatrix4(m); const p = g.attributes.position, v = V(), n = g.attributes.normal, w = V()
+    if (rough) { for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); w.fromBufferAttribute(n, i); v.addScaledVector(w, nz(v) * rough); p.setXYZ(i, v.x, v.y, v.z) } const flat = g.clone(); flat.computeVertexNormals(); for (let i = 0; i < p.count; i++) { w.fromBufferAttribute(n, i).lerp(v.fromBufferAttribute(flat.attributes.normal, i), 0.45).normalize(); n.setXYZ(i, w.x, w.y, w.z) } }
+    const id = model.id(b)
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); w.fromBufferAttribute(n, i); const q = c || tone[(Math.floor(v.x * 5.2 + 40.3) + Math.floor(v.y * 4.1 + 0.4 * Math.sin(v.x * 9)) * 3 + (v.z > 0 ? 1 : 0) + k) & 3], sh = glow ? 1 : 0.72 + 0.28 * Math.max(-0.6, w.y) + nz(v) * 0.09
+      A.position.push(v.x, v.y, v.z); A.normal.push(w.x, w.y, w.z); A.uv.push(v.x + v.z * 0.6, v.y + v.z * 0.4); A.color.push(q[0] * sh, q[1] * sh, q[2] * sh, 1); A._misc.push(layer, glow, 0, 0); A.skinIndex.push(id, 0, 0, 0); A.skinWeight.push(1, 0, 0, 0)
+    }
   }
-  put(bone, new THREE.SphereGeometry(0.24, 12, 9), 0, 0.2, -0.17, 0, 0, 0, Fl); for (let i = 0; i < 5; i++) put(bone, new THREE.TorusGeometry(0.2 - i * 0.012, 0.018, 5, 12, 3.4), 0, 0.3 - i * 0.075, -0.2, 1.5, 0, Math.PI, B)
-  for (let i = 0; i < 6; i++) put(bone, new THREE.ConeGeometry(0.028, 0.26, 5), Math.sin(i * 2.1) * 0.17, 0.3 - i * 0.05, -0.34, -1.1, 0, Math.sin(i * 2.1) * 0.7, I)
-  for (let i = 0; i < 9; i++) put(glow, cap(0.011, 0.09), -0.16 + i * 0.04, 0.12 + Math.sin(i * 0.8) * 0.06, 0.17 - Math.abs(i - 4) * 0.012, 0, 0, i % 2 ? 0.5 : -0.5, [1, 1, 1])
-  return [[mergeGeometries(bone), {}], [mergeGeometries(glow), { color: 0x0a0a0a, emissive: 0x5dff90, emissiveIntensity: 3 }]]
+  const T = (o, s = V(1, 1, 1), e = [0, 0, 0]) => new THREE.Matrix4().compose(o, new THREE.Quaternion().setFromEuler(new THREE.Euler(...e)), s), up = V(0, 1, 0)
+  const lump = (b, o, r, k = 0, e) => add(new THREE.SphereGeometry(1, 18, 13), T(o, V(...r), e), b, 6, null, { rough: 0.035, k })
+  const limb = (b, a, c, r0, r1, col, layer = 6, k = 0) => { const d = c.clone().sub(a), L = d.length(); add(new THREE.CylinderGeometry(r1, r0, L, 11, 4), new THREE.Matrix4().compose(a.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), V(1, 1, 1)), b, layer, col, { rough: layer === 6 ? 0.018 : 0, k }) }
+  // 縫線：沿著點走一條黑線，再橫著釘發光的針腳
+  const seam = (b, pts, wide = 0.055) => { const cv = new THREE.CatmullRomCurve3(pts); add(new THREE.TubeGeometry(cv, pts.length * 5, 0.013, 4), new THREE.Matrix4(), b, 1, [0.12, 0.08, 0.08]); const n = Math.max(4, Math.round(cv.getLength() / 0.075)); for (let i = 0; i <= n; i++) { const o = cv.getPointAt(i / n), t = cv.getTangentAt(i / n), out = o.clone().sub(center).normalize(), x = t.cross(out).normalize(); limb(b, o.clone().addScaledVector(x, -wide).addScaledVector(out, 0.008), o.clone().addScaledVector(x, wide * (i % 2 ? 0.8 : 1)).addScaledVector(out, 0.008), 0.009, 0.009, [0.75, 0.75, 0.75], 7); const m = A._misc, c0 = m.length / 4; for (let q = lastN; q < c0; q++) if (m[q * 4] === 7) m[q * 4 + 1] = 200; lastN = c0 } }
+  let center = V(0, 0, 0), lastN = 0
+  const C = P('chest'), S = P('spine'), H = P('hips'), at = (o, x, y, z) => o.clone().add(V(x, y, z))
+  // 駝背、肚子、腰：三具軀幹疊在一起
+  lump('chest', at(C, 0, 0.2, -0.14), [0.42, 0.3, 0.32]); lump('chest', at(C, 0.14, 0.38, -0.24), [0.25, 0.22, 0.22], 1, [0.3, 0, 0.4]); lump('chest', at(C, -0.17, 0.3, -0.26), [0.24, 0.2, 0.2], 2); lump('chest', at(C, 0, 0.04, 0.05), [0.35, 0.27, 0.22], 3); lump('spine', at(S, 0, 0, 0.03), [0.32, 0.25, 0.25], 1); lump('hips', at(H, 0, 0.02, 0), [0.28, 0.19, 0.22], 2)
+  for (const s of ['L', 'R']) {
+    const sx = s === 'L' ? 1 : -1, big = s === 'R' ? 1.22 : 1, u = P('uarm' + s), f = P('farm' + s), h = P('hand' + s), t = P('thigh' + s), k = P('shin' + s), a = P('foot' + s)
+    lump('uarm' + s, u.clone().add(V(sx * 0.05, 0.05, -0.02)), [0.21 * big, 0.2 * big, 0.21 * big], sx + 1); limb('uarm' + s, u, f, 0.145 * big, 0.105 * big, null, 6, 1); lump('farm' + s, f, [0.115 * big, 0.115 * big, 0.115 * big], 2); limb('farm' + s, f, h, 0.105 * big, 0.135 * big, null, 6, 3); lump('hand' + s, h.clone().add(h.clone().sub(f).normalize().multiplyScalar(0.07)), [0.135 * big, 0.125 * big, 0.135 * big], 1)
+    limb('thigh' + s, t, k, 0.165, 0.115, null, 6, 2); limb('shin' + s, k, a, 0.115, 0.095, null, 6, 1); lump('foot' + s, at(a, 0, -0.03, 0.07), [0.1, 0.07, 0.17], 3)
+    for (const [b, p0, p1, q] of [['farm' + s, f, h, 0.55], ['shin' + s, k, a, 0.5]]) { const o = p0.clone().lerp(p1, q), d = p1.clone().sub(p0).normalize(); add(new THREE.CylinderGeometry(0.14 * (b[0] === 'f' ? big : 0.85), 0.14 * (b[0] === 'f' ? big : 0.85), 0.05, 12, 1, true), new THREE.Matrix4().compose(o, new THREE.Quaternion().setFromUnitVectors(up, d), V(1, 1, 1)), b, 2, IRON) }
+    // 肩膀的縫線繞一圈
+    center = u.clone().add(V(sx * 0.05, 0.05, -0.02)); const ring = []; for (let i = 0; i <= 8; i++) { const q = i / 8 * Math.PI * 1.5 - 0.6; ring.push(center.clone().add(V(-sx * 0.05, Math.sin(q) * 0.215 * big, Math.cos(q) * 0.22 * big))) } seam('uarm' + s, ring, 0.05)
+  }
+  // 背上趴著另外兩具：頭、垂下來的手、伸出去的手、露出的肋骨
+  const head = (o, e, sc = 1) => { add(new THREE.SphereGeometry(0.115 * sc, 12, 9), T(o, V(0.92, 1.05, 1.1), e), 'chest', 3, BONE, { rough: 0.006 }); const m = T(o, V(1, 1, 1), e); add(new THREE.BoxGeometry(0.12 * sc, 0.06, 0.1), m.clone().multiply(T(V(0, -0.1 * sc, 0.055))), 'chest', 3, BONE); for (const k of [-1, 1]) add(new THREE.SphereGeometry(0.024, 6, 5), m.clone().multiply(T(V(k * 0.042, 0.015, 0.112 * sc))), 'chest', 7, [0.9, 0.9, 0.9], { glow: 230 }) }
+  head(at(C, 0.31, 0.52, -0.1), [0.35, 0.5, -0.45]); head(at(C, -0.3, 0.5, -0.2), [-0.5, -0.4, 0.5], 1.05)
+  const arm = (L, r, c) => { for (let i = 1; i < L.length; i++) limb('chest', L[i - 1], L[i], r * (1.15 - i * 0.12), r * (1 - i * 0.12), c, c ? 3 : 6, i); const o = L[L.length - 1], d = o.clone().sub(L[L.length - 2]).normalize(); for (let i = -1.5; i < 2; i++) limb('chest', o, o.clone().addScaledVector(d, 0.13).add(V(i * 0.035, 0, 0.03)), 0.013, 0.008, BONE, 3) }
+  arm([at(C, 0.2, 0.52, -0.3), at(C, 0.36, 0.78, -0.32), at(C, 0.3, 1.04, -0.16)], 0.055, null); arm([at(C, -0.22, 0.44, -0.36), at(C, -0.5, 0.66, -0.46), at(C, -0.62, 0.92, -0.32)], 0.05, null); arm([at(C, 0.12, 0.3, -0.5), at(C, 0.2, 0.04, -0.6), at(C, 0.13, -0.22, -0.56)], 0.05, null); arm([at(C, -0.3, 0.34, 0.1), at(C, -0.32, 0.08, 0.26), at(C, -0.24, -0.12, 0.3)], 0.045, null)
+  for (let i = 0; i < 5; i++) add(new THREE.TorusGeometry(0.2 - i * 0.012, 0.02, 5, 12, 2.3), T(at(C, 0.03, 0.3 - i * 0.085, -0.34 - 0.02 * i), V(1, 1, 0.8), [Math.PI / 2, 0, -Math.PI / 2 - 1.15 + Math.PI / 2 * 1]), 'chest', 3, BONE)
+  for (let i = 0; i < 6; i++) add(new THREE.ConeGeometry(0.03, 0.3, 5), T(at(C, Math.sin(i * 2.1) * 0.2, 0.46 - i * 0.07, -0.42 - (i % 2) * 0.05), V(1, 1, 1), [-1.0, 0, Math.sin(i * 2.1) * 0.7]), 'chest', 2, IRON)
+  // 背脊、胸口、肚子的大縫線
+  center = at(C, 0, 0.12, -0.1); seam('chest', [at(C, -0.36, 0.26, 0.1), at(C, -0.17, 0.5, -0.09), at(C, 0.0, 0.52, -0.2), at(C, 0.12, 0.62, -0.2), at(C, 0.33, 0.44, -0.33)], 0.07); seam('chest', [at(C, 0.0, 0.5, -0.12), at(C, 0.0, 0.42, 0.07), at(C, 0.05, 0.2, 0.25), at(C, -0.04, -0.02, 0.285), at(C, 0.02, -0.15, 0.26)], 0.06)
+  center = S; seam('spine', [at(S, -0.3, 0.05, 0.12), at(S, -0.12, -0.02, 0.285), at(S, 0.12, 0.03, 0.29), at(S, 0.3, -0.03, 0.12)], 0.055)
+  for (const [y, r] of [[0.02, 0.3]]) add(new THREE.TorusGeometry(r, 0.03, 6, 22), T(at(H, 0, y + 0.1, 0), V(1, 0.82, 1), [Math.PI / 2, 0, 0]), 'hips', 1, RAG)
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(A.normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2))
+  g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(A.color.map((v) => clamp(v, 0, 1) * 255)), 4, true)); g.setAttribute('_misc', new THREE.BufferAttribute(new Uint8Array(A._misc), 4)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(A.skinIndex), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(A.skinWeight.map((v) => v * 255)), 4, true))
+  return g
 }
 const clamp = THREE.MathUtils.clamp, lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => a - TAU * Math.round(a / TAU)
 
@@ -138,7 +172,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (sd > 0) { const a = A.out[F.b] + A.out[F.hd] * 0.5 + A.out[F.c] * 0.5; A.clapV += ((-a * 0.9 - A.clapX) * 90 - A.clapV * 3.2) * sd; A.clapX = clamp(A.clapX + A.clapV * sd, -0.55, 0.55); A.clapZ = -A.out[F.b + 1] * 0.8 }
   }
   function finish(A, x, y, z, a, e, dt, sd) {
-    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.sew?.visible) r.scale.set(A.scale * 1.22, A.scale, A.scale * 1.25); else r.scale.setScalar(A.scale); A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
+    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.big) r.scale.set(A.scale * 1.1, A.scale, A.scale * 1.08); else r.scale.setScalar(A.scale); A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
     applyPose(A, A.out); cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
   }
@@ -148,23 +182,22 @@ export function createActors(scene, { quality = 'high' } = {}) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)
     A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; const iced = e.frozen > 0
     if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
+    if (A.big && !iced && A.u.uGlowK.value === A.cfg.glowK) A.big = false // 剛解凍：重設巨屍的顏色
     stitch(A, !!e.giant)
-    if (!iced) { speed(A, e, sd); pose(A, e, sd, alpha, dt) } if (kind === 'bellking') bell(A, e, sd)
+    if (!iced) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
     if (A.model.shd >= 0) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
     if (e.act !== 'spawn' && kind !== 'caster') foot(lerp(e.px, e.x, alpha), lerp(e.pz, e.z, alpha), (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
     finish(A, lerp(e.px, e.x, alpha), e.y || 0, lerp(e.pz, e.z, alpha), A.yaw, e, dt, sd); return A
   }
-  // 巨屍：背上多縫了別人的手、頭骨與鐵釘，用發光的線綁著
+  // 巨屍：亡僕的骨架外面套上縫合的身體。A.big 記住現在是不是，回收重用時要換回來
   let sewn = null
   function stitch(A, on) {
-    if (!on) { if (A.sew) A.sew.visible = false; return }
-    if (!A.sew) {
-      sewn ||= sewGeo(); A.sew = new THREE.Group(); A.sew.scale.setScalar(0.86); A.sew.position.set(0, -0.06, -0.03)
-      for (const [g, o] of sewn) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, ...o })); m.castShadow = true; m.frustumCulled = false; A.sew.add(m) }
-      A.bones[A.model.id('chest')].add(A.sew)
-    }
-    A.sew.visible = true
+    if (on === !!A.big) return
+    A.big = on; A.u.uCap.value = on ? 0.42 : 99; // 高過主角頭上的燈，壓住過亮的肩膀
+    A.u.uFill.value.set(on ? 0xdfe6cc : A.cfg.fill || 0).multiplyScalar(on ? 0.3 : A.cfg.fillK || 0); A.u.uRim.value.set(on ? 0x1c5a3c : A.cfg.rim); A.u.uGlowK.value = on ? 1.5 : A.cfg.glowK
+    if (on && !A.sew) { A.sew = new THREE.SkinnedMesh(sewn ||= giantGeo(A.model), A.mat); A.sew.castShadow = q !== 'low'; A.sew.receiveShadow = true; A.sew.frustumCulled = false; A.root.add(A.sew); A.sew.bind(A.mesh.skeleton, new THREE.Matrix4()) }
+    if (A.sew) A.sew.visible = on
   }
   // 掉進裂谷：手腳亂揮往下墜，直到被霧吞掉
   const falls = []
@@ -214,8 +247,8 @@ export function createActors(scene, { quality = 'high' } = {}) {
       for (const [id, A] of live) if (A.stamp !== seen) { live.delete(id); put(A) }
       if (B) { B.root.updateMatrixWorld(true); B.bones[B.model.bell].getWorldPosition(bossHead.position) }
     },
-    event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
-    setQuality(n) { q = n; const s = n !== 'low'; if (H) H.mesh.castShadow = s; for (const A of live.values()) A.mesh.castShadow = s; for (const k in pool) for (const A of pool[k]) A.mesh.castShadow = s },
+    event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A) A.u.uFlashC.value.setHex(HIT[e.source] || 0xfff1da); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
+    setQuality(n) { q = n; const s = n !== 'low'; if (H) H.mesh.castShadow = s; for (const A of live.values()) A.mesh.castShadow = s; for (const k in pool) for (const A of pool[k]) A.mesh.castShadow = s; for (const A of [...live.values(), ...(pool.thrall || [])]) if (A.sew) A.sew.castShadow = s },
     dispose() { dead = true; scene.remove(root); for (const k in models) models[k].geo.dispose(); tx?.dispose() },
   }
 }

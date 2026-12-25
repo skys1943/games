@@ -6,7 +6,7 @@ import { targetOf, strike, spawn } from './foes.js'
 const TEMPO = [1, 0.85, 0.72]
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 /** 帶著五件裝備來打，血量照實測調（KINDS 的是基準） */
-const BOSS_HP = 1.42
+const BOSS_HP = 1.3
 export function initBoss(e) { e.hp = e.hpMax = Math.round(KINDS.bellking.hp * BOSS_HP); e.phase = 1; e.dome = 0; e.gap = 0.5; e.last = null; e.since = 0; e.q = ['slam', 'sweep', 'rings', 'dome'] }
 
 function pick(g, e) {

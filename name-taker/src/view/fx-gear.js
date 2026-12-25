@@ -35,8 +35,8 @@ export function createGearFx(X) {
         const dx = e.x1 - e.x0, dz = e.z1 - e.z0, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
         beams.push({ ...e, L, a, t: 0, dur: 0.42, s: R() * 99 }); if (beams.length > 4) beams.shift();
         X.decal(G.CUT, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, { rot: a, sx: 0.8, sz: L / 2, c: BOLT, dur: 2.4, ember: 1 });
-        for (let k = 0; k < 7; k++) { const u = (k + 0.5) / 7, bx = e.x0 + dx * u, bz = e.z0 + dz * u; X.decal(G.GLOW, bx, bz, { sx: 2.8, c: BOLT, dur: 0.4, a: 0.7 }); X.sparks(bx, 1, bz, BOLT, 9, 8, 0.1, 0.35, 6, dx / L * 0.8, dz / L * 0.8); if (k % 2) X.dust(bx, bz, 0.6, 3, 4, [0.14, 0.19, 0.25], 0.4, 0.9); }
-        X.flare(e.x0, 1.25, e.z0, BOLT, 4, 0.2); X.light(e.x0 + dx * 0.3, 1.8, e.z0 + dz * 0.3, BOLT, 130, 0.45, 16); X.light(e.x0 + dx * 0.75, 1.8, e.z0 + dz * 0.75, BOLT, 100, 0.4, 14); X.decal(G.RING, e.x0, e.z0, { sx: 2.2, c: BOLT, dur: 0.3, p: 0.3, grow: 1 }); break;
+        for (let k = 0; k < 7; k++) { const u = (k + 0.5) / 7, bx = e.x0 + dx * u, bz = e.z0 + dz * u; X.decal(G.GLOW, bx, bz, { sx: 2.8, c: BOLT, dur: 0.4, a: X.low() ? 0.28 : 0.7 }); X.sparks(bx, 1, bz, BOLT, 9, 8, 0.1, 0.35, 6, dx / L * 0.8, dz / L * 0.8); if (k % 2) X.dust(bx, bz, 0.6, 3, 4, [0.14, 0.19, 0.25], 0.4, 0.9); }
+        X.flare(e.x0, 1.25, e.z0, BOLT, X.low() ? 1.8 : 4, 0.2); X.light(e.x0 + dx * 0.3, 1.8, e.z0 + dz * 0.3, BOLT, 130, 0.45, 16); X.light(e.x0 + dx * 0.75, 1.8, e.z0 + dz * 0.75, BOLT, 100, 0.4, 14); X.decal(G.RING, e.x0, e.z0, { sx: 2.2, c: BOLT, dur: 0.3, p: 0.3, grow: 1 }); break;
       }
       case 'echoDash': {
         const dx = e.x1 - e.x0, dz = e.z1 - e.z0, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz), ux = dx / L, uz = dz / L;
@@ -69,7 +69,9 @@ export function createGearFx(X) {
         X.decal(G.WARN, e.tx ?? x, e.tz ?? z, { sx: 1.7, c: GREEN, dur: 0.4, fillT: 1, y: 0.04 }); X.decal(G.RUNE, p.x, p.z, { sx: 1.8, c: GREEN, dur: 0.6, y: 0.05 }); X.light(p.x, 1.4, p.z, GREEN, 30, 0.4, 9); break;
       }
       case 'freeze': X.flare(x, 1, z, ICE, 1.5, 0.16); X.decal(G.RING, x, z, { sx: 1.3, c: ICE, dur: 0.3, p: 0.3, grow: 1 }); X.sparks(x, 0.8, z, ICE, 9, 3, 0.08, 0.5, 4); break;
-      case 'shatter': X.debris('ice', x, 0.8, z, 11, 6.5, 0.26, 1, 1.1); X.flare(x, 1, z, ICE, 2.4, 0.16); X.sparks(x, 0.9, z, ICE, 22, 8, 0.1, 0.5); X.decal(G.RING, x, z, { sx: 2.2, c: ICE, dur: 0.32, p: 0.3, grow: 1 }); X.light(x, 1.3, z, ICE, 34, 0.3, 9); X.dust(x, z, 0.3, 6, 2.5, [0.3, 0.42, 0.52], 0.4, 0.8); break;
+      case 'shatter': if (p.combos?.includes('fork+frost')) { // 霜導：冰裂的瞬間把雷分出去
+          X.decal(G.FROST, x, z, { sx: 2, c: ICE, dur: 0.9, lin: 1 }); X.decal(G.RUNE, x, z, { sx: 1.5, c: ICE, dur: 0.6, y: 0.05 }); for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.3; X.bolts.push({ pts: [{ x, y: 1, z }, { x: x + Math.cos(a) * 1.7, y: 0.1, z: z + Math.sin(a) * 1.7 }], t: 0, dur: 0.34, w: 0.1, s: R() * 99 }); }
+        } X.debris('ice', x, 0.8, z, 11, 6.5, 0.26, 1, 1.1); X.flare(x, 1, z, ICE, 2.4, 0.16); X.sparks(x, 0.9, z, ICE, 22, 8, 0.1, 0.5); X.decal(G.RING, x, z, { sx: 2.2, c: ICE, dur: 0.32, p: 0.3, grow: 1 }); X.light(x, 1.3, z, ICE, 34, 0.3, 9); X.dust(x, z, 0.3, 6, 2.5, [0.3, 0.42, 0.52], 0.4, 0.8); break;
       case 'decoy': X.decal(G.RUNE, x, z, { sx: 1.5, c: HUSK, dur: 1.8, y: 0.045 }); X.sparks(x, 0.9, z, HUSK, 14, 3, 0.08, 0.7, 2); X.light(x, 1.4, z, HUSK, 20, 0.5, 8); break;
       case 'decoyEnd': for (let i = X.n_(26); i > 0; i--) parts.emit(x + rr(-0.35, 0.35), rr(0.2, 1.9), z + rr(-0.25, 0.25), rr(-2, 2), rr(0.5, 3), rr(-2, 2), rr(0.6, 1.2), rr(0.12, 0.26), 0.05, CELL.SHARD, 0.42, 0.36, 0.5, 0.9, 0, 5, 1.5, rr(-8, 8)); X.card(C.GHOST, x, 0, z, { w: 1.4, h: 2, c: HUSK, dur: 0.4, grow: 0.4, a: 0.8 }); X.decal(G.RING, x, z, { sx: 1.8, c: HUSK, dur: 0.35, p: 0.25, grow: 1 }); break;
       default:
@@ -81,13 +83,16 @@ export function createGearFx(X) {
     links.begin(); ice.begin();
     // 雷球：一顆纏著電的亮珠，地上一圈範圍
     for (const o of g.orbs || []) {
-      const x = ix(o), z = iz(o), f = sm(0, 0.15, o.t) * sm(0, 0.25, o.dur - o.t), y = 1.15 + Math.sin(t * 3 + o.id) * 0.1, r = o.r || 2.7;
-      parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, 2.5 * f, 2.5 * f, CELL.GLOW, BOLT[0] * 1.5, BOLT[1] * 1.5, BOLT[2] * 1.5, 0.8, 1, 0, 0); parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, 0.75 * f, 0.75 * f, CELL.GLOW, 5, 7, 8, 1, 1, 0, 0);
+      const th = o.on != null && (g.thralls || []).find((q) => q.id === o.on), x = ix(o), z = iz(o), f = sm(0, 0.15, o.t) * sm(0, 0.25, o.dur - o.t), y = (th ? 1.5 + 1.2 * (th.scale || 1) : 1.15) + Math.sin(t * 3 + o.id) * 0.1, gs = th ? 1.7 : 2.5, r = o.r || 2.7;
+      parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, gs * f, gs * f, CELL.GLOW, BOLT[0] * 1.5, BOLT[1] * 1.5, BOLT[2] * 1.5, 0.8, 1, 0, 0); parts.emit(x, y, z, 0, 0, 0, 0.02 + dt, 0.75 * f, 0.75 * f, CELL.GLOW, 5, 7, 8, 1, 1, 0, 0);
       for (let i = 0; i < 6; i++) { const a = hash(frame * 0.7 + i * 3 + o.id) * TAU, v = hash(frame + i * 7) * 2 - 1, d = 0.5 + hash(i + frame * 1.3) * 0.3; zag(x, y, z, x + Math.cos(a) * d, y + v * 0.55, z + Math.sin(a) * d, 0.055, BOLT, 1.1 * f, frame * 3 + i * 11 + o.id, 0.16); }
       for (let i = 0; i < 2; i++) { const a = hash(frame * 0.31 + i * 5 + o.id) * TAU, d = r * rr(0.6, 1); zag(x, y - 0.2, z, x + Math.cos(a) * d, 0.06, z + Math.sin(a) * d, 0.05, BOLT, 0.7 * f, frame * 2.1 + i * 17, 0.3); }
-      gnd.put(G.RING, x, z, 0, r, r, 0, 0.07, BOLT[0], BOLT[1], BOLT[2], 0.75 * f, 0.05, 0, o.id % 7); gnd.put(G.GLOW, x, z, 0, r, r, 0, 0, BOLT[0], BOLT[1], BOLT[2], 0.5 * f);
+      gnd.put(G.RING, x, z, 0, r, r, 0, 0.07, BOLT[0], BOLT[1], BOLT[2], 0.75 * f, 0.05, 0, o.id % 7); gnd.put(G.GLOW, x, z, 0, r, r, 0, 0, BOLT[0], BOLT[1], BOLT[2], (th ? 0.25 : 0.5) * f);
       if (dt > 0 && R() < dt * 5) X.light(x, 1.5, z, BOLT, 24, 0.35, 8);
-      const th = o.on != null && (g.thralls || []).find((q) => q.id === o.on); if (th) zag(x, y, z, ix(th), 1.9 * (th.scale || 1), iz(th), 0.08, BOLT, 1.1 * f, frame * 4 + o.id, 0.2); // 牽雷
+      if (th) { // 牽雷：電纏在亡僕身上，腳下多一圈雷紋
+        const tx = ix(th), tz = iz(th), hs = th.scale || 1; zag(x, y, z, tx, 1.7 * hs, tz, 0.11, BOLT, 1.4 * f, frame * 4 + o.id, 0.2); gnd.put(G.RUNE, tx, tz, 0, 1.15 * hs, 1.15 * hs, 0, 0, BOLT[0], BOLT[1], BOLT[2], 1.2 * f, 0.055, 0, 3);
+        for (let i = 0; i < 4; i++) { const a = t * 6 + i * 1.57, b2 = a + 1.3; zag(tx + Math.cos(a) * 0.5 * hs, (0.3 + i * 0.4) * hs, tz + Math.sin(a) * 0.5 * hs, tx + Math.cos(b2) * 0.5 * hs, (0.6 + i * 0.4) * hs, tz + Math.sin(b2) * 0.5 * hs, 0.065, BOLT, 1.3 * f, frame * 3 + i * 19, 0.14); }
+      }
     }
     // 吞雷管：蓄力時電往手上收，滿了地上亮出整條線
     const ch = p.charge || 0;
@@ -99,8 +104,8 @@ export function createGearFx(X) {
     }
     for (let i = beams.length - 1; i >= 0; i--) {
       const b = beams[i]; b.t += dt; const k = b.t / b.dur; if (k >= 1) { beams.splice(i, 1); continue; }
-      const f = (1 - k) * (1 - k * 0.4), y = 1.15, W = (b.w || 1.8) * 0.5, ux = Math.sin(b.a), uz = Math.cos(b.a), dx = b.x1 - b.x0, dz = b.z1 - b.z0, n = Math.max(4, Math.ceil(b.L / 1.1));
-      for (let j = 0; j < n; j++) { const u0 = j / n, u1 = (j + 1) / n, P = [b.x0 + dx * u0, y, b.z0 + dz * u0, b.x0 + dx * u1, y, b.z0 + dz * u1]; rib.seg(...P, W * (0.5 + 0.9 * f), W * (0.5 + 0.9 * f), BOLT[0], BOLT[1], BOLT[2], f * 1.9, f * 1.9, 1); rib.seg(...P, W * 0.42 * f, W * 0.42 * f, 1.8, 2.3, 2.6, f * 2, f * 2, 1); }
+      const lo = X.low() ? 0.34 : 1, f0 = (1 - k) * (1 - k * 0.4), f = f0 * lo, y = 1.15, W = (b.w || 1.8) * 0.5, ux = Math.sin(b.a), uz = Math.cos(b.a), dx = b.x1 - b.x0, dz = b.z1 - b.z0, n = Math.max(4, Math.ceil(b.L / 1.1));
+      for (let j = 0; j < n; j++) { const u0 = j / n, u1 = (j + 1) / n, P = [b.x0 + dx * u0, y, b.z0 + dz * u0, b.x0 + dx * u1, y, b.z0 + dz * u1]; rib.seg(...P, W * (0.5 + 0.9 * f0), W * (0.5 + 0.9 * f0), BOLT[0], BOLT[1], BOLT[2], f * 1.9, f * 1.9, 1); rib.seg(...P, W * 0.42 * f0, W * 0.42 * f0, 1.8, 2.3, 2.6, f * 2, f * 2, 1); }
       for (let s = 0; s < 3; s++) { let qx = b.x0, qy = y, qz = b.z0; const m = 22; for (let j = 1; j <= m; j++) { const u = j / m, a = u * 15 + s * 2.09 - b.t * 32, rad = W * (0.9 + 0.5 * k) * Math.min(1, u * 6), nx = b.x0 + dx * u + uz * Math.cos(a) * rad, ny = y + Math.sin(a) * rad, nz = b.z0 + dz * u - ux * Math.cos(a) * rad; rib.seg(qx, qy, qz, nx, ny, nz, 0.09, 0.09, BOLT[0], BOLT[1], BOLT[2], f * 1.5, f * 1.5, 1); qx = nx; qy = ny; qz = nz; } }
       for (let s = 0; s < 2; s++) zag(b.x0, y, b.z0, b.x1, y, b.z1, 0.13, BOLT, f * 1.4, frame * 5 + s * 31 + b.s, 0.8);
       gnd.put(G.GLOW, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, b.a, 2.6, b.L * 0.62, 0, 0, BOLT[0], BOLT[1], BOLT[2], f);
@@ -128,6 +133,10 @@ export function createGearFx(X) {
         const u = i / n - 0.5, h = hash(i * 3.7 + w.id), bow = (0.25 - u * u) * 1.5 * (w.ring ? 0.4 : 1), bx = x + c * u * w.w + s * bow, bz = z - s * u * w.w + c * bow, H = (1.75 + h * 0.9) * hK * f * (0.72 + bow * 0.8);
         cards.put(C.FLAME, bx, -0.05, bz, 1.15, H, 2.2, 0.66, 0.1, 0.95 * f, 1.1, h * 9 + i); if (!w.ring || i % 2) cards.put(C.FLAME, bx - s * 0.75, -0.05, bz - c * 0.75, 1.1, H * 0.62, 1.9, 0.42, 0.06, 0.8 * f, 0.6, h * 7 + i + 3);
         if (dt > 0 && R() < dt * 5) parts.emit(bx, H * 0.7, bz, s * 5, rr(1, 3), c * 5, rr(0.4, 0.8), 0.11, 0.02, CELL.SPARK, 5, 1.6, 0.3, 1, 1, 3, 1, 0, 0.1);
+      }
+      if (p.combos?.includes('orb+wave') || p.combos?.includes('cloak+rod')) { // 雷鋒：火牆頂上爬著電
+        const hx = c * w.w / 2, hz = -s * w.w / 2, hy = 1.7 * hK; for (let j = 0; j < (w.ring ? 1 : 3); j++) zag(x - hx + s * 0.3, hy - j * 0.6, z - hz + c * 0.3, x + hx + s * 0.3, hy - j * 0.6, z + hz + c * 0.3, 0.13, BOLT, 1.6 * f, frame * 5 + j * 23 + w.id, 0.5);
+        gnd.put(G.CUT, x + s * 0.9, z + c * 0.9, w.a + Math.PI / 2, 0.4, w.w * 0.5, 0, 0, BOLT[0], BOLT[1], BOLT[2], f, 0.045, 0, w.id % 5);
       }
       gnd.put(G.GLOW, x, z, w.a, w.w * 0.75, 2.6, 0, 0, FIRE[0], FIRE[1], FIRE[2], 0.85 * f); gnd.put(G.CUT, x + s * 0.35, z + c * 0.35, w.a + Math.PI / 2, 0.5, w.w * 0.52, 0, 0, 2.2, 0.8, 0.15, f, 0.04, 0, w.id % 7);
       const d = Math.floor(w.t * (w.ring ? 3 : 8)); if (tiles.get(w.id) !== d) { if (tiles.size > 60) tiles.clear(); tiles.set(w.id, d); const m = w.ring ? 1 : 3; for (let i = 0; i < m; i++) { const u = m > 1 ? (i / (m - 1) - 0.5) * 0.8 : 0; X.decal(G.SCORCH, x + c * u * w.w, z - s * u * w.w, { sx: rr(0.9, 1.35), c: FIRE, p: 1.5, dur: 2.6 }); } }
