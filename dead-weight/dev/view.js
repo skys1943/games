@@ -1,3 +1,4 @@
+// ?stage=ash|cage|gallows|firepit|well|block 走第一幕的場景；不給就是原本的刑場。
 // 畫面預覽頁：?q=high|mid|low&menu=1&wave=3&boss=1。用真的規則層與簡單機器人跑。
 import { createGame, step, drain, chooseGear } from '../src/sim/index.js';
 import { makeCorpse, attach } from '../src/sim/corpses.js';
@@ -9,7 +10,7 @@ const view = createView(document.getElementById('c'), { quality: P.get('q') || '
 const size = () => view.resize(innerWidth, innerHeight, devicePixelRatio);
 size();
 addEventListener('resize', size);
-const g = createGame({ seed: +(P.get('seed') || 3), wave: +(P.get('wave') || 1), bossOnly: P.has('boss'), empty: P.has('line'), gear: (P.get('gear') || '').split(',').filter(Boolean) });
+const g = createGame({ mode: P.has('stage') ? 'act1' : 'm0', stage: P.get('stage') || undefined, seed: +(P.get('seed') || 3), wave: +(P.get('wave') || 1), bossOnly: P.has('boss'), empty: P.has('line'), gear: (P.get('gear') || '').split(',').filter(Boolean) });
 const menu = P.has('menu');
 // ?line：六種敵人與頭目排排站，鏈上掛滿不同的死人
 if (P.has('line')) {
@@ -56,7 +57,7 @@ function frame(steps = 1, dt = steps / 60) {
   if (P.has('still')) g.t += dt;
   view.render(g, menu ? [] : drain(g), dt, opt);
 }
-window.__v = { g, view, frame, opt, step: (cmd) => { view.snapshot(g); step(g, cmd || bot()); }, draw: (dt, alpha) => view.render(g, drain(g), dt, { ...opt, alpha }) };
+window.__v = { spawn: (k, o) => Object.assign(spawnEnemy(g, k), o), g, view, frame, opt, step: (cmd) => { view.snapshot(g); step(g, cmd || bot()); }, draw: (dt, alpha) => view.render(g, drain(g), dt, { ...opt, alpha }) };
 if (!P.has('manual')) {
   let last = performance.now();
   const loop = (t) => {

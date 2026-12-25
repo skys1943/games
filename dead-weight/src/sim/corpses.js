@@ -1,7 +1,7 @@
 // 屍體：掛上鏈、換屍、碎裂、脫鏈、地上的屍體。
 import { CHAIN, DAMAGE, KINDS } from './data.js'
 import { chainLength, refreshLoad, resizeChain } from './chain.js'
-import { collideWorld, dist, emit, hasGear, nextId, segDist } from './util.js'
+import { avoidHazards, collideWorld, dist, emit, hasGear, nextId, segDist } from './util.js'
 import { growth } from './combat.js'
 import { burstAt } from './burst.js'
 
@@ -16,14 +16,14 @@ export function makeCorpse(g, kind, opts = {}) {
     x: opts.x ?? 0, y: opts.y ?? 0.2, z: opts.z ?? 0, a: opts.a ?? 0, roll: 0,
     hp: opts.hp ?? wear, hpMax: opts.hpMax ?? wear, weight: k.weight + (relic ? 1 : 0),
     vx: 0, vz: 0, speed: 0, shield: opts.shield ?? kind === 'shield', fresh: 0,
-    forever: !!opts.forever, ox: 0, oy: 0, oz: 0, slide: 0, slideDur: 0, px: 0, pz: 0, drip: 0, flying: false,
+    forever: !!opts.forever, ox: 0, oy: 0, oz: 0, slide: 0, slideDur: 0, px: 0, pz: 0, drip: 0, flying: false, burning: opts.burning ?? 0, buried: opts.buried ?? null,
   }
 }
 
 /** 接到鏈尾。silent＝開局配置，不發事件 */
 export function attach(g, corpse, { silent = false } = {}) {
   // 勝利後砍鏈人固定當尾端，讓你一路甩著他
-  if (g.phase === 'victoryLap' && g.corpses.at(-1)?.kind === 'butcher') g.corpses.splice(-1, 0, corpse)
+  if (g.lapOn && g.corpses.at(-1)?.kind === 'butcher') g.corpses.splice(-1, 0, corpse)
   else g.corpses.push(corpse)
   corpse.flying = true
   if (hasGear(g, 'freshhook') && !silent) corpse.fresh = 3
@@ -48,7 +48,7 @@ export function detach(g, index) {
 
 export function wearCorpse(g, c, amount = 1) {
   if (unbreakable(g, c)) return
-  c.hp -= amount * (hasGear(g, 'light') ? 1.7 : 1)
+  c.hp -= (amount * (hasGear(g, 'light') ? 1.7 : 1)) / (g.stats?.wear ?? 1)
 }
 
 /** 出招判定都算完才拆掉見底的屍體，避免判定途中鏈子變短 */
@@ -68,7 +68,7 @@ export function crumble(g, c, power) {
 }
 
 export function dropLoose(g, c, dur = DAMAGE.looseTime, extra = {}) {
-  g.loose.push({ id: c.id, kind: c.kind, relic: c.relic, name: c.name, x: c.x, y: 0, z: c.z, a: c.a || 0, t: 0, dur, hp: c.hp, hpMax: c.hpMax, shield: c.shield, rise: false, ...extra })
+  g.loose.push({ id: c.id, kind: c.kind, relic: c.relic, name: c.name, x: c.x, y: 0, z: c.z, a: c.a || 0, t: 0, dur, hp: c.hp, hpMax: c.hpMax, shield: c.shield, buried: c.buried, forever: c.forever, rise: false, ...extra })
   if (g.loose.length > 16) g.loose.shift()
 }
 
@@ -144,6 +144,7 @@ export function updateLoose(g, dt, onRise) {
   for (let i = g.loose.length - 1; i >= 0; i--) {
     const l = g.loose[i]
     l.t += dt
+    avoidHazards(g, l, 0.5, 0.15)
     collideWorld(g, l, 0.6, 0.15) // 甩出場外的屍體滑回場內，才撿得到
     if (l.t >= l.dur) {
       g.loose.splice(i, 1)

@@ -1,7 +1,7 @@
 // 貼地特效（預警、衝擊環、毒、火、熱光、玩家腳圈）與動態帶狀網格、傷害數字。
 import * as THREE from 'three';
 
-export const G = { CIRCLE: 0, LINE: 1, CONE: 2, RING: 3, POISON: 4, FIRE: 5, GLOW: 6, MARK: 7, AURA: 8, STREAK: 9, WAVE: 10, GHOST: 11 };
+export const G = { CIRCLE: 0, LINE: 1, CONE: 2, RING: 3, POISON: 4, FIRE: 5, GLOW: 6, MARK: 7, AURA: 8, STREAK: 9, WAVE: 10, GHOST: 11, LAVA: 12, WEDGE: 13 };
 
 const quad = () => {
   const q = new THREE.InstancedBufferGeometry();
@@ -72,6 +72,15 @@ void main(){
  else if (vT < 9.5) { float e = 1.0 - k; float core = smoothstep(e * 0.55 + 0.02, 0.0, abs(vP.x)); a = max(core, pow(1.0 - abs(vP.x), 3.0) * 0.4) * smoothstep(1.0, 0.86, vP.y) * smoothstep(-1.0, -0.8, vP.y) * vC.a * e; add = 0.35; }
  else if (vT < 10.5) { float an = atan(vP.x, vP.y); float w = smoothstep(vB.w, vB.w * 0.7, abs(an)); float f = 1.0 - pow(1.0 - k, 2.6);
   float rr = r + (n(vec2(an * 7.0, 3.0)) - 0.5) * 0.10; a = w * smoothstep(f - 0.42, f, rr) * (1.0 - smoothstep(f, f + 0.03, rr)) * (1.0 - k) * vC.a; }
+ else if (vT > 12.5) { float s = 1.0 - (vP.y * 0.5 + 0.5); float w = abs(vP.x) / (0.62 + 0.38 * (1.0 - s)); a = smoothstep(1.0, 0.72, w) * pow(s, 1.3) * vC.a; add = 0.5; }
+ else if (vT > 11.5) {
+  // 熔紅的炭火：深色硬殼、裂縫透光
+  float d = vB.z > 0.5 ? min((1.0 - abs(vP.x)) * vB.x, (1.0 - abs(vP.y)) * vB.y) * 0.5 : (1.0 - r) * vB.x * 0.5; if (d < 0.0) discard;
+  vec2 q = m * 1.5; float flow = n(q + vec2(t * 0.10, -t * 0.16)); vec2 c = floor(q * 1.4 + flow); vec2 f = fract(q * 1.4 + flow) - 0.5;
+  float crust = smoothstep(0.30, 0.46, max(abs(f.x), abs(f.y)) + (n(q * 5.0) - 0.5) * 0.24); float heat = 0.55 + 0.45 * n(q * 0.8 - t * 0.35);
+  float hot = max(crust, smoothstep(0.62, 0.9, n(q * 2.2 + vec2(t * 0.3, t * 0.2)))) * heat * smoothstep(0.0, 0.35, d);
+  col = mix(vec3(0.03, 0.010, 0.006), mix(vec3(1.3, 0.10, 0.008), vec3(3.4, 0.95, 0.10), hot), 0.10 + 0.9 * hot); a = smoothstep(0.0, 0.12, d);
+ }
  else {
   // 屍體會落在這裡：趴著的人影
   vec2 q = vec2(abs(vP.x), vP.y); float d = length(vP - vec2(0.0, 0.74)) - 0.15;
@@ -164,6 +173,54 @@ void main(){ vec3 col = vec3(1.0); float a = 1.0; float add = 0.0; ${fragment}
     if (!on) return;
     this.geo.setDrawRange(0, (this.n - 1) * 6);
     this.pos.needsUpdate = this.dat.needsUpdate = true;
+  }
+}
+
+// 直立的光：掉落物的光柱、門外灌進來的白光。鏡頭不轉，所以固定面向 +z
+export class Beams {
+  constructor(scene, max = 24) {
+    this.max = max;
+    this.n = 0;
+    const q = quad();
+    this.P = inst(max, 4); this.S = inst(max, 4); this.C = inst(max, 4);
+    q.setAttribute('aP', this.P);
+    q.setAttribute('aS', this.S);
+    q.setAttribute('aC', this.C);
+    this.geo = q;
+    this.u = { t: { value: 0 } };
+    this.mesh = new THREE.Mesh(q, new THREE.ShaderMaterial({
+      uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: 'attribute vec4 aP; attribute vec4 aS; attribute vec4 aC; varying vec2 v; varying vec4 vC; varying float k; void main(){ v = position.xy + 0.5; vC = aC; k = aS.z; gl_Position = projectionMatrix * viewMatrix * vec4(aP.x + position.x * aS.x, aP.y + v.y * aS.y, aP.z, 1.0); }',
+      fragmentShader: `varying vec2 v; varying vec4 vC; varying float k; uniform float t;
+void main(){ float x = abs(v.x - 0.5) * 2.0; float a;
+ if (k > 0.5) a = smoothstep(1.0, 0.8, x) * smoothstep(1.0, 0.75, v.y);
+ else a = (pow(1.0 - x, 2.4) * 0.8 + smoothstep(0.22, 0.0, x) * 0.55) * pow(1.0 - v.y, 1.35) * (0.85 + 0.15 * sin(v.y * 22.0 - t * 5.0));
+ a *= vC.a; a = min(a, 1.0); if (a < 0.004) discard; gl_FragColor = vec4(vC.rgb, 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ gl_FragColor = vec4(gl_FragColor.rgb * a, a * (k > 0.5 ? 0.9 : 0.62)); }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 16;
+    scene.add(this.mesh);
+  }
+
+  begin() { this.n = 0; }
+
+  add(x, y, z, w, h, r, g, b, a, door = 0) {
+    if (this.n >= this.max) return;
+    const i = this.n++;
+    this.P.setXYZW(i, x, y, z, 0);
+    this.S.setXYZW(i, w, h, door, 0);
+    this.C.setXYZW(i, r, g, b, a);
+  }
+
+  end(t) {
+    this.u.t.value = t % 1000;
+    this.geo.instanceCount = this.n;
+    this.mesh.visible = this.n > 0;
+    if (this.n) this.P.needsUpdate = this.S.needsUpdate = this.C.needsUpdate = true;
   }
 }
 

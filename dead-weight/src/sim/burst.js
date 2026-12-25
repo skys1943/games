@@ -1,5 +1,6 @@
 // 範圍傷害與地面效果。
 import { damageEnemy } from './combat.js'
+import { hitProps } from './props.js'
 import { angleOf, emit, nextId } from './util.js'
 
 export function burstAt(g, x, z, r, dmg, { source = 'burst', knock = 8, down = 0, burn = 0, stun = 0.4 } = {}) {
@@ -55,12 +56,14 @@ export function corpseBurst(g, c, x, z, mul = 1) {
     fire: { jolt: true, r: 3.3, dmg: 72, down: 0.8, knock: 11, burn: 3 },
     butcher: { r: 5, dmg: 160, down: 1.5, knock: 14 },
   }[c.kind]
+  spec.r *= g.stats?.blast ?? 1
+  hitProps(g, null, { ax: x, az: z, bx: x, bz: z, w: 0, r: spec.r })
   emit(g, 'burst', x, z, { kind: c.kind, relic: c.relic, r: spec.r })
   if (c.kind === 'fire' || c.kind === 'butcher') breakShields(g, x, z, spec.r)
   burstAt(g, x, z, spec.r, spec.dmg * mul, { knock: spec.knock ?? 8, down: spec.down ?? 0, burn: spec.burn ?? 0 })
   // 每種屍體各解一種麻煩：毒雲拖住人群、火祭炸開盾牌、箭袋回敬遠處的弓手與火祭
   if (spec.jolt) joltBoss(g, x, z, spec.r)
-  if (c.kind === 'bloat') addZone(g, 'poison', x, z, 3.6, 6)
+  if (c.kind === 'bloat') addZone(g, 'poison', x, z, 3.6 * (g.stats?.blast ?? 1), 6)
   if (c.kind === 'archer') quiver(g, x, z, 46 * mul)
   if (c.kind === 'fire') addZone(g, 'fire', x, z, 2.2, 1.6)
 }

@@ -1,7 +1,8 @@
 // 戰鬥中的介面。只讀 g；沒有變的東西不碰 DOM。
-import { EMPTY_HOOK, FULL, PAUSE, SHACKLE, corpseIcon, emblem, kindOf, relicIcon, ringIcon } from './icons.js';
+import { EMPTY_HOOK, FULL, PAUSE, SHACKLE, corpseIcon, emblem, gearIcon, kindOf, relicIcon, ringIcon } from './icons.js';
 import { moveOf, tailOf } from './moves.js';
 import { NUMERAL, escape, keyed, lookup, nameOf } from './names.js';
+import { nearDrop, plateOf, wornOf } from './kit.js';
 import { clampTag } from './place.js';
 
 const RINGS = 10;
@@ -16,7 +17,10 @@ export function createHud(root, api) {
     <div id="wave"><b></b><span></span></div>
     <div id="corner"><button data-do="fullscreen" aria-label="全螢幕">${FULL}</button><button data-do="pause" aria-label="暫停">${PAUSE}</button></div>
     <div id="boss" hidden><b></b><i><u></u><s></s></i></div>
+    <button id="worn" aria-label="身上的裝備"></button>
     <div id="tags"></div>
+    <div id="plate" hidden></div>
+    <div id="exit" hidden><i>➤</i><span>用鏈子把門撞開</span></div>
     <div id="beat"></div>
     <div id="pop"></div>
     <div id="note"></div>
@@ -27,6 +31,7 @@ export function createHud(root, api) {
   const $ = (s) => box.querySelector(s);
   const life = [...box.querySelectorAll('#life > i')];
   const chainEl = $('#chain');
+  const touchTake = root.querySelector('#touch .take');
   const touchSweep = root.querySelector('#touch .sweep');
   const touchYank = root.querySelector('#touch .yank');
   const memo = {};
@@ -40,6 +45,7 @@ export function createHud(root, api) {
   let tailKind = null;
   let zones = [];
   let zoneT = 0;
+  let plateSize = { w: 0, h: 0 };
   let bossSeen = null;
 
   $('#corner').addEventListener('click', (e) => {
@@ -49,6 +55,12 @@ export function createHud(root, api) {
     api[b.dataset.do]();
   });
   $('#corner').addEventListener('pointerdown', (e) => e.preventDefault());
+
+  $('#worn').addEventListener('pointerdown', (e) => e.preventDefault());
+  $('#worn').addEventListener('click', () => {
+    api.sound('click');
+    api.kit();
+  });
 
   function call(big, small = '', tone = '', seconds = 1.1) {
     const el = $('#call');
@@ -70,6 +82,10 @@ export function createHud(root, api) {
 
   const on = {
     wave: (e) => call(`第${NUMERAL[e.n] ?? e.n}波`),
+    stage: (e) => call(e.name, api.g.stage?.sub ?? '', 'stage', 2),
+    door: () => note('門開了'),
+    equip: (e) => note(`換上<b>${escape(e.gear?.name ?? '')}</b>`, 'hot'),
+    fall: (e) => { if (e.who === 'player') note('你掉進井裡，又爬了出來', 'hot'); },
     boss: (e) => call(e.name || '砍鏈人', '', 'boss'),
     bossPhase: () => call('他把斧頭丟出來了', '', 'boss small'),
     bossFall: () => note('他倒了。往死裡打', 'hot'),
@@ -193,7 +209,7 @@ export function createHud(root, api) {
     zoneT -= dt;
     if (zoneT > 0) return;
     zoneT = 0.5;
-    zones = [...root.querySelectorAll('#life, #row, #wave, #corner, #boss, #lesson, #touch .act')]
+    zones = [...root.querySelectorAll('#life, #row, #wave, #corner, #boss, #lesson, #worn, #exit, #touch .act')]
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width);
   }
@@ -213,14 +229,91 @@ export function createHud(root, api) {
     }
     return t;
   }
+  /** 地上的裝備：遠看只有名字；畫面外的不標。 */
+  function drawDrops(g, view, live, put) {
+    const near = nearDrop(g);
+    for (const d of g.drops ?? []) {
+      if (d === near) continue;
+      const at = view.project(d.x, 0.6, d.z);
+      if (at.x < 0 || at.y < 0 || at.x > innerWidth || at.y > innerHeight) continue;
+      const id = `drop${d.id}`;
+      live.add(id);
+      put(tag(id, `drop t-${d.gear.tier}`, `<b>${escape(d.gear.name)}</b>`), d.x, 0.6, d.z);
+    }
+  }
+  /** 門：去哪、有什麼、還要撞幾下。畫面外的門會貼在畫面邊，順便指路。 */
+  function drawDoors(g, live, put) {
+    if (g.phase !== 'exit') return;
+    for (const d of g.stage?.doors ?? []) {
+      if (d.open) continue;
+      const id = `door${d.id}`;
+      const max = d.hpMax ?? 3;
+      live.add(id);
+      const pips = Array.from({ length: max }, (_, i) => `<u class="${i < d.hp ? '' : 'gone'}"></u>`).join('');
+      put(tag(id, 'door', `<b>${escape(d.label)}</b><small>${escape(d.desc)}</small><em>${pips}</em>`), d.x, 3.2, d.z);
+    }
+  }
+  function drawExit(g, view) {
+    const doors = g.phase === 'exit' ? (g.stage?.doors ?? []).filter((d) => !d.open) : [];
+    if (changed('exit', doors.length > 0)) $('#exit').hidden = !doors.length;
+    if (!doors.length) return;
+    const from = view.project(g.player.x, 0, g.player.z);
+    const far = (d) => Math.hypot(d.x - g.player.x, d.z - g.player.z);
+    const to = doors.reduce((a, b) => (far(b) < far(a) ? b : a));
+    const at = view.project(to.x, 0, to.z);
+    $('#exit i').style.transform = `rotate(${Math.atan2(at.y - from.y, at.x - from.x).toFixed(2)}rad)`;
+  }
+  /** 腳邊那件的吊牌。還有敵人時只留名字與最重要的一行，不擋戰場。 */
+  function drawPlate(g, view) {
+    const el = $('#plate');
+    const d = nearDrop(g);
+    const short = g.enemies.length > 0;
+    const worn = d && wornOf(g)[d.gear.slot];
+    if (changed('plate', d ? `${d.id}${worn?.id}${short}${api.input.mode}` : '')) {
+      el.hidden = !d;
+      touchTake.hidden = !d;
+      if (d) {
+        const p = plateOf(d.gear, worn);
+        const lines = short ? p.lines.slice(0, 1) : p.lines;
+        const mark = (l) => (l.sign > 0 ? '<i class="up">▲</i>' : l.sign < 0 ? '<i class="down">▼</i>' : '');
+        const key = { mouse: '<kbd>E</kbd>換上', pad: '<kbd>Y</kbd>換上', touch: '按<kbd>拿</kbd>換上' }[api.input.mode];
+        el.className = `t-${p.tier}`;
+        el.innerHTML = `<small>${p.tierName}　${p.slotName}</small><b>${escape(p.name)}</b>
+          ${lines.map((l) => `<p class="${l.fixed ? 'fixed' : ''} ${l.sign < 0 ? 'worse' : ''}">${mark(l)}${escape(l.text)}${l.note ? `<span>${escape(l.note)}</span>` : ''}</p>`).join('')}
+          <footer>${key}${p.versus && !short ? `<span>身上：${escape(p.versus)}</span>` : ''}</footer>`;
+        plateSize = { w: el.offsetWidth, h: el.offsetHeight };
+      }
+    }
+    if (!d) return;
+    const area = { left: 8, top: 8, right: innerWidth - 8, bottom: innerHeight - 8 };
+    const at = view.project(d.x, 1.2, d.z);
+    // 放在東西的旁邊，不蓋住玩家；哪邊寬放哪邊
+    const side = at.x < innerWidth / 2 ? at.x - plateSize.w - 60 : at.x + 60;
+    const p = clampTag(side, at.y - plateSize.h * 0.7, plateSize.w, plateSize.h, zones, area);
+    el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
+  }
+  function drawWorn(g) {
+    const worn = wornOf(g);
+    if (!changed('worn', Object.values(worn).map((o) => o?.id).join())) return;
+    const any = !!g.stage || Object.values(worn).some(Boolean);
+    $('#worn').hidden = !any;
+    $('#worn').innerHTML = Object.entries(worn).map(([slot, o]) => `<span class="${o ? `t-${o.tier}` : 'none'}">${gearIcon(o?.id, o?.name, slot)}</span>`).join('');
+    zoneT = 0;
+  }
+
   function drawTags(g, view, dt) {
     measure(dt);
     const area = { left: 8, top: 8, right: innerWidth - 8, bottom: innerHeight - 8 };
     const live = new Set();
+    const taken = [...zones];
+    const plate = $('#plate');
+    if (!plate.hidden) taken.push(plate.getBoundingClientRect());
     const put = (t, x, y, z) => {
       const at = view.project(x, y, z);
-      const p = clampTag(at.x - t.w / 2, at.y - t.h, t.w, t.h, zones, area);
+      const p = clampTag(at.x - t.w / 2, at.y - t.h, t.w, t.h, taken, area);
       t.el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
+      // 後面的名牌要讓開前面的
+      taken.push({ left: p.x, top: p.y, right: p.x + t.w, bottom: p.y + t.h });
     };
     for (const e of g.enemies) {
       if (!e.relic || e.act === 'spawn') continue;
@@ -247,6 +340,8 @@ export function createHud(root, api) {
       live.add('loose');
       put(t, near.x, 0.9, near.z);
     }
+    drawDrops(g, view, live, put);
+    drawDoors(g, live, put);
     for (const [id, t] of tags) {
       if (live.has(id)) continue;
       t.el.remove();
@@ -272,9 +367,14 @@ export function createHud(root, api) {
     events(list) {
       for (const e of list) on[e.type]?.(e);
     },
-    lesson(tutorial) {
+    lesson(tutorial, g) {
       const now = tutorial.current;
       const el = $('#lesson');
+      if (g.phase === 'exit') {
+        el.hidden = true;
+        memo.lesson = null;
+        return;
+      }
       if (changed('lesson', `${now?.id}${api.input.mode}`)) {
         el.hidden = !now;
         if (now) el.querySelector('p').innerHTML = keyed(now.text[api.input.mode]);
@@ -287,6 +387,9 @@ export function createHud(root, api) {
       drawYank(g.player);
       drawBoss(g);
       drawBeat(g);
+      drawWorn(g);
+      drawPlate(g, view);
+      drawExit(g, view);
       drawTags(g, view, dt);
       if (popT > 0) {
         const at = view.project(g.player.x, 2.3, g.player.z);
@@ -296,8 +399,8 @@ export function createHud(root, api) {
       }
       const lap = g.phase === 'victoryLap';
       const boss = !$('#boss').hidden;
-      if (changed('wave', `${g.wave}${lap}${boss}`)) {
-        $('#wave b').textContent = lap ? '拖著他' : boss ? '頭目' : g.wave > 0 ? `第${NUMERAL[g.wave] ?? g.wave}波` : '';
+      if (changed('wave', `${g.wave}${lap}${boss}${g.stage?.id}${g.phase === 'exit'}`)) {
+        $('#wave b').textContent = lap ? '拖著他' : boss ? '頭目' : g.stage ? g.stage.name : g.wave > 0 ? `第${NUMERAL[g.wave] ?? g.wave}波` : '';
       }
       if (changed('left', `${g.enemies.length}${boss}`)) $('#wave span').textContent = g.enemies.length && !lap && !boss ? `剩 ${g.enemies.length} 人` : '';
       if (noteT > 0 && (noteT -= dt) <= 0) $('#note').classList.remove('on');

@@ -70,7 +70,7 @@ const GEAR = {
 /** 依名稱配圖，規則檔換 id 也不會掉圖。 */
 export function gearIcon(id = '', name = '', slot = '') {
   const table = [['倒刺', 'barb'], ['燒紅', 'hot'], ['長鏈', 'long'], ['收屍', 'fresh'], ['回手', 'back'], ['貪', 'greed'], ['空棺', 'coffin'], ['雙頭', 'twin'], ['輕骨', 'light']];
-  const hit = table.find(([word]) => name.includes(word));
+  const hit = table.find(([word]) => name.includes(word)) ?? table.find(([, art]) => art === id);
   const fallback = { chain: 'long', hook: 'fresh', shackle: 'twin' }[slot] ?? 'long';
   return svg('80 80', GEAR[hit ? hit[1] : fallback], 'gear-icon');
 }

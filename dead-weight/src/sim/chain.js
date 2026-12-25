@@ -1,5 +1,6 @@
 // 鏈子：平常是貼地拖行的繩子；出招時改走算好的軌跡，結束後把速度交還給繩子。
 import { CHAIN, PLAYER, TAIL } from './data.js'
+import { SWAP_TIME, statsOf } from './loot.js'
 import { clamp, collideWorld, hasGear, lerp, segDist, smooth, wrap, TAU } from './util.js'
 
 const MAX_ROPE_SPEED = 13
@@ -7,11 +8,11 @@ const ROPE_DRAG = 7
 const MAX_MOVE_SPEED = 135 // 鏈子打結時起手會繞太快，封頂後下一步再追上
 
 /** 第 i 個節點離手的距離 */
-export const nodeDist = (i) =>
+export const nodeDist = (i, base = CHAIN.base) =>
   i <= CHAIN.baseSegs
-    ? (i * CHAIN.base) / CHAIN.baseSegs
-    : CHAIN.base + ((i - CHAIN.baseSegs) * CHAIN.per) / CHAIN.perSegs
-export const chainLength = (g) => CHAIN.base + CHAIN.per * g.corpses.length
+    ? (i * base) / CHAIN.baseSegs
+    : base + ((i - CHAIN.baseSegs) * CHAIN.per) / CHAIN.perSegs
+export const chainLength = (g) => g.chain.base + CHAIN.per * g.corpses.length
 const nodeCount = (n) => CHAIN.baseSegs + 1 + CHAIN.perSegs * n
 const restY = (s) => lerp(CHAIN.handY, CHAIN.groundY, smooth(s / 1.3))
 
@@ -21,18 +22,32 @@ export function createChain(player) {
     const s = nodeDist(i)
     nodes.push({ x: player.x, y: restY(s), z: player.z - s, vx: 0, vz: 0 })
   }
-  return { nodes, taut: 1, speed: 0, move: null }
+  return { nodes, base: CHAIN.base, taut: 1, speed: 0, move: null }
 }
 
 /** 尾端那具的招式設定；空鏈回傳空物件 */
 export const tailMove = (g) => TAIL[g.player.tail] || {}
+
+/** 身上裝備加上墓窖帶出來的死人，合併成一份數值；名器的固定效果放進 player.gear 給 hasGear 用 */
+export function refreshStats(g) {
+  const p = g.player
+  if (!p.gears) return
+  g.stats = statsOf([...p.gears, ...g.corpses.map((c) => c.buried)])
+  p.gear = g.stats.relics
+  p.yankCdMax = PLAYER.yankCd * g.stats.yankCd
+  g.chain.base = CHAIN.base + g.stats.reach
+}
 
 /** 重算總重、上限與尾端 */
 export function refreshLoad(g) {
   const p = g.player
   p.cap = hasGear(g, 'coffin') ? 1 : PLAYER.baseCap + (hasGear(g, 'long') ? 2 : 0)
   const k = hasGear(g, 'light') ? 0.5 : 1
-  p.tail = g.corpses.at(-1)?.kind ?? null
+  refreshStats(g)
+  const last = g.corpses.at(-1)
+  if (last && last.id !== p.tailId) p.swapT = SWAP_TIME
+  p.tailId = last?.id
+  p.tail = last?.kind ?? null
   p.weight = g.corpses.reduce((sum, c) => sum + c.weight * k, 0)
 }
 
@@ -45,14 +60,14 @@ export function resizeChain(g) {
     const i = nodes.length
     const a = nodes[i - 1], b = nodes[i - 2]
     const d = Math.hypot(a.x - b.x, a.z - b.z) || 1
-    const seg = nodeDist(i) - nodeDist(i - 1)
+    const seg = nodeDist(i, g.chain.base) - nodeDist(i - 1, g.chain.base)
     nodes.push({ x: a.x + ((a.x - b.x) / d) * seg, z: a.z + ((a.z - b.z) / d) * seg, y: a.y, vx: a.vx, vz: a.vz })
     if (move) {
       const s = move.start[i - 1]
-      const extra = nodeDist(i) - nodeDist(i - 1)
+      const extra = nodeDist(i, g.chain.base) - nodeDist(i - 1, g.chain.base)
       move.start.push({ ...s, r: s.r + extra, dx: s.dx + Math.sin(s.ang) * extra, dz: s.dz + Math.cos(s.ang) * extra })
       // 出招途中長出來的節點直接落在軌跡上，鏈尾才不會折一下
-      const q = POSES[move.type](move, i, nodeDist(i), chainLength(g))
+      const q = POSES[move.type](move, i, nodeDist(i, g.chain.base), chainLength(g))
       Object.assign(nodes[i], { x: g.player.x + q.x, y: q.y, z: g.player.z + q.z })
     }
   }
@@ -95,6 +110,21 @@ export function startMove(g, opts) {
     }
   }
   g.chain.move = { ...opts, t: 0, start }
+}
+
+/** 換場：鏈子整條擺在玩家身後，碰到牆就沿牆轉彎 */
+export function layChain(g, dx, dz) {
+  const p = g.player, { nodes } = g.chain
+  g.chain.move = null
+  const room = dx ? g.arena.hw - 0.5 - Math.abs(p.x) : g.arena.hh - 0.5 - Math.abs(p.z)
+  nodes.forEach((n, i) => {
+    const s = nodeDist(i, g.chain.base), out = Math.min(s, room), side = s - out
+    Object.assign(n, { x: p.x + dx * out + dz * side, z: p.z + dz * out + dx * side, y: restY(s), vx: 0, vz: 0 })
+  })
+  g.corpses.forEach((c, i) => {
+    const at = corpseAnchor(g, i)
+    Object.assign(c, { x: at.x, y: at.y, z: at.z, px: at.x, pz: at.z, slide: 0, slideDur: 0, flying: false, vx: 0, vz: 0, speed: 0 })
+  })
 }
 
 export function endMove(g) { g.chain.move = null }
@@ -192,7 +222,7 @@ function followMove(g, move, dt) {
   move.t += dt
   const max = MAX_MOVE_SPEED * dt
   for (let i = 1; i < nodes.length; i++) {
-    const q = POSES[move.type](move, i, nodeDist(i), len)
+    const q = POSES[move.type](move, i, nodeDist(i, g.chain.base), len)
     const dx = g.player.x + q.x - nodes[i].x, dz = g.player.z + q.z - nodes[i].z
     const k = Math.min(1, max / Math.max(1e-6, Math.hypot(dx, dz)))
     nodes[i].x += dx * k
@@ -212,12 +242,12 @@ function followRope(g, old, dt) {
     const k = sp < 0.25 ? 0 : keep * Math.min(1, MAX_ROPE_SPEED / sp)
     n.x += n.vx * k * dt
     n.z += n.vz * k * dt
-    n.y += (restY(nodeDist(i)) - n.y) * (1 - Math.exp(-11 * dt))
+    n.y += (restY(nodeDist(i, g.chain.base)) - n.y) * (1 - Math.exp(-11 * dt))
   }
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 1; i < nodes.length; i++) {
       const a = nodes[i - 1], n = nodes[i]
-      const seg = nodeDist(i) - nodeDist(i - 1)
+      const seg = nodeDist(i, g.chain.base) - nodeDist(i - 1, g.chain.base)
       const dx = n.x - a.x, dz = n.z - a.z, d = Math.hypot(dx, dz)
       if (d > seg) { n.x = a.x + (dx / d) * seg; n.z = a.z + (dz / d) * seg }
       collideWorld(g, n, 0.22, 0.2)
@@ -247,6 +277,7 @@ function placeCorpses(g, dt) {
     c.a = at.a
     c.roll = (c.roll + c.speed * dt * (g.chain.move ? 0.9 : 0.25)) % TAU
     c.fresh = Math.max(0, c.fresh - dt)
+    c.burning = Math.max(0, c.burning - dt)
   }
 }
 
@@ -263,7 +294,7 @@ export function chainCrossing(g, ax, az, bx, bz, halfWidth) {
 export function previewYank(g, dir) {
   const { nodes } = g.chain
   const i = nodes.length - 2, n = nodes[i], p = g.player
-  const len = chainLength(g), s = nodeDist(i), dur = PLAYER.yankChain
+  const len = chainLength(g), s = nodeDist(i, g.chain.base), dur = PLAYER.yankChain
   const start = []
   start[i] = { dx: n.x - p.x, dz: n.z - p.z, y: n.y }
   const points = []

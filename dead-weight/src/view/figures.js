@@ -1,11 +1,14 @@
 // 人形批次。每種人一個實例網格，骨頭矩陣寫進一張浮點貼圖，由頂點著色器讀。
 // 40 個人只花「出現的種類數」次繪製（影子再一倍）。
 import * as THREE from 'three';
-import { MODELS, DIMS, B, BONES } from './bodies.js';
+import { MODELS as BODY_MODELS, DIMS, B, BONES } from './bodies.js';
+import { STAGE_MODELS } from './stagemodels.js';
+
+const MODELS = { ...BODY_MODELS, ...STAGE_MODELS };
 
 export const POSE_LEN = 54; // 16 骨 × 3 角度 + 位移 3 + 傾倒 3
 const TEXW = BONES * 3 + 3;
-const ROWS = 320;
+const ROWS = 448;
 const CAP = { player: 2, butcher: 3, arrow: 130, pot: 16, axe: 2, hook: 8, guillotine: 8, emberspear: 8, soulscythe: 8 };
 
 const COMMON = /* glsl */ `
@@ -217,10 +220,12 @@ outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.82), vFx.x);
     return out;
   }
 
-  object(kind, M, fx) {
+  // M2：第二根骨頭（門的凹陷、旗的下緣、鳥的翅尖）
+  object(kind, M, fx, M2 = null) {
     const o = this.alloc(kind);
     if (o < 0) return;
     this.data.set(M, o);
+    this.data.set(M2 || M, o + 12);
     this.params(o, fx);
   }
 

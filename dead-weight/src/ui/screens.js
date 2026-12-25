@@ -1,6 +1,9 @@
 // 戰鬥以外的畫面：標題、操作、設定、三選一、暫停、死亡、勝利。
 import { GLYPH } from './title-glyphs.js';
-import { gearIcon, corpseIcon, emblem, FULL, TURN } from './icons.js';
+import { gearIcon, corpseIcon, emblem, relicIcon, FULL, TURN } from './icons.js';
+import { bookOf, DIFFICULTY, difficultyOf } from '../sim/meta.js';
+import { affixText, totalsOf, wornOf, plateOf } from './kit.js';
+import { LINE } from './story.js';
 import { deadlyMove } from './moves.js';
 import { SLOT, clock, escape, lookup, nameOf, textOf } from './names.js';
 
@@ -62,16 +65,31 @@ export function createScreens(root, api) {
         <nav class="menu">
           <button class="brush main" data-do="start" data-first>開始</button>
           <button class="plain" data-do="how">操作</button>
+          <button class="plain" data-do="book">圖錄</button>
           <button class="plain" data-do="settings">設定</button>
           <button class="plain icon" data-do="fullscreen" aria-label="全螢幕">${FULL}</button>
         </nav>
-        <p class="record"></p>
+        <div class="foot"><div class="heat"></div><p class="record"></p></div>
       </div>
     </section>
     <section data-screen="how" class="dim">
       <h2>操作</h2>
       <div class="how">${HOW.map(([n, , d], i) => `<div><b>${n}</b><p><em data-how="${i}"></em>${d}</p></div>`).join('')}</div>
       <nav class="row"><button class="brush" data-do="back" data-first>返回</button></nav>
+    </section>
+    <section data-screen="story"><p></p></section>
+    <section data-screen="book" class="dim">
+      <h2>圖錄<small></small></h2>
+      <div class="tabs"><button data-tab="kinds">死人</button><button data-tab="relics">名器</button><button data-tab="gear">裝備</button></div>
+      <div class="cells"></div>
+      <p class="about"></p>
+      <nav class="row"><button class="brush" data-do="back" data-first>返回</button></nav>
+    </section>
+    <section data-screen="kit" class="dim">
+      <h2>身上</h2>
+      <div class="kit"></div>
+      <p class="totals"></p>
+      <nav class="row"><button class="brush" data-do="resume" data-first>繼續</button><button class="plain" data-do="pausePage">暫停選單</button></nav>
     </section>
     <section data-screen="settings" class="dim">
       <h2>設定</h2>
@@ -83,6 +101,7 @@ export function createScreens(root, api) {
       <nav class="column">
         <button class="brush main" data-do="resume" data-first>繼續</button>
         <button class="plain" data-do="restart">重新開始</button>
+        <button class="plain" data-do="kit">裝備</button>
         <button class="plain" data-do="how">操作</button>
         <button class="plain" data-do="settings">設定</button>
         <button class="plain" data-do="fullscreen">全螢幕</button>
@@ -93,22 +112,22 @@ export function createScreens(root, api) {
       <h2>選一件裝備</h2>
       <div class="cards"></div>
     </section>
-    <section data-screen="dead" class="dim">
+    <section data-screen="dead" class="dim"><div class="result">
       <h2 class="fell">你倒下了</h2>
       <p class="by"></p>
       <dl class="tally"></dl>
       <p class="deeds"></p>
       <p class="tip"></p>
       <nav class="row"><button class="brush main" data-do="restart" data-first>再來</button><button class="plain" data-do="title">回標題</button></nav>
-    </section>
-    <section data-screen="win" class="dim">
+    </div><aside class="bury" hidden><h3>把一個人留在墓窖</h3><div class="graves"></div><p class="epitaph"></p></aside></section>
+    <section data-screen="win" class="dim"><div class="result">
       <h2 class="won">刑場清空了</h2>
       <p class="by">砍鏈人現在也掛在你的鏈上。</p>
       <dl class="tally"></dl>
       <p class="deeds"></p>
       <div class="haul"></div>
       <nav class="row"><button class="brush main" data-do="restart" data-first>再來</button><button class="plain" data-do="title">回標題</button></nav>
-    </section>
+    </div><aside class="bury" hidden><h3>把一個人留在墓窖</h3><div class="graves"></div><p class="epitaph"></p></aside></section>
     <div id="turn"><div>${TURN}<p>把手機轉橫</p></div></div>`;
   root.append(box);
 
@@ -123,8 +142,13 @@ export function createScreens(root, api) {
   let armed = false; // 戰鬥直接跳出來的畫面，手放開夠久才收按鍵
   let chosen = false;
   let tickAt = 0;
+  let story = null;
+  let tab = 'kinds';
+  let book = null;
+  let graves = null;
+  let picked = null;
   const guarded = () => performance.now() - openedAt < (GUARD[current] ?? 0) || (current in GUARD && (!armed || chosen));
-  const items = () => [...(section(current)?.querySelectorAll('button, input') ?? [])].filter((e) => e.offsetParent);
+  const items = () => [...(section(current)?.querySelectorAll('button, input') ?? [])].filter((e) => e.offsetParent && !e.disabled);
 
   function refreshSettings() {
     const s = api.save.data.settings;
@@ -140,7 +164,7 @@ export function createScreens(root, api) {
   }
 
   function show(name, data = {}) {
-    if ((name === 'settings' || name === 'how') && current !== name) previous = current;
+    if ((name === 'settings' || name === 'how' || name === 'book') && current !== name) previous = current;
     current = name;
     openedAt = performance.now();
     pressedInside = armed = chosen = false;
@@ -169,10 +193,93 @@ export function createScreens(root, api) {
     el.innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
   }
 
+  /** 墓窖那一格怎麼稱呼。 */
+  const cryptName = (c) => {
+    const relic = c.relic && nameOf(api.data.RELICS, c.relic);
+    return relic && !c.name.includes(relic) ? `${c.name}（${relic}）` : c.name;
+  };
+  function drawGraves(s, grave) {
+    const aside = s.querySelector('.bury');
+    graves = grave;
+    picked = null;
+    aside.hidden = !grave;
+    s.classList.toggle('split', !!grave);
+    if (!grave) return;
+    aside.querySelector('.graves').innerHTML = grave.list.map((c, i) => `<button data-grave="${i}" class="${c.relic ? 'relic' : ''}">${emblem(c.kind)}<b>${escape(c.name)}</b>${c.relic ? relicIcon(c.relic, nameOf(api.data.RELICS, c.relic)) : ''}</button>`).join('');
+    epitaph(aside);
+  }
+  function epitaph(aside) {
+    const c = picked === null ? graves.before : graves.list[picked];
+    aside.querySelectorAll('[data-grave]').forEach((e) => e.classList.toggle('on', +e.dataset.grave === picked));
+    const el = aside.querySelector('.epitaph');
+    if (!c) {
+      el.textContent = graves.list.length ? '選一個。下一趟由他掛在最前面，砸不碎。' : '鏈上沒有人可以留。';
+      return;
+    }
+    const lead = picked === null ? '墓窖裡現在是' : '下一趟換他跟你走：';
+    el.innerHTML = `${lead}<b>${escape(cryptName(c))}</b><br>${affixText(c.affixes).map(escape).join('　')}`;
+  }
+
+  function drawBook() {
+    box.querySelectorAll('[data-tab]').forEach((e) => {
+      e.classList.toggle('on', e.dataset.tab === tab);
+      e.setAttribute('aria-pressed', e.dataset.tab === tab);
+    });
+    const art = { kinds: (o) => emblem(o.id), relics: (o) => relicIcon(o.id, nameOf(api.data.RELICS, o.id)), gear: (o) => gearIcon(o.id, nameOf(api.data.GEAR, o.id), lookup(api.data.GEAR, o.id).slot) }[tab];
+    $('.cells').innerHTML = book.pages[tab].map((o, i) => `<button data-cell="${i}" class="${o.known ? '' : 'unknown'}">${art(o)}<b>${o.known ? escape(o.name) : '？'}</b></button>`).join('');
+    about(book.pages[tab].findIndex((o) => o.known));
+  }
+  function about(i) {
+    const o = book.pages[tab][i];
+    box.querySelectorAll('[data-cell]').forEach((e) => e.classList.toggle('on', +e.dataset.cell === i));
+    const unit = tab === 'kinds' ? '次' : '回';
+    const verb = { kinds: '遇過', relics: '掛過', gear: '拿過' }[tab];
+    $('.about').textContent = !o ? '還沒有。先去殺幾個人。' : o.known ? `${o.desc}（${verb} ${o.count} ${unit}）` : '還沒見過。';
+  }
+
+  function nextLine() {
+    if (!story) return;
+    story.i += 1;
+    story.at = performance.now();
+    if (story.i >= story.lines.length) {
+      const { done } = story;
+      story = null;
+      done();
+      return;
+    }
+    const p = $('[data-screen="story"] p');
+    p.className = '';
+    void p.offsetWidth;
+    p.textContent = story.lines[story.i];
+    p.className = 'on';
+  }
+
   const fill = {
+    story({ lines, done }) {
+      story = { lines, done, i: -1, at: 0 };
+      nextLine();
+    },
+    book() {
+      book = bookOf(api.save.data.seen);
+      $('[data-screen="book"] h2 small').textContent = `${book.known}／${book.total}`;
+      drawBook();
+    },
+    kit() {
+      const worn = wornOf(api.g);
+      $('.kit').innerHTML = Object.entries(worn).map(([slot, gear]) => {
+        if (!gear) return `<div class="none">${gearIcon('', '', slot)}<b>${SLOT[slot]}</b><p>空著</p></div>`;
+        const d = plateOf(gear, null);
+        return `<div class="t-${gear.tier}">${gearIcon(gear.id, gear.name, slot)}<b>${escape(gear.name)}</b><p>${d.lines.map((l) => escape(l.text)).join('<br>')}</p></div>`;
+      }).join('');
+      const totals = totalsOf(api.g);
+      $('.totals').innerHTML = totals.length ? `<b>合計</b>${totals.map((t) => `<span>${escape(t)}</span>`).join('')}` : '';
+    },
     title() {
+      const { heat, heatMax, crypt } = api.save.data.meta;
+      $('.heat').innerHTML = api.campaign ? DIFFICULTY.map((d) => `<button data-heat="${d.n}" class="${d.n === heat ? 'on' : ''}" ${d.n > heatMax ? 'disabled' : ''} aria-label="${d.name}${d.n > heatMax ? '，還沒開' : ''}">${d.n > heatMax ? '？' : d.name}</button>`).join('') : '';
       const b = api.save.data.best;
       $('.record').textContent = b.runs ? `最遠第 ${b.wave} 波　最多殺 ${b.kills} 人${b.wins ? `　最快 ${clock(b.time)}` : ''}` : '';
+      if (api.campaign) $('.record').innerHTML = `${escape(difficultyOf(heat).desc)}${crypt ? `<br>墓窖裡：<b>${escape(cryptName(crypt))}</b>` : `<br>${escape($('.record').textContent)}`}`;
     },
     how() {
       box.querySelectorAll('[data-how]').forEach((e) => {
@@ -189,8 +296,9 @@ export function createScreens(root, api) {
           <small>${SLOT[gear.slot] ?? ''}</small><kbd>${i + 1}</kbd></button>`;
       }).join('');
     },
-    dead({ report, stats, broke, ledger }) {
+    dead({ report, stats, broke, ledger, grave }) {
       const s = section('dead');
+      drawGraves(s, grave);
       const { by, move } = ledger.killer;
       const how = deadlyMove(move, by);
       s.querySelector('.by').innerHTML = report.name ? `殺你的是${who(report.kind, report.name)}${how ? `的<b>${escape(how)}</b>` : ''}` : '';
@@ -202,21 +310,25 @@ export function createScreens(root, api) {
       ]);
       s.querySelector('.tip').textContent = report.tip;
     },
-    win({ stats, broke, corpses, ledger }) {
+    win({ stats, broke, corpses, ledger, grave, opened }) {
       const s = section('win');
+      drawGraves(s, grave);
+      s.querySelector('.by').textContent = opened ? `${difficultyOf(opened).name}開了。${difficultyOf(opened).desc}` : '砍鏈人現在也掛在你的鏈上。';
       deeds(s.querySelector('.deeds'), ledger);
       tally(s.querySelector('.tally'), [
         ['用時', clock(stats.time), broke.includes('time')],
         ['殺了', `${stats.kills} 人`, broke.includes('kills')],
         ['最大一擊', Math.round(stats.hit), broke.includes('hit')],
       ]);
+      s.querySelector('.haul').hidden = !!grave;
       s.querySelector('.haul').innerHTML = corpses.map((c) => `<div class="${c.relic ? 'relic' : ''}">${corpseIcon(c.kind)}<span>${escape(c.name ?? nameOf(api.data.KINDS, c.kind))}</span></div>`).join('');
     },
   };
 
   function act(name) {
     if (name === 'back') back();
-    else if (name === 'how' || name === 'settings') show(name);
+    else if (['how', 'settings', 'book', 'kit'].includes(name)) show(name);
+    else if (name === 'pausePage') show('pause');
     else api[name]?.();
   }
 
@@ -231,14 +343,26 @@ export function createScreens(root, api) {
   }
 
   function back() {
-    if (current === 'how' || current === 'settings') show(previous ?? 'title');
+    if (current === 'story') any();
+    else if (current === 'kit') show('pause');
+    else if (current === 'how' || current === 'settings' || current === 'book') show(previous ?? 'title');
     else if (current === 'pause') api.resume();
+  }
+
+  /** 開場字：任意鍵跳到下一句；太快的連按不算。 */
+  function any() {
+    if (current === 'story' && story && performance.now() - story.at > 250) nextLine();
   }
 
   // 戰鬥中按著的手指或滑鼠放開時，不能算成按到剛跳出來的按鈕
   box.addEventListener('pointerdown', (e) => {
     pressedInside = !guarded();
     api.gesture();
+    if (current === 'story') {
+      e.preventDefault();
+      any();
+      return;
+    }
     if (e.target.matches('input')) return;
     e.preventDefault();
   });
@@ -251,6 +375,19 @@ export function createScreens(root, api) {
       const v = b.dataset.value;
       api.setting(b.dataset.set, v === 'true' ? true : v === 'false' ? false : v);
       refreshSettings();
+    } else if (b.dataset.tab) {
+      tab = b.dataset.tab;
+      drawBook();
+    } else if (b.dataset.cell) about(+b.dataset.cell);
+    else if (b.dataset.heat) {
+      api.heat(+b.dataset.heat);
+      const n = b.dataset.heat;
+      fill.title();
+      box.querySelector(`[data-heat="${n}"]`)?.focus();
+    } else if (b.dataset.grave) {
+      picked = picked === +b.dataset.grave ? null : +b.dataset.grave;
+      api.bury(picked);
+      epitaph(b.closest('.bury'));
     } else act(b.dataset.do);
   });
   box.addEventListener('input', (e) => {
@@ -260,6 +397,7 @@ export function createScreens(root, api) {
   });
   box.addEventListener('focusin', (e) => {
     if (!quiet && !guarded() && e.target.matches('button')) api.sound('hover');
+    if (e.target.dataset.cell) about(+e.target.dataset.cell);
   });
   box.addEventListener('pointerover', (e) => {
     if (e.pointerType === 'mouse') e.target.closest?.('button')?.focus({ preventScroll: true });
@@ -270,9 +408,11 @@ export function createScreens(root, api) {
     show,
     pick,
     back,
+    any,
     /** 每格呼叫：手放開夠久了，畫面才收按鍵。 */
     tick() {
       const now = performance.now();
+      if (story && current === 'story' && now - story.at > LINE * 1000) nextLine();
       const frame = Math.min(1000, now - tickAt); // 跑得慢時按鍵會整批晚到，多等兩格才算數
       tickAt = now;
       if (!(current in GUARD) || armed) return;

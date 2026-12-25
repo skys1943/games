@@ -1,9 +1,9 @@
 // 小兵與菁英的行為。頭目在 boss.js。
-import { ARENA, DAMAGE, KINDS, MAX_ATTACKERS, PLAYER, RELICS, WALL } from './data.js'
+import { DAMAGE, KINDS, MAX_ATTACKERS, PLAYER, RELICS, WALL } from './data.js'
 import { addZone } from './burst.js'
 import { damageEnemy, chainPower, growth, hurtPlayer, isBoss, removeWarns } from './combat.js'
 import { addWarn, shootArrow, shootPot } from './hazards.js'
-import { angleOf, clamp, collideWorld, dist, emit, nextId, rand, randRange, segDist, turnTo, wrap } from './util.js'
+import { angleOf, avoidHazards, clamp, collideWorld, hazardEdge, dist, emit, nextId, rand, randRange, segDist, turnTo, wrap } from './util.js'
 import { updateBoss } from './boss.js'
 
 const DEG = Math.PI / 180
@@ -42,18 +42,19 @@ export function makeEnemy(g, kind, x, z, opts = {}) {
 
 /** 從場邊走進來，或在離玩家夠遠的地方從地裡爬出 */
 export function spawnEnemy(g, kind, opts = {}) {
-  const { hw, hh } = ARENA
+  const { hw, hh } = g.arena
   const p = g.player
   let e
   if (!opts.fromEdge && rand(g) < 0.35) {
-    let x = 0, z = 0
+    let x = 0, z = 0, ok = false
     for (let i = 0; i < 12; i++) {
       x = randRange(g, -hw + 2, hw - 2)
       z = randRange(g, -hh + 2, hh - 2)
-      const clear = g.arena.props.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 1.2)
+      const clear = g.arena.props.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 1.2) && g.arena.hazards.every((h) => hazardEdge(h, x, z).d > 1)
+      ok = clear
       if (clear && Math.hypot(x - p.x, z - p.z) > 5.5) break
     }
-    if (Math.hypot(x - p.x, z - p.z) > 5.5) {
+    if (ok && Math.hypot(x - p.x, z - p.z) > 5.5) {
       e = makeEnemy(g, kind, x, z, opts)
       Object.assign(e, { act: 'rise', actDur: 1.1, y: -1.7 })
       emit(g, 'rise', x, z, { id: e.id, kind, cut: false })
@@ -112,6 +113,7 @@ export function updateEnemies(g, dt) {
     else think(g, e, dt)
     if (!e.held) { e.x += e.vx * dt; e.z += e.vz * dt }
     if (e.act !== 'spawn' && !e.held) {
+      if (e.stun <= 0 && e.act !== 'rise') avoidHazards(g, e, e.r + 0.15, 0.3)
       const speed = Math.hypot(e.vx, e.vz)
       const bumped = collideWorld(g, e, e.r, e.launched > 0 ? 0.6 : 0.3)
       if (bumped && e.launched > 0 && speed > WALL.speed) crash(g, e)
@@ -192,7 +194,7 @@ function think(g, e, dt) {
   if (e.act === 'spawn') {
     const a = angleOf(e.entry.x - e.x, e.entry.z - e.z)
     steer(e, Math.sin(a) * e.speed, Math.cos(a) * e.speed, 30, dt)
-    if (dist(e, e.entry) < 0.3 || (Math.abs(e.x) < ARENA.hw - e.r && Math.abs(e.z) < ARENA.hh - e.r)) setAct(e, 'walk', 0)
+    if (dist(e, e.entry) < 0.3 || (Math.abs(e.x) < g.arena.hw - e.r && Math.abs(e.z) < g.arena.hh - e.r)) setAct(e, 'walk', 0)
     return
   }
   if (e.act === 'windup') return windup(g, e, at, face, dt)
@@ -232,14 +234,22 @@ function walk(g, e, at, d, face, dt) {
   let vz = Math.cos(face) * inward - Math.sin(face) * e.orbit * side
   // 繞開柱子
   for (const o of g.arena.props) {
+    if (o.state === 'broken') continue
     const dx = e.x - o.x, dz = e.z - o.z, od = Math.hypot(dx, dz), near = o.r + e.r + 0.8
     if (od >= near || od < 1e-4) continue
     const k = (near - od) / near
     vx += (dx / od) * k * 1.6 - (dz / od) * k * e.orbit * 1.4
     vz += (dz / od) * k * 1.6 + (dx / od) * k * e.orbit * 1.4
   }
+  for (const h of g.arena.hazards) {
+    const { d: hd, nx, nz } = hazardEdge(h, e.x, e.z), near = e.r + 1.2
+    if (hd >= near) continue
+    const k = (near - hd) / near
+    vx += nx * k * 1.4 + nz * k * e.orbit * 2.4
+    vz += nz * k * 1.4 - nx * k * e.orbit * 2.4
+  }
   // 貼到場邊就換方向繞
-  if (Math.abs(e.x) > ARENA.hw - 1 || Math.abs(e.z) > ARENA.hh - 1) { if (rand(g) < 0.02) e.orbit = -e.orbit }
+  if (Math.abs(e.x) > g.arena.hw - 1 || Math.abs(e.z) > g.arena.hh - 1) { if (rand(g) < 0.02) e.orbit = -e.orbit }
   steer(e, vx * sp, vz * sp, 18, dt)
 }
 
@@ -258,7 +268,7 @@ function hideBehind(g, e, at, dt) {
 /** 小隊：一面盾護著兩名槍兵，從同一側進場 */
 export function spawnSquad(g, opts) {
   const s = spawnEnemy(g, 'shield', { ...opts, fromEdge: true })
-  const wide = Math.abs(s.x) > ARENA.hw
+  const wide = Math.abs(s.x) > g.arena.hw
   for (const k of [-1, 1]) {
     const e = spawnEnemy(g, 'spear', { ...opts, fromEdge: true, at: { x: s.x + (wide ? 0 : k), z: s.z + (wide ? k : 0) } })
     e.guard = s.id
@@ -309,7 +319,7 @@ function windup(g, e, at, face, dt) {
   if (e.kind === 'archer') shootArrow(g, e, e.a)
   else if (e.kind === 'fire') {
     const p = g.player
-    shootPot(g, e, clamp(p.x + p.vx * 0.55, -ARENA.hw + 1, ARENA.hw - 1), clamp(p.z + p.vz * 0.55, -ARENA.hh + 1, ARENA.hh - 1))
+    shootPot(g, e, clamp(p.x + p.vx * 0.55, -g.arena.hw + 1, g.arena.hw - 1), clamp(p.z + p.vz * 0.55, -g.arena.hh + 1, g.arena.hh - 1))
   } else {
     if (e.relic === 'guillotine') emit(g, 'burst', e.warn.x, e.warn.z, { kind: 'guillotine', relic: 'guillotine', r: e.warn.r })
     if (e.kind === 'bloat') addZone(g, 'poison', e.x + Math.sin(e.a) * 1.9, e.z + Math.cos(e.a) * 1.9, 1.3, 2.6, true)
@@ -321,7 +331,7 @@ function attack(g, e, at, dt) {
   const p = g.player
   if (at.warn && e.kind !== 'archer' && !e.struck && inShape(e.warn, p.x, p.z, PLAYER.r * 0.6)) {
     e.struck = true
-    hurtPlayer(g, at.dmg * e.dmgMul, e.kind, e.x, e.z, { heavy: !!at.heavy })
+    hurtPlayer(g, at.dmg * e.dmgMul, e.kind, e.x, e.z, { heavy: !!at.heavy, move: at.move })
   }
   if (e.actT < e.actDur) return
   steer(e, 0, 0, 200, dt)

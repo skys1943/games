@@ -38,10 +38,36 @@ export const emit = (g, type, x, z, extra) => { g.events.push({ type, x, z, ...e
 export const nextId = (g) => ++g.lastId
 export const hasGear = (g, id) => g.player.gear.includes(id)
 
+/** 點離坑洞邊緣多遠（負數＝在裡面），以及離開的方向 */
+export function hazardEdge(h, x, z) {
+  let ax = h.x, az = h.z, edge = h.r
+  if (h.kind === 'firetrench') {
+    const dx = (Math.sin(h.a) * h.len) / 2, dz = (Math.cos(h.a) * h.len) / 2
+    const { t } = segDist(x, z, h.x - dx, h.z - dz, h.x + dx, h.z + dz)
+    ax = h.x - dx + dx * 2 * t
+    az = h.z - dz + dz * 2 * t
+    edge = h.w / 2
+  }
+  const ox = x - ax, oz = z - az, d = Math.hypot(ox, oz)
+  return { d: d - edge, nx: d > 1e-6 ? ox / d : 0, nz: d > 1e-6 ? oz / d : 1 }
+}
+
+/** 推到坑洞外面（走路的敵人、地上的屍體用；被打飛的人不推，才掉得進去） */
+export function avoidHazards(g, o, r, maxPush = Infinity) {
+  for (const h of g.arena.hazards) {
+    const e = hazardEdge(h, o.x, o.z)
+    if (e.d >= r) continue
+    const k = Math.min(r - e.d, maxPush)
+    o.x += e.nx * k
+    o.z += e.nz * k
+  }
+}
+
 /** 把圓推出場邊與場景物件；回傳是否碰到東西 */
 export function collideWorld(g, o, r, maxPush = Infinity) {
   let hit = false
   for (const p of g.arena.props) {
+    if (p.state === 'broken') continue
     const dx = o.x - p.x, dz = o.z - p.z
     const min = p.r + r, d = Math.hypot(dx, dz)
     if (d >= min) continue

@@ -27,6 +27,7 @@ export class Actors {
     this.hand = { x: 0, y: 1, z: 0 };
     this.lean = { x: 0, z: 0 };
     this.player = newRec();
+    this.intro = null;
     this.flung = [];
     for (let i = 0; i < FLUNG; i++) this.flung.push({ on: false, rec: newRec(), kind: 'bone', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, a: 0, id: 0, rot: 0 });
     this.nextFlung = 0;
@@ -156,7 +157,7 @@ export class Actors {
     this.ease(r, p.act === 'idle' || p.act === 'run' ? 16 : 30, dt);
     const flash = p.act === 'hurt' && p.actT < 0.09 ? 0.75 : 0;
     this.setFx(flash, 0.5 + heat * 0.5, p.act === 'dead' ? 0.25 : 1.25, 1, null, 1.25);
-    this.stand(p.x, 0, p.z, p.a, DIMS.player.scale);
+    this.stand(p.x, p.y || 0, p.z, p.a, DIMS.player.scale);
     const o = this.fig.human('player', this.M, r.cur, this.fx);
     this.readHand(o);
   }
@@ -177,7 +178,15 @@ export class Actors {
     const S = DIMS[e.kind].scale;
     r.ph += dt * (e.act === 'walk' || e.act === 'spawn' ? 1.5 + (sp * 2.6) / S : 0.4);
     const k = e.actDur > 0 ? clamp(e.actT / e.actDur, 0, 1) : 1;
-    poseEnemy(r.tgt, e.kind, { act: e.act, k, ph: r.ph, run: r.run, t: g.t + (e.id % 17), move: e.move });
+    let act = e.act, move = e.move, kk = k;
+    if (this.intro && e.kind === 'butcher') {
+      // 登場：斧頭卡在木樁裡，猛拔出來舉過頭
+      const q = this.intro.t;
+      act = q < 0.85 ? 'stuck' : 'windup';
+      move = 'chop';
+      kk = clamp((q - 0.85) / 0.5, 0, 1);
+    }
+    poseEnemy(r.tgt, e.kind, { act, k: kk, ph: r.ph, run: r.run, t: g.t + (e.id % 17), move });
     const down = e.act === 'down' || e.down > 0;
     let tilt = 0, y = e.y || 0;
     if (down) {
@@ -190,7 +199,7 @@ export class Actors {
       tilt = -1.5 * r.fallen;
       y += 0.13 * S * r.fallen;
     }
-    this.ease(r, e.act === 'attack' ? 38 : e.act === 'hurt' ? 30 : 15, dt);
+    this.ease(r, this.intro && e.kind === 'butcher' ? 20 : e.act === 'attack' ? 38 : e.act === 'hurt' ? 30 : 15, dt);
     if (e.hp < r.hp - 0.01) r.flash = 1;
     r.hp = e.hp;
     r.flash = Math.max(0, r.flash - dt * 9);
@@ -203,7 +212,7 @@ export class Actors {
     const scale = S * (relic ? 1.16 : 1);
     const burn = e.burn > 0 ? 0.35 + Math.sin(g.t * 30 + e.id) * 0.15 : 0;
     this.setFx(r.flash * 0.85, burn, 1, alpha, relic, e.kind === 'butcher' ? 1.05 : 0.92);
-    this.setRim(COLD, e.kind === 'butcher' ? 0.5 : 0.8); // 活人才有冷色邊光
+    this.setRim(COLD, e.kind === 'butcher' ? 0.28 : 0.8); // 活人才有冷色邊光
     const jx = e.stun > 0 && !down ? Math.sin(g.t * 70) * 0.03 : 0;
     // 倒地時以身體中心為準
     const back = r.fallen * 0.95 * scale;

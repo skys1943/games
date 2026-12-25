@@ -95,7 +95,7 @@ export function shootPot(g, e, tx, tz) {
 }
 
 export function shootAxe(g, e, a) {
-  g.shots.push({ id: nextId(g), kind: 'axe', owner: e.id, x: e.x, y: 1.0, z: e.z, a, dir: a, t: 0, dur: 1.7, sx: e.x, sz: e.z, dmg: 24 })
+  g.shots.push({ id: nextId(g), kind: 'axe', owner: e.id, x: e.x, y: 1.0, z: e.z, a, dir: a, t: 0, dur: 1.7, sx: e.x, sz: e.z, dmg: 24 * e.dmgMul })
   emit(g, 'shoot', e.x, e.z, { kind: 'axe' })
 }
 
@@ -129,8 +129,8 @@ export function updateShots(g, dt) {
     if (s.kind === 'arrow') {
       s.x += Math.sin(s.a) * s.speed * dt
       s.z += Math.cos(s.a) * s.speed * dt
-      if (s.mine) { if (mineHit(g, s, ox, oz)) return false } else if (segDist(p.x, p.z, ox, oz, s.x, s.z).d < PLAYER.r + 0.18 && p.inv <= 0) { hurtPlayer(g, s.dmg, 'archer', ox, oz); return false }
-      if (g.arena.props.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < o.r)) return false
+      if (s.mine) { if (mineHit(g, s, ox, oz)) return false } else if (segDist(p.x, p.z, ox, oz, s.x, s.z).d < PLAYER.r + 0.18 && p.inv <= 0) { hurtPlayer(g, s.dmg, 'archer', ox, oz, { move: 'shoot' }); return false }
+      if (g.arena.props.some((o) => o.state !== 'broken' && o.kind !== 'gibbet' && Math.hypot(o.x - s.x, o.z - s.z) < o.r)) return false
       return s.t < s.dur && Math.abs(s.x) < g.arena.hw && Math.abs(s.z) < g.arena.hh
     }
     if (s.kind === 'pot') {
@@ -140,7 +140,7 @@ export function updateShots(g, dt) {
       s.y = lerp(1.4, 0.1, u) + Math.sin(Math.PI * u) * 3
       if (u < 1) return true
       emit(g, 'burst', s.tx, s.tz, { kind: 'pot', relic: null, r: 1.7 })
-      if (Math.hypot(p.x - s.tx, p.z - s.tz) < 1.7 + PLAYER.r * 0.5) hurtPlayer(g, s.dmg, 'fire', s.tx, s.tz)
+      if (Math.hypot(p.x - s.tx, p.z - s.tz) < 1.7 + PLAYER.r * 0.5) hurtPlayer(g, s.dmg, 'fire', s.tx, s.tz, { move: 'throw' })
       addZone(g, 'fire', s.tx, s.tz, 1.4, 2.2, true)
       return false
     }
@@ -152,7 +152,7 @@ export function updateShots(g, dt) {
     s.x = lerp(s.sx, boss.x, u) + Math.sin(s.dir) * out + Math.cos(s.dir) * side
     s.z = lerp(s.sz, boss.z, u) + Math.cos(s.dir) * out - Math.sin(s.dir) * side
     s.a += dt * 16
-    if (segDist(p.x, p.z, ox, oz, s.x, s.z).d < 1.0 + PLAYER.r) hurtPlayer(g, s.dmg, 'butcher', s.x, s.z)
+    if (segDist(p.x, p.z, ox, oz, s.x, s.z).d < 1.0 + PLAYER.r) hurtPlayer(g, s.dmg, 'butcher', s.x, s.z, { move: 'axe' })
     return u < 1
   })
 }
@@ -164,7 +164,7 @@ export function updateZones(g, dt) {
   g.zones = g.zones.filter((z) => {
     z.t += dt
     if (z.foe) {
-      if (Math.hypot(p.x - z.x, p.z - z.z) < z.r) hurtPlayer(g, 5, z.kind === 'fire' ? 'fire' : 'bloat', p.x + Math.sin(p.a), p.z + Math.cos(p.a), { sx: z.x, sz: z.z })
+      if (Math.hypot(p.x - z.x, p.z - z.z) < z.r) hurtPlayer(g, 5, z.kind === 'fire' ? 'fire' : 'bloat', p.x + Math.sin(p.a), p.z + Math.cos(p.a), { sx: z.x, sz: z.z, move: z.kind })
     } else {
       for (const e of g.enemies) {
         if (Math.hypot(e.x - z.x, e.z - z.z) > z.r + e.r * 0.5) continue

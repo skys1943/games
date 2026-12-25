@@ -65,6 +65,9 @@ export function openCrypt(crypt) {
   return { kind: crypt.kind, relic: crypt.relic, name: crypt.name, forever: true, hp: 999, hpMax: 999, shield: crypt.kind === 'shield', buried: crypt }
 }
 
+/** 這一重能不能帶他出場：砍鏈人要第二重以上。不能就回傳 null（改用「第一個」） */
+export const usable = (crypt, difficulty = 1) => (crypt && !(crypt.kind === 'butcher' && difficultyOf(difficulty).n < 2) ? crypt : null)
+
 /** 存檔裡的墓窖：種類不認得就當空的，數值壓回合理範圍 */
 export function normalizeCrypt(raw) {
   if (!isObject(raw) || !has(KINDS, raw.kind)) return null

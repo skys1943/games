@@ -2,6 +2,8 @@
 import { CHAIN, DAMAGE, FLOW, GROWTH, PLAYER } from './data.js'
 import { bounceChain, chainLength, nodeDist, tailMove } from './chain.js'
 import { claimBody, crumbleBroken, wearCorpse } from './corpses.js'
+import { damageMul } from './loot.js'
+import { hitProps } from './props.js'
 import { addZone, breakShields } from './burst.js'
 import { shootMine } from './hazards.js'
 import { angleOf, clamp, emit, hasGear, rand, segDist, wrap } from './util.js'
@@ -12,10 +14,18 @@ export function removeWarns(g, owner) {
   if (g.warns.some((w) => w.owner === owner)) g.warns = g.warns.filter((w) => w.owner !== owner)
 }
 
+/** 裝備倍率：每一下傷害都從這裡乘 */
+function gearMul(g, e, source, isTail) {
+  const p = g.player
+  const mul = damageMul(g.stats, { source, isTail, tail: p.tail, corpses: g.corpses.length, flow: p.flow, big: e.big, swapped: p.swapT > 0 })
+  return source === 'fire' ? mul * g.stats.burn : mul
+}
+
 /** 回傳實際傷害 */
 export function damageEnemy(g, e, dmg, opts = {}) {
   if (e.hp <= 0) return 0
-  const { source = 'sweep', kx = 0, kz = 0, down = 0, stun = 0, burn = 0, crit = false, n = 1, quiet = false } = opts
+  const { source = 'sweep', kx = 0, kz = 0, down = 0, stun = 0, burn = 0, crit = false, n = 1, quiet = false, raw = false, isTail = false } = opts
+  if (g.stats && !raw) dmg *= gearMul(g, e, source, isTail)
   if (isBoss(e)) dmg *= e.act === 'stuck' || e.act === 'down' ? DAMAGE.stuckMul : 1
   dmg = Math.max(1, Math.round(dmg))
   e.hp -= dmg
@@ -48,8 +58,16 @@ export function killEnemy(g, e, power = 0) {
   g.enemies.splice(i, 1)
   removeWarns(g, e.id)
   g.kills++
-  emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, relic: e.relic, a: angleOf(e.vx, e.vz), power })
-  claimBody(g, e)
+  if (g.stats?.leech && g.phase !== 'dead') {
+    // 小數先存著，湊滿一點才回
+    g.player.leech += g.stats.leech
+    const heal = Math.floor(g.player.leech)
+    g.player.leech -= heal
+    g.player.hp = Math.min(g.player.hpMax, g.player.hp + heal)
+  }
+  emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, relic: e.relic, a: angleOf(e.vx, e.vz), power, fell: !!e.fell })
+  if (e.relic && g.onElite) g.onElite(g, e)
+  if (!e.fell) claimBody(g, e)
   if (isBoss(e)) g.bossDown = true
 }
 
@@ -81,7 +99,7 @@ export function updateStreak(g, dt) {
 }
 
 /** 連擊、殺人數與順勢的倍率，所有傷害都吃 */
-export const growth = (g) => (1 + GROWTH.perStreak * g.player.streak) * (1 + GROWTH.perKill * g.kills) * FLOW.mul[g.player.flow]
+export const growth = (g) => (1 + GROWTH.perStreak * g.player.streak) * (1 + g.perKill * g.kills) * FLOW.mul[g.player.flow]
 
 export function finishStrike(g, strike) {
   if (!strike || strike.done) return
@@ -121,11 +139,11 @@ export function strikeChain(g, strike) {
     let dmg = 0, dirX = 0, dirZ = 0
     if (body) {
       const speed = yank ? clamp(body.c.speed / 24, 0.9, 1.3) : clamp(body.c.speed / 48, 0.65, 1.7)
-      dmg = (yank ? DAMAGE.yank * DAMAGE.yankMul : DAMAGE.sweep) * chainPower(g, body.c) * speed
+      dmg = (yank ? DAMAGE.yank * DAMAGE.yankMul : DAMAGE.sweep) * chainPower(g, body.c) * speed * (body.c.burning > 0 ? 1.5 : 1)
       const v = body.c.speed || 1
       dirX = body.c.vx / v
       dirZ = body.c.vz / v
-    } else if (touchingChain(g, e, redhot ? Infinity : CHAIN.base)) {
+    } else if (touchingChain(g, e, redhot ? Infinity : g.chain.base)) {
       dmg = DAMAGE.sweep * chainPower(g, null) * DAMAGE.inner * (redhot ? 1.8 : 1) * (yank ? 2 : 1)
       const mid = nodes[4]
       const v = Math.hypot(mid.vx, mid.vz) || 1
@@ -141,10 +159,10 @@ export function strikeChain(g, strike) {
     const out = angleOf(e.x - p.x, e.z - p.z)
     const knock = (yank ? 6 : 8.5) * (body ? clamp(0.75 + 0.25 * body.c.weight, 0.9, 1.6) : 0.7) * (tail.knock ?? 1)
     const heavy = body && body.c.weight >= 2 && !yank
-    const burn = redhot || tail.ignite ? 2.5 : 0
+    const burn = redhot || tail.ignite || body?.c.burning > 0 ? 2.5 : 0
     const limp = yank ? 0 : p.tired // 累了：打得到，但壓不住人
     const alive = damageEnemy(g, e, dmg * (tail.dmg ?? 1) * (1 - 0.3 * limp), {
-      source: strike.type, burn, crit: yank || (body && body.c.fresh > 0), n: strike.n + 1,
+      source: strike.type, burn, isTail: body?.i === g.corpses.length - 1, crit: yank || (body && body.c.fresh > 0), n: strike.n + 1,
       kx: (dirX * 0.65 + Math.sin(out) * 0.5) * knock * (1 - 0.6 * limp), kz: (dirZ * 0.65 + Math.cos(out) * 0.5) * knock * (1 - 0.6 * limp),
       stun: 0.42 * (1 - limp), down: yank ? 0.9 : heavy ? 0.7 : 0,
     })
@@ -157,6 +175,7 @@ export function strikeChain(g, strike) {
     if (yank && isBoss(e)) e.toppled = true
   }
   if (strike.type === 'sweep') { leaveTrail(g, strike); if (tail.arrows) scatterArrows(g, strike, tail.arrows) }
+  hitProps(g, strike)
   crumbleBroken(g)
   if (strike.blocked) staggerPlayer(g)
 }
@@ -196,7 +215,7 @@ function nearestRing(g, e, i) {
 function touchingChain(g, e, limit) {
   const { nodes } = g.chain
   for (let i = 1; i < nodes.length; i++) {
-    if (nodeDist(i) > limit) break
+    if (nodeDist(i, g.chain.base) > limit) break
     const n = nodes[i]
     const px = n.x - n.vx / 60, pz = n.z - n.vz / 60
     if (segDist(e.x, e.z, px, pz, n.x, n.z).d < 0.3 + e.r) return true
@@ -247,7 +266,7 @@ export function slamImpact(g, strike, a) {
     const direct = d < w + e.r || (r > 0 && Math.hypot(e.x - bx, e.z - bz) < r + e.r)
     if (!direct && !tail.quake) continue
     strike.hit.add(e.id)
-    const i = clamp(Math.floor(((t * len) / (tail.thrust ?? 1) - CHAIN.base) / CHAIN.per), 0, g.corpses.length - 1)
+    const i = clamp(Math.floor(((t * len) / (tail.thrust ?? 1) - g.chain.base) / CHAIN.per), 0, g.corpses.length - 1)
     const c = g.corpses[i] || null
     if (direct && e.shield) {
       e.shield = false
@@ -257,13 +276,14 @@ export function slamImpact(g, strike, a) {
     const out = angleOf(e.x - p.x, e.z - p.z)
     const kill = blade && direct && executes(g, e)
     const done = damageEnemy(g, e, kill ? e.hp : dmg, {
-      source: 'slam', crit: !!kill, n: strike.n + 1, kx: Math.sin(out) * 6, kz: Math.cos(out) * 6, down: direct ? 1.1 : 0.6,
+      source: 'slam', raw: kill, isTail: i === g.corpses.length - 1, crit: !!kill, n: strike.n + 1, kx: Math.sin(out) * 6, kz: Math.cos(out) * 6, down: direct ? 1.1 : 0.6,
       burn: hasGear(g, 'redhot') || tail.ignite ? 2.5 : 0,
     })
     countHit(g, strike, done)
     if (c && direct) wearCorpse(g, c, 1.5)
-    if (blade && direct && executes(g, e)) damageEnemy(g, e, e.hp, { source: 'slam', crit: true })
+    if (blade && direct && executes(g, e)) damageEnemy(g, e, e.hp, { source: 'slam', crit: true, raw: true })
   }
+  hitProps(g, strike, { ax: p.x, az: p.z, bx, bz, w, r })
   const last = g.corpses.at(-1)
   if (tail.slamPool) addZone(g, 'poison', bx, bz, r, 4)
   if (tail.slamWear) {
@@ -287,7 +307,7 @@ function staggerPlayer(g) {
 }
 
 /** x,z＝攻擊來源，用來判斷是不是從背後來 */
-export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z } = {}) {
+export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z, move = null } = {}) {
   const p = g.player
   if (p.inv > 0 || p.hp <= 0 || g.phase === 'dead' || g.phase === 'win') return false
   const behind = Math.abs(wrap(angleOf(x - p.x, z - p.z) - p.a)) > Math.PI / 3
@@ -300,7 +320,7 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z } =
     return false
   }
   dmg = Math.round(dmg)
-  if (g.phase === 'victoryLap') dmg = Math.min(2, p.hp - 1)
+  if (g.lapOn) dmg = Math.min(2, p.hp - 1)
   if (dmg <= 0) return false
   p.hp = Math.max(0, p.hp - dmg)
   p.inv = PLAYER.hurtInv
@@ -314,7 +334,7 @@ export function hurtPlayer(g, dmg, by, x, z, { heavy = false, sx = x, sz = z } =
     p.strike = null
     g.phase = 'dead'
     g.preview = null
-    emit(g, 'dead', p.x, p.z, { by })
+    emit(g, 'dead', p.x, p.z, { by, move })
     return true
   }
   const a = angleOf(p.x - x, p.z - z)

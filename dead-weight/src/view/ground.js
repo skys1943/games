@@ -222,25 +222,43 @@ export class Ground {
     this.keep = { value: 0.36 };
     this.fadeT = 0;
     this.mat = new THREE.MeshLambertMaterial({ map: bakeTile(quality === 'low' ? 512 : 1024) });
+    // 場景樣式：石板花樣、灰土比例、色調、井口挖空、石台邊界
+    this.style = { uPat: { value: 0 }, uSand: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uArea: { value: new THREE.Vector2(AREA_W, AREA_H) }, uPits: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uDeck: { value: new THREE.Vector3() }, uT: { value: 0 }, uMid: { value: new THREE.Vector2() } };
     this.scroll = { value: new THREE.Vector3() }; // 標題：地面流動量；戰鬥時為 0
     this.mat.onBeforeCompile = (s) => {
       s.uniforms.uMarks = { value: this.rt.texture };
+      Object.assign(s.uniforms, this.style);
       s.uniforms.uScroll = this.scroll;
       s.uniforms.uFresh = { value: this.fresh.texture };
       s.uniforms.uKeep = this.keep;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D uMarks; uniform sampler2D uFresh; uniform float uKeep; varying vec2 vW; uniform vec3 uScroll;
+uniform sampler2D uMarks; uniform sampler2D uFresh; uniform float uKeep; varying vec2 vW; uniform vec3 uScroll; uniform float uPat; uniform float uSand; uniform vec3 uTint; uniform vec2 uArea; uniform vec3 uPits[2]; uniform vec3 uDeck; uniform float uT; uniform vec2 uMid; vec3 gEm;
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
  vec4 h = fract(sin(vec4(dot(i,vec2(12.9,78.2)),dot(i+vec2(1,0),vec2(12.9,78.2)),dot(i+vec2(0,1),vec2(12.9,78.2)),dot(i+1.0,vec2(12.9,78.2))))*43758.5);
  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }`)
-        .replace('#include <map_fragment>', `vec2 fW = vW + uScroll.xy;
+        .replace('#include <map_fragment>', `for (int i = 0; i < 2; i++) if (uPits[i].z > 0.0 && distance(vW, uPits[i].xy) < uPits[i].z) discard;
+if (uDeck.z > 0.0 && (abs(vW.x) > uDeck.x || abs(vW.y) > uDeck.y)) discard;
+gEm = vec3(0.0);
+vec2 fW = vW + uScroll.xy;
 vec2 tuv = fW / ${TILE.toFixed(1)};
 vec3 alb = texture2D(map, tuv).rgb;
+float raw = dot(alb, vec3(0.333));
+float sandy = uSand * smoothstep(0.25, 0.6, vn(fW * 0.21 + 4.0) + uSand * 0.35);
+alb = mix(alb, vec3(0.47, 0.455, 0.425) * (0.86 + 0.28 * vn(fW * 2.3)) * (0.96 + 0.08 * sin(fW.x * 5.0 + fW.y * 2.4 + vn(fW * 0.7) * 6.0)), sandy);
+if (uPat > 0.5) {
+  float jt = 1.0; float id = 0.0; vec2 jw = fW + (vn(fW * 3.0) - 0.5) * 0.045;
+  if (uPat < 1.5) { float ro = floor(jw.y / 1.05); vec2 q = vec2(jw.x / 2.3 + mod(ro, 2.0) * 0.5, jw.y / 1.05); vec2 f = abs(fract(q) - 0.5); jt = min((0.5 - f.x) * 2.3, (0.5 - f.y) * 1.05); id = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5); }
+  else if (uPat > 3.5 && uPat < 4.5) { vec2 pc = jw - uMid; float ra = length(pc); float ri = floor(ra / 1.25); float cnt = floor(ri * 4.0 + 6.0); float an = atan(pc.x, pc.y) / 6.2832 * cnt + ri * 0.37; jt = min((0.5 - abs(fract(ra / 1.25) - 0.5)) * 1.25, (0.5 - abs(fract(an) - 0.5)) * 6.28 * ra / cnt); id = fract(sin(ri * 12.9 + floor(an) * 78.2) * 43758.5); jt = mix(jt, 1.0, smoothstep(10.0, 13.0, ra)); }
+  else if (uPat > 4.5) { float ro = floor(jw.y / 2.2); vec2 q = vec2(jw.x / 3.4 + mod(ro, 2.0) * 0.5, jw.y / 2.2); vec2 f = abs(fract(q) - 0.5); jt = min((0.5 - f.x) * 3.4, (0.5 - f.y) * 2.2) * 0.8; id = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5); }
+  if (uPat < 1.5 || uPat > 3.5) { alb = mix(alb, vec3(raw * 0.5 + 0.21) * vec3(1.0, 0.975, 0.93), 0.45) * (0.82 + 0.32 * id); alb *= 1.0 - 0.78 * (1.0 - smoothstep(0.02, 0.075, jt)); alb *= 1.0 + 0.16 * smoothstep(0.16, 0.08, jt) * smoothstep(0.05, 0.08, jt); }
+  else if (uPat < 3.5 && uPat > 2.5) { float ck = 1.0 - smoothstep(0.05, 0.17, raw); float zone = smoothstep(0.52, 0.80, vn(fW * 0.19 + 2.0)); gEm = vec3(1.9, 0.20, 0.012) * ck * zone * (0.55 + 0.45 * sin(uT * 1.7 + vn(fW * 0.6) * 9.0)); alb *= mix(1.0, 0.62, smoothstep(0.4, 0.75, vn(fW * 0.33 + 7.0))); }
+}
+alb *= uTint;
 float mac = vn(fW * 0.13) * 0.6 + vn(fW * 0.37 + 9.0) * 0.4;
 alb *= 0.80 + mac * 0.42;
-vec2 muv = vec2(vW.x / ${AREA_W.toFixed(1)} + 0.5, 0.5 - vW.y / ${AREA_H.toFixed(1)});
+vec2 muv = vec2(vW.x / uArea.x + 0.5, 0.5 - vW.y / uArea.y);
 vec3 mk = vec3(0.0);
 if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
   mk = max(texture2D(uMarks, muv).rgb * uKeep, texture2D(uFresh, muv).rgb);
@@ -254,7 +272,8 @@ if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) {
 }
 float edge = smoothstep(13.0, 23.0, length(vW * vec2(0.74, 1.0)));
 alb *= 1.0 - edge * 0.22;
-diffuseColor.rgb *= alb;`);
+diffuseColor.rgb *= alb;`)
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEm;');
     };
     const geo = new THREE.PlaneGeometry(190, 150).rotateX(-Math.PI / 2);
     this.mesh = new THREE.Mesh(geo, this.mat);
@@ -291,15 +310,34 @@ void main(){ float m = texture2D(map, vUv).r; gl_FragColor = vec4(vC * m, 1.0); 
     this.fadeScene = new THREE.Scene();
     const fq = new THREE.Mesh(new THREE.PlaneGeometry(AREA_W, AREA_H), new THREE.ShaderMaterial({
       uniforms: { k: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false,
-      vertexShader: 'void main(){ gl_Position = projectionMatrix * vec4(position, 1.0); }',
+      vertexShader: 'void main(){ gl_Position = projectionMatrix * modelMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(vec3(k), 0.0); }',
       blending: THREE.CustomBlending, blendEquation: THREE.ReverseSubtractEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     }));
+    fq.frustumCulled = false;
+    this.fadeQuad = fq;
     this.fadeScene.add(fq);
     this.fadeMat = fq.material;
     this.n = 0;
     this.rand = rng(5);
     this.needClear = true;
+  }
+
+  /** 換場景樣式。hw,hh＝場地半寬半高，deck＝高台（場外看得到下面一層） */
+  setStyle({ pattern, sand, tint, hw, hh, pits = [], deck = false, mid = [0, 0] }) {
+    const u = this.style;
+    u.uPat.value = pattern;
+    u.uSand.value = sand;
+    u.uTint.value.setRGB(tint[0], tint[1], tint[2]);
+    u.uMid.value.set(mid[0], mid[1]);
+    const w = Math.max(AREA_W, hw * 2 + 10), h = Math.max(24, hh * 2 + 9);
+    u.uArea.value.set(w, h);
+    Object.assign(this.sCam, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 });
+    this.sCam.updateProjectionMatrix();
+    this.fadeQuad.scale.set(w / AREA_W, h / AREA_H, 1);
+    for (let i = 0; i < 2; i++) pits[i] ? u.uPits.value[i].set(pits[i].x, pits[i].z, pits[i].r) : u.uPits.value[i].set(0, 0, 0);
+    u.uDeck.value.set(hw + 1.2, hh + 1.2, deck ? 1 : 0);
+    this.size = [hw, hh];
   }
 
   // 長 sx、寬 sz、角度為世界朝向角（sin a, cos a）

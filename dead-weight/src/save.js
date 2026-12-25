@@ -1,7 +1,10 @@
-// 存檔：設定、教學進度、最佳紀錄、見過的東西。不碰 DOM，storage 由外面給，Node 可直接測。
+// 存檔：設定、教學進度、最佳紀錄、見過的東西、局外進度（墓窖與重數）。不碰 DOM，storage 由外面給，Node 可直接測。
+import { normalizeMeta } from './sim/meta.js';
+
+// 鍵名不跟著版本走，換了等於清空玩家的進度
 export const KEY = 'dead-weight-v1';
 export const BAD_KEY = 'dead-weight-v1-bad';
-export const VERSION = 1;
+export const VERSION = 2; // 1→2：多了 meta（墓窖、重數）與 story（看過開場沒）；其他欄位不變
 
 export const QUALITIES = ['auto', 'high', 'mid', 'low'];
 
@@ -12,6 +15,8 @@ export function defaults() {
     tutorial: { step: 0, done: false },
     best: { runs: 0, wins: 0, wave: 0, kills: 0, hit: 0, time: 0 },
     seen: { kinds: {}, relics: {}, gear: {} },
+    meta: { heat: 1, heatMax: 1, crypt: null },
+    story: { intro: false },
   };
 }
 
@@ -43,6 +48,8 @@ export function normalize(raw) {
       if (id !== '__proto__' && number(n, 0) > 0) out.seen[group][id] = Math.floor(n);
     }
   }
+  out.meta = normalizeMeta(raw); // v1 沒有 meta：贏過的人直接開到第二重
+  out.story.intro = raw.story?.intro === true;
   return out;
 }
 
@@ -96,6 +103,15 @@ export function createSave(storage) {
       data = normalize({ ...data, settings: { ...data.settings, [name]: value } });
       write();
       return data.settings[name];
+    },
+    meta(change) {
+      data = normalize({ ...data, meta: { ...data.meta, ...change } });
+      write();
+      return data.meta;
+    },
+    intro() {
+      data.story.intro = true;
+      write();
     },
     tutorial(step, done) {
       data.tutorial = { step, done };

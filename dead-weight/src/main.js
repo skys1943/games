@@ -1,10 +1,12 @@
 // 外殼：開機、固定步進迴圈、畫面切換、存檔。規則在 sim/，畫面在 view/，聲音在 audio/。
 import { STEP, GEAR, KINDS, RELICS, chooseGear, createGame, drain, step } from './sim/index.js';
+import { bury, buriable, finishRun as closeRun } from './sim/meta.js';
 import { createView } from './view/index.js';
 import { createAudio } from './audio/index.js';
 import { createInput } from './input.js';
 import { createSave } from './save.js';
 import { createUI } from './ui/index.js';
+import { ENDING, INTRO } from './ui/story.js';
 import { createTutorial } from './ui/tutorial.js';
 import { createLedger } from './ui/ledger.js';
 import { deathReport } from './ui/tips.js';
@@ -57,13 +59,14 @@ async function main() {
   const input = createInput(canvas, root);
 
   let g = createGame({ seed: 7 });
-  let state = 'title'; // title | play | choose | pause | dead | win
+  let state = 'title'; // title | story | play | choose | pause | dead | win
   let resumeTo = 'play';
   let tutorial = createTutorial(save.data.tutorial, () => {});
   let quality = 'high';
   let acc = 0;
   let deadT = 0;
   let ledger = createLedger();
+  let grave = { before: null, list: [] }; // 這趟結束時可以留下的人
   let endHandled = false;
   let bossSound = false;
   let pending = []; // 還沒交給畫面的事件
@@ -75,10 +78,21 @@ async function main() {
     data: { GEAR, KINDS, RELICS },
     gesture: () => audio.unlock(),
     sound: (type) => audio.event({ type }, g),
-    start: () => start(),
+    /** 有場景的正式模式；規則還沒接上時是五波模式，墓窖與重數先不顯示。 */
+    get campaign() { return !!g.stage; },
+    get g() { return g; },
+    start: begin,
     restart: () => start(),
+    kit() {
+      if (state === 'play') pause('kit');
+    },
+    heat: (n) => save.meta({ heat: n }),
+    /** 結算時選誰留下；null＝維持原本那具。 */
+    bury(i) {
+      save.meta({ crypt: i === null ? grave.before : grave.list[i] });
+    },
     resume,
-    pause,
+    pause: () => pause(),
     title: toTitle,
     fullscreen,
     setting(name, value) {
@@ -166,9 +180,20 @@ async function main() {
     audio.pause(next === 'pause');
     acc = 0;
   }
+  /** 第一次按開始先放開場三句，之後直接進場。 */
+  function begin() {
+    if (save.data.story.intro) {
+      start();
+      return;
+    }
+    audio.unlock();
+    setState('story');
+    ui.screens.show('story', { lines: INTRO, done() { save.intro(); start(); } });
+  }
   function start(opts = {}) {
     audio.unlock();
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, ...opts });
+    const { heat, crypt } = save.data.meta;
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, difficulty: heat, crypt, ...opts });
     pending = [];
     endHandled = false;
     bossSound = false;
@@ -190,11 +215,11 @@ async function main() {
     ui.screens.show('title');
     audio.scene('title');
   }
-  function pause() {
+  function pause(page = 'pause') {
     if (state !== 'play') return;
     resumeTo = state;
     setState('pause');
-    ui.screens.show('pause');
+    ui.screens.show(page);
   }
   function resume() {
     if (state !== 'pause' || document.body.classList.contains('portrait')) return;
@@ -223,6 +248,15 @@ async function main() {
     const broke = save.finish(stats());
     return first ? [] : broke;
   }
+  /** 墓窖與重數。詞綴在這裡就擲好，玩家看得到自己選的是什麼。 */
+  function settle(win) {
+    if (!g.stage) return {};
+    const level = g.stage.level ?? 1;
+    const { meta, opened } = closeRun(save.data.meta, { win });
+    save.meta(meta);
+    grave = { before: meta.crypt, list: buriable(g.corpses).map((c) => bury(Math.random, c, { level })) };
+    return { grave, opened };
+  }
 
   function buzz(e) {
     const power = save.data.settings.shake;
@@ -233,6 +267,7 @@ async function main() {
   function remember(e) {
     if (e.type === 'die' || e.type === 'hook') save.see('kinds', e.kind);
     if (e.type === 'hook' && e.relic) save.see('relics', e.relic);
+    if (e.type === 'equip' && e.gear?.relic) save.see('gear', e.gear.relic);
   }
 
   /** 推進一步，並處理這一步發生的事。回傳 false 代表這一格到此為止。 */
@@ -246,6 +281,7 @@ async function main() {
       audio.event(e, g);
       buzz(e);
       remember(e);
+      if (e.type === 'stage') view.wipe?.(e);
       if (e.type === 'boss') {
         bossSound = true;
         audio.scene('boss');
@@ -270,7 +306,7 @@ async function main() {
         const report = deathReport(log.killer.by, { runs: save.data.best.runs, doing: log.doing }, KINDS);
         const broke = finishRun();
         setState('dead');
-        ui.screens.show('dead', { report, stats: stats(), broke, ledger: log });
+        ui.screens.show('dead', { ...settle(false), report, stats: stats(), broke, ledger: log });
         audio.scene('dead');
         return false;
       }
@@ -278,9 +314,10 @@ async function main() {
     if (g.phase === 'win' && !endHandled) {
       endHandled = true;
       const broke = finishRun();
+      const result = { ...settle(true), stats: stats(), broke, corpses: g.corpses, ledger: ledger.summary() };
       setState('win');
-      ui.screens.show('win', { stats: stats(), broke, corpses: g.corpses, ledger: ledger.summary() });
       audio.scene('win');
+      ui.screens.show('story', { lines: ENDING, done: () => ui.screens.show('win', result) });
       return false;
     }
     return true;
@@ -298,12 +335,12 @@ async function main() {
   const meter = { t: 0, n: 0, sim: 0 };
   let last = performance.now();
   let frame = 0;
-  const idle = { mx: 0, mz: 0, ax: 0, az: 1, swing: false, yank: false, hurl: false };
+  const idle = { mx: 0, mz: 0, ax: 0, az: 1, swing: false, yank: false, hurl: false, use: false };
 
   function draw(dt) {
     const s = save.data.settings;
     view.render(g, pending, dt, {
-      alpha: state === 'play' ? acc / STEP : 1,
+      alpha: state === 'play' || state === 'dead' ? acc / STEP : 1,
       menu: state === 'title',
       shake: s.shake,
       flash: s.flash,
@@ -327,15 +364,19 @@ async function main() {
       meter.sim += performance.now() - t0;
       acc = steps === MAX_STEPS ? 0 : Math.max(0, acc - steps * STEP);
     } else if (state === 'dead') {
-      // 死亡畫面後面的世界繼續動，但不再處理結果
-      step(g, idle);
-      for (const e of drain(g)) pending.push(e);
+      // 死亡畫面後面的世界繼續動，但不再處理結果；照時間走，高更新率的螢幕不會變快
+      acc = Math.min(acc + dt, MAX_STEPS * STEP);
+      for (; acc >= STEP; acc -= STEP) {
+        view.snapshot(g);
+        step(g, idle);
+        for (const e of drain(g)) pending.push(e);
+      }
     }
     // 暫停時畫面不動，偶爾重畫就好
     if (state !== 'pause' || frame % 20 === 0) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
     if (state !== 'title') {
       ui.hud.update(g, view, state === 'play' ? dt : 0);
-      ui.hud.lesson(tutorial);
+      ui.hud.lesson(tutorial, g);
     }
     audio.update(g, dt);
     if (debug) {
@@ -354,11 +395,16 @@ async function main() {
     if (state === 'play') pause();
     else ui.screens.back();
   });
+  input.on('any', () => ui.screens.any());
+  input.on('kit', () => {
+    if (state === 'play') api.kit();
+    else if (ui.screens.current === 'kit') resume();
+  });
   input.on('nav', (x, y) => ui.screens.nav(x, y));
   input.on('confirm', () => ui.screens.confirm());
   input.on('pick', (i) => ui.screens.pick(i));
   input.on('fullscreen', fullscreen);
-  input.on('blur', pause);
+  input.on('blur', () => pause());
   input.on('mode', resize);
   addEventListener('resize', resize);
   addEventListener('pagehide', () => save.write());

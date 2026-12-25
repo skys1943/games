@@ -19,7 +19,7 @@ export function createInput(canvas, root) {
   let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
   let playing = false;
   // 點一下可能比一格還短：先記著，讀走才清掉
-  const tapped = { swing: false, yank: false, hurl: false };
+  const tapped = { swing: false, yank: false, hurl: false, use: false };
   let tapAim = null;
   let swinging = false; // 上一步有沒有按著掃
   let padButtons = [];
@@ -43,7 +43,8 @@ export function createInput(canvas, root) {
     <div id="stick"><b></b></div>
     <div class="act sweep" data-act="swing"><i></i><span>掃</span></div>
     <div class="act yank" data-act="yank"><i></i><em></em><span>扯</span></div>
-    <div class="act hurl" data-act="hurl"><i></i><span>擲</span></div>`;
+    <div class="act hurl" data-act="hurl"><i></i><span>擲</span></div>
+    <div class="act take" data-act="use" hidden><i></i><span>拿</span></div>`;
   root.append(box);
   const stickEl = box.querySelector('#stick');
   const knob = stickEl.querySelector('b');
@@ -82,7 +83,7 @@ export function createInput(canvas, root) {
   function reset() {
     keys.clear();
     mouse.down = false;
-    tapped.swing = tapped.yank = tapped.hurl = false;
+    tapped.swing = tapped.yank = tapped.hurl = tapped.use = false;
     tapAim = null;
     restStick();
     box.querySelectorAll('.act').forEach((el) => releaseAct(el.dataset.act, el));
@@ -151,11 +152,11 @@ export function createInput(canvas, root) {
       try { el.setPointerCapture(e.pointerId); } catch { /* 指標已經離開 */ }
       hold[name] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, at: performance.now(), aim: null };
       el.classList.add('down');
-      if (name === 'yank') tapped.yank = true;
+      if (name === 'yank' || name === 'use') tapped[name] = true;
     });
     el.addEventListener('pointermove', (e) => {
       const h = hold[name];
-      if (!h || h.id !== e.pointerId || name === 'yank') return;
+      if (!h || h.id !== e.pointerId || name === 'yank' || name === 'use') return;
       const dx = e.clientX - h.x0;
       const dy = e.clientY - h.y0;
       if (Math.hypot(dx, dy) > DRAG) {
@@ -189,6 +190,12 @@ export function createInput(canvas, root) {
       if (!e.repeat) emit('back');
       return;
     }
+    if (code === 'Tab') {
+      e.preventDefault();
+      if (!e.repeat) emit('kit');
+      return;
+    }
+    if (!playing && !e.repeat) emit('any');
     if (code === 'KeyF') {
       if (!e.repeat) emit('fullscreen');
       return;
@@ -202,6 +209,7 @@ export function createInput(canvas, root) {
         e.preventDefault();
         if (!e.repeat) tapped.yank = true;
       }
+      if (code === 'KeyE' && !e.repeat) tapped.use = true;
       return;
     }
     if (code in PICK && !e.repeat) emit('pick', PICK[code]);
@@ -247,10 +255,13 @@ export function createInput(canvas, root) {
   function poll(now) {
     const pad = readPad();
     if (!pad) return;
+    if (!playing && pad.edge.some(Boolean)) emit('any');
     if (pad.edge[9]) emit('back');
+    if (pad.edge[8]) emit('kit');
     if (playing) {
       if (pad.edge[0]) tapped.yank = true;
       if (pad.edge[1] || pad.edge[5]) tapped.hurl = true;
+      if (pad.edge[3]) tapped.use = true;
       if (pad.edge[2] || pad.edge[7]) tapped.swing = true;
     } else {
       if (pad.edge[0]) emit('confirm');
@@ -332,8 +343,8 @@ export function createInput(canvas, root) {
     const again = tapped.swing && swinging;
     if (again) swing = false;
     swinging = swing;
-    const cmd = { mx, mz, ax: aim[0], az: aim[1], swing, yank: tapped.yank, hurl: tapped.hurl };
-    tapped.yank = tapped.hurl = false;
+    const cmd = { mx, mz, ax: aim[0], az: aim[1], swing, yank: tapped.yank, hurl: tapped.hurl, use: tapped.use };
+    tapped.yank = tapped.hurl = tapped.use = false;
     if (!again) {
       tapped.swing = false;
       tapAim = null;

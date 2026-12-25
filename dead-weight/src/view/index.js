@@ -1,15 +1,17 @@
 // 〈死人很重〉畫面層入口。只讀 g 與事件，不改任何規則狀態。
 import * as THREE from 'three';
-import { TAIL_COLOR, tailKind, SUN, SUN_FIELD, SUN_TITLE, FOG, clamp, angDiff, relicType, RELIC_COLOR, lin, smooth } from './palette.js';
+import { TAIL_COLOR, tailKind, SUN, SUN_TITLE, FOG, clamp, angDiff, relicType, RELIC_COLOR, lin, smooth } from './palette.js';
 import { Ground } from './ground.js';
 import { Arena, makeForeground } from './arena.js';
 import { Actors } from './actors.js';
 import { Links } from './links.js';
 import { Particles, makeAsh, CELL } from './particles.js';
-import { GroundFx, Ribbon, Numbers, G } from './overlay.js';
+import { GroundFx, Ribbon, Beams, Numbers, G } from './overlay.js';
 import { Effects } from './effects.js';
 import { Post } from './post.js';
 import { Interp } from './interp.js';
+import { Stage } from './stage.js';
+import { THEMES, themeOf } from './scenes.js';
 
 const SETTINGS = {
   high: { dpr: 2, shadow: 2048, bloom: true, ash: 340, budget: 1 },
@@ -53,6 +55,12 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   const numbers = new Numbers(scene);
   const fx = new Effects(parts, ground, numbers, actors);
   const post = new Post(renderer);
+  const beams = new Beams(scene);
+  const stage = new Stage(scene, { actors, parts, gfx, beams, fx, ground });
+  let place = null; // 目前場地（g.arena 物件）
+  let look = THEMES.field;
+  let half = [17, 12];
+  const intro = { t: 9, x: 0, z: 0, done: true };
 
   // 掃過的殘影：墨黑的筆觸，外緣燒紅
   const trail = new Ribbon(scene, 100, `float v = vD.y; float s = n1(v * 26.0 + floor(vD.x * 3.0) * 0.0) * 0.55 + n1(v * 71.0) * 0.45; float age = 1.0 - vD.z;
@@ -172,14 +180,19 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     const z = far ? 1.13 : g.phase === 'victoryLap' ? 1.12 : g.phase === 'dead' ? 0.72 : 1;
     cur.zoom += (z - cur.zoom) * (cur.ready ? 1 - Math.exp(-2 * dt) : 1);
     cur.ready = true;
-    const d = cur.dist * cur.zoom;
+    // 頭目登場：0.35 秒推過去、停住、再拉回來
+    const close = intro.t < 1.6 ? smooth(0, 0.35, intro.t) * (1 - smooth(1.15, 1.6, intro.t)) : 0;
+    const d = cur.dist * cur.zoom * (1 - close * 0.42);
     const s = fx.trauma * fx.trauma * shake;
     const t = cur.t;
     const sx = (Math.sin(t * 71) + Math.sin(t * 43 + 2)) * 0.22 * s;
     const sy = (Math.sin(t * 67 + 1) + Math.sin(t * 39 + 4)) * 0.2 * s;
-    const tx = clamp(cur.x + cur.lx, -13.5, 13.5) + fx.kx * shake;
-    const tz = clamp(cur.z + cur.lz, -9.4, 9.2) + fx.kz * shake;
-    const dip = fx.dip * shake * 0.32;
+    let tx = clamp(cur.x + cur.lx, -Math.max(0, half[0] - 3.5), Math.max(0, half[0] - 3.5)) + fx.kx * shake;
+    let tz = clamp(cur.z + cur.lz, -Math.max(0, half[1] - 2.6), Math.max(0, half[1] - 2.8)) + fx.kz * shake;
+    const up = smooth(0.85, 1.15, intro.t); // 他直起身舉斧時，鏡頭跟著往上
+    tx += (intro.x - tx) * close;
+    tz += (intro.z + 1.1 - 2.0 * up - tz) * close;
+    const dip = fx.dip * shake * 0.32 - close * (0.55 + 0.45 * up);
     camera.position.set(tx + sx, 0.7 + Math.sin(PITCH) * d + sy - dip, tz + Math.cos(PITCH) * d);
     tmpV.set(tx + sx * 0.6, 0.7 - dip * 1.5 + sy * 0.5, tz);
     camera.up.set(Math.sin(t * 53) * 0.022 * s, 1, 0);
@@ -426,7 +439,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     const col = TAIL_COLOR[k], w = k === 'butcher' ? 6 : 3;
     gfx.add(G.AURA, c.x, c.z, 0, w, w, 0, 0, col[0], col[1], col[2], 0.42);
     const jit = () => (Math.random() - 0.5) * 0.9;
-    if (k === 'fire') {
+    if (k === 'fire' || c.burning > 0) {
       if (Math.random() < dt * 34) parts.emit(c.x + jit(), c.y + 0.25, c.z + jit(), 0, 1.6 + Math.random(), 0, 0.4, 0.75, 0.15, CELL.FLAME, 2.4, 0.42, 0.02, 0.95, 0.35);
     } else if (k === 'bloat') {
       if (Math.random() < dt * 14) parts.emit(c.x + jit(), c.y + 0.6, c.z + jit(), 0, 0.4, 0, 0.6, 0.18, 0.1, CELL.DROP, 0.26, 0.38, 0.03, 0.95, 0, 9, 0.5, 0, 0.2);
@@ -434,24 +447,116 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     }
   }
 
+  // 換場：場地物件換了就重建佈景、光線、地面
+  function enter(g) {
+    place = g.arena;
+    const name = g.stage || g.arena.theme ? themeOf(g.arena.theme || g.stage?.theme) : 'field';
+    look = THEMES[name];
+    half = [g.arena.hw || 17, g.arena.hh || 12];
+    const doors = g.stage?.doors || [];
+    const set = arena.setScene(name, { hw: half[0], hh: half[1] }, doors);
+    arena.setProps(g.arena, name !== 'field');
+    stage.reset(g.arena, set);
+    const hz = g.arena.hazards || [];
+    const pits = hz.filter((h) => h.kind === 'pit');
+    ground.setStyle({ pattern: look.pattern, sand: look.sand, tint: look.tint, hw: half[0], hh: half[1], pits, deck: name === 'block', mid: pits[0] ? [pits[0].x, pits[0].z] : [0, 0] });
+    light();
+    ground.clear();
+    ground.history();
+    actors.reset();
+    fx.reset();
+    parts.clear();
+    numbers.clear();
+    histLive = 0;
+    lastArc.on = false;
+    cur.ready = false;
+    intro.t = 9;
+    actors.intro = null;
+  }
+
+  function light(menu = false) {
+    const L = menu ? THEMES.field : look;
+    sun.color.set(L.sun);
+    sun.intensity = L.sunI;
+    hemi.color.set(L.sky);
+    hemi.groundColor.set(L.bounce);
+    hemi.intensity = L.hemi;
+    scene.fog.color.set(L.fog);
+    scene.background.set(L.fog);
+    if (menu) SUN.copy(SUN_TITLE);
+    else SUN.set(L.dir[0], L.dir[1], L.dir[2]).normalize();
+  }
+
+  /** 墨刷換場，共 0.7 秒。dir：1 往右、-1 往左，或 {x,z}。回傳「完全蓋住」要等幾秒，那時再換場 */
+  function wipe(dir = 1) {
+    if (dir?.type === 'stage') {
+      // 收到換場事件時場景已經換好：直接從全黑揭開（前半段在門撞開後就先刷了）
+      if (post.wipeT >= 1 || post.wipeT < 0.5) {
+        if (post.wipeT >= 1) post.ink.uniforms.dir.value.set(0, 1);
+        post.wipeT = 0.5;
+      }
+      return 0;
+    }
+    const x = typeof dir === 'object' ? dir.x : dir, y = typeof dir === 'object' ? -dir.z : 0;
+    const l = Math.hypot(x, y) || 1;
+    post.ink.uniforms.dir.value.set(x / l, y / l);
+    post.wipeT = 0;
+    return 0.35;
+  }
+
+  // 頭目登場 1.5 秒：斧頭連著木樁拖進來，一拔，木樁炸開。只動鏡頭與姿勢，不碰規則
+  function bossIntro(g, dt) {
+    if (intro.t > 1.6) { actors.intro = null; return; }
+    intro.t += dt;
+    const b = g.enemies.find((n) => n.kind === 'butcher');
+    if (!b) return;
+    intro.x = b.x;
+    intro.z = b.z;
+    actors.intro = intro.t < 1.45 ? intro : null;
+    const x = b.x + Math.sin(b.a) * 3.3, z = b.z + Math.cos(b.a) * 3.3;
+    if (intro.t < 0.88) {
+      const j = Math.sin(intro.t * 50) * 0.03;
+      actors.setFx(0, 0, 1, 1, null, 1);
+      actors.stand(x + j, 0, z, b.a, 0.85);
+      actors.fig.object('bigStump', actors.M, actors.fx);
+    } else if (!intro.done) {
+      intro.done = true;
+      for (let i = 0; i < 12; i++) stage.throwBit('plank', x, 0.8, z, i * 0.52, 8, 7, 0.8 + Math.random() * 0.6);
+      fx.dust(x, z, 22, 6, 1.5, 0.4, 2.2);
+      fx.shards(x, 1, z, 0, 3.1, 20, 9);
+      fx.ring(x, z, 5, 0.45, [0.03, 0.03, 0.03], 1);
+      ground.crack(x, z, 5, 1);
+      fx.shake(0.75);
+      fx.punch = 1;
+    }
+  }
+
   // real＝規則層的 g（只用來認「是不是新的一局」），g＝內插後的狀態
   function drawGame(real, g, events, dt, opt) {
     if (real !== game) {
       game = real;
-      actors.reset();
-      fx.reset();
-      parts.clear();
-      numbers.clear();
-      ground.clear();
-      ground.history();
       heat = 0;
-      histLive = 0;
-      cur.ready = false;
-      arena.setProps(g.arena);
+      place = null;
     }
+    if (g.arena !== place) {
+      if (place) wipe({ type: 'stage' });
+      enter(g);
+    }
+    if (g.leaving?.to && g.leaving.t < 0.36 && g.leaving.t > 0 && post.wipeT >= 1) wipe({ x: 0, z: -1 });
     const A = actors;
+    bossIntro(g, dt);
     if (events) {
-      for (const e of events) fx.event(e, g);
+      let fell = -1;
+      for (const e of events) {
+        if (e.type === 'fall') fell = e.id ?? -1;
+        if (e.type === 'die' && e.id === fell) continue; // 掉進井裡的人不留屍塊
+        fx.event(e, g);
+        stage.event(e, g);
+        if (e.type === 'boss') {
+          const b = g.enemies.find((n) => n.kind === 'butcher');
+          Object.assign(intro, { t: 0, x: b ? b.x : e.x, z: b ? b.z : e.z, done: false });
+        }
+      }
     }
     const p = g.player;
     const N = g.chain.nodes;
@@ -459,6 +564,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     const yaw = angDiff(Math.atan2(ref.x - p.x, ref.z - p.z), p.a);
     A.drawPlayer(g, dt, yaw, heat);
     drawChain(g, dt);
+    for (const c of g.corpses) if (c.burning > 0 && c !== g.corpses[g.corpses.length - 1] ) stage.flame(c.x, c.y + 0.2, c.z, 0.7, dt * 1.4);
     let px = p.x, py = 1, pz = p.z;
     for (const c of g.corpses) {
       const r = A.rec(c.id);
@@ -509,6 +615,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     drawn[3] = g.corpses.length ? g.corpses[g.corpses.length - 1].x : 0;
     fx.ambient(g, dt, N);
     fx.drawArrows(dt, A);
+    stage.draw(g, dt, g.t);
     arena.occlude(g, dt);
     fx.update(dt, gfx);
     gameCamera(g, dt, opt.shake ?? 1);
@@ -617,7 +724,12 @@ export function createView(canvas, { quality = 'mid' } = {}) {
       wasMenu = menu;
       ground.scroll.value.set(0, 0, 0);
       ground.keep.value = menu ? 0.8 : 0.36;
-      SUN.copy(menu ? SUN_TITLE : SUN_FIELD);
+      light(menu);
+      if (menu) {
+        ground.setStyle({ pattern: 0, sand: 0, tint: [1, 1, 1], hw: 17, hh: 12 });
+        stage.hide();
+        place = null;
+      }
       renderer.toneMappingExposure = menu ? 0.84 : 1.06;
       actors.fig.uni.uFill.value = menu ? 0.5 : 0.9;
       sun.shadow.normalBias = menu ? 0.09 : 0.03;
@@ -642,6 +754,7 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     path.begin();
     wall.begin();
     warnTop.begin();
+    beams.begin();
     glow.begin();
     const frozen = g && g.freeze > 0 ? dt * 0.25 : dt;
     if (menu) drawTitleScene(dt);
@@ -654,6 +767,9 @@ export function createView(canvas, { quality = 'mid' } = {}) {
     path.end(cur.t);
     wall.end(cur.t);
     warnTop.end(cur.t);
+    beams.end(cur.t);
+    ground.style.uT.value = cur.t % 1000;
+    if (post.wipeT < 1) post.wipeT = Math.min(1, post.wipeT + dt / 0.7);
     glow.end(cur.t);
     parts.update(frozen);
     numbers.update(dt, !menu && opt.numbers !== false);
@@ -693,5 +809,5 @@ export function createView(canvas, { quality = 'mid' } = {}) {
   applyQuality();
   resize(canvas.clientWidth || 844, canvas.clientHeight || 390, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
 
-  return { resize, setQuality, snapshot: (g) => interp.snapshot(g), render, project, pick, stats: () => info, debugPose, dispose: () => renderer.dispose() };
+  return { resize, setQuality, snapshot: (g) => interp.snapshot(g), wipe, render, project, pick, stats: () => info, debugPose, dispose: () => renderer.dispose() };
 }

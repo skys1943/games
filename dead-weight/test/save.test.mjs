@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSave, normalize, defaults, KEY, BAD_KEY } from '../src/save.js';
+import { nearDrop, plateOf, totalsOf, wornOf } from '../src/ui/kit.js';
 import { createLedger } from '../src/ui/ledger.js';
 import { clampTag } from '../src/ui/place.js';
 import { deathReport } from '../src/ui/tips.js';
@@ -43,7 +44,7 @@ test('比較新的版本先備份，再讀看得懂的欄位', () => {
   const st = memory({ [KEY]: JSON.stringify({ v: 9, best: { kills: 77 }, extra: 1 }) });
   const s = createSave(st);
   assert.equal(s.data.best.kills, 77);
-  assert.equal(s.data.v, 1);
+  assert.equal(s.data.v, 2);
   assert.ok(st.m.has(BAD_KEY));
 });
 
@@ -170,4 +171,56 @@ test('名牌夾在畫面內，也不壓到按鈕', () => {
     assert.ok(p.x >= 8 && p.x + 100 <= 836 && p.y >= 8 && p.y + 40 <= 382);
     assert.ok(p.x + 100 <= button.left || p.x >= button.right || p.y + 40 <= button.top || p.y >= button.bottom, JSON.stringify(p));
   }
+});
+
+test('第一版存檔升級：原有進度都在，贏過的人直接開到第二重', () => {
+  const v1 = {
+    v: 1,
+    settings: { master: 0.4, music: 0.1, sfx: 0.6, shake: 0.5, flash: false, numbers: false, quality: 'mid' },
+    tutorial: { step: 6, done: true },
+    best: { runs: 12, wins: 1, wave: 6, kills: 140, hit: 800, time: 333 },
+    seen: { kinds: { bone: 90 }, relics: { guillotine: 2 }, gear: { barbs: 1 } },
+  };
+  const st = memory({ [KEY]: JSON.stringify(v1) });
+  const s = createSave(st);
+  const { v, meta, story, ...rest } = s.data;
+  const { v: old, ...kept } = v1;
+  assert.equal(v, 2);
+  assert.equal(old, 1);
+  assert.deepEqual(rest, kept);
+  assert.deepEqual(meta, { heat: 1, heatMax: 2, crypt: null });
+  assert.deepEqual(story, { intro: false });
+  assert.equal(s.recovered, false);
+  assert.ok(!st.m.has(BAD_KEY));
+  s.write();
+  assert.equal(JSON.parse(st.m.get(KEY)).v, 2);
+});
+
+test('墓窖、重數、看過開場會存起來；壞掉的墓窖當成空的', () => {
+  const st = memory();
+  const s = createSave(st);
+  s.intro();
+  s.meta({ heatMax: 3, heat: 2, crypt: { kind: 'bone', relic: 'guillotine', name: '監斬官 烏剌', level: 3, trips: 1, affixes: [{ id: 'sweep', v: 0.4 }] } });
+  const again = createSave(st).data;
+  assert.equal(again.story.intro, true);
+  assert.equal(again.meta.heat, 2);
+  assert.equal(again.meta.crypt.name, '監斬官 烏剌');
+  assert.equal(again.meta.crypt.affixes[0].id, 'sweep');
+  s.meta({ crypt: { kind: '不存在' } });
+  assert.equal(createSave(st).data.meta.crypt, null);
+});
+
+test('吊牌：跟身上同一格比較；五波模式的裝備 id 也能用', () => {
+  const g = { player: { gear: ['barbs'] }, corpses: [], near: { id: 5 }, drops: [{ id: 5, gear: { id: 'x', name: '割麥人的 犬鏈', slot: 'chain', tier: 'bloody', relic: null, level: 1, affixes: [{ id: 'sweep', v: 0.2 }] } }] };
+  const worn = wornOf(g);
+  assert.equal(worn.chain.name, '倒刺鏈');
+  assert.equal(worn.hook, null);
+  const drop = nearDrop(g);
+  const p = plateOf(drop.gear, worn.chain);
+  assert.equal(p.versus, '倒刺鏈');
+  assert.ok(p.lines.some((l) => l.sign === -1 && l.text.includes('倒刺鏈')), '會失去名器效果要講');
+  assert.ok(p.lines.some((l) => l.sign === 1 && l.text === '掃的傷害 +20%'));
+  g.player.gears = { chain: drop.gear };
+  assert.deepEqual(totalsOf(g), ['掃的傷害 +20%']);
+  assert.equal(nearDrop({ near: null }), null);
 });

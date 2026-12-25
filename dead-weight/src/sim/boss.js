@@ -1,5 +1,5 @@
 // 頭目：砍鏈人。
-import { ARENA, PLAYER } from './data.js'
+import { PLAYER } from './data.js'
 import { chainCrossing } from './chain.js'
 import { cutChain } from './corpses.js'
 import { hurtPlayer, removeWarns } from './combat.js'
@@ -35,7 +35,7 @@ export function updateBoss(g, e, dt) {
   if (e.minionT <= 0 && g.phase === 'play') {
     e.minionT = e.phase === 2 ? 9 : 10
     const list = e.phase === 2 ? ['bone', 'bone', 'fire', 'bloat'] : ['bone', 'bone', 'shield', 'fire']
-    if (g.enemies.length < 6) for (const k of list) spawnEnemy(g, k, { fromEdge: rand(g) < 0.5, hpMul: k === 'bone' ? 4 : 8, dmgMul: 1.8 })
+    if (g.enemies.length < 6) for (const k of list) spawnEnemy(g, k, { fromEdge: rand(g) < 0.5, ...(g.minion ? (k === 'bone' ? g.minion.bone : g.minion.other) : { hpMul: k === 'bone' ? 4 : 8, dmgMul: 1.8 }) })
   }
   if (e.disarmed) {
     e.disarmed = false
@@ -71,7 +71,7 @@ export function updateBoss(g, e, dt) {
     const a = angleOf(-e.x, -e.z)
     e.vx = Math.sin(a) * e.speed
     e.vz = Math.cos(a) * e.speed
-    if (Math.abs(e.x) < ARENA.hw - 2 && Math.abs(e.z) < ARENA.hh - 2) setAct(e, 'walk', 0)
+    if (Math.abs(e.x) < g.arena.hw - 2 && Math.abs(e.z) < g.arena.hh - 2) setAct(e, 'walk', 0)
     return
   }
   if (e.act === 'stuck' || e.act === 'recover' || e.act === 'down') {
@@ -140,7 +140,7 @@ function windup(g, e, dt) {
   removeWarns(g, e.id)
   e.last = e.move
   setAct(e, 'attack', m.attack)
-  if (e.move === 'cleave' && inShape(e.warn, p.x, p.z, 0.2)) hurtPlayer(g, m.dmg, 'butcher', e.x, e.z, { heavy: true })
+  if (e.move === 'cleave' && inShape(e.warn, p.x, p.z, 0.2)) hurtPlayer(g, m.dmg * e.dmgMul, 'butcher', e.x, e.z, { heavy: true, move: e.move })
   if (e.move === 'chop') chop(g, e, m)
   if (e.move === 'axe') shootAxe(g, e, e.a)
 }
@@ -148,7 +148,7 @@ function windup(g, e, dt) {
 function chop(g, e, m) {
   const p = g.player
   e.struck = inShape(e.warn, p.x, p.z, 0.2)
-  if (e.struck) hurtPlayer(g, m.dmg, 'butcher', e.x, e.z, { heavy: true })
+  if (e.struck) hurtPlayer(g, m.dmg * e.dmgMul, 'butcher', e.x, e.z, { heavy: true, move: e.move })
   const bx = e.x + Math.sin(e.a) * m.warn.len, bz = e.z + Math.cos(e.a) * m.warn.len
   const node = chainCrossing(g, e.x, e.z, bx, bz, m.warn.w / 2)
   // 扯的時候鏈子繃緊在飛，砍不到；看準時機可以保住鏈
@@ -168,7 +168,7 @@ function attack(g, e, dt) {
     e.vz = Math.cos(e.a) * 14
     if (!e.struck && dist(e, p) < e.r + PLAYER.r + 0.35) {
       e.struck = true
-      hurtPlayer(g, m.dmg, 'butcher', e.x, e.z, { heavy: true })
+      hurtPlayer(g, m.dmg * e.dmgMul, 'butcher', e.x, e.z, { heavy: true, move: e.move })
     }
     const probe = { x: e.x + e.vx * dt, z: e.z + e.vz * dt }
     if (collideWorld(g, probe, e.r)) {

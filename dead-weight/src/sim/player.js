@@ -6,22 +6,22 @@ import { detach, grabAlong } from './corpses.js'
 import { throwCorpse } from './hazards.js'
 import { angleOf, clamp, collideWorld, emit, hasGear, turnTo, wrap } from './util.js'
 
-export function createPlayer(gear) {
+export function createPlayer(gear, gears = null) {
   return {
     x: 0, z: 2, a: Math.PI, vx: 0, vz: 0, hp: PLAYER.hp, hpMax: PLAYER.hp,
     act: 'idle', actT: 0, actDur: 0, side: 1, inv: 0, yankCd: 0, yankCdMax: PLAYER.yankCd, yankReady: false, tail: null,
     flow: 0, flowT: null, tired: 0,
-    gear: gear.slice(), cap: PLAYER.baseCap, weight: 0, dir: Math.PI,
+    gear: gear.slice(), gears, swapT: 0, tailId: null, leech: 0, cap: PLAYER.baseCap, weight: 0, dir: Math.PI,
     // 以下是規則內部用
     streak: 0, streakT: 0, power: 1, win: null, flowNext: false, spoil: false, held: false, holdSwings: 0, restT: 0, gapT: 0, step: 0, comboT: 0, strike: null, plan: null, aim: Math.PI, moveDir: Math.PI, full: false,
-    buf: { swing: 0, yank: 0, hurl: 0 },
+    buf: { swing: 0, yank: 0, hurl: 0, use: 0 },
   }
 }
 
 /** 停頓時也會呼叫，所以停頓中按的鍵不會被吃掉 */
 export function readInput(g, cmd) {
   const p = g.player
-  for (const key of ['yank', 'hurl']) if (cmd[key]) p.buf[key] = PLAYER.buffer
+  for (const key of ['yank', 'hurl', 'use']) if (cmd[key]) p.buf[key] = PLAYER.buffer
   const press = cmd.swing && !p.held
   p.held = !!cmd.swing
   if (!press) return
@@ -137,7 +137,7 @@ function beginYank(g, moving) {
   p.a = p.dir
   p.full = p.yankReady
   p.inv = Math.max(p.inv, PLAYER.yankInv)
-  p.yankCd = PLAYER.yankCd
+  p.yankCd = p.yankCdMax
   setAct(p, 'yank', PLAYER.yankTime + 0.06)
   g.grabbed.clear()
   if (p.full) {
@@ -187,7 +187,8 @@ function flowReady(p) {
 
 export function updatePlayer(g, cmd, dt) {
   const p = g.player
-  for (const key of ['swing', 'yank', 'hurl']) {
+  p.swapT = Math.max(0, p.swapT - dt)
+  for (const key of ['swing', 'yank', 'hurl', 'use']) {
     // 砸地和踉蹌比較久：這時按的扯會記住，等能取消就立刻出
     if (key === 'yank' && (p.act === 'slam' || p.act === 'stagger')) continue
     p.buf[key] = Math.max(0, p.buf[key] - dt)

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Mesher } from './mesher.js';
 import { rng, FOG } from './palette.js';
 import { planarShadowMaterial } from './figures.js';
+import { buildScene, hazardTrim } from './scenes.js';
 
 const W = 0x2e2826, W2 = 0x3d3530, ST = 0x9a968d, ST2 = 0x7d7a73, IR = 0x2c2d32, BONE = 0xc9bfaa;
 
@@ -293,10 +294,14 @@ void main(){ float y = p.y + 62.0; vec2 s = p - vec2(45.0, -46.0); float d = len
   return m;
 }
 
+// 背光面補一點冷光，朝鏡頭的石牆與門柱才看得出材質
+const FILL = 'outgoingLight += diffuseColor.rgb * vec3(0.92, 0.97, 1.08) * (0.16 + 0.62 * clamp(normal.z, 0.0, 1.0)) * 0.62;\n#include <opaque_fragment>';
+
 export class Arena {
   constructor(scene, sun) {
     this.scene = scene;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL); };
     this.planar = planarShadowMaterial('', 'vec4 p = vec4(position, 1.0);', {});
     this.planar.uniforms.uSun.value = sun;
     this.out = new THREE.Mesh(outskirts(17, 12).build(false), this.mat);
@@ -314,14 +319,14 @@ export class Arena {
     });
     this.key = '';
     // 道具各自淡出：頂點帶編號，著色器用網點溶掉
-    this.fades = new Float32Array(16).fill(1);
+    this.fades = new Float32Array(32).fill(1);
     this.boxes = [];
     this.propMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.propMat.onBeforeCompile = (s) => {
       s.uniforms.uFade = { value: this.fades };
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProp; uniform float uFade[16]; varying float vFade;')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProp; uniform float uFade[32]; varying float vFade;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = uFade[int(aProp + 0.5)];');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;')
+      s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', FILL).replace('#include <common>', '#include <common>\nvarying float vFade;')
         .replace('#include <color_fragment>', `#include <color_fragment>
 if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) & 1) * 8 + (q.y & 1) * 4 + (((q.x >> 1) ^ (q.y >> 1)) & 1) * 2 + ((q.y >> 1) & 1);
  if ((float(b) + 0.5) / 16.0 > vFade) discard; }`);
@@ -329,11 +334,45 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
     this.props = null;
   }
 
-  setProps(arena) {
-    const list = arena?.props || [];
-    const key = JSON.stringify(list);
-    if (key === this.key) return;
-    this.key = key;
+  /** 換場：建新場外佈景、釋放舊的。theme 為 'field' 時用原本的刑場 */
+  setScene(theme, arena, doors) {
+    for (const o of [this.set, this.shade, this.shadeFlat, this.lower]) if (o) {
+      this.scene.remove(o);
+      o.geometry.dispose();
+    }
+    this.set = this.shade = this.shadeFlat = this.lower = null;
+    this.theme = theme;
+    if (theme === 'field') return null;
+    const b = buildScene(theme, arena.hw, arena.hh, doors);
+    this.set = new THREE.Mesh(b.mesh.build(false), this.mat);
+    this.set.castShadow = this.set.receiveShadow = true;
+    this.set.frustumCulled = false;
+    this.scene.add(this.set);
+    if (b.shadow.pos.length) {
+      // 只留影子的東西：頭頂的鐵柵與枝條
+      this.ghost ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+      this.shade = new THREE.Mesh(b.shadow.build(false), this.ghost);
+      this.shade.castShadow = true;
+      this.shade.frustumCulled = false;
+      this.shadeFlat = new THREE.Mesh(this.shade.geometry, this.planar);
+      this.shadeFlat.renderOrder = 2;
+      this.shadeFlat.frustumCulled = false;
+      this.scene.add(this.shade, this.shadeFlat);
+    }
+    if (b.low) {
+      this.lowMat ||= new THREE.MeshLambertMaterial({ color: 0x5f5b56 });
+      this.lower = new THREE.Mesh(new THREE.PlaneGeometry(190, 150).rotateX(-Math.PI / 2), this.lowMat);
+      this.lower.position.y = b.low;
+      this.lower.receiveShadow = true;
+      this.scene.add(this.lower);
+    }
+    delete b.mesh;
+    return b;
+  }
+
+  setProps(arena, staged) {
+    // 會壞的（籠、絞架、火盆）由 stage.js 逐件畫，這裡只合併不會動的
+    const list = (arena?.props || []).filter((p) => p.kind !== 'gibbet' && p.kind !== 'brazier' && !(p.kind === 'cage' && (staged || p.hp !== undefined)));
     for (const o of [this.props, this.propShadow]) if (o) this.scene.remove(o);
     this.props?.geometry.dispose();
     const m = new Mesher();
@@ -341,9 +380,14 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
     const ids = [];
     this.boxes = [];
     this.fades.fill(1);
+    const trim = arena?.hazards?.length;
+    if (trim) {
+      hazardTrim(m, arena.hazards);
+      while (ids.length < m.pos.length / 3) ids.push(31);
+    }
     list.forEach((p, i) => {
       (PROPS[p.kind] || PROPS.stump)(m, p, r);
-      const k = Math.min(15, i);
+      const k = Math.min(30, i);
       while (ids.length < m.pos.length / 3) ids.push(k);
       const dir = Math.abs(p.x) > 1 ? -Math.sign(p.x) : 1;
       const tall = { gallows: 4.4, pillar: 3.2, cage: 3, stump: 1.2 }[p.kind] || 1.5;
@@ -365,7 +409,7 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
   // 人站在道具後面（螢幕上被蓋住）時，把那件道具溶成剪影
   occlude(g, dt) {
     const k = 1 - Math.exp(-9 * dt);
-    const n = Math.min(16, this.boxes.length);
+    const n = Math.min(31, this.boxes.length);
     for (let i = 0; i < n; i++) {
       const b = this.boxes[i];
       const hid = (o, pad) => o.z < b.z + 0.1 && o.z > b.z - b.tall * 0.95 - pad && Math.abs(o.x - b.x) < b.w + pad;
@@ -382,7 +426,9 @@ if (vFade < 0.98) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int b = ((q.x ^ q.y) &
   }
 
   update(menu, flat) {
-    this.out.visible = !menu;
+    this.out.visible = !menu && (this.theme || 'field') === 'field';
+    for (const o of [this.set, this.lower, this.shade]) if (o) o.visible = !menu;
+    if (this.shadeFlat) this.shadeFlat.visible = !menu && flat;
     for (const o of this.rows) o.visible = menu;
     if (this.props) {
       this.props.visible = !menu;

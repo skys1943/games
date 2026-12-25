@@ -1,4 +1,6 @@
 // 平衡機器人與單元測試共用的駕駛。每個工廠回傳 (g) => cmd。
+import { gearPower } from '../src/sim/loot.js'
+import { hazardEdge } from '../src/sim/util.js'
 import { STEP, chooseGear, createGame, drain, step } from '../src/sim/index.js'
 
 const unit = (x, z) => { const d = Math.hypot(x, z) || 1; return [x / d, z / d] }
@@ -90,7 +92,8 @@ function danger(g, x, z) {
   }
   const lx = g.arena.hw - 1.2, lz = g.arena.hh - 1.2
   if (Math.abs(x) > lx || Math.abs(z) > lz) v += 1.5
-  for (const o of g.arena.props) if (Math.hypot(o.x - x, o.z - z) < o.r + 0.6) v += 2
+  for (const o of g.arena.props) if (o.state !== 'broken' && Math.hypot(o.x - x, o.z - z) < o.r + 0.6) v += 2
+  for (const h of g.arena.hazards) { const { d } = hazardEdge(h, x, z); if (d < 0.7) v += d < 0 ? 12 : 4 }
   return v
 }
 
@@ -111,7 +114,7 @@ function tailNeed(g, kind) {
   const crowd = g.enemies.filter((e) => range(e, p) < 6).length
   if (boss) return { bone: 1.1, spear: 0.9, shield: 2.2, archer: 0.9, bloat: 1.2, fire: 1.5 }[kind] || 0
   return {
-    bone: 0.6, spear: 0.8 + shields * 0.4 + ranged * 0.15, shield: 0.4 + shields * 1.1 + crowd * 0.1,
+    bone: 0.6, spear: 0.8 + shields * 0.4 + ranged * 0.15, shield: 1 + shields * 0.5 + ranged * 0.25 + crowd * 0.08,
     archer: 0.3 + ranged * 0.5 + crowd * 0.12, bloat: crowd * 0.22, fire: 0.3 + crowd * 0.2,
   }[kind] || 0
 }
@@ -120,6 +123,7 @@ function tailNeed(g, kind) {
 function hurlTarget(g) {
   const p = g.player, tail = g.corpses.at(-1), next = g.corpses.at(-2)
   if (tail.kind === 'butcher' || (tail.relic && tail.relic !== 'soulsickle')) return null
+  if (tail.kind === 'shield' && tail.hp > 3) return null // 盾留著：拍人、打回飛箭
   const near = (o, r) => g.enemies.filter((e) => range(e, o) < r).length
   const reveal = tailNeed(g, next.kind) - tailNeed(g, tail.kind)
   const worn = tail.hp < tail.hpMax * 0.35 ? 0.8 : 0
@@ -131,7 +135,7 @@ function hurlTarget(g) {
     if ((o.kind === 'archer' || o.kind === 'fire') && d > 5.5) v += 0.7
     if (v > score) { score = v; best = o }
   }
-  return score + worn + reveal * 0.6 >= 2 ? best : null
+  return score + worn + reveal >= 1.7 ? best : null
 }
 
 /** 扯這個方向能不能順路換到更合用的尾端 */
@@ -279,9 +283,85 @@ export function kite() {
 
 export const BOTS = { spam, circle, holdcircle, kite, lazy, smart }
 
+/** 往某點走，繞開柱子與坑洞 */
+function walkTo(g, to, stop = 0.4) {
+  const p = g.player, d0 = range(to, p)
+  if (d0 < stop) return [0, 0]
+  let best = Infinity, dir = [0, 0]
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, sx = Math.sin(a), sz = Math.cos(a)
+    let v = Math.hypot(p.x + sx * 1.5 - to.x, p.z + sz * 1.5 - to.z)
+    for (const k of [0.6, 1.5, 2.6]) {
+      if (k > d0 + 0.5) continue
+      const x = p.x + sx * k, z = p.z + sz * k
+      for (const o of g.arena.props) if (o.state !== 'broken' && Math.hypot(o.x - x, o.z - z) < o.r + 0.55) v += 3
+      for (const h of g.arena.hazards) if (hazardEdge(h, x, z).d < 0.5) v += 6
+    }
+    if (v < best) { best = v; dir = [sx, sz] }
+  }
+  return dir
+}
+
+/** 第一幕的共同行為：清完場就挑比較強的裝備，然後走去撞門。所有機器人都會，差別只在打法 */
+export function actPilot(fight) {
+  let tick = 0, stuck = 0
+  const skip = new Set()
+  return (g) => {
+    tick++
+    const p = g.player
+    const calm = !g.enemies.length && (g.phase === 'exit' || g.drops.length > 0)
+    if (!calm) return fight(g)
+    const cmd = { mx: 0, mz: 0, ax: 0, az: -1, swing: false, yank: false, hurl: false, use: false }
+    const worn = (slot) => p.gears.find((o) => o.slot === slot)
+    const want = g.drops.filter((d) => !skip.has(d.id) && gearPower(d.gear) > gearPower(worn(d.gear.slot)) * 1.05)
+      .sort((a, b) => gearPower(b.gear) - gearPower(worn(b.gear.slot)) - gearPower(a.gear) + gearPower(worn(a.gear.slot)))[0]
+    if (want) {
+      ;[cmd.mx, cmd.mz] = walkTo(g, want, 0.5)
+      cmd.use = g.near === want && tick % 10 === 0
+      if (++stuck > 900) { skip.add(want.id); stuck = 0 }
+      if (cmd.use) stuck = 0
+      return cmd
+    }
+    stuck = 0
+    if (g.phase !== 'exit') return cmd
+    const door = g.stage.doors.find((d) => !d.open)
+    if (!door) return cmd
+    const at = { x: door.x, z: door.z + 2.6 }
+    ;[cmd.mx, cmd.mz] = walkTo(g, at, 0.5)
+    ;[cmd.ax, cmd.az] = toward(p, door)
+    cmd.swing = range(at, p) < 1.2 && tick % 24 < 3
+    return cmd
+  }
+}
+
+/** 跑完整趟第一幕 */
+export function playAct(botName, { seed = 1, limit = 1500, ...opts } = {}) {
+  const g = createGame({ seed, mode: 'act1', ...opts })
+  const bot = actPilot(BOTS[botName]())
+  const out = { win: false, phase: '', stages: {}, route: [], lost: 0, by: null, move: null, big: 0, gears: 0, falls: 0 }
+  let cur = null
+  for (let i = 0; i < limit / STEP; i++) {
+    step(g, bot(g))
+    if (g.stage.id !== cur?.id) { cur = { id: g.stage.id, at: g.t, t: 0, peak: 0, lost: 0, hits: 0, dmg: 0 }; out.stages[cur.id] = cur; out.route.push(cur.id) }
+    cur.t = g.t - cur.at
+    for (const e of drain(g)) {
+      if (e.type === 'hit' && !g.lapOn) { cur.peak = Math.max(cur.peak, e.dmg); if (['sweep', 'slam', 'yank'].includes(e.source)) { cur.hits++; cur.dmg += e.dmg } }
+      if (e.type === 'hurt') { cur.lost += e.dmg; out.lost += e.dmg }
+      if (e.type === 'multi' && e.n >= 5) out.big++
+      if (e.type === 'dead') { out.by = e.by; out.move = e.move; out.died = g.stage.id + (g.boss ? '頭目' : g.wave) }
+      if (e.type === 'equip') out.gears++
+      if (e.type === 'fall' && e.who === 'enemy') out.falls++
+      if (e.type === 'boss') cur.bossAt = g.t
+      if (e.type === 'bossFall') { cur.bossT = g.t - cur.bossAt; out.boss = true }
+    }
+    if (g.phase === 'dead' || g.phase === 'win') break
+  }
+  return Object.assign(out, { win: g.phase === 'win', phase: g.phase, t: g.t, kills: g.kills, stats: g.stats, g })
+}
+
 /** 跑完一局，回傳統計 */
 export function playRun(botName, { seed = 1, limit = 600, ...opts } = {}) {
-  const g = createGame({ seed, ...opts })
+  const g = createGame({ seed, mode: 'waves', ...opts })
   const bot = BOTS[botName]()
   const out = { win: false, lost3: 0, deadWave: 0, by: null, kills: 0, t: 0, hurt: {}, cleared: 0, big: 0, chops: 0, cuts: 0, flow: 0, flow3: 0, peak: {} }
   const maxSteps = limit / STEP

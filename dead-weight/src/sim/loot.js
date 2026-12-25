@@ -36,7 +36,7 @@ export const AFFIXES = {
   reach: { label: '鏈長', lo: [0.3, 1.1], hi: [0.5, 1.7], slots: ['chain'], fmt: (v) => `${num(v)} 公尺`, text: (v) => `鏈長 +${num(v)} 公尺`, of: ['溺死者', '井底人'] },
   elite: { label: '對菁英與頭目傷害', lo: [0.15, 0.85], hi: [0.28, 1.38], slots: ['hook', 'shackle'], text: (v) => `對菁英與頭目的傷害 +${pct(v)}`, of: ['弒主者', '劊子手'] },
   burn: { label: '點燃傷害', lo: [0.3, 1.8], hi: [0.5, 2.8], slots: ['chain', 'hook'], weight: 0.6, text: (v) => `點燃傷害 +${pct(v)}`, of: ['火刑犯', '燒炭人'] },
-  leech: { label: '擊殺回血', lo: [0.3, 1.2], hi: [0.5, 2], step: 0.1, slots: ['hook', 'shackle'], weight: 0.8, fmt: (v) => `${num(v)} 點`, text: (v) => `每殺一人回 ${num(v)} 點血`, of: ['放血匠', '餓死者'] },
+  leech: { label: '擊殺回血', lo: [0.3, 1.2], hi: [0.5, 2], step: 0.05, slots: ['hook', 'shackle'], weight: 0.8, fmt: (v) => `${num(v)} 點`, text: (v) => `每殺一人回 ${num(v)} 點血`, of: ['放血匠', '餓死者'] },
   yankCd: { label: '扯的冷卻縮短', lo: [0.06, 0.18], hi: [0.1, 0.28], slots: ['shackle', 'hook'], text: (v) => `扯的冷卻縮短 ${pct(v)}`, of: ['逃犯', '跛腳馬伕'] },
   // 以下三種跟「尾端那個人決定你的招」與順勢有關
   kin: { label: '當尾端時的傷害', lo: [0.24, 1.2], hi: [0.4, 1.9], slots: ['hook', 'chain'], kinds: ['bone', 'spear', 'shield', 'archer', 'bloat', 'fire'], text: (v, kind) => `${KINDS[kind].name}當尾端時，傷害 +${pct(v)}`, of: ['認屍人', '點名官'] },

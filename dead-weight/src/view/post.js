@@ -30,6 +30,17 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`, { t: { value: null }, b1: { value: null }, b2: { value: null } }, { toneMapped: true });
+    // 換場：一筆墨從一側刷過去蓋滿，再從同一側揭開
+    this.ink = mk(`varying vec2 vUv; uniform float p; uniform vec2 dir; uniform float asp;
+float h(float x){ return fract(sin(x * 127.1) * 43758.5); }
+float n1(float x){ float i = floor(x), f = fract(x); return mix(h(i), h(i + 1.0), f*f*(3.0-2.0*f)); }
+void main(){ vec2 q = (vUv - 0.5) * vec2(asp, 1.0); float L = 0.5 * (abs(dir.x) * asp + abs(dir.y)); float x = dot(q, dir) / L * 0.5 + 0.5; float y = dot(q, vec2(-dir.y, dir.x));
+ float br = n1(y * 34.0) * 0.55 + n1(y * 110.0) * 0.45; float lag = br * 0.30 + pow(abs(y) * 1.4, 2.0) * 0.12;
+ float a = p * 2.0 * 1.55 - lag, b = (p * 2.0 - 1.0) * 1.55 - lag; b += (n1(y * 61.0 + 9.0) - 0.5) * 0.14;
+ float cover = smoothstep(x - 0.012, x + 0.012, a) * (1.0 - smoothstep(x - 0.012, x + 0.012, b)); float dry = 1.0 - smoothstep(0.0, 0.22, a - x) * 0.0 - step(0.62, n1(y * 150.0)) * smoothstep(0.20, 0.0, min(a - x, x - b)) * 0.8;
+ float ember = smoothstep(0.045, 0.0, a - x) * step(0.0, a - x); gl_FragColor = vec4(mix(vec3(0.045, 0.038, 0.036), vec3(0.92, 0.32, 0.08), ember * 0.8), cover * dry); }`,
+    { p: { value: 1 }, dir: { value: new THREE.Vector2(1, 0) }, asp: { value: 2 } }, { transparent: true });
+    this.wipeT = 1;
     this.rts = null;
     this.hurt = 0;
     this.flash = 0;
@@ -89,6 +100,11 @@ void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(b1, vUv).rgb 
     v.flash.value = this.flash;
     v.left.value = left;
     this.pass(this.vig, null);
+    if (this.wipeT < 1) {
+      this.ink.uniforms.p.value = this.wipeT;
+      this.ink.uniforms.asp.value = camera.aspect;
+      this.pass(this.ink, null);
+    }
     r.autoClear = true;
     r.shadowMap.autoUpdate = true;
   }

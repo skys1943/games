@@ -14,14 +14,14 @@
 //   to＝下一處 id；最後一處是 null（撞開就贏）。boss 那處要等頭目死了才能撞
 import { RELICS } from './data.js'
 import { SLOTS } from './loot.js'
-import { DIFFICULTY, difficultyOf } from './meta.js'
+import { difficultyOf } from './meta.js'
 
 const HALF = Math.PI / 2
 /** 撞門要幾下；門框半寬；物件邊到邊最少留多少，鏈子才甩得開 */
 export const DOOR = { hits: 3, w: 3 }
 export const PROP_GAP = 2.6
-/** 預留給裝備的血量：詞綴接上後玩家大約多這麼多傷害。沒接裝備前可除掉它來測 */
-export const LOOT_HP = [1, 1.25, 1.7, 2.3]
+/** 預留給裝備的血量：模擬 3000 趟、每次挑最有用的一件，到各處時的平均傷害倍率。沒接裝備前可除掉它來測 */
+export const LOOT_HP = [1, 1.15, 1.5, 1.9]
 const SQUAD = 3
 
 const pillar = (x, z) => ({ kind: 'pillar', x, z, r: 0.75, a: 0 })
@@ -141,7 +141,7 @@ export function buildStage(id, rand, difficulty = 1) {
   if (!s) throw new Error(`沒有這個場景：${id}`)
   const d = difficultyOf(difficulty)
   const flip = s.mirror && rand() < 0.5 ? -1 : 1 // 左右對調，重玩時不會每次一樣
-  const mirror = (o) => ({ ...o, x: o.x * flip || 0, a: -(o.a ?? 0) * -flip || 0 })
+  const mirror = (o) => ({ ...o, x: o.x * flip || 0, a: (o.a ?? 0) * flip || 0 })
 
   const props = s.props.map((o) => {
     const p = mirror(o)
@@ -193,4 +193,3 @@ export function killsOf(stages) {
 
 /** 走法：給一個中段選擇，回傳四處的 id */
 export const routeOf = (middle) => ['ash', 'cage', middle, 'block']
-export { DIFFICULTY }

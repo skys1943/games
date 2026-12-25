@@ -12,7 +12,7 @@ import { BOTS, playRun } from './bot.mjs'
 const DOWN = { ax: 0, az: 1 } // 瞄準 +z（往鏡頭）
 /** 空場地；鏈上除了「第一個」再掛 kinds */
 function arena(kinds = [], opts = {}) {
-  const g = createGame({ empty: true, ...opts })
+  const g = createGame({ mode: 'waves', empty: true, ...opts })
   for (const k of kinds) {
     const [kind, relic] = Array.isArray(k) ? k : [k, null]
     attach(g, makeCorpse(g, kind, { relic, x: 0, z: g.player.z - 3 }), { silent: true })
@@ -42,7 +42,7 @@ const of = (events, type) => events.filter((e) => e.type === type)
 const slamNow = (g) => { g.player.step = 2; g.player.comboT = 1; return run(g, 50, tap('swing')) }
 
 test('合約欄位齊全', () => {
-  const g = createGame({ seed: 3 })
+  const g = createGame({ mode: 'waves',  seed: 3 })
   for (const k of ['t', 'freeze', 'phase', 'wave', 'waveMax', 'kills', 'bestHit', 'combo', 'offer', 'arena', 'player', 'chain', 'corpses', 'loose', 'thrown', 'enemies', 'shots', 'zones', 'warns', 'preview', 'events']) assert.ok(k in g, k)
   for (const k of 'x z a vx vz hp hpMax act actT actDur side inv yankCd yankCdMax yankReady gear cap weight dir'.split(' ')) assert.ok(k in g.player, k)
   for (const k of 'id kind relic name x y z a roll hp hpMax weight vx vz speed shield fresh'.split(' ')) assert.ok(k in g.corpses[0], k)
@@ -541,7 +541,7 @@ test('最高一擊記的是同一招合計', () => {
 })
 
 test('第二波有一面盾護著兩名槍兵的小隊', () => {
-  const g = createGame({ seed: 4, wave: 2 })
+  const g = createGame({ mode: 'waves',  seed: 4, wave: 2 })
   let squad = null
   for (let i = 0; i < 6000 && !squad; i++) {
     g.player.hp = 100
@@ -913,7 +913,7 @@ test('砍鏈人：滿扯能拉倒，半血進第二階段並會丟斧', () => {
 })
 
 test('頭目倒下：掛上鏈、二十秒狂甩、死不了，然後勝利', () => {
-  const g = createGame({ seed: 5, bossOnly: true })
+  const g = createGame({ mode: 'waves',  seed: 5, bossOnly: true })
   run(g, 200, () => { g.player.hp = 100; return DOWN })
   const boss = g.enemies.find((e) => e.kind === 'butcher')
   assert.ok(boss)
@@ -931,7 +931,7 @@ test('頭目倒下：掛上鏈、二十秒狂甩、死不了，然後勝利', ()
 
 test('第 2、4 波後三選一：三格各一件，選了就換上', () => {
   for (const wave of [2, 4]) {
-    const g = createGame({ seed: 9, wave })
+    const g = createGame({ mode: 'waves',  seed: 9, wave })
     for (let i = 0; i < 9000 && g.phase === 'play'; i++) {
       step(g, DOWN)
       g.player.hp = 100
@@ -963,7 +963,7 @@ test('死了進入 dead，之後不再受傷也不能動作', () => {
 
 test('同種子同操作完全重現；不同種子不同', () => {
   const trace = (seed) => {
-    const g = createGame({ seed })
+    const g = createGame({ mode: 'waves',  seed })
     const bot = BOTS.smart()
     const log = []
     for (let i = 0; i < 4000; i++) {
@@ -980,7 +980,7 @@ test('同種子同操作完全重現；不同種子不同', () => {
 test('長跑：亂按 12 局，沒有 NaN、位置不出界、清單不會爆量', () => {
   const ids = Object.keys(GEAR)
   for (let seed = 1; seed <= 12; seed++) {
-    const g = createGame({ seed, gear: [ids[seed % 9]], bossOnly: seed % 4 === 0 })
+    const g = createGame({ mode: 'waves',  seed, gear: [ids[seed % 9]], bossOnly: seed % 4 === 0 })
     let r = seed
     const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647
     let cmd = DOWN
