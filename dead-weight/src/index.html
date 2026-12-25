@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0f0c0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>死人很重</title>
+<!-- 標題與大字：Yuji Boku（Copyright 2021 The Yuji Project Authors），SIL Open Font License 1.1；3D：three.js，MIT License。全文見 licenses/ -->
+<style>
+html,body{margin:0;height:100%;background:#0f0c0b;overflow:hidden}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+#boot{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f0c0b;color:#b9b09f;font:16px/1.7 "Noto Serif TC","Songti TC",PMingLiU,serif;letter-spacing:.12em;transition:opacity .5s;text-align:center;padding:24px}
+#boot.gone{opacity:0;pointer-events:none}
+#boot i{display:block;width:min(56vw,360px);height:12px;background:repeating-linear-gradient(90deg,#3a322d 0 15px,transparent 15px 20px)}
+#boot i b{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#d8481a 0 15px,transparent 15px 20px);transition:width .2s}
+#boot strong{color:#e6dfcf;font-size:22px}
+#boot button{font:inherit;color:#e6dfcf;background:#8c2a10;border:0;padding:12px 28px;min-height:48px;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="stage" tabindex="-1"></canvas>
+<div id="ui"></div>
+<div id="boot"><span>把鏈子拖出來</span><i><b></b></i></div>
+<noscript>這個遊戲需要 JavaScript。</noscript>
+<script>/*GAME*/</script>
+</body>
+</html>
