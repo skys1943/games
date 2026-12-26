@@ -22,7 +22,7 @@ for (const seed of seeds) {
   const r = await page.evaluate(async (s) => {
     __nt.manual = true; __nt.still = true; __nt.start({ seed: s });
     const play = __makeBot('mix', s), rooms = [];
-    for (let i = 0; i < 36000; i++) {
+    for (let i = 0; i < 66000; i++) {
       const { g } = __nt;
       if (g.phase === 'win' || g.phase === 'dead') break;
       if (rooms.at(-1) !== g.room.id) rooms.push(g.room.id);

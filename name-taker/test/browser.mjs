@@ -376,7 +376,8 @@ async function play(mode, page, context, errors) {
     await noShout();
     await page.evaluate(() => { document.querySelector('#shout').className = ''; __nt.step(1, {}); });
     await nextHud();
-    check('五件都陳列、共鳴名稱都在', await page.locator('#worn i').count() === 5 && await page.locator('#worn b').count() === await page.evaluate(() => __nt.g.player.combos.length) && await page.locator('#worn b').count() >= 5, await page.textContent('#worn'));
+    const all = await page.evaluate(() => __nt.g.player.combos.length); // 列最近三種，其餘寫＋數量；全部的名稱在「身上的裝備」查（bag 段）
+    check('五件都陳列、三種共鳴名稱加其餘數量', all >= 5 && await page.locator('#worn i').count() === 5 && await page.locator('#worn b:not(.rest)').count() === 3 && (await page.textContent('#worn b.rest')) === `＋${all - 3}`, await page.textContent('#worn'));
     await tidy('五件裝備加目標條');
     await shot('40-worn');
     if (!touch) {

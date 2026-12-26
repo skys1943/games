@@ -19,7 +19,7 @@
 | 撿／撕名 | 走過去，或 F | 走過去，或點「撕」 | 走過去，或 LB |
 | 暫停 | Esc | 右上角 | Start |
 
-一場五間房：清完選一件裝備，再從兩道門挑下一間，牌子上寫著房型與獎賞；第五間之後是喪鐘王。撕下他的名、清光屍潮，北牆會開一扇門通往浸書墓：再三間房，最後是會抄你招式的抄經王。撕下「落款」後，按一次開始寫，走一圈，再按一次整條路炸開。F 與 LB 附近有東西可撿時先撿。拿到吞雷管後按住鏈雷蓄力，拿到牽魂索後再按一次起屍，亡僕會撲出去。
+一場五間房：清完選一件裝備，再從兩道門挑下一間，牌子上寫著房型與獎賞；第五間之後是喪鐘王。清光屍潮後往下走：浸書墓三間與抄經王、無面墓三間與無名王，全程約 12～15 分鐘。標題有圖錄；拿到三個名以後，可在標題選帶哪兩個。撕下他的名、清光屍潮，北牆會開一扇門通往浸書墓：再三間房，最後是會抄你招式的抄經王。撕下「落款」後，按一次開始寫，走一圈，再按一次整條路炸開。F 與 LB 附近有東西可撿時先撿。拿到吞雷管後按住鏈雷蓄力，拿到牽魂索後再按一次起屍，亡僕會撲出去。
 
 撕到的名字會存起來，下一場開始就能用。存檔在瀏覽器的 `name-taker-v1`。
 
@@ -31,7 +31,7 @@ npm run build            # 產生單一 index.html
 node test/browser.mjs    # 真瀏覽器檢查，pc、phone、portrait 三個瀏覽器同時跑
 node test/browser.mjs phone --only=rooms,gear # 只跑一種模式、某幾段；PAGE=檔案 指定頁面，SHOTS=資料夾 指定截圖位置
 ```
-網址參數（測試用）：`?at=boss`、`?at=finale`、`?at=2`（第幾間）、`?at=3&room=pit`（指定房型：hall、pit、bells、hold、crypt），可加 `&relics=boots,fork&names=toll&seed=5`。
+網址參數（測試用）：`?at=boss`、`?at=finale`、`?at=2`（第幾間，1～11；`boss2`、`boss3`、`finale3` 也可以）、`?at=3&room=pit`（指定房型：hall、pit、bells、hold、crypt），可加 `&relics=boots,fork&names=toll&seed=5`。
 主控台有 `__nt`：`__nt.manual = true` 後時間只由 `__nt.step(步數, 指令)` 推進。
 
 企劃 `docs/spec.md`、模組介面 `docs/contract.md`、素材來源 `docs/credits.md`。
