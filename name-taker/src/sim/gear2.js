@@ -10,10 +10,10 @@ export const GEAR2 = {
   pall: { dur: 4, r: 4, push: 15, stun: 0.6 },
   loop: { near: 2, min: 6, area: 4, mul: 2, burn: 4, walls: 8 },
   margin: { step: 0.7, arm: 0.25, ring: 8, ringR: 1.5 },
-  nail: { dur: 1.5, reach: 9, r: 2.4, dmg: 26 },
+  nail: { dur: 1.5, reach: 9, r: 2.6, dmg: 44 },
   moon: { w: 3.5, len: 8, dur: 0.5, dmg: 22, max: 6 },
   coal: { dur: 9, max: 12, r: 2, burn: 2, near: 0.95, v: 2.8, seek: 6 },
-  bind: { r: 6.5, mul: 3, boss: 2 },
+  bind: { r: 6, mul: 3, boss: 1 },
 }
 const push = (list, o, max) => { list.push(o); while (list.length > max) list.shift(); return o }
 /** 牆（火牆）太多就先收掉最舊的 */

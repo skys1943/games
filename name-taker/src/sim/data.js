@@ -101,8 +101,8 @@ export const MOVES = {
   inscribe: { id: 'inscribe', who: 'scribe', name: '落款', desc: '你走過的路會寫上字，過一會兒炸開。別往回走。', windup: 0.6, dur: 4, step: 1.1, fuse: 1.2, r: 1.1, dmg: 18 },
   copy: { id: 'copy', who: 'scribe', name: '抄錄', desc: '舉筆抄你最常用的招，斬行打得斷。', windup: 1.8, stun: 4, look: 10 },
   mine: { id: 'mine', who: 'scribe', name: '你的招', desc: '用抄來的招打你。', windup: 0.8, dmg: 32 },
-  scrolls: { id: 'scrolls', who: 'scribe', name: '捲軸牆', desc: '兩道捲軸往中間夾，從缺口或翻滾、斬行穿過去。', windup: 1.1, v: 5, gapW: 3.6, dmg: 20 },
-  tide: { id: 'tide', who: 'scribe', name: '墨潮', desc: '墨水淹上來，站到紙頁上。', windup: 0.7, warn: 1.8, on: 3.5, r: 1.8, tick: 0.5, dmg: 8 },
+  scrolls: { id: 'scrolls', who: 'scribe', name: '捲軸牆', desc: '兩道捲軸往中間夾，從缺口或翻滾、斬行穿過去。', windup: 1.1, v: 4.6, gapW: 3.6, dmg: 20 },
+  tide: { id: 'tide', who: 'scribe', name: '墨潮', desc: '墨水淹上來，站到紙頁上。', windup: 0.7, warn: 1.8, on: 3.5, r: 1.8, tick: 0.5, dmg: 7 },
   erase: { id: 'erase', who: 'scribe', name: '除名', desc: '封住你最常用的招，打痛他就會解開。', windup: 0.8, dur: 8, need: 0.06 },
   // 無名王。seize 的 empty＝兩格都沒有名時的傷害；held 的 need＝打掉幾成血就鬆手
   lunge: { id: 'lunge', who: 'nameless', name: '斬行', desc: '直直衝過來，越到後面連得越多。', windup: 0.6, len: 9, w: 1.6, dmg: 24 },
