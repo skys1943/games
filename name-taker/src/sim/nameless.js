@@ -4,7 +4,7 @@ import { dist, angTo, turn, emit, id, rnd, clamp, hyp, addWarn, hurtPlayer, inWa
 import { targetOf, strike, spawn } from './foes.js'
 import { takeBack, dropBlades } from './tomb3.js'
 
-const TEMPO = [1, 0.92, 0.85], GAP = [0.5, 0.35, 0.22], RUSH = 0.2, LEAD = 0.35, LOCK = 0.25
+const TEMPO = [1, 0.92, 0.85], GAP = [0.7, 0.55, 0.4], RUSH = 0.2, LEAD = 0.35, LOCK = 0.25
 /** 拖太久他就越打越狠：第 105 秒起每多 20 秒傷害加一倍、斬行多連一次（最多三次）、幾乎不停手 */
 export const RAGE = [105, 20]
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
