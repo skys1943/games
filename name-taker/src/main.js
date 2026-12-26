@@ -78,6 +78,7 @@ async function main() {
   let pending = []; // 還沒交給畫面的事件
 
   const api = {
+    get game() { return g; },
     save,
     input,
     gesture: () => audio.unlock(),

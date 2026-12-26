@@ -1,7 +1,7 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
 import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon } from './icons.js';
 import { codexPages } from './codex.js';
-import { NAMES, TOMB_COUNT, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, unseen } from './names.js';
+import { NAMES, TOMB_COUNT, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, skillOf, unseen } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
@@ -68,11 +68,17 @@ export function createScreens(root, api) {
       <h2>暫停</h2>
       <nav class="column">
         <button class="key main" data-do="resume" data-first>繼續</button>
+        <button class="key" data-do="bag">身上的裝備</button>
         <button class="key" data-do="settings">設定</button>
         <button class="key" data-do="how">操作</button>
         <button class="key" data-do="restart">重新開始</button>
         <button class="key" data-do="title">回標題</button>
       </nav>
+    </div></section>
+    <section data-screen="bag" class="dim"><div class="plate wide bag">
+      <h2>身上的裝備</h2>
+      <div class="list"></div>
+      <nav class="row"><button class="key" data-flip hidden></button><button class="key main" data-do="back" data-first>返回</button></nav>
     </div></section>
     <section data-screen="dead" class="dim blood"><div class="result">
       <h2></h2>
@@ -142,8 +148,30 @@ export function createScreens(root, api) {
     el.querySelector('.tabs').innerHTML = book.pages.map((p, i) => `<button data-tab="${i}"${i ? '' : ' data-first'}>${p.name}<small>${p.got}／${p.items.length}</small></button>`).join('');
     openTab(0);
   }
+  /* ---------- 暫停時查身上的裝備與共鳴 ---------- */
+  const bag = { turn: 0, turns: 1 };
+  function fillBag(turn = 0) {
+    const el = section('bag');
+    const p = api.game.player;
+    const all = [
+      ...p.relics.map((id) => ({ icon: relicIcon(id), ...relicOf(id), tag: skillOf(id) ? `改${skillOf(id).name}` : '' })),
+      ...p.combos.map((id) => ({ icon: comboIcon(id), ...comboOf(id), tag: '共鳴', pair: true })),
+    ];
+    const per = innerHeight <= 480 ? 6 : innerWidth <= 600 ? 8 : 12;
+    bag.turns = Math.max(1, Math.ceil(all.length / per));
+    bag.turn = (turn + bag.turns) % bag.turns;
+    el.querySelector('.list').innerHTML = all.slice(bag.turn * per, (bag.turn + 1) * per).map((o) => `<div class="${o.pair ? 'pair' : ''}">${o.icon}<p><b>${o.name}</b><small>${o.tag}</small><span>${o.desc}</span></p></div>`).join('')
+      || '<p class="none">還沒撿到裝備。清完一間就會掉。</p>';
+    const more = el.querySelector('[data-flip]');
+    more.hidden = bag.turns < 2;
+    more.textContent = `換頁 ${bag.turn + 1}／${bag.turns}`;
+  }
   /** Q／E、LB／RB：換一類。 */
   function page(d) {
+    if (current === 'bag' && bag.turns > 1) {
+      api.sound('click');
+      fillBag(bag.turn + d);
+    }
     if (current !== 'codex') return;
     api.sound('click');
     openTab((book.tab + d + book.pages.length) % book.pages.length);
@@ -154,6 +182,7 @@ export function createScreens(root, api) {
     const el = section(name);
     const { save, input } = api;
     if (name === 'codex') fillCodex();
+    if (name === 'bag') fillBag();
     if (name === 'title') {
       const id = save.data.names.at(-1);
       el.querySelector('.brand').classList.toggle('has', !!id);
@@ -218,7 +247,7 @@ export function createScreens(root, api) {
   const focusables = () => (current ? [...section(current).querySelectorAll('button, input')].filter((e) => e.offsetParent) : []);
   function show(name, data) {
     if (current) section(current).classList.remove('on');
-    previous = ['settings', 'how', 'codex'].includes(name) ? current : null;
+    previous = ['settings', 'how', 'codex', 'bag'].includes(name) ? current : null;
     current = name;
     openedAt = performance.now();
     document.body.dataset.screen = name ?? 'play';
@@ -236,7 +265,7 @@ export function createScreens(root, api) {
   function act(name) {
     if (!ready()) return;
     api.sound('click');
-    if (['settings', 'how', 'codex'].includes(name)) show(name);
+    if (['settings', 'how', 'codex', 'bag'].includes(name)) show(name);
     else if (name === 'back') goBack();
     else if (name === 'restart') api.start();
     else api[name]();
@@ -258,6 +287,9 @@ export function createScreens(root, api) {
       api.sound('click');
       book.pick = Number(b.dataset.cell);
       about();
+    } else if ('flip' in b.dataset) {
+      api.sound('click');
+      fillBag(bag.turn + 1);
     } else if ('turn' in b.dataset) {
       api.sound('click');
       openTab(book.tab, (book.turn + 1) % Math.ceil(book.pages[book.tab].items.length / PER));

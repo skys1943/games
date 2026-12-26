@@ -34,7 +34,7 @@
 
 /* ---------- 戰鬥 ---------- */
 #hud { position: absolute; inset: 0; transition: opacity .25s; }
-body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="settings"] #hud, body[data-screen="codex"] #hud, body[data-screen="dead"] #hud, body[data-screen="win"] #hud, body[data-screen="title"] #stick { opacity: 0; visibility: hidden; }
+body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="settings"] #hud, body[data-screen="codex"] #hud, body[data-screen="bag"] #hud, body[data-screen="dead"] #hud, body[data-screen="win"] #hud, body[data-screen="title"] #stick { opacity: 0; visibility: hidden; }
 #veil { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; background: radial-gradient(ellipse 60% 62% at 50% 50%, transparent 40%, rgba(4,2,2,.72) 78%, #040202 100%); }
 #hud[data-phase="take"] #veil, #hud[data-phase="taking"] #veil { opacity: 1; }
 #hud.low:not([data-phase="take"]):not([data-phase="taking"]) #veil { opacity: 1; background: radial-gradient(ellipse 75% 75% at 50% 50%, transparent 55%, rgba(110,14,10,.62) 100%); animation: pulse 1s infinite alternate ease-in-out; }
@@ -354,3 +354,12 @@ body[data-mode="touch"] .slot:is(.sealed, .stolen, .robbed) .face::before { righ
 @keyframes cine-in { from { opacity: 0; } }
 body[data-cine] #hud, body[data-cine] #screens, body[data-cine] #stick { visibility: hidden !important; opacity: 0 !important; } body[data-cine] #hud * { visibility: hidden !important; }
 @media (max-height: 480px) { #ui #cine p { font-size: 20px; bottom: calc(11% + 6px); } } @media (max-width: 600px) { #ui #cine p { font-size: 21px; letter-spacing: .08em; } }
+
+/* 頭目招名下的一行：怎麼躲 */
+#boss p small { display: block; margin-top: 2px; font: 700 16px/1.4 var(--serif); color: var(--bone); white-space: nowrap; }
+@media (max-height: 480px) { #boss p small { margin-top: 0; font-size: 15px; } }
+/* 暫停時查身上的裝備 */
+.bag .list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; margin-top: 12px; align-content: start; } .bag .list > div { display: flex; gap: 12px; align-items: center; min-height: 62px; padding: 6px 10px; background: var(--iron2); border: 1px solid var(--copper2); } .bag .list .pair { border-color: var(--gold); }
+.bag .ico { flex: none; width: 42px; height: 42px; } .bag .list b { font-size: 17px; } .bag .pair b { color: var(--gold); } .bag small { margin-left: 8px; font-size: 14px; color: var(--ash); } .bag .list span { display: block; font-size: 15px; line-height: 1.4; } .bag .none { grid-column: 1 / -1; padding: 24px 0; text-align: center; }
+@media (max-height: 480px) { .bag .list { gap: 5px 12px; margin-top: 4px; } .bag .list > div { min-height: 58px; padding: 2px 8px; gap: 9px; } .bag .ico { width: 34px; height: 34px; } .bag .list b { font-size: 16px; } .bag .list span { font-size: 14px; line-height: 1.3; } }
+@media (max-width: 600px) { .bag .list { grid-template-columns: 1fr; gap: 6px; } .bag .list > div { min-height: 68px; padding: 4px 8px; } .bag .list span { font-size: 14px; } }

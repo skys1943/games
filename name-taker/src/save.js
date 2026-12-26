@@ -22,7 +22,7 @@ export function defaults() {
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const number = (v, fallback, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback);
-const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((o) => typeof o === 'string' && o && o.length < 40))].slice(0, 64) : []);
+const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((o) => typeof o === 'string' && o && o.length < 40))].slice(0, 160) : []);
 
 /** 一場一個陣列；只記一場的舊寫法（直接放 id）當成一場。 */
 const loadouts = (v) => {

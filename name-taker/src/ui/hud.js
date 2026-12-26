@@ -1,6 +1,6 @@
 // 戰鬥介面：招式鈕（鍵鼠是底部一排，觸控是右下扇形，同一組元件）、血、第幾間、目標條、身上的裝備、頭目、掉落與門的牌子、教學句、大字。
 import { NAIL, comboIcon, nameIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon } from './icons.js';
-import { TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
+import { dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
 
 const SLOTS = [
   ['bolt', '鏈雷', '左鍵', 'RT'], ['dash', '斬行', '右鍵', 'RB'], ['rain', '火雨', 'Q', 'X'], ['raise', '起屍', 'E', 'Y'],
@@ -101,6 +101,8 @@ export function createHud(root, api) {
   let shoutLeft = 0;
   let shoutNow = '';
   let moveLeft = 0;
+  let moveTip = ''; // 這一招怎麼躲（第一次才有）
+  const tipLine = () => (moveTip ? `<small>${moveTip}</small>` : '');
   let bossGhost = 1;
 
   function shout(small, big, text = '', { cls = '', time = 2 } = {}) {
@@ -360,7 +362,8 @@ export function createHud(root, api) {
     }
     if (kind === 'flood') {
       const { level = 0, deep, rising, next = 0 } = g.water;
-      text(deep ? '水深：站上書堆再放雷' : rising ? '水要漲了' : '水退了', `${Math.max(0, Math.ceil(next))} 秒`);
+      const n = Math.max(0, Math.ceil(next));
+      text(deep ? '水深：站上書堆再放雷' : rising ? '要漲了：先站上書堆' : '水淺：放心放雷', `${n} 秒後${deep ? '退' : rising ? '變深' : '漲'}`);
       put('goal.t', Math.round(level * 50) * 2, (v) => { goalEl.querySelector('.time s').style.width = `${v}%`; });
       put('goal.out', !!deep, (v) => goalEl.classList.toggle('deep', v));
       return;
@@ -473,7 +476,7 @@ export function createHud(root, api) {
     const copying = b.copying > 0 ? b.copyOf ?? '' : '';
     if (copying) {
       moveLeft = 0.4;
-      put('copyof', copying, (v) => { bossMove.innerHTML = `正在抄你的${skillIcon(v.startsWith('name') ? g.player.cd[v]?.id ?? 'toll' : v)}<b>${skillName(g, v)}</b>`; });
+      put('copyof', copying, (v) => { bossMove.innerHTML = `正在抄你的${skillIcon(v.startsWith('name') ? g.player.cd[v]?.id ?? 'toll' : v)}<b>${skillName(g, v)}</b>${tipLine()}`; });
     } else last.delete('copyof');
     put('dome', b.dome > 0 || !!copying, (v) => bossEl.classList.toggle('dome', v));
     moveLeft -= dt;
@@ -531,9 +534,13 @@ export function createHud(root, api) {
       shout(TOMBS[g.tomb ?? 1], bossOf(g.boss?.kind), '', { cls: 'boss', time: 2.6 });
     },
     bossMove: (e) => {
-      bossMove.textContent = moveName(e.move);
+      // 第一次見到這招，招名下面多一行怎麼躲；看過就只剩招名
+      const seenId = `move:${e.move}`;
+      moveTip = api.save.data.lessons.includes(seenId) ? '' : dodgeOf(e.move);
+      if (moveTip) api.save.lesson(seenId);
+      bossMove.innerHTML = `${moveName(e.move)}${tipLine()}`;
       last.delete('copyof');
-      moveLeft = 1.7;
+      moveLeft = moveTip ? 3.4 : 1.7;
       last.delete('bossmove');
     },
     copied: (e, g) => shout('他抄走了', skillName(g, e.skill), '他會用這招打你，換招用', { cls: 'warn', time: 2 }),

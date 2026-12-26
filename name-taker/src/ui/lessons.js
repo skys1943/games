@@ -42,7 +42,8 @@ const LESSONS = [
   { id: 'bells', when: inRoom('bells'), done: saw('bellHit') },
   { id: 'hold', when: inRoom('hold'), done: (events, g) => inRoom('hold')(g) && g.room.t > 9 },
   { id: 'crypt', when: inRoom('crypt'), done: saw('coffinBreak') },
-  { id: 'flood', when: inRoom('flood'), done: saw('shock') },
+  { id: 'flood', when: (g) => inRoom('flood')(g) && !!(g.water?.deep || g.water?.rising), // 水淺時這句是錯的
+    done: saw('shock') },
   { id: 'shelves', when: inRoom('shelves'), done: saw('shelfFall') },
   { id: 'veil', when: (g) => g.enemies.some((e) => e.veiled), done: (events, g, me) => {
     const n = g.enemies.filter((e) => e.veiled).length;

@@ -87,4 +87,11 @@ const HINT = {
   crawler: '爬屍成群才危險，火雨丟在牠們腳下。', ghoul: '啃骨鬼蹲下就是要撲，往旁邊翻滾。', shield: '雷打在盾上會彈回來。先斬行破盾，再換別招。',
   caster: '咒祭站得遠，用鏈雷先打掉。', bellking: '他掄槌之前地上會先亮，看到就滾。',
 };
+/** 頭目招名下面那一行：一句話怎麼躲，要能在他舉手的時間內讀完。 */
+const DODGE = {
+  slam: '往圈外滾', sweep: '貼到他背後，或退遠', rings: '迎著音波翻滾穿過去', bells: '離開地上的影子', dome: '用斬行破罩', knock: '爬屍要來了，準備火雨',
+  quill: '站到兩道線中間', inscribe: '走過的路會炸，別往回走', copy: '用斬行打斷他', mine: '他拿你的招打你，離開紅圈', scrolls: '從缺口穿過去', tide: '站上亮著的紙頁', erase: '打痛他，招就還你',
+  lunge: '往旁邊滾，別往後退', flurry: '第三刀慢半拍，晚點再滾', seize: '繞到背後，或退到七步外', held: '斬行穿過他，搶回來', banner: '影子深的才是真的', blank: '看他身上發光的名',
+};
+export const dodgeOf = (id) => DODGE[id] ?? MOVES[id]?.desc ?? '';
 export const hintOf = (by) => HINT[typeof by === 'object' && by ? by.move ?? by.kind : by] ?? '翻滾時不會受傷，有兩次。';
