@@ -11,6 +11,7 @@ export const THIEF = { dur: 8, rest: 5, reach: 1.9, grab: 1.15 }
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 
 /** 換房間：這座墓的東西全部重來 */
+const UNDEAD = { rod: 1, implode: 1, thrall: 1, blast: 1, bind: 1, giant: 1 }
 export function reset3(g, room) {
   const p = g.player
   g.tiles = []; g.blades = []; g.shades = []; g.tileT = CRUMBLE.first; g.twins = null
@@ -144,6 +145,7 @@ export function hit3(g, e, dmg, src, o) {
   if (src === 'seize' && e.shieldUp) { e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; setAct(e, 'stun', 1.5); dropWarns(g, e.id); o.noCrit = true; emit(g, 'shieldBreak', e.x, e.z, { id: e.id }) }
   if (e.held) { if (src === 'dash') { takeBack(g, e); o.noCrit = true } else return Math.max(1, dmg * MOVES.held.guard) } // 他拿你的名擋著，斬行才搶得回來
   if (e.kind === 'nameless' && (src === 'dash' || src === 'inferno')) return dmg * 0.4 // 斬行是他的本行，砍不深
+  if (e.kind === 'nameless' && UNDEAD[src]) return dmg * 0.4 // 死人也怕被他撕名：亡僕那一套打他打折
   return dmg
 }
 /** 名字搶回來：冷卻歸零，他暈住 */

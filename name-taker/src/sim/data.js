@@ -86,7 +86,7 @@ export const KINDS = {
   // t3：動作在 tomb3.js
   statue: { id: 'statue', name: '無面像', desc: '你看著他，他就是石頭；別過頭，他就衝過來。斬行穿過石頭會打裂。', hp: 110, r: 0.6, speed: 7.5, dmg: 24, windup: 0.6, range: 2.5, recover: 1.1, turn: 12, power: 0.3, t3: true },
   thief: { id: 'thief', name: '拾名鬼', desc: '不打你，偷走你一招就跑。殺了他，所有招立刻能用。', hp: 40, r: 0.45, speed: 7.5, dmg: 0, windup: 0.35, range: 1.9, recover: 0.7, turn: 10, power: 1, t3: true },
-  nameless: { id: 'nameless', name: '無名王', desc: '上一個奪名者，會撕走你的名拿來打你。', hp: 11400, r: 0.9, speed: 5.6, dmg: 24, windup: 0.6, range: 4, recover: 0.4, turn: 7, power: 0, scale: 1.7 },
+  nameless: { id: 'nameless', name: '無名王', desc: '上一個奪名者，會撕走你的名拿來打你。', hp: 10600, r: 0.9, speed: 5.6, dmg: 24, windup: 0.6, range: 4, recover: 0.4, turn: 7, power: 0, scale: 1.7 },
 }
 
 export const MOVES = {
@@ -106,9 +106,9 @@ export const MOVES = {
   erase: { id: 'erase', who: 'scribe', name: '除名', desc: '封住你最常用的招，打痛他就會解開。', windup: 0.8, dur: 8, need: 0.06 },
   // 無名王。seize 的 empty＝兩格都沒有名時的傷害；held 的 need＝打掉幾成血就鬆手
   lunge: { id: 'lunge', who: 'nameless', name: '斬行', desc: '直直衝過來，越到後面連得越多。', windup: 0.6, len: 9, w: 1.6, dmg: 24 },
-  flurry: { id: 'flurry', who: 'nameless', name: '四斬', desc: '連砍三刀，第三刀會停一下。', windup: 0.4, pause: 0.35, stride: 1.9, r: 4, arc: 2.2, hits: [16, 16, 26], dmg: 26 },
+  flurry: { id: 'flurry', who: 'nameless', name: '四斬', desc: '連砍三刀，第三刀會停一下。', windup: 0.4, pause: 0.35, stride: 1.9, r: 4, arc: 2.2, hits: [17, 17, 28], dmg: 26 },
   seize: { id: 'seize', who: 'nameless', name: '奪', desc: '往前一抓，撕走你一個名。斬行穿過他就搶得回來。', windup: 1.1, r: 7, arc: 1.745, dmg: 10, empty: 26 },
-  held: { id: 'held', who: 'nameless', name: '你的名', desc: '拿你的名打你。斬行穿過他，或打痛他，把名搶回來。', windup: 0.9, need: 0.07, guard: 0.2, dmg: 18, ring: 20, blades: 6, fan: 0.3, v: 9, write: 2.6, step: 1.1, fuse: 1.1, r: 1.3, glyph: 20 },
+  held: { id: 'held', who: 'nameless', name: '你的名', desc: '拿你的名打你。斬行穿過他，或打痛他，把名搶回來。', windup: 0.9, need: 0.07, guard: 0.08, dmg: 18, ring: 20, blades: 6, fan: 0.3, v: 9, write: 2.6, step: 1.1, fuse: 1.1, r: 1.3, glyph: 20 },
   banner: { id: 'banner', who: 'nameless', name: '倒影', desc: '分出兩個假身一起斬。真身腳下的影子比較深。', windup: 0.7, lunge: 0.8, dmg: 18 },
   blank: { id: 'blank', who: 'nameless', name: '抹面', desc: '四周全暗，他繞到你背後斬過來。', windup: 0.8, dur: 6, lunge: 0.7, dmg: 24 },
 }
