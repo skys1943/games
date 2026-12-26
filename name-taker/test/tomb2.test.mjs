@@ -171,7 +171,7 @@ test('墨潮：1.8 秒預告、四張紙頁，一張在五公尺內；紙頁上�
   for (const safe of [true, false]) {
     const g = faceMove('tide', 8); go(g, 1); assert.equal(g.tide.on, false); assert.equal(g.tide.pages.length, 4); const q = g.tide.pages.reduce((a, b) => (dist(a, g.player) < dist(b, g.player) ? a : b)); assert.ok(dist(q, g.player) < 5)
     let ev = go(g, 100, once); assert.equal(of(ev, 'hurt').length, 0); if (safe) put(g, q.x, q.z); else put(g, 14, 10); ev = go(g, 240, once); assert.equal(of(ev, 'tide')[0].on, true); assert.equal(g.tide, null)
-    const h = of(ev, 'hurt'); if (safe) assert.equal(h.length, 0); else { assert.ok(h.length >= 6 && h.length <= 7); assert.ok(h.every((e) => e.dmg === 8)) }
+    const h = of(ev, 'hurt'); if (safe) assert.equal(h.length, 0); else { assert.ok(h.length >= 6 && h.length <= 7); assert.ok(h.every((e) => e.dmg === MOVES.tide.dmg)) }
   }
 })
 

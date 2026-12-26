@@ -136,5 +136,5 @@ test('換房：刀氣、火種、同命線、鐘罩都不帶走', () => {
 
 test('穿喉釘：下一發打中釘住的人，釘子炸開波及旁邊沒被雷跳到的人', () => {
   const run = (pin) => { const g = room(['nail']); put(g, -5, 0); const a = dummy(g, 'ghoul', 0, 0), far = dummy(g, 'ghoul', 1.6, 0); g.arena.props = []; if (pin) { a.nail = 1; a.nailX = a.x; a.nailZ = a.z } go(g, 1, zap(0)); return [9999 - a.hp, 9999 - far.hp] }
-  const [a0, b0] = run(false), [a1, b1] = run(true); assert.equal(a1 - a0, 26); assert.ok(b1 >= b0 + 20, `${b0}→${b1}`)
+  const [a0, b0] = run(false), [a1, b1] = run(true); assert.equal(a1 - a0, GEAR2.nail.dmg); assert.ok(b1 >= b0 + GEAR2.nail.dmg - 1, `${b0}→${b1}`)
 })
