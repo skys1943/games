@@ -54,20 +54,23 @@ void main(){ vec2 p = vU * vec2(5.0, 2.0) + ${seed.toFixed(1)}; float n = fbm(p 
     for (let i = 0; i < 46; i++) { const x = (r() - 0.5) * 34, z = -4 - r() * 26 + (i % 5 === 0 ? 7 : 0); if (Math.abs(x) < 2.3 || Math.hypot(x, z + 1.6) < 2.2) continue; stone(x, z, 0.7 + r() * 0.6, 1 + r() * 1.3, (r() - 0.5) * 0.5, (r() - 0.5) * 0.3); }
     // 三道門：第一道最近，另外兩道一道比一道遠、比一道高
     const gate = (x, y, z, s, c, kind) => {
+      const lit = kind ? 3.4 : 1; // 遠的兩道牆面提亮，霧裡才看得出是牆
+      { const w = new THREE.Mesh(keep(new THREE.PlaneGeometry(17 * s, 13 * s)), glowMat(c.map((v) => 0.035 + v * 0.07), blob, { blending: THREE.AdditiveBlending, fog: false })); w.position.set(x, y + 2.6 * s, z - 3.4 * s); G.add(w); } // 門後的霧被照亮，把輪廓襯出來
+      if (y > 0.5) { const n = Math.ceil(y / 0.22); for (let j = 0; j < n; j++) b.add('slab', chamfer(3.6 * s, 0.24, 0.8, 0.04), M(x, y - 0.12 - j * (y / n), z + 1.7 * s + j * 0.42), { tint: 2.6 }); }
       const at = (...a) => M(x, y, z, 0, 0, 0, s).multiply(M(...a)), sh = new THREE.Shape([[-1.9, 0], [1.9, 0], [1.9, 3.6], [1.1, 4.3], [0, 4.6], [-1.1, 4.3], [-1.9, 3.6]].map((p) => new THREE.Vector2(...p))), h = new THREE.Path(); h.moveTo(-1, 0.01); h.lineTo(-1, 2.1); h.absarc(0, 2.1, 1, Math.PI, 0, true); h.lineTo(1, 0.01); h.lineTo(-1, 0.01); sh.holes.push(h);
-      b.add('stone', new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: false, curveSegments: 14 }), at(0, 0, -1.2), { tint: 1 }); for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8; b.add('slab', chamfer(0.34, 0.42, 0.3, 0.04), at(Math.cos(a) * 1.17, 2.1 + Math.sin(a) * 1.17, 0.04, 0, 0, a), { tint: 1.2 }); }
-      for (const k of [-1, 1]) for (let j = 0; j < 5; j++) b.add('slab', chamfer(0.52, 0.72, 0.6, 0.05), at(k * 1.95, 0.36 + j * 0.73, 0, (r() - 0.5) * 0.08), { tint: 0.9 + r() * 0.4 });
-      for (let j = 0; j < 3; j++) b.add('slab', chamfer(3.4 + j * 0.9, 0.2, 0.7, 0.04), at(0, 0.06 - j * 0.16, 0.45 + j * 0.6), { tint: 1 }); if (y > 0.5) b.add('stone', new THREE.BoxGeometry(6.6, y / s + 2, 6), at(0, -(y / s + 2) / 2, -2), { tint: 0.5 });
+      b.add('stone', new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: false, curveSegments: 14 }), at(0, 0, -1.2), { tint: lit }); for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8; b.add('slab', chamfer(0.34, 0.42, 0.3, 0.04), at(Math.cos(a) * 1.17, 2.1 + Math.sin(a) * 1.17, 0.04, 0, 0, a), { tint: 1.2 }); }
+      for (const k of [-1, 1]) for (let j = 0; j < 5; j++) b.add('slab', chamfer(0.52, 0.72, 0.6, 0.05), at(k * 1.95, 0.36 + j * 0.73, 0, (r() - 0.5) * 0.08), { tint: (0.9 + r() * 0.4) * lit });
+      for (let j = 0; j < 3; j++) b.add('slab', chamfer(3.4 + j * 0.9, 0.2, 0.7, 0.04), at(0, 0.06 - j * 0.16, 0.45 + j * 0.6), { tint: 1 }); if (y > 0.5) b.add('stone', new THREE.BoxGeometry(6.6, y / s + 2, 6), at(0, -(y / s + 2) / 2, -2), { tint: 1.8 });
       if (kind === 0) b.add('bronze', bellGeo(28), at(0, 3.1, 0.25, 0, 0, 0, 0.95), { uv: 3, tint: 2 });
-      if (kind === 1) for (const k of [-1.45, -0.5, 0.5, 1.45]) { const g = new THREE.PlaneGeometry(0.6, 2.6, 2, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getY(i) * 2 + k) * 0.12); g.computeVertexNormals(); b.add('page', g, at(k, 2.9 - Math.abs(k) * 0.3, 0.32), { tint: 1.7, uv: 0.8 }); }
-      if (kind === 2) { b.add('marble', new THREE.SphereGeometry(1, 20, 16), at(0, 3.5, 0.2, 0, 0, 0, [0.42, 0.58, 0.34]), { tint: 2.4 }); }
+      if (kind === 1) for (const k of [-1.95, -1.35, 1.35, 1.95]) { const g = new THREE.PlaneGeometry(0.5, 3.3, 2, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getY(i) * 2 + k) * 0.12); g.computeVertexNormals(); b.add('page', g, at(k, 2.55 - (Math.abs(k) > 1.5 ? 0.35 : 0), 0.5), { tint: 7, uv: 0.8 }); for (const e of [-1, 1]) b.add('wood', new THREE.CylinderGeometry(0.09, 0.09, 1.4, 8), at(e * 1.65, 4.2, 0.5, 0, 0, Math.PI / 2), { tint: 4 }); }
+      if (kind === 2) { b.add('marble', new THREE.SphereGeometry(1, 20, 16), at(0, 4.7, 0, 0, 0, 0, [0.62, 0.84, 0.55]), { tint: 7 }); b.add('marble', new THREE.CylinderGeometry(0.5, 1.15, 0.8, 16), at(0, 3.85, 0), { tint: 5 }); for (const e of [-1, 1]) { b.add('marble', new THREE.CylinderGeometry(0.22, 0.42, 2.3, 12), at(e * 1.9, 1.15, 0.75), { tint: 5 }); b.add('marble', new THREE.SphereGeometry(1, 14, 10), at(e * 1.9, 2.55, 0.75, 0, 0, 0, [0.2, 0.28, 0.2]), { tint: 6 }); } }
       const m = keep(new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, c: { value: new THREE.Color(...c) } }, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `uniform float t; uniform vec3 c; varying vec2 vU;${NOISE}
 void main(){ vec2 p = (vU - vec2(0.5, 0.35)) * vec2(2.0, 3.2); float n = fbm(vec2(p.x * 1.6, p.y * 1.3 - t * 0.35)); gl_FragColor = vec4(c * (exp(-dot(p, p) * 1.1) * (0.35 + 0.95 * n) * 0.8 + 0.012), 1.0);${TAIL} }` })), q = new THREE.Mesh(keep(new THREE.PlaneGeometry(2.05 * s, 3.15 * s)), m); q.position.set(x, y + 1.57 * s, z - 0.85 * s); G.add(q); fogs.push(m.uniforms);
       if (y < 0.5) { const pool = new THREE.Mesh(keep(new THREE.PlaneGeometry(7 * s, 7 * s).rotateX(-Math.PI / 2)), glowMat(c.map((v) => v * 0.5), blob, { blending: THREE.AdditiveBlending })); pool.position.set(x, y + 0.05, z + 1.6 * s); G.add(pool); }
     };
-    gate(0, 0, -26, 1.5, [2.3, 0.85, 0.22], 0); gate(-8.5, 2.2, -36, 1.75, [0.2, 1.5, 1.15], 1); gate(9.0, 5.0, -46, 2.1, [1.0, 0.8, 1.8], 2);
+    gate(0, 0, -26, 1.5, [2.3, 0.85, 0.22], 0); gate(-9.6, 0.9, -31, 1.6, [0.2, 1.5, 1.15], 1); gate(10.2, 1.8, -36, 1.85, [1.0, 0.8, 1.8], 2);
     b.meshes(mats, G).forEach((m) => keep(m.geometry));
-    for (const [x, y, z, w, h, a, s] of [[0, 0, -7, 40, 2.6, 0.5, 1], [3, 0, -15, 50, 3.4, 0.65, 4], [-4, 0, -23.2, 56, 3.6, 0.6, 7], [0, 0, -31, 70, 6.5, 0.8, 11], [2, 1, -41, 80, 9, 0.85, 15]]) fogs.push(haze(G, x, y, z, w, h, [0.13, 0.16, 0.21], a, s));
+    for (const [x, y, z, w, h, a, s] of [[0, 0, -7, 40, 2.6, 0.5, 1], [3, 0, -15, 50, 3.4, 0.65, 4], [-4, 0, -23.2, 56, 3.6, 0.6, 7], [0, 0, -28.4, 70, 2.6, 0.55, 11], [2, 0, -42, 90, 11, 0.8, 15]]) fogs.push(haze(G, x, y, z, w, h, [0.13, 0.16, 0.21], a, s));
     return fogs;
   }
   let blob = null;
@@ -132,23 +135,23 @@ void main(){ vec2 p = (vU - vec2(0.5, 0.35)) * vec2(2.0, 3.2); float n = fbm(vec
     const dark = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 20, 16)), keep(new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }))); dark.scale.set(0.088, 0.139, 0.102); head.add(dark);
     const pts = [[0.012, 0.15], [-0.014, 0.105], [0.016, 0.07], [-0.008, 0.03], [0.014, -0.02], [-0.012, -0.07], [0.006, -0.12]], cg = new THREE.BufferGeometry(), cv = [], ci = []; pts.forEach(([x, y], i) => { const z = 0.111 * Math.sqrt(Math.max(0, 1 - (y / 0.15) ** 2)) + 0.004, w = 0.0045 * (1 - Math.abs(i - 3) / 4.5); cv.push(x - w, y, z, x + w, y, z); if (i) ci.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1); }); cg.setAttribute('position', new THREE.Float32BufferAttribute(cv, 3)); cg.setIndex(ci); const crack = new THREE.Mesh(keep(cg), keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.1, 3.4), side: THREE.DoubleSide }))); head.add(crack);
     head.position.set(0, 0.045, 0.092); head.visible = false;
-    const mine = plate(), his = plate(); let hung = false, split = -1; const boneOf = (root, n) => { let q = null; root?.traverse((o) => { if (!q && o.name === n) q = o; }); return q; };
+    const mine = plate(), his = plate(false); let hung = false, split = -1; const boneOf = (root, n) => { let q = null; root?.traverse((o) => { if (!q && o.name === n) q = o; }); return q; };
     const lord = () => { let r = null; view.scene.getObjectByName('actors').traverse((o) => { if (o.name === 'wpn' && !r) { let q = o; while (q.parent && q.parent.name !== 'actors') q = q.parent; if (q.visible && q.scale.x > 1.5 && q.name !== 'hero') r = q; } }); return r; };
-    const hang = () => { if (hung) return; const L = lord(), H = view.scene.getObjectByName('hero'), h = boneOf(L, 'head'), c = boneOf(H, 'chest'); if (!h || !c) return; h.add(head); mine.position.set(0, 0.06, 0.215); c.add(mine); his.position.set(0, 0.36, 0.3); his.scale.setScalar(1.15); his.visible = false; boneOf(L, 'chest').add(his); hung = true; };
+    const hang = () => { if (hung) return; const L = lord(), H = view.scene.getObjectByName('hero'), h = boneOf(L, 'head'), c = boneOf(H, 'chest'); if (!h || !c) return; h.add(head); mine.position.set(0, 0.06, 0.215); c.add(mine); his.position.set(0, 0.36, 0.3); his.scale.setScalar(1.35); his.visible = false; boneOf(L, 'chest').add(his); hung = true; };
     const stand = (x, z, a) => { p.x = p.px = x; p.z = p.pz = z; p.a = a; p.tx = x + Math.sin(a); p.tz = z + Math.cos(a); };
     return {
       g, before() { hang(); beam.material.uniforms.k.value = bk; S.hero.intensity *= 0.55; }, end() { head.removeFromParent(); mine.removeFromParent(); his.removeFromParent(); sc.remove(G); },
       shots: [
-        { dur: 3.4, line: '最後一個王也沒有名字。', run(u, t) { N.actT = Math.min(t, 1.19); stand(0.1, -1.4, Math.PI); p.act = 'cineStand'; p.actT = t; return { pos: mix3([3.7, 0.9, -1.5], [3.1, 1.2, -1.2], u), look: mix3([0, 1.5, -2.9], [0, 1.55, -3.1], u), fov: 40 }; } },
+        { dur: 3.4, line: '最後一個王也沒有名字。', run(u, t) { N.a = 0; N.actT = Math.min(t, 1.19); stand(0.1, -1.4, Math.PI); p.act = 'cineStand'; p.actT = t; return { pos: mix3([3.7, 0.9, -1.5], [3.1, 1.2, -1.2], u), look: mix3([0, 1.5, -2.9], [0, 1.55, -3.1], u), fov: 40 }; } },
         { dur: 3.4, line: '面甲底下，什麼都沒有。', run(u, t) {
           N.actT = 1.19; head.visible = true; const k = sm(0.2, 1.1, t), o = Math.max(0, t - 1.35); crack.visible = o < 0.05; crack.geometry.setDrawRange(0, Math.floor(k * 6) * 6); dark.visible = o > 0; half.forEach((q, i) => { const s = i ? 1 : -1; q.visible = t > 1.3; q.position.set(s * (0.012 + o * 0.075), -2.1 * o * o * 0.55 + 0.02 * o, 0.012 + o * 0.09); q.rotation.set(o * 1.4, s * o * 1.1, -s * o * 0.9); });
           const ev = []; if (o > 0 && split < 0) { split = 1; ev.push({ type: 'shadeBreak', x: 0, z: -3.7, id: 0 }); }
-          return { pos: mix3([0.55, 1.45, -1.95], [0.3, 1.62, -2.3], sm(0, 1, u)), look: [0, 1.86, -3.72], fov: 30, ev };
+          return { pos: mix3([0.55, 1.45, -1.95], [0.3, 1.62, -2.3], sm(0, 1, u)), look: [0, 1.94, -3.72], fov: 36, ev };
         } },
         { dur: 3.8, line: '你把自己那塊空白的牌，掛在他身上。', run(u, t) {
-          half.forEach((q) => { q.visible = false; }); crack.visible = false; dark.visible = head.visible = true; stand(0.5, -2.62, Math.PI + 0.25); p.act = 'cineGive'; p.actDur = 3.4; p.actT = Math.min(3.39, t); const on = t > 1.75;
+          half.forEach((q) => { q.visible = false; }); crack.visible = false; dark.visible = head.visible = true; N.a = 0.42; stand(0.35, -2.3, Math.PI); p.act = 'cineGive'; p.actDur = 3.4; p.actT = Math.min(3.39, t); const on = t > 1.75;
           if (hung) { const H = view.scene.getObjectByName('hero'); if (t > 0.5 && mine.parent.name !== 'handL') { boneOf(H, 'handL').add(mine); mine.position.set(0.02, -0.05, 0.1); mine.rotation.set(0, 0, 0); } mine.visible = !on; his.visible = on; his.rotation.z = on ? Math.sin((t - 1.75) * 6) * 0.22 * Math.exp(-(t - 1.75) * 1.6) : 0; }
-          return { pos: mix3([-2.0, 1.35, -1.75], [-1.45, 1.4, -2.1], sm(0, 1, u)), look: mix3([0.15, 1.42, -3.0], [0, 1.5, -3.5], sm(0.2, 0.9, u)), fov: 38 };
+          return { pos: mix3([4.6, 1.35, -2.5], [4.1, 1.4, -2.3], sm(0, 1, u)), look: mix3([0.1, 1.12, -3.15], [0.1, 1.24, -3.3], u), fov: 38 };
         } },
         { dur: 4.8, line: '牆邊，還空著一座台子。', run(u, t) {
           his.visible = true; mine.visible = false; bk = sm(0.1, 0.5, u); const w = clamp((t - 0.5) / 3.1), z = lerp(-2.6, -8.6, w), x = 1.7 * Math.sin(w * Math.PI) ; stand(x, z, w > 0 && w < 1 ? Math.PI - 0.55 * Math.cos(w * Math.PI) : Math.PI); if (w > 0 && w < 1) { p.pz = p.z + 1.95 / 60; p.act = 'run'; } else { p.act = 'cineStand'; p.actT = 1; }
