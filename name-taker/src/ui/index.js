@@ -1,6 +1,7 @@
 // 介面入口：載入樣式與字形，組合戰鬥介面與各畫面。
 import css from './style.css';
 import brush from './brush.woff2';
+import { createCine } from './cine.js';
 import { createHud } from './hud.js';
 import { createScreens } from './screens.js';
 
@@ -14,5 +15,5 @@ export function createUI(root, api) {
   const setMode = (mode) => { document.body.dataset.mode = mode; };
   setMode(api.input.mode);
   api.input.on('mode', setMode);
-  return { hud, screens };
+  return { hud, screens, cine: createCine(root) };
 }

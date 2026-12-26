@@ -12,4 +12,5 @@ const p = await b.newPage({ viewport: { width: 320, height: 180 } }); let bad = 
 await p.goto(`file://${dir}/v.html?wait&q=${process.env.Q || 'low'}`); await p.waitForFunction(() => window.__ready || window.__err, null, { timeout: 120000 });
 const names = await p.evaluate(() => window.__scenes());
 for (const k of names) for (const t of [1, 2.6, sec]) { const e = await p.evaluate(([a, c]) => { try { window.__seek(a, c); return null; } catch (x) { return String(x.stack).slice(0, 400); } }, [k, t]); if (e) { bad++; console.log('失敗', k, t, e); break; } }
+for (const id of ['open', 'tomb2', 'tomb3', 'end']) { const e = await p.evaluate((k) => { try { const n = window.__view.scene.children.length; for (let t = 0.5; t < 20; t += 0.7) if (window.__cine(k, t) === 'done') return window.__view.scene.children.length > n ? '場景沒還原' : null; return '沒有結束'; } catch (x) { return String(x.stack).slice(0, 400); } }, id); if (e) { bad++; console.log('過場失敗', id, e); } }
 console.log(`${names.length} 個場面，錯誤 ${bad}`); await b.close(); process.exit(bad ? 1 : 0);

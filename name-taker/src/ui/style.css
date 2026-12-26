@@ -345,3 +345,12 @@ body[data-screen="pause"] #way { visibility: hidden; }
 }
 body[data-mode="touch"] .slot:is(.sealed, .stolen, .robbed) .face::before { right: -4px; bottom: auto; top: -4px; }
 @media (max-width: 600px) { #wave b { font-size: 15px; } body[data-mode="touch"] #life { width: 160px; } } /* 「第 10／11 間・崩階」放得下 */
+
+/* ---------- 過場字幕 ---------- */
+#cine { position: absolute; inset: 0; z-index: 20; }
+#cine i { position: absolute; left: 0; right: 0; height: 11%; background: #050708; } #cine i:first-child { top: 0; border-bottom: 1px solid var(--copper2); } #cine i:nth-child(2) { bottom: 0; border-top: 1px solid var(--copper2); }
+#ui #cine p { position: absolute; left: 24px; right: 24px; bottom: calc(11% + 18px); text-align: center; font: 600 25px/1.55 var(--serif); letter-spacing: .14em; text-shadow: var(--out); text-wrap: balance; animation: cine-in .7s both ease-out; }
+#cine small { position: absolute; right: var(--r); bottom: calc(5.5% - 11px); font-size: 14px; line-height: 22px; color: var(--ash); }
+@keyframes cine-in { from { opacity: 0; } }
+body[data-cine] #hud, body[data-cine] #screens, body[data-cine] #stick { visibility: hidden !important; opacity: 0 !important; } body[data-cine] #hud * { visibility: hidden !important; }
+@media (max-height: 480px) { #ui #cine p { font-size: 20px; bottom: calc(11% + 6px); } } @media (max-width: 600px) { #ui #cine p { font-size: 21px; letter-spacing: .08em; } }

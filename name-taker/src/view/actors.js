@@ -276,6 +276,8 @@ export function createActors(scene, { quality = 'high' } = {}) {
 
   return {
     ready, hero, bossHead,
+    /** 換鏡頭或一格走太遠：布料直接落到定位，不甩 */
+    settle() { for (const A of [H, ...live.values()]) A?.chains.forEach((c) => { c.fresh = true }) },
     update(g, dt, alpha = 1, { menu = false, ground: gy, black = false } = {}) {
       if (!H) return
       ground = menu || !gy ? () => 0 : gy
@@ -291,7 +293,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       for (const x of g.enemies) { if (!models[x.kind]) continue; const A = foe(x, x.kind, sd, dt, alpha); if (BOSS[x.kind]) B = A; if (x.veiled !== A.veil) { A.veil = x.veiled; A.u.uRim.value.set(x.veiled ? 0xb690ff : A.cfg.rim).multiplyScalar(x.veiled ? 3.4 : A.cfg.rimK || 1); A.u.uFill.value.set(x.veiled ? 0x6a4cc0 : A.cfg.fill || 0).multiplyScalar(x.veiled ? 0.25 : A.cfg.fillK || 0) } }
       for (const x of g.thralls) foe(x, 'thrall', sd, dt, alpha)
       if (!menu) for (const x of g.decoys || []) { const A = foe({ ...x, act: 'idle', actT: 0, actDur: 0, px: x.x, pz: x.z }, 'hero', sd, dt, alpha); A.u.uRim.value.set(0xb79cff); A.u.uFill.value.set(0xa894d8).multiplyScalar(1.1); A.u.uGlowK.value = 0.2 }
-      if (!menu) for (const x of g.shades || []) { const n = blob.count, A = foe({ ...x, move: 'lunge', act: x.act || 'idle', actT: x.actT || 0, actDur: x.actDur || 0.6, px: x.x, pz: x.z, scale: 1.7, shade: true }, 'nameless', sd, dt, alpha); blob.count = n; foot(x.x, x.z, 0.42); A.u.uCap.value = 0.3 } // 假身的影子又小又淡
+      if (!menu) for (const x of g.shades || []) { const n = blob.count, A = foe({ ...x, move: 'lunge', act: x.act || 'idle', actT: x.actT || 0, actDur: x.actDur || 0.6, px: x.x, pz: x.z, scale: 1.7, shade: true }, 'nameless', sd, dt, alpha); blob.count = n; foot(x.x, x.z, 0.42); A.u.uCap.value = 0.17 } // 假身的影子又小又淡
       if (!menu && B && B.kind === 'nameless') for (let i = 0; i < 2; i++) foot(B.root.position.x, B.root.position.z, 1.3 + i * 0.35)
       let MI = null; if (!menu && g.mirror) { const m = g.mirror; MI = foe({ ...m, id: -77, x: -p.x, z: p.z, px: -(p.px ?? p.x), pz: p.pz ?? p.z }, 'hero', sd, dt, alpha); MI.u.uRim.value.set(0xa884ff).multiplyScalar(1.6); MI.u.uFill.value.set(0x9a82d8).multiplyScalar(0.7); MI.u.uGlowK.value = 1; MI.u.uCap.value = 0.6 }
       rn = 0; if (black && !menu) { const k = 0.3 * (g.boss?.blank ? 0.4 : 1); reflect(H, k * 1.7); if (MI) reflect(MI, k); if (B) reflect(B, k * 2.2) } for (let i = rn; i < refl.length; i++) refl[i].visible = false

@@ -2,6 +2,7 @@
 // 用真的規則層擺場面，再把時間推到指定那一刻。
 import { createGame, step, drain } from '../src/sim/index.js';
 import { createView } from '../src/view/index.js';
+import { createCinema } from '../src/view/cinema.js';
 
 const P = new URLSearchParams(location.search);
 const view = createView(document.getElementById('c'), { quality: P.get('q') || 'high' });
@@ -150,3 +151,6 @@ S.near3 = () => { const g = room3('mirror'); foe(g, 'statue', 0.9, 0.4); foe(g, 
 S.north3 = () => { const g = room3('mirror'); Object.assign(g.player, { x: -4, z: -7, px: -4, pz: -7 }); return { g, cmd: () => ({ tx: -4, tz: -10 }) }; };
 S.side3 = () => { const g = room3('crypt'); Object.assign(g.player, { x: 12, z: 1, px: 12, pz: 1 }); return { g, cmd: () => ({ tx: 14, tz: 1 }) }; };
 S.loot = () => { const g = room3('hall'); const e = foe(g, 'thief', 3, -1.4, { loot: true, hp: 60, hpMax: 60, cool: 9 }); g.player.stolen = { skill: 'bolt', t: 0, dur: 8, by: e.id }; return { g, cmd: (i) => { if (i === 50) e.hp = 1; return { dash: i === 60, tx: e.x, tz: e.z }; } }; };
+// 過場：__cine(id, 秒) 推到那一刻並繪製
+const cinema = createCinema(view); let ck = null, ct = 0;
+window.__cine = (id, t) => { if (ck !== id || ct > t || !cinema.active) { cinema.skip(); cinema.play(id, { onLine: (x) => { window.__line = x; } }); ck = id; ct = 0; cinema.step(0, { skip: true }); } while (ct < t - 1e-6) { const d = Math.min(1 / 30, t - ct); ct += d; if (!cinema.step(d, { skip: ct < t - 1e-6 })) return 'done'; } return { line: window.__line, ...view.stats() }; };

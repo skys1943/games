@@ -167,7 +167,7 @@ export function live3(A, e, sd, dt) {
     A.show += ((on ? 1 : 0) - A.show) * ez(9); A.bones[A.model.shd].scale.setScalar(Math.max(0.001, A.show > 0.97 ? 1 : A.show))
     A.dark += ((e.blank ? 1 : 0) - A.dark) * ez(5); if (iced) return
     // 抹面：身體沉進黑裡，只剩名牌的光；假身：淡、沒有名牌的光
-    u.uFill.value.set(c.fill).multiplyScalar(c.fillK * (1 - 0.94 * A.dark) * (e.shade ? 0.4 : 1)); u.uRim.value.set(e.shade ? 0x8f78d0 : c.rim).multiplyScalar((e.shade ? 1 : c.rimK || 1) * (1 - 0.75 * A.dark)); u.uGlowK.value = e.shade ? 0.1 : c.glowK * (1 + 0.7 * A.dark + (on ? 0.35 : 0))
+    u.uFill.value.set(c.fill).multiplyScalar(c.fillK * (1 - 0.94 * A.dark) * (e.shade ? 0.16 : 1)); u.uRim.value.set(e.shade ? 0x8f78d0 : c.rim).multiplyScalar((e.shade ? 1 : c.rimK || 1) * (1 - 0.75 * A.dark)); u.uGlowK.value = e.shade ? 0 : c.glowK * (1 + 0.7 * A.dark + (on ? 0.35 : 0))
   } else if (A.kind === 'statue') {
     const s = Math.max(0, Math.min(1, e.stone || 0)), hit = e.act === 'stun'; if (hit && A.hitAct !== 'stun') A.crackK = 1.6; A.hitAct = e.act
     A.stoneK += (s - A.stoneK) * ez(14); A.crackK += ((hit ? 1 : e.cracked ? 0.45 : 0) - A.crackK) * ez(hit ? 2 : 3)

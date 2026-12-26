@@ -254,8 +254,8 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, F0 * 2.3, F1 * 2.3, F2 * 2.3, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
-    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.62, 0.74, 0.92, opt.menu ? 0.08 : g.tomb === 3 ? 0.4 : 0.85);
-    if (!opt.menu) gnd.put(G.RING, px, pz, 0, 0.98, 0.98, 0, 0.09, 1.15, 1.3, 1.6, 0.8 + 0.12 * Math.sin(t * 3), stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03));
+    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.62, 0.74, 0.92, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.4 : 0.85);
+    if (!opt.menu && !opt.cine) gnd.put(G.RING, px, pz, 0, 0.98, 0.98, 0, 0.09, 1.15, 1.3, 1.6, 0.8 + 0.12 * Math.sin(t * 3), stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03));
 
     // 血跡
     for (const b of gore) { b.t += dt; const a = 0.85 * (1 - sm(9, 13, b.t)); if (a > 0) gnd.put(G.BLOOD, b.x, b.z, b.rot, b.s * sm(0, 0.25, b.t + 0.08), b.s * sm(0, 0.25, b.t + 0.08), 0, 0, 0.038, 0.003, 0.004, a, 0.02, 0, b.seed); }
@@ -379,7 +379,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
 
     // 斬行途中的尾光
     if (p.act !== 'dash') ghostT = 0;
-    ghosts.update(dt); ghosts.show(!opt.menu && (g.phase === 'boss' || g.enemies.some((e) => Math.abs(e.x - px) < 2.6 && e.z - pz > -0.6 && e.z - pz < 3.4) || g.thralls.some((e) => Math.abs(e.x - px) < 2 && Math.abs(e.z - pz - 1) < 2) || (g.arena.props || []).some((e) => Math.hypot(e.x - px, e.z - pz) < 4.5)));
+    ghosts.update(dt); ghosts.show(!opt.menu && !opt.cine && (g.phase === 'boss' || g.enemies.some((e) => Math.abs(e.x - px) < 2.6 && e.z - pz > -0.6 && e.z - pz < 3.4) || g.thralls.some((e) => Math.abs(e.x - px) < 2 && Math.abs(e.z - pz - 1) < 2) || (g.arena.props || []).some((e) => Math.hypot(e.x - px, e.z - pz) < 4.5)));
     if (p.act === 'dash' && p.dash) { ghostT -= dt; if (ghostT <= 0) { ghosts.capture(STEEL); ghostT = 0.052; } const ux = Math.sin(p.a), uz = Math.cos(p.a); for (let i = 0; i < 3; i++) { const s = (i - 1) * 0.32; rib.seg(p.dash.x0 + uz * s, 0.6 + i * 0.4, p.dash.z0 - ux * s, px + uz * s - ux * 0.5, 0.6 + i * 0.4, pz - ux * s - uz * 0.5, 0.02, 0.17, STEEL[0], STEEL[1], STEEL[2], 0, 1.3, 0.8); } }
 
     // 鐘罩

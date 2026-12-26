@@ -243,9 +243,9 @@ export async function createStage(scene, quality) {
   };
   return {
     root, mats, T, shared, hero,
-    get flames() { return all; }, get look() { return look; }, get pits() { return cur?.pits || []; }, get bright() { return bright * (1 - 0.8 * dark); }, get dark() { return dark; }, get lampK() { return lampK; }, doorSrc, fires, hearth, moon, hemi,
+    get flames() { return all; }, get look() { return look; }, get pits() { return cur?.pits || []; }, get bright() { return bright * (1 - 0.8 * dark); }, get dark() { return dark; }, get lampK() { return lampK; }, doorSrc, fires, hearth, moon, hemi, back,
     get braziers() { return braziers; },
-    get key() { return key; }, water, get tomb() { return tomb; },
+    get key() { return key; }, water, black, get tomb() { return tomb; },
     // 站得上去的地方有多高：書堆與墨潮的紙頁
     ground(x, z) { if (tomb !== 2) return 0; let y = 0; for (const m of A0?.mounds || []) { const d = Math.hypot(x - m.x, z - m.z) / (m.r || 1.8); if (d < 1.12) y = Math.max(y, MOUND_H * Math.min(1, (1.12 - d) / 0.22)); } for (const p of tide?.pages || []) if (Math.hypot(x - p.x, z - p.z) < (p.r || 1.8)) y = Math.max(y, water.y + 0.04); return y; },
     update(g, t, dim, heroPos, menu) {

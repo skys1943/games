@@ -62,12 +62,13 @@ export function createView(canvas, { quality = 'high' } = {}) {
     renderer.setRenderTarget(null);
   });
 
-  const v = new THREE.Vector3(), ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), nd = new THREE.Vector2();
+  const P0 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), v = new THREE.Vector3(), ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), nd = new THREE.Vector2();
   return {
     ready, scene, camera: camera.cam, renderer, get stage() { return stage; }, get fx() { return fx; },
+    settle: () => actors.settle(),
     resize(w, h, dpr = 1) { W = Math.max(1, w); H = Math.max(1, h); D = dpr; apply(); },
     setQuality,
-    render(g, events = [], dt = 1 / 60, { alpha = 1, menu = false, shake = 1, flash: flashOn = true, numbers = true, aim = null, skip = false /* 只推進動畫不繪製，預覽頁用 */ } = {}) {
+    render(g, events = [], dt = 1 / 60, { alpha = 1, menu = false, shake = 1, flash: flashOn = true, numbers = true, aim = null, cine = null /* 過場的鏡頭，見 cinema.js */, skip = false /* 只推進動畫不繪製，預覽頁用 */ } = {}) {
       if (!stage) return;
       const same = g === lastG, gt = same ? g.t - lastT : 0; lastT = g.t;
       dt = Math.min(dt, 0.1); t += dt;
@@ -78,7 +79,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (menu) g = { ...g, player: { ...g.player, ...MENU }, enemies: [], thralls: [], corpses: [], drops: [], warns: [], shots: [] };
       const p = g.player;
       hero.x = p.px + (p.x - p.px) * alpha; hero.z = p.pz + (p.z - p.pz) * alpha;
-      const opt = { numbers, menu, dim: false, aim: menu ? null : aim };
+      const opt = { numbers, menu, cine: !!cine, dim: false, aim: menu ? null : aim };
       for (const e of events) {
         if (/^(glyphBoom|loopBoom|copyBreak|shock)$/.test(e.type) || (e.type === 'taken' && e.id === 'edict')) post.fx.flashC.value.setRGB(0.45, 1, 0.9); else if (e.type === 'takeBack' || e.type === 'taken' && e.id === 'seize') post.fx.flashC.value.setRGB(0.85, 0.75, 1); else if (e.type === 'toll' || e.type === 'taken' || e.type.startsWith('dome')) post.fx.flashC.value.setRGB(1, 0.85, 0.6);
         fx.event(e, g, opt); actors.event?.(e, g);
@@ -101,11 +102,17 @@ export function createView(canvas, { quality = 'high' } = {}) {
       opt.dim = quiet > 0.55;
       stage.update(g, t, quiet * 0.85, hero, menu);
       camera.update(g, dt, alpha, { menu, shake });
+      if (cine) { // 直向畫面放寬視角，左右才裝得下
+        const C = camera.cam, k = cine.mix || 0, F = C.fov; if (k > 0) { P0.copy(C.position); Q0.copy(C.quaternion); }
+        C.position.set(...cine.pos); C.lookAt(v.set(...cine.look)); if (k > 0) { C.position.lerp(P0, k); C.quaternion.slerp(Q0, k); }
+        const f = Math.atan(Math.tan(cine.fov * Math.PI / 360) * Math.max(1, Math.min(2, 1.35 / C.aspect))) * 360 / Math.PI; C.fov = k > 0 ? f + (F - f) * k : f; C.updateProjectionMatrix(); C.updateMatrixWorld(); C.fov = F;
+      }
       actors.update(g, dt, alpha, { menu, ground: stage.ground, black: g.tomb === 3 });
       fx.update(g, fdt, alpha, camera.cam, opt);
       const u = post.fx;
       { const k = g.phase === 'enter' ? g.phaseT / (g.phaseDur || 0.9) : -1; u.fade.value = menu || k < 0 ? 0 : k < 0.5 ? Math.min(1, k / 0.36) ** 1.5 : k < 0.56 ? 1 : Math.max(0, 1 - (k - 0.56) / 0.44) ** 1.5; }
       u.hurt.value = Math.max(hurt, lowHp); u.flash.value = flashOn ? flash : flash * 0.12; u.quiet.value = quiet; u.ca.value = flashOn ? ca : 0; u.left.value = menu && camera.cam.aspect > 0.8 ? 1 : 0;
+      if (cine) { u.fade.value = cine.fade || 0; cine.before?.(); }
       if (!skip) post.render(scene, camera.cam, dt);
     },
     project(x, y, z) { v.set(x, y, z).project(camera.cam); return { x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, visible: v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 }; },

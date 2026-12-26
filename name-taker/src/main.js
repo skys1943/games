@@ -1,6 +1,7 @@
 // 外殼：開機、固定步進迴圈、畫面切換、存檔。規則在 sim/，畫面在 view/，聲音在 audio/。
 import { STEP, createGame, drain, step } from './sim/index.js';
 import { createView } from './view/index.js';
+import { createCinema } from './view/cinema.js';
 import { createAudio } from './audio/index.js';
 import { createInput } from './input.js';
 import { createSave } from './save.js';
@@ -66,7 +67,7 @@ async function main() {
 
   const idleGame = () => createGame({ seed: 7, names: save.data.carry });
   let g = idleGame();
-  let state = 'title'; // title | play | pause | dead | win
+  let state = 'title'; // title | play | pause | dead | win | cine
   let acc = 0;
   let endT = 0;
   let killer = null;
@@ -81,7 +82,7 @@ async function main() {
     input,
     gesture: () => audio.unlock(),
     sound: (type) => audio.event({ type }, g),
-    start: () => start(),
+    start: () => begin(),
     resume,
     pause: () => pause(),
     title: toTitle,
@@ -115,6 +116,7 @@ async function main() {
     fatal('畫面開不起來', ['顯示卡沒有回應。', '關掉其他分頁再重新載入，通常就會好。']);
     return;
   }
+  const cinema = createCinema(view);
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     pause();
@@ -162,7 +164,41 @@ async function main() {
     audio.pause(next === 'pause');
     acc = 0;
   }
+  /* ---------- 過場 ---------- */
+  let next = null; // 播完要做的事
+  let queued = null; // 這一步發生的事要接著播哪一段
+  let shown = 0; // 這一段播了幾秒，剛開始的按鍵不算跳過
+  function playCine(id, then) {
+    next = then;
+    shown = 0;
+    setState('cine');
+    ui.cine.show(input.mode === 'touch');
+    cinema.play(id, { g, onLine: ui.cine.line, onEvent: (e, scene) => audio.event(e, scene), onDone: () => {
+      ui.cine.hide();
+      const go = next;
+      next = null;
+      go?.();
+    } });
+  }
+  function skipCine() {
+    if (state === 'cine' && shown > 0.4) cinema.skip();
+  }
+  /** 標題按下開始：第一次先演開場。 */
+  function begin() {
+    audio.unlock();
+    if (manual || save.data.lessons.includes('cine-open')) {
+      start();
+      return;
+    }
+    save.lesson('cine-open');
+    playCine('open', () => start());
+  }
   function start(opts = {}) {
+    if (cinema.active) { // 測試直接開場時，過場讓路
+      next = null;
+      cinema.skip();
+    }
+    queued = null;
     audio.unlock();
     g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), ...opts });
     save.begin();
@@ -230,6 +266,7 @@ async function main() {
       if (e.type === 'tomb') {
         audio.scene('battle', g);
         if (e.n === 3 && !jumped) save.passTwo(g.t);
+        if (!jumped && !manual) queued = `tomb${e.n}`;
       }
       if (e.type === 'spawn') save.see('kinds', e.kind);
       if (e.type === 'room') {
@@ -258,7 +295,8 @@ async function main() {
     else {
       endT += STEP;
       if (endT >= end) {
-        finish(g.phase);
+        if (g.phase === 'win' && !manual) queued = 'end';
+        else finish(g.phase);
         return false;
       }
     }
@@ -267,7 +305,7 @@ async function main() {
   const IDLE = { mx: 0, mz: 0, tx: 0, tz: 1, bolt: false, dash: false, rain: false, raise: false, name: false, name2: false, roll: false, use: false };
   function run(count, cmd) {
     for (let i = 0; i < count; i++) {
-      if (state !== 'play') return;
+      if (state !== 'play' || queued) return;
       if (!advance(cmd ? { ...IDLE, ...cmd } : input.read(g, view))) return;
     }
   }
@@ -286,7 +324,8 @@ async function main() {
   }
   function tick(now) {
     requestAnimationFrame(tick);
-    const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
+    const real = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.25, real);
     last = now;
     frame += 1;
     input.poll(now);
@@ -297,6 +336,18 @@ async function main() {
       run(steps);
       acc = steps === MAX_STEPS ? 0 : Math.max(0, acc - steps * STEP);
     }
+    if (queued) {
+      const id = queued;
+      queued = null;
+      playCine(id, id === 'end' ? () => finish('win') : () => setState('play'));
+    }
+    if (state === 'cine') { // 照真實時間走，畫得再慢也準時結束
+      shown += real;
+      const s = save.data.settings;
+      cinema.step(Math.min(real, 2), { shake: s.shake, flash: s.flash, skip: still });
+      audio.update(g, dt);
+      return;
+    }
     // 暫停時畫面不動，偶爾重畫就好
     if (state !== 'pause' || frame % 20 === 0) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
     if (state !== 'title') ui.hud.update(g, view, state !== 'play' ? 0 : manual ? STEP : dt, { lessons, mode: input.mode });
@@ -304,10 +355,10 @@ async function main() {
   }
 
   /* ---------- 接線 ---------- */
-  input.on('back', () => (state === 'play' ? pause() : ui.screens.back()));
+  input.on('back', () => (state === 'cine' ? skipCine() : state === 'play' ? pause() : ui.screens.back()));
   input.on('nav', (x, y) => ui.screens.nav(x, y));
   input.on('page', (d) => ui.screens.page(d));
-  input.on('confirm', () => ui.screens.confirm());
+  input.on('confirm', () => (state === 'cine' ? skipCine() : ui.screens.confirm()));
   input.on('again', () => ui.screens.again());
   input.on('blur', pause);
   addEventListener('resize', resize);
@@ -315,6 +366,8 @@ async function main() {
   document.addEventListener('visibilitychange', () => audio.mute(document.hidden));
   addEventListener('pointerdown', () => audio.unlock(), { passive: true });
   addEventListener('keydown', () => audio.unlock());
+  addEventListener('keydown', (e) => { if (!e.repeat) skipCine(); });
+  addEventListener('pointerdown', skipCine);
 
   window.__nt = {
     get g() { return g; },
@@ -326,7 +379,7 @@ async function main() {
     set still(v) { still = v; },
     tombs: TOMB_COUNT,
     get lesson() { return lessons?.current ?? null; },
-    view, audio, save, input,
+    view, audio, save, input, cinema,
     step: run,
     start,
   };

@@ -29,12 +29,12 @@ function figure(b, T, k, seed, { sword = true, broken = false } = {}) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), f = 1 + Math.sin(a * 9 + seed + y) * 0.075 * Math.max(0.15, 1 - y / 2.3) + Math.sin(a * 4 + y * 2.2) * 0.04; p.setXYZ(i, x * f * 1.12, y, z * f * 0.82); }
   g.computeVertexNormals(); b.add('marble', g, at(0, 0, 0), { tint: t, uv: 5 });
   for (const s of [-1, 1]) { // 肩、垂袖
-    b.add('marble', ball(9, 7), at(s * 0.44, 2.26, 0, 0, 0, 0, [0.2, 0.17, 0.2]), { tint: t * 1.1 });
+    b.add('marble', ball(9, 7), at(s * 0.34, 2.2, -0.01, 0, 0, s * -0.35, [0.3, 0.2, 0.25]), { tint: t * 1.1 });
     b.add('marble', cyl(0.12, 0.2, 0.86, 9), at(s * 0.47, 1.86, 0.1, 0, -0.34, s * 0.1), { tint: t }); b.add('marble', cyl(0.16, 0.24, 0.6, 9), at(s * 0.27, 1.42, 0.4, 0, -1.05, s * -0.55), { tint: t * 0.95 });
   }
   if (!broken) { // 兜帽往前罩，裡面磨平
     b.add('marble', ball(14, 10), at(0, 2.86, -0.03, 0, 0.18, 0, [0.27, 0.34, 0.3]), { tint: t });
-    b.add('marble', ball(14, 10), at(0, 2.83, 0.1, 0, 0.1, 0, [0.175, 0.235, 0.2]), { tint: t * 1.9, uv: 14 });
+    b.add('marble', ball(14, 10), at(0, 2.83, 0.1, 0, 0.1, 0, [0.2, 0.265, 0.235]), { tint: t * 1.9, uv: 14 });
   } else b.add('marble', chamfer(0.24, 0.2, 0.22, 0.05), at(0.02, 2.68, 0, 0.4, 0.2, 0.2), { tint: t, jitter: 0.08 });
   if (sword) { b.add('marble', chamfer(0.09, 1.5, 0.045, 0.02), at(0, 0.78, 0.66), { tint: t * 1.2 }); b.add('marble', chamfer(0.46, 0.07, 0.08, 0.02), at(0, 1.5, 0.66), { tint: t * 1.2 }); b.add('marble', chamfer(0.26, 0.14, 0.18, 0.05), at(0, 1.62, 0.64), { tint: t * 1.1 }); }
   b.add('marble', chamfer(1.5, 0.34, 1.3, 0.06), at(0, -0.17, 0.05), { tint: t * 0.7 });

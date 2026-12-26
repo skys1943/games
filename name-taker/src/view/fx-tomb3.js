@@ -8,7 +8,7 @@ import { JADE } from './fx-tomb2.js';
 
 const R = Math.random, TAU = Math.PI * 2, rr = (a, b) => a + R() * (b - a), lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-export const RIP = [1.25, 1.0, 1.75], SHADE = [0.72, 0.52, 1.35], DUST3 = [0.15, 0.14, 0.19];
+export const RIP = [1.25, 1.0, 1.75], SHADE = [0.72, 0.52, 1.35], DUST3 = [0.15, 0.14, 0.19], EDGE = [0.105, 0.09, 0.145];
 const NAMES = { toll: [CH.toll, [1.9, 1.02, 0.3]], edict: [CH.edict, JADE], seize: [CH.seize, RIP] };
 const SKILL = { bolt: [0.32, 0.85, 1.55], dash: [0.95, 1.08, 1.35], rain: [2.3, 0.68, 0.13], raise: [0.28, 1.15, 0.38] };
 
@@ -79,8 +79,8 @@ export function createTomb3Fx(X) {
         if (m.act === 'dash') for (let i = 0; i < 3; i++) rib.seg(x + Math.sin(p.a) * 2.6 , 0.6 + i * 0.4, z - Math.cos(p.a) * 2.6, x, 0.6 + i * 0.4, z, 0.02, 0.17, SHADE[0], SHADE[1], SHADE[2], 0, 1.3, 0.6);
       }
     }
-    // 塌掉的洞：邊緣一圈暗紅，黑地板上才看得出哪裡不能踩；升回來時轉白
-    for (const k of g.tiles || []) if (k.state !== 'crack') { const up = k.state === 'rise', c = up ? STEEL : RED, a = up ? 0.9 : 0.75 * sm(0, 0.25, k.t); gnd.put(G.LINE, (k.x0 + k.x1) / 2, (k.z0 + k.z1) / 2, 0, (k.x1 - k.x0) / 2 + 0.16, (k.z1 - k.z0) / 2 + 0.16, 0, 0, c[0], c[1], c[2], a, 0.03); }
+    // 塌掉的洞：邊緣一圈不發光的灰紫（紅色只留給快要發生的危險）；升回來時轉白
+    for (const k of g.tiles || []) if (k.state !== 'crack') { const up = k.state === 'rise', c = up ? STEEL : EDGE, a = up ? 0.9 : sm(0, 0.25, k.t); gnd.put(G.LINE, (k.x0 + k.x1) / 2, (k.z0 + k.z1) / 2, 0, (k.x1 - k.x0) / 2 + 0.16, (k.z1 - k.z0) / 2 + 0.16, 0, 0, c[0], c[1], c[2], a, 0.03); }
     for (const e of g.enemies) {
       const x = ix(e), z = iz(e);
       if (e.veiled) { // 蒙面：頭上一個「影」，腳下兩圈虛線，跟倒影同色
@@ -104,6 +104,8 @@ export function createTomb3Fx(X) {
     if (b && !opt.menu && b.act !== 'kneel') {
       const x = ix(b), z = iz(b), s = Math.sin(b.a), c = Math.cos(b.a);
       gnd.put(G.GLOW, x, z, 0, 2.2, 2.2, 0, 0, SHADE[0], SHADE[1], SHADE[2], b.blank ? 0.12 : 0.34);
+      // 真身：胸前一圈名牌發光、腳下一圈暗金；假身兩樣都沒有，整個人偏暗
+      if (g.shades?.length) { const k = 0.8 + 0.2 * Math.sin(t * 6); for (let i = 0; i < 5; i++) { const a = b.a + (i - 2) * 0.5; parts.emit(x + Math.sin(a) * 0.5, 2.25 - Math.abs(i - 2) * 0.05, z + Math.cos(a) * 0.5, 0, 0, 0, 0.02 + dt, 0.55, 0.55, CELL.GLOW, 2.2 * k, 1.35 * k, 0.5 * k, 0.95, 1, 0, 0); } gnd.put(G.RING, x, z, 0, 1.3, 1.3, 0, 0.12, 1.3, 0.8, 0.3, 0.7, 0.05); }
       if (b.rush && b.act === 'attack') { if (!rush) rush = [b, ...(g.shades || [])].map((o) => ({ o, x: o.x, z: o.z })); for (const r of rush) { const ox = ix(r.o), oz = iz(r.o); for (let i = 0; i < 4; i++) rib.seg(r.x, 0.7 + i * 0.55, r.z, ox, 0.7 + i * 0.55, oz, 0.03, 0.26, ...(r.o === b ? FOE : SHADE), 0, 1.3, 0.5); } } else if (rush) { for (const r of rush) X.decal(G.CUT, (r.x + r.o.x) / 2, (r.z + r.o.z) / 2, { rot: Math.atan2(r.o.x - r.x, r.o.z - r.z), sx: 0.6, sz: Math.hypot(r.o.x - r.x, r.o.z - r.z) / 2 + 0.3, c: r.o === b ? FOE : SHADE, dur: 1.3, ember: 1 }); rush = null; }
       if (b.move === 'seize' && b.act === 'windup') { const k = clamp(b.actT / (b.actDur || 1)), hx = x + c * 0.8, hz = z - s * 0.8; parts.emit(hx, 2.6, hz, 0, 0, 0, 0.02 + dt, 0.6 + k * 1.4, 0.6 + k * 1.4, CELL.GLOW, RIP[0], RIP[1] * 0.5, RIP[2], 0.8, 1, 0, 0); if (dt > 0 && R() < dt * 40) { const w = b.a + rr(-0.8, 0.8), d = rr(3, 7), T = 0.35, ax = x + Math.sin(w) * d, az = z + Math.cos(w) * d; parts.emit(ax, 0.3, az, (hx - ax) / T, 2.3 / T, (hz - az) / T, T, 0.13, 0.04, CELL.SPARK, 2.4, 0.5, 1.6, 1, 1, 0, 0, 0, 0.06); } }
       if (b.held) { // 舉著你的名：俯視也看得到的大字牌，跟你之間還連著一條線
