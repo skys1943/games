@@ -29,7 +29,7 @@ void main(){
  vec3 N = normalize(vec3(g.x * 2.6, 1.0, g.y * 2.6)), R = reflect(-V, N); float f = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
  // 倒影：上方冷光從書牆間漏下來，牆邊近黑
  float sky = smoothstep(0.35, 0.98, R.y + (n0 - 0.5) * 0.5); vec3 env = mix(vec3(0.004, 0.012, 0.014), uTint * 0.62 + vec3(0.02, 0.05, 0.06), sky * sky); float bars = smoothstep(0.55, 0.9, vn(vec2(p.x * 0.8 + g.x * 9.0, p.y * 0.16 + g.y * 5.0))); env += uTint * bars * 0.22 * smoothstep(2.0, -9.0, p.y);
- vec3 c = vec3(0.0016, 0.0042, 0.0054) + env * (0.016 + 0.95 * f) * (0.35 + 1.5 * smoothstep(0.35, 0.75, vn(p * 0.19 + 7.0)));
+ vec3 c = vec3(0.0050, 0.0150, 0.0175) + env * (0.016 + 0.95 * f) * (0.35 + 1.5 * smoothstep(0.35, 0.75, vn(p * 0.19 + 7.0)));
  for (int i = 0; i < 5; i++) { vec3 l = uLp[i].xyz - vW; float d = length(l); if (d > uLp[i].w) continue; vec3 H = normalize(l / d + V); float nh = max(dot(N, H), 0.0); c += uLc[i] * (pow(nh, 220.0) * 0.4 + pow(nh, 26.0) * 0.022) * pow(1.0 - d / uLp[i].w, 2.0); }
  // 月光碎成一片片
  { vec3 H = normalize(normalize(vec3(-0.42, 0.88, 0.22)) + V); float nh = max(dot(normalize(vec3(g.x * 5.0, 1.0, g.y * 5.0)), H), 0.0); c += vec3(0.16, 0.50, 0.46) * (pow(nh, 420.0) * 0.30 + pow(nh, 34.0) * 0.008); }

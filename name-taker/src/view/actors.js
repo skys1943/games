@@ -220,7 +220,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
 
   function foe(e, kind, sd, dt, alpha) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)
-    A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; if (!A.big) A.u.uCap.value = kind === 'hero' ? 99 : BOSS[kind] ? 0.95 : e.elite ? 0.5 : kind === 'thrall' ? 0.4 : 0.34; const iced = e.frozen > 0
+    A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; if (!A.big) A.u.uCap.value = kind === 'hero' ? 99 : BOSS[kind] ? 0.95 : e.elite ? 0.5 : kind === 'thrall' ? 0.4 : 0.34; A.u.uEdge.value.setHex(wet && !BOSS[kind] && kind !== 'hero' && kind !== 'thrall' ? 0x5fb0a8 : 0); const iced = e.frozen > 0
     if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(iced || e.elite ? 1 : A.cfg.rimK || 1); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
     if (A.big && !iced && A.u.uGlowK.value === A.cfg.glowK) A.big = false // 剛解凍：重設巨屍的顏色
     stitch(A, !!e.giant)
@@ -243,7 +243,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   }
   // 掉進裂谷：手腳亂揮往下墜，直到被霧吞掉
   // 倒影網格最多三個，換人時換骨架
-  const refl = []; let rn = 0
+  const refl = []; let rn = 0, wet = false // wet：浸書墓，敵人加一圈冷青邊光才不會融進黑水
   function reflect(A, k) {
     if (q === 'low') return
     let r = refl[rn]; if (!r) { r = refl[rn] = new THREE.SkinnedMesh(A.mesh.geometry, REFL()); r.bindMode = 'detached'; r.frustumCulled = false; r.matrixAutoUpdate = r.matrixWorldAutoUpdate = false; r.renderOrder = -9; scene.add(r) }
@@ -282,7 +282,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       if (!H) return
       ground = menu || !gy ? () => 0 : gy
       const sd = clamp(g.t - lastT, 0, 0.1) || (menu ? Math.min(dt, 0.1) : 0); lastT = g.t; blob.count = 0; time += g.freeze > 0 ? 0 : Math.min(dt, 0.1); seen++
-      const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
+      wet = g.tomb === 2; const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
       speed(H, p, sd); const e = menu ? { act: 'menu', actT: 0, actDur: 1, x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a } : p; if (menu) H.sp = 0
       pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
       H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : H.cfg.rimK); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 0; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
