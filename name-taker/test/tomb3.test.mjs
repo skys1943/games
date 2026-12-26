@@ -108,9 +108,9 @@ test('斬行（王）：0.6 秒預警、長 9 寬 1.6；第幾段就連幾次；
   for (const phase of [1, 2, 3]) { const g = faceMove('lunge', 6, { phase }); go(g, 1); const w = g.warns[0]; assert.deepEqual([w.shape, w.len, w.w, w.dur], ['line', 9, 1.6, 0.6]); const ev = go(g, 200, once); assert.equal(of(ev, 'land').filter((e) => e.move === 'lunge').length, phase); assert.equal(of(ev, 'hurt')[0].dmg, 24) }
   const g = faceMove('lunge', 6), ev = go(g, 80, (q) => { once(q); const w = q.warns[0]; return { mx: 1, roll: !!w && w.dur - w.t < 0.1 } }); assert.equal(of(ev, 'hurt').length, 0)
 })
-test('四斬：三下 16／16／26，第三下慢 0.35 秒', () => {
+test('四斬：三下 17／17／28，第三下慢 0.35 秒', () => {
   const g = faceMove('flurry', 2.4), ev = [], durs = []; for (let i = 0; i < 180; i++) { const n = g.warns.length; g.player.inv = 0; put(g, 0, -1.6); ev.push(...go(g, 1, once)); if (g.warns.length > n) durs.push(+g.warns.at(-1).dur.toFixed(2)) }
-  assert.deepEqual(durs, [0.4, 0.4, 0.75]); assert.deepEqual(of(ev, 'hurt').map((e) => e.dmg), [16, 16, 26])
+  assert.deepEqual(durs, [0.4, 0.4, 0.75]); assert.deepEqual(of(ev, 'hurt').map((e) => e.dmg), [17, 17, 28])
 })
 test('奪（王）：1.1 秒扇形；抓到扣 10 撕走一格名、不能用、接著拿來打你；兩格都空改扣 26；躲得掉', () => {
   const g = faceMove('seize', 4), p = g.player; go(g, 1); const w = g.warns[0]; assert.deepEqual([w.shape, w.r, +w.arc.toFixed(2), w.dur], ['cone', 7, 1.75, 1.1]); let ev = until(g, () => p.robbed, once, 90); assert.equal(of(ev, 'hurt')[0].dmg, 10); const s = of(ev, 'seized')[0]
@@ -124,7 +124,7 @@ test('你的名：三塊名三種打法', () => {
 })
 test('搶回來：斬行一刀，或打掉 7% 血；名回來、冷卻歸零、他暈 2.5 秒', () => {
   { const g = faceMove('lunge', 4, { held: 'toll' }); g.boss.q = []; g.boss.gap = 9; g.player.cd.name.t = 12; const ev = go(g, 14, { dash: true, tx: 0, tz: -9 }); assert.equal(of(ev, 'takeBack')[0].id, 'toll'); assert.equal(g.player.robbed, null); assert.equal(g.player.cd.name.t, 0); assert.equal(g.boss.held, null); assert.ok(g.boss.act === 'stun' && g.boss.stun > 2.2) }
-  { const g = faceMove('lunge', 9, { held: 'edict' }), b = g.boss; b.q = []; b.gap = 9; const h = b.hp; damage(g, b, 100, { source: 'bolt' }); assert.equal(h - b.hp, 20, '他拿名擋著'); b.hp = h - b.hpMax * 0.071; const ev = go(g, 1); assert.equal(of(ev, 'takeBack').length, 1) }
+  { const g = faceMove('lunge', 9, { held: 'edict' }), b = g.boss; b.q = []; b.gap = 9; const h = b.hp; damage(g, b, 100, { source: 'bolt' }); assert.equal(h - b.hp, 100 * MOVES.held.guard, '他拿名擋著'); b.hp = h - b.hpMax * 0.071; const ev = go(g, 1); assert.equal(of(ev, 'takeBack').length, 1) }
   { const g = faceMove('lunge', 9, { held: 'toll' }); g.boss.hp = 1; damage(g, g.boss, 99, { source: 'bolt' }); const ev = go(g, 20); assert.equal(g.phase, 'take'); assert.equal(of(ev, 'takeBack').length, 1); assert.equal(g.player.robbed, null) }
 })
 test('倒影（王）：兩個假身一起斬；任何招碰到就散', () => {
