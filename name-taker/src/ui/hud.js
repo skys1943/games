@@ -506,9 +506,10 @@ export function createHud(root, api) {
 
   function worn(g) {
     const p = g.player;
+    // 只列最近三種共鳴，其餘寫數量；全部的效果在暫停畫面查
     put('worn', `${p.relics}|${p.combos}`, () => {
       $('#worn').innerHTML = `<div>${p.relics.map((id) => `<i title="${relicOf(id).name}">${relicIcon(id)}</i>`).join('')}</div>`
-        + (p.combos.length ? `<span>${p.combos.map((id) => `<b>${comboOf(id).name}</b>`).join('')}</span>` : '');
+        + (p.combos.length ? `<span>${p.combos.slice(-3).map((id) => `<b>${comboOf(id).name}</b>`).join('')}${p.combos.length > 3 ? `<b class="rest">＋${p.combos.length - 3}</b>` : ''}</span>` : '');
     });
   }
 

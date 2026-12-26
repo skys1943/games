@@ -1034,6 +1034,16 @@ async function play(mode, page, context, errors) {
 
   /* ---------- 第三座墓的介面；規則還沒開放就跳過 ---------- */
   if (part('tomb3') && await page.evaluate(() => __nt.tombs) > 2) {
+    // 十一件裝備、一長串共鳴，又有頭目血條時也不能互相壓到
+    await page.evaluate(() => { __nt.start({ at: 'boss3', seed: 5, names: ['toll', 'edict'], relics: ['boots', 'fork', 'mask', 'cloak', 'frost', 'moon', 'rod', 'giant', 'orb', 'coal', 'hook'] }); });
+    await step(200, {});
+    await frames(3);
+    check('左下角最多三種共鳴加數量', (await page.$$('#worn b')).length === 4 && (await page.$$('#worn i')).length === 11);
+    check('十一件裝備不碰到招式、血條、頭目、房間資訊', !(await page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const other = [...document.querySelectorAll('#hud .slot, #life, #boss, #pause, #wave')].map(box);
+      return [...document.querySelectorAll('#worn i, #worn b')].map(box).some((a) => other.some((b) => b.width && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+    })));
   const quiet = () => page.evaluate(() => { document.querySelector('#shout').className = ''; });
   const until = (code, n = 900) => page.evaluate(([c, k]) => { const ok = new Function('g', 'seen', `return ${c}`); for (let i = 0; i < k && !ok(__nt.g, seen); i++) { __nt.g.player.hp = __nt.g.player.hpMax = 1e6; __nt.step(5, {}); } return !!ok(__nt.g, seen); }, [code, n]);
   await page.evaluate(() => { __nt.start({ at: 9, seed: 5 }); });

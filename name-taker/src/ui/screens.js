@@ -226,7 +226,7 @@ export function createScreens(root, api) {
         if (em) em.textContent = what || who;
         el.querySelector('.hint').textContent = hintOf(by);
       } else {
-        const id = trip.names.at(-1) ?? p.cd.name2?.id ?? p.cd.name.id ?? save.data.names.at(-1);
+        const id = trip.names.at(-1) ?? g.taken?.at(-1) ?? p.cd.name2?.id ?? p.cd.name.id ?? save.data.names.at(-1);
         el.querySelector('.seal').innerHTML = nameIcon(id);
         el.querySelector('h2').textContent = nameOf(id);
         el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上，${save.data.carry.includes(id) || !save.data.names.includes(id) ? '下一場開始就能用' : '在標題選了就能帶'}。`;
