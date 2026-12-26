@@ -8,13 +8,19 @@ const inRoom = (id) => (g) => g.phase === 'wave' && g.room?.id === id;
 const hostileRing = (g) => g.rings.some((r) => r.hostile) || g.boss?.move === 'rings';
 
 const pouncing = (g) => g.enemies.some((e) => e.kind === 'ghoul' && e.act === 'windup' && Math.hypot(e.x - g.player.x, e.z - g.player.z) <= 7);
+const holds = (g, id) => ['name', 'name2'].some((k) => g.player.cd[k]?.id === id);
 const READ = 3; // 蹲下只有半秒，字要留夠久才讀得完
 
 // when：現在用不用得到；done：這一步有沒有做到
 const LESSONS = [
   { id: 'take', when: (g) => g.phase === 'take', done: saw('take') },
-  { id: 'toll', when: (g) => g.phase === 'finale' && g.tomb !== 2 && g.player.cd.name.id, done: cast('name') },
+  { id: 'thief', when: (g) => !!g.player.stolen, done: saw('stealBack') },
+  { id: 'robbed', when: (g) => !!g.player.robbed, done: saw('takeBack') },
+  { id: 'seize', when: (g) => g.phase === 'finale' && holds(g, 'seize'), done: saw('bladeFly') },
+  { id: 'toll', when: (g) => g.phase === 'finale' && g.tomb === 1 && g.player.cd.name.id, done: cast('name') },
   { id: 'edict', when: (g) => g.phase === 'finale' && g.tomb === 2 && g.player.cd.name2?.id, done: cast('name2') },
+  { id: 'blank', when: (g) => !!g.boss?.blank, done: (events) => events.some((e) => e.type === 'blank' && !e.on) },
+  { id: 'shades', when: (g) => !!g.shades?.length, done: saw('shadeBreak') },
   { id: 'copy', when: (g) => (g.boss?.copying ?? 0) > 0, done: saw('copyBreak') },
   { id: 'tide', when: (g) => !!g.tide, done: (events, g, me) => { const over = !!me.on && !g.tide; me.on = !!g.tide?.on; return over; } },
   { id: 'erase', when: (g) => !!g.player.sealed, done: saw('unseal') },
@@ -38,7 +44,16 @@ const LESSONS = [
   { id: 'crypt', when: inRoom('crypt'), done: saw('coffinBreak') },
   { id: 'flood', when: inRoom('flood'), done: saw('shock') },
   { id: 'shelves', when: inRoom('shelves'), done: saw('shelfFall') },
-  { id: 'link', when: (g) => !!g.links?.length, done: saw('linkCut') },
+  { id: 'veil', when: (g) => g.enemies.some((e) => e.veiled), done: (events, g, me) => {
+    const n = g.enemies.filter((e) => e.veiled).length;
+    const less = n < (me.n ?? 0);
+    me.n = n;
+    return less;
+  } },
+  { id: 'statue', when: (g) => seeing(g, 'statue'), done: saw('crackStone') },
+  { id: 'mirror', when: inRoom('mirror'), done: (events, g, me) => { me.n = (me.n ?? 0) + events.filter((e) => e.type === 'mirrorCast').length; return me.n >= 6; } },
+  { id: 'crumble', when: inRoom('crumble'), done: (events, g) => inRoom('crumble')(g) && g.room.t > 14 },
+  { id: 'link', when: (g) => g.tomb === 2 && !!g.links?.length, done: saw('linkCut') },
   { id: 'inkling', when: (g) => !!g.inks?.length, done: saw('inkBurn') },
   { id: 'beam', when: (g) => g.phase === 'wave' && g.player.relics?.includes('beam'), done: saw('beam') },
   { id: 'relic', when: (g) => g.phase === 'relic' && g.drops.length, done: saw('relic') },

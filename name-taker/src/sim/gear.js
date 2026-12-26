@@ -2,6 +2,7 @@
 import { SKILLS, STEP } from './data.js'
 import { cast, isBoss, LOS, dist, clamp, angTo, wrap, emit, id, has, combo, freeze, segDist, confine, damage, multi, areaHit, alive, rnd, dropWarns, inPit, shove, hitProps } from './core.js'
 import { slash, touchWalls, thrallZap, addRain, endThrall } from './player.js'
+import { nail, throwMoon, decoyScript, decoyScriptEnd } from './gear2.js'
 
 export const GEAR = {
   orb: { r: 2.7, dur: 2.5, durOn: 5, tick: 0.5, dmg: 8, hits: 3, max: 4 },
@@ -68,6 +69,7 @@ export function castBeam(g) {
   for (const e of line) {
     const guard = e.shieldUp && !(e.frozen > 0) && Math.abs(wrap(angTo(e, p) - e.a)) <= 1.22
     if (damage(g, e, guard ? B.dmg * B.guard : B.dmg, { source: 'beam', sx: e.x - dx, sz: e.z - dz, push: B.push, power: 3 }) > 0) n++
+    if (e === line[0]) nail(g, e)
   }
   if (combo(g, 'beam+fork')) for (const e of line) {
     const out = g.enemies.filter((o) => alive(o) && !hit.has(o.id) && dist(o, e) <= S.jumpR + o.r * 0.5).sort((a, b) => dist(a, e) - dist(b, e)).slice(0, 2)
@@ -86,6 +88,7 @@ export function castBeam(g) {
 /** 斬完的收尾：拖人、留影子、移火雨。seg 是這一刀的線段 */
 export function afterSlash(g, seg, hit, back, isEcho) {
   if (has(g, 'hook') && hit.size) dragAll(g, seg, hit)
+  if (has(g, 'moon') && (!isEcho || combo(g, 'echo+moon'))) throwMoon(g, seg.x1, seg.z1, seg.a)
   if (isEcho) return
   if (has(g, 'echo') && !back) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back }, GEAR.echo.max)
   if (combo(g, 'crown+hook')) {
@@ -230,7 +233,7 @@ export function stepLeap(g, t) {
 // ── 翻滾 ──
 export function rollStart(g) {
   const p = g.player, D = GEAR.decoy
-  if (has(g, 'decoy') && g.t >= (p.skinT || 0)) { p.skinT = g.t + D.gap; const o = { id: id(g), x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a, t: 0, dur: D.dur, decoy: true }; g.decoys.push(o); emit(g, 'decoy', o.x, o.z, { id: o.id }) }
+  if (has(g, 'decoy') && g.t >= (p.skinT || 0)) { p.skinT = g.t + D.gap; const o = { id: id(g), x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a, t: 0, dur: D.dur, decoy: true }; g.decoys.push(o); emit(g, 'decoy', o.x, o.z, { id: o.id }); decoyScript(g, o) }
   p.ice = null; rollTrail(g)
 }
 export function rollTrail(g) {
@@ -239,7 +242,7 @@ export function rollTrail(g) {
   p.ice = { x: p.x, z: p.z }
   if (!inPit(g, p.x, p.z)) push(g.frosts, { id: id(g), x: p.x, z: p.z, r: F.r, t: 0, dur: F.dur }, F.max)
 }
-function dropDecoy(g, o) { const D = GEAR.decoy; emit(g, 'decoyEnd', o.x, o.z, { id: o.id }); if (combo(g, 'decoy+mask')) boom(g, o.x, o.z, D.r, D.dmg) }
+function dropDecoy(g, o) { const D = GEAR.decoy; emit(g, 'decoyEnd', o.x, o.z, { id: o.id }); decoyScriptEnd(g, o); if (combo(g, 'decoy+mask')) boom(g, o.x, o.z, D.r, D.dmg) }
 
 export function stepGear(g) {
   if (g.gearRoom !== g.room) { initGear(g); return } // 換房：場上的東西不帶走

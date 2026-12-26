@@ -4,7 +4,7 @@ import { SONGS, LAYERS, barNotes, layerGain, tempo } from './score.js';
 import { rng } from './dsp.js';
 
 const LOOKAHEAD = 0.32;
-const FADE = { title: 1.4, battle: 0.8, boss: 0.5, scribe: 0.5, kneel: 0.7, finale: 0.5, win: 0.9, dead: 1.2 };
+const FADE = { title: 1.4, battle: 0.8, boss: 0.5, scribe: 0.5, faceless: 1.1, nameless: 0.5, kneel: 0.7, finale: 0.5, win: 0.9, dead: 1.2 };
 
 // 樂器 → 音色與音量。a＝起音，r＝收音（有 r 的是持續音）
 const VOICES = {
@@ -24,6 +24,9 @@ const VOICES = {
   clack: { s: 'clack', g: 0.24 },
   bell: { s: 'bell', g: 0.36 },
   toll: { s: 'great', g: 0.34 },
+  swell: { s: 'revbell', g: 0.3 }, // 倒放的鐘：開始得早，收在下一個重音上
+  scrape: { s: 'gritstring', g: 0.24 },
+  murmur: { s: 'whisper', g: 0.24 },
 };
 const hz = (m) => 65.41 * 2 ** ((m - 36) / 12);
 
@@ -60,7 +63,7 @@ export function createMusic(mix) {
     if (!SONGS[name] || deck?.name === name) return;
     if (deck) close(deck, FADE[name]);
     deck = open(name);
-    if (name === 'battle') heat = 0;
+    if (deck.song.layered) heat = 0;
   }
 
   function note(d, n, t, spb) {
@@ -94,7 +97,7 @@ export function createMusic(mix) {
     });
     const d = deck;
     if (!d) return;
-    if (d.name === 'battle') for (const l of LAYERS) {
+    if (d.song.layered) for (const l of LAYERS) {
       const target = layerGain(l, heat, place.calm);
       if (Math.abs(target - (d.level[l] ?? 0)) > 0.01) {
         d.level[l] = target;

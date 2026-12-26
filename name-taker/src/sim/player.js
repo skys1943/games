@@ -4,6 +4,7 @@ import { cast, isSealed, isBoss, LOS, hyp, dist, clamp, angTo, wrap, emit, id, h
 import { GEAR, initGear, stepGear, rollStart, rollTrail, castBeam, leaveOrb, afterSlash, castWave, rainEnd, boom, giantSlam, castLeash, stepLeap } from './gear.js'
 import { castEdict, cutLinks, stepHostileRain, blocked, wet, onInk, nearPick } from './tomb2.js'
 import { castSeize, throwBlades, stepMirrorRain } from './tomb3.js'
+import { GEAR2, nail, burstNail, tollNodes, keepBell, buryBoth } from './gear2.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
 export function makePlayer(g, names, relics) {
@@ -17,7 +18,7 @@ export function makePlayer(g, names, relics) {
       name: slot(names[0]), name2: slot(names[1]),
       roll: { n: RULES.rollN, max: RULES.rollN, t: 0, dur: RULES.rollCd },
     },
-    buf: { bolt: 0, dash: 0, rain: 0, raise: 0, name: 0, name2: 0, roll: 0, use: 0 }, held: {}, boltGap: 0, dash: null, roll: null, home: null, far: null, back: 0, charge: 0,
+    buf: { bolt: 0, dash: 0, rain: 0, raise: 0, name: 0, name2: 0, roll: 0, use: 0 }, held: {}, boltGap: 0, dash: null, roll: null, home: null, far: null, back: 0, charge: 0, pall: 0,
   }
   initGear(g)
   for (const r of relics) gainRelic(g, r, true)
@@ -200,7 +201,8 @@ function castBolt(g) {
   p.boltGap = S.gap; p.a = angTo(p, { x: p.tx, z: p.tz }); setAct(p, 'bolt', S.act)
   cast(g, 'bolt')
   const rod = has(g, 'rod'), fork = has(g, 'fork'), ice = combo(g, 'fork+frost'), aim = { x: p.tx, z: p.tz }
-  const cand = [...g.enemies.filter(alive), ...(rod ? g.thralls.filter((t) => !t.dead) : []), ...boltProps(g)]
+  const cand = [...g.enemies.filter(alive), ...(rod ? g.thralls.filter((t) => !t.dead) : []), ...boltProps(g), ...tollNodes(g)], thunder = combo(g, 'rod+tongue')
+  const pinned = new Set(has(g, 'nail') ? g.enemies.filter((e) => e.nail > 0).map((e) => e.id) : []) // 上一發釘住的：必經、不算次數，還多跳一個
   const start = { x: p.x + Math.sin(p.a) * 0.6, z: p.z + Math.cos(p.a) * 0.6, y: 1.35 }
   let best = null, bs = 1e9
   for (const e of cand) {
@@ -213,20 +215,20 @@ function castBolt(g) {
     const end = { ...LOS(g, p.x, p.z, p.x + Math.sin(p.a) * S.range, p.z + Math.cos(p.a) * S.range), y: 1 }
     emit(g, 'bolt', p.x, p.z, { pts: [start, end], source: 'player' }); touchWalls(g, [start, end]); hitProps(g, { x0: start.x, z0: start.z, x1: end.x, z1: end.z, w: 0.1 }, 'bolt', S.dmg); return
   }
-  const seen = new Set(), thr = new Set(); let n = 0, last = best
+  const seen = new Set(), thr = new Set(); let n = 0, last = best, first = true
   const strike = (from, e) => {
     last = { x: e.x, z: e.z }
     if (e.prop) { thr.add(e.id); hitProps(g, { x: e.x, z: e.z, r: 0.1 }, 'bolt', S.dmg); return true }
-    if (e.kind) { seen.add(e.id); const r = damage(g, e, S.dmg, { source: 'bolt', sx: from.x, sz: from.z, power: 1.2 }); if (r > 0) n++; return r >= 0 }
+    if (e.kind) { seen.add(e.id); const r = damage(g, e, S.dmg, { source: 'bolt', sx: from.x, sz: from.z, power: 1.2 }); if (r > 0) n++; if (pinned.has(e.id)) burstNail(g, e); if (r >= 0 && first) nail(g, e); first = false; return r >= 0 }
     thr.add(e.id); thrallZap(g, e); return true
   }
   const near = (from, k) => {
-    const out = cand.filter((e) => alive(e) && !e.gone && !seen.has(e.id) && !thr.has(e.id) && dist(e, from) <= S.jumpR + (e.r || 0.4) * 0.5 && !blocked(g, from, e))
-    out.sort((a, b) => dist(a, from) - dist(b, from)); return out.slice(0, k)
+    const out = cand.filter((e) => alive(e) && !e.gone && (thunder || !e.toll) && !seen.has(e.id) && !thr.has(e.id) && dist(e, from) <= (pinned.has(e.id) ? GEAR2.nail.reach : S.jumpR) + (e.r || 0.4) * 0.5 && !blocked(g, from, e))
+    out.sort((a, b) => pinned.has(b.id) - pinned.has(a.id) || dist(a, from) - dist(b, from)); return out.slice(0, k)
   }
   if (!fork) {
     const pts = [start]; let from = p, e = best, left = S.jumps
-    while (e && left > 0) { pts.push(node(e)); if (!strike(from, e)) break; if (e.kind && !e.prop) left--; from = { x: e.x, z: e.z }; e = near(from, 1)[0] }
+    while (e && left > 0) { pts.push(node(e)); if (!strike(from, e) || (e.toll && !thunder)) break; if (pinned.has(e.id)) left++; else if (e.kind && !e.prop) left--; from = { x: e.x, z: e.z }; e = near(from, 1)[0] }
     emit(g, 'bolt', best.x, best.z, { pts, source: 'player' }); touchWalls(g, pts)
   } else {
     let front = [{ from: start, fp: p, e: best, left: S.jumps }]
@@ -234,9 +236,9 @@ function castBolt(g) {
       const next = []
       for (const f of front) {
         if (seen.has(f.e.id) || thr.has(f.e.id)) continue
-        const free = f.e.prop || (ice && f.e.frozen > 0), left = f.left - (free ? 0 : 1) // 霜導：凍住的不算跳躍次數
+        const free = f.e.prop || pinned.has(f.e.id) || (ice && f.e.frozen > 0), left = f.left - (free ? 0 : 1) + (pinned.has(f.e.id) ? 1 : 0) // 霜導：凍住的不算跳躍次數
         const pts = [f.from, node(f.e)]; emit(g, 'bolt', f.e.x, f.e.z, { pts, source: 'player' }); touchWalls(g, pts)
-        if (!strike(f.fp, f.e) || left <= 0) continue
+        if (!strike(f.fp, f.e) || left <= 0 || (f.e.toll && !thunder)) continue
         const at = node(f.e); for (const e of near(at, 2)) next.push({ from: at, fp: at, e, left })
       }
       front = next
@@ -339,8 +341,9 @@ export function addThrall(g, x, z, big = 0) { // big＞0：巨屍的大小
 }
 export function endThrall(g, t) {
   if (t.dead) return
-  t.dead = true; emit(g, 'thrallDie', t.x, t.z, { id: t.id }); if (t.mirror) return
-  if (has(g, 'mask')) boom(g, t.x, t.z, t.giant ? 2.4 + t.scale * 0.5 : undefined, t.giant ? 20 + t.scale * 14 : undefined)
+  t.dead = true; emit(g, 'thrallDie', t.x, t.z, { id: t.id })
+  if (t.mirror || !has(g, 'mask')) return
+  const too = buryBoth(g, t), R = t.giant ? [2.4 + t.scale * 0.5, 20 + t.scale * 14] : []; boom(g, t.x, t.z, ...R); if (too) boom(g, too.x, too.z, ...R)
 }
 export function stepThralls(g) {
   const S = SKILLS.raise
@@ -383,7 +386,9 @@ function castToll(g) {
   const p = g.player, S = SKILLS.toll
   setAct(p, 'name', S.act); p.inv = Math.max(p.inv, 0.5)
   emit(g, 'tollDrop', p.x, p.z, { hostile: false })
-  g.bells.push({ id: id(g), x: p.x, z: p.z, t: 0, dur: S.delay + S.gap * 3 + 0.3, hostile: false, big: true, n: 0 })
+  const b = { id: id(g), x: p.x, z: p.z, t: 0, dur: S.delay + S.gap * 3 + 0.3, hostile: false, big: true, n: 0 }; g.bells.push(b)
+  if (has(g, 'tongue')) keepBell(b)
+  if (has(g, 'pall')) p.pall = GEAR2.pall.dur
 }
 export function stepToll(g, b) {
   const S = SKILLS.toll

@@ -31,6 +31,14 @@ export const RELICS = {
   leash: { id: 'leash', skill: 'raise', name: '牽魂索', slot: '鎖鏈', desc: '再按一次起屍，亡僕全撲向準心，撞飛敵人。' },
   frost: { id: 'frost', skill: 'roll', name: '霜骨踝', slot: '腳環', desc: '翻滾沿路結霜，踩到會凍住，凍住時挨打更痛。' },
   decoy: { id: 'decoy', skill: 'roll', name: '蛻下的皮', slot: '內襯', desc: '翻滾原地留下假人兩秒，敵人改打它。每五秒一具。' },
+  tongue: { id: 'tongue', tomb: 2, skill: 'toll', name: '鐘舌', slot: '墜子', desc: '喪鐘留在原地六秒，任何招打到就再響，最多三次。' },
+  pall: { id: 'pall', tomb: 2, skill: 'toll', name: '蒙喪布', slot: '面紗', desc: '敲鐘後罩上鐘罩四秒，擋下一次傷害並震開敵人。' },
+  loop: { id: 'loop', tomb: 2, skill: 'edict', name: '圈赦筆', slot: '指套', desc: '字路繞回起點就封口，圈裡一起炸，傷害加倍。' },
+  margin: { id: 'margin', tomb: 2, skill: 'edict', name: '眉批', slot: '書籤', desc: '落款的字被敵人踩到就自己炸，不用等。' },
+  nail: { id: 'nail', tomb: 2, skill: 'bolt', name: '穿喉釘', slot: '釘囊', desc: '鏈雷釘住第一個目標，下一發必經過他，釘子炸開。' },
+  moon: { id: 'moon', tomb: 2, skill: 'dash', name: '缺月刃', slot: '佩刀', desc: '斬行終點往前甩出一道寬刀氣。' },
+  coal: { id: 'coal', tomb: 2, skill: 'rain', name: '火種袋', slot: '腰袋', desc: '燒死的敵人掉火種，踩到就在腳下起火雨。' },
+  bind: { id: 'bind', tomb: 2, skill: 'raise', name: '同命線', slot: '手繩', desc: '亡僕綁住最近的敵人，他受的傷，敵人受三倍。' },
 }
 
 const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })
@@ -55,6 +63,14 @@ export const COMBOS = {
   'leash+mask': C('leash+mask', '人肉火藥', '亡僕撲到定點就爆炸。'),
   'fork+frost': C('fork+frost', '霜導', '鏈雷打凍住的敵人，不算跳躍次數。'),
   'decoy+mask': C('decoy+mask', '假屍', '假人消失時爆炸。'),
+  'boots+moon': C('boots+moon', '燒月', '刀氣飛過的地方燒成一道火牆。'),
+  'echo+moon': C('echo+moon', '雙月', '影子斬完，也甩出一道刀氣。'),
+  'frost+nail': C('frost+nail', '冰釘', '鏈雷釘住的敵人，同時凍住。'),
+  'coal+orb': C('coal+orb', '燐火', '火種自己飄向最近的敵人，碰到就燒。'),
+  'bind+mask': C('bind+mask', '同葬', '亡僕爆炸時，綁著的敵人原地也炸。'),
+  'rod+tongue': C('rod+tongue', '雷鐘', '鏈雷會跳過留著的鐘，鐘響時放一圈雷。'),
+  'decoy+margin': C('decoy+margin', '假款', '假人腳下寫著一圈字，踩到就炸。'),
+  'boots+loop': C('boots+loop', '火牢', '封口的圈燒四秒。'),
 }
 export const comboOf = (a, b) => COMBOS[a + '+' + b] || COMBOS[b + '+' + a] || null
 

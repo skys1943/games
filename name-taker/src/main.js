@@ -6,6 +6,7 @@ import { createInput } from './input.js';
 import { createSave } from './save.js';
 import { createUI } from './ui/index.js';
 import { createLessons } from './ui/lessons.js';
+import { TOMB_COUNT } from './ui/names.js';
 
 const MAX_STEPS = 5;
 const END_WAIT = { dead: 0.6, win: 1.8 }; // 倒下／清光之後多久跳出結算
@@ -63,7 +64,7 @@ async function main() {
   const input = createInput(canvas);
   const audio = createAudio();
 
-  const idleGame = () => createGame({ seed: 7, names: save.data.names });
+  const idleGame = () => createGame({ seed: 7, names: save.data.carry });
   let g = idleGame();
   let state = 'title'; // title | play | pause | dead | win
   let acc = 0;
@@ -71,7 +72,8 @@ async function main() {
   let killer = null;
   let inFinale = false;
   let lessons = null;
-  let trip = { rooms: [], relics: new Set(), combos: new Set() }; // 這一場走過的房間、第一次拿到的東西
+  let trip = { rooms: [], names: [], relics: new Set(), combos: new Set() }; // 這一場走過的房間、第一次拿到的東西
+  let jumped = false; // 測試跳段開場，不記分段紀錄
   let pending = []; // 還沒交給畫面的事件
 
   const api = {
@@ -84,6 +86,7 @@ async function main() {
     pause: () => pause(),
     title: toTitle,
     fullscreen,
+    bring: (id) => save.bring(id),
     setting(name, value) {
       save.setting(name, value);
       applySettings(name);
@@ -161,9 +164,10 @@ async function main() {
   }
   function start(opts = {}) {
     audio.unlock();
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.names], last: save.recent(), ...opts });
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), ...opts });
     save.begin();
-    trip = { rooms: [], relics: new Set(), combos: new Set() };
+    trip = { rooms: [], names: [], relics: new Set(), combos: new Set() };
+    jumped = !!opts.at;
     pending = [];
     endT = 0;
     killer = null;
@@ -172,7 +176,7 @@ async function main() {
     ui.hud.reset();
     ui.screens.show(null);
     setState('play');
-    audio.scene(g.boss ? 'boss' : 'battle');
+    audio.scene(g.boss ? 'boss' : 'battle', g);
   }
   function toTitle() {
     save.write();
@@ -204,12 +208,12 @@ async function main() {
     else alert('這個瀏覽器不支援全螢幕。iPhone 可以用「加入主畫面」。');
   }
   function finish(name) {
-    const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win' });
+    const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win', tombs: TOMB_COUNT });
     setState(name);
     ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip });
     audio.scene(name);
   }
-  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25 };
+  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25 };
   function buzz(e) {
     const power = save.data.settings.shake;
     if (BUZZ[e.type] && power && input.mode === 'touch') navigator.vibrate?.(BUZZ[e.type] * power);
@@ -222,9 +226,14 @@ async function main() {
     for (const e of events) {
       audio.event(e, g);
       buzz(e);
-      if (e.type === 'boss') audio.scene('boss');
-      if (e.type === 'tomb') audio.scene('battle');
+      if (e.type === 'boss') audio.scene('boss', g);
+      if (e.type === 'tomb') {
+        audio.scene('battle', g);
+        if (e.n === 3 && !jumped) save.passTwo(g.t);
+      }
+      if (e.type === 'spawn') save.see('kinds', e.kind);
       if (e.type === 'room') {
+        save.see('rooms', e.room);
         trip.rooms.push({ id: e.room, elite: !!g.room?.elite });
         inFinale = false;
       }
@@ -233,7 +242,10 @@ async function main() {
         save.carry(g.player.relics);
       }
       if (e.type === 'combo' && save.see('combos', e.id)) trip.combos.add(e.id);
-      if (e.type === 'taken') save.take(e.id, g.t);
+      if (e.type === 'taken') {
+        save.take(e.id, g.t);
+        trip.names.push(e.id);
+      }
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
     }
@@ -294,6 +306,7 @@ async function main() {
   /* ---------- 接線 ---------- */
   input.on('back', () => (state === 'play' ? pause() : ui.screens.back()));
   input.on('nav', (x, y) => ui.screens.nav(x, y));
+  input.on('page', (d) => ui.screens.page(d));
   input.on('confirm', () => ui.screens.confirm());
   input.on('again', () => ui.screens.again());
   input.on('blur', pause);
@@ -311,6 +324,7 @@ async function main() {
     set manual(v) { manual = v; },
     get still() { return still; },
     set still(v) { still = v; },
+    tombs: TOMB_COUNT,
     get lesson() { return lessons?.current ?? null; },
     view, audio, save, input,
     step: run,

@@ -1,5 +1,12 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
-import { COMBOS, KINDS, MOVES, RELICS, REWARDS, ROOMS, SKILLS } from '../sim/index.js';
+import * as SIM from '../sim/index.js';
+
+const { COMBOS, KINDS, MOVES, RELICS, REWARDS, ROOMS, SKILLS } = SIM;
+/** 這個版本破幾座墓算獲勝。規則還沒寫就是兩座。 */
+export const TOMB_COUNT = ((sim) => sim.TOMBS ?? 2)(SIM);
+// 只有第三座墓才碰得到的東西；墓還沒開放就算資料表先寫了，介面也不提
+const LATE = new Set(['mirror', 'crumble', 'boss3', 'statue', 'thief', 'nameless', 'seize']);
+export const playable = (id) => TOMB_COUNT > 2 || !String(id).split('+').some((k) => LATE.has(k) || LATE.has(RELICS[k]?.skill));
 
 const word = (o) => (typeof o === 'string' ? o : o?.name);
 export const relicOf = (id) => ({ name: RELICS[id]?.name ?? id, desc: RELICS[id]?.desc ?? '' });
@@ -13,19 +20,25 @@ export const roomOf = (id) => ({ name: ROOMS?.[id]?.name ?? id ?? '', desc: ROOM
 export const rewardOf = (id) => (id ? { icon: id, name: { heal: '回血', any: '三選一' }[id] ?? `改${SKILLS[id]?.name ?? NAMES[id]?.name ?? '翻滾'}`, desc: REWARDS?.[id]?.desc ?? '' } : null);
 /** 還沒拿過幾件裝備、沒湊過幾種共鳴。 */
 export const unseen = (seen) => ({
-  relics: Object.keys(RELICS).filter((id) => !seen.relics[id]).length,
-  combos: Object.keys(COMBOS).filter((id) => !seen.combos[id]).length,
+  relics: Object.keys(RELICS).filter((id) => playable(id) && !seen.relics[id]).length,
+  combos: Object.keys(COMBOS).filter((id) => playable(id) && !seen.combos[id]).length,
 });
 export const comboOf = (id) => ({ name: COMBOS[id]?.name ?? id, desc: COMBOS[id]?.desc ?? '' });
 export const moveName = (id) => word(MOVES[id]) ?? '';
 /** 奪來的名：id 是招，owner 是原本的主人。 */
 export const NAMES = { toll: { name: '喪鐘', owner: '喪鐘王', desc: '巨鐘砸下，連響三圈。' },
   edict: { name: '落款', owner: '抄經王', desc: '走過的路留下字，再按一次整條炸開。' },
+  seize: { name: '奪', owner: '無名王', desc: '撕下面前小怪的名，變成名刃繞著你轉。再按一次全部甩出去。' },
 };
-export const isBossRoom = (id) => id === 'boss' || id === 'boss2';
-export const TOMBS = { 1: '沉鐘墓', 2: '浸書墓' };
+export const isBossRoom = (id) => id === 'boss' || id === 'boss2' || id === 'boss3';
+export const TOMBS = { 1: '沉鐘墓', 2: '浸書墓', 3: '無面墓' };
+export const TOMB_LINE = { 2: '藏書的墓淹了水，字還在動', 3: '碑上的字全被鑿掉，石像沒有臉' };
+/** 每座墓的王身上那個名。 */
+export const TOMB_NAME = { 1: 'toll', 2: 'edict', 3: 'seize' };
 /** 頭目房與下一座墓的稱呼。 */
-export const bossOf = (id) => (id === 'boss2' || id === 'scribe' || id === 2 ? '抄經王' : '喪鐘王');
+const THIRD = new Set(['boss3', 'nameless', 3]);
+const SECOND = new Set(['boss2', 'scribe', 2]);
+export const bossOf = (id) => (THIRD.has(id) ? '無名王' : SECOND.has(id) ? '抄經王' : '喪鐘王');
 export const nameOf = (id) => NAMES[id]?.name ?? id;
 
 /** 撿了這件，會跟身上哪幾件湊成什麼。 */
@@ -48,13 +61,23 @@ export function killerOf(by) {
   const id = typeof by === 'object' && by ? by.move ?? by.kind : by;
   if (id === 'shock') return { who: '', what: '自己的雷' };
   if (id === 'shelf') return { who: '', what: '倒下的書架' };
+  if (id === 'fall' || id === 'crumble' || id === 'tile') return { who: '', what: '塌掉的地板' };
+  if (id === 'blade' || id === 'blades') return { who: '無名王', what: '名刃' };
   if (id === 'hookline') return { who: '裝訂僧', what: '' };
-  if (MOVES[id]) return { who: SCRIBE.has(id) ? '抄經王' : '喪鐘王', what: moveName(id) };
+  if (MOVES[id]) return { who: NAMELESS.has(id) ? '無名王' : SCRIBE.has(id) ? '抄經王' : '喪鐘王', what: moveName(id) };
   if (KINDS[id]) return { who: word(KINDS[id]), what: '' };
   return { who: '', what: '' };
 }
 const SCRIBE = new Set(['quill', 'inscribe', 'copy', 'mine', 'scrolls', 'tide', 'erase']);
+const NAMELESS = new Set(['lunge', 'flurry', 'seize', 'held', 'banner', 'blank']);
+const FELL = '地板先裂再塌，裂了就走。真的來不及，斬行飛得過去。';
+const BLADE = '名刃是扇形飛來的，貼近他身邊或斬行穿過去。';
 const HINT = {
+  lunge: '地上亮出長條就往旁邊滾，別往後退。他後面會連斬，一次一次躲。', flurry: '他貼身會砍三下，第三下慢半拍，別急著滾。',
+  seize: '他伸手前有一秒多。繞到背後，或滾出七步外，名字就不會被撕走。', held: '他用的是從你身上撕走的名。斬行穿過他就搶得回來。',
+  banner: '三個裡面只有一個是真的，影子最深的那個。假的一碰就散。', blank: '燈暗的時候看他身上發光的名，他會繞到你背後。',
+  statue: '石像要一直看著才不會動。別讓他繞到背後，斬行直接打裂。', thief: '拾名鬼偷了招就跑，殺了他，全部冷卻歸零。', nameless: '名字被撕走就用斬行穿過他，搶回來他還會暈。',
+  fall: FELL, crumble: FELL, tile: FELL, blade: BLADE, blades: BLADE,
   quill: '四支筆刺出三道直線，站在線與線中間。', inscribe: '他在你走過的路上寫字，別繞圈，往沒走過的地方去。', copy: '他舉筆時斬行打得斷。',
   mine: '他抄的是你最常用的那一招。換著用，或趁舉筆時斬斷。', scrolls: '經卷夾過來時找缺口，來不及就斬行穿過去。', tide: '水變黑時，只有紙頁上站得住。', erase: '被封住的招，打痛他就會還你。',
   shock: '水深時雷會導到你身上。站上書堆再放雷。', shelf: '書架往哪邊倒，就別站在哪邊。', hookline: '裝訂僧拉線前地上會亮一條，往旁邊走。',

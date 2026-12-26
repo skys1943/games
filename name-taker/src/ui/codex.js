@@ -1,0 +1,26 @@
+// 圖錄的內容：五頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
+import { COMBOS, KINDS, RELICS, ROOMS } from '../sim/index.js';
+import { comboIcon, kindIcon, nameIcon, relicIcon, roomIcon } from './icons.js';
+import { NAMES, comboOf, playable, relicOf, roomOf, skillOf } from './names.js';
+
+const BOSS = { bellking: '王', scribe: '王', nameless: '王' };
+
+/** 每頁：{id, name, unit, got, items:[{id, seen, icon, name, desc, tag}]}。沒見過的不透露名稱與說明，只給一句去哪找。 */
+export function codexPages(seen, names) {
+  const page = (id, name, unit, list) => ({ id, name, unit, items: list, got: list.filter((o) => o.seen).length });
+  const item = (id, has, icon, name, desc, tag, hint) => (has ? { id, seen: true, icon, name, desc, tag } : { id, seen: false, icon, name: '？', desc: hint, tag: '' });
+  return [
+    page('relics', '裝備', '件', Object.keys(RELICS).filter(playable).map((id) => {
+      const skill = skillOf(id);
+      return item(id, seen.relics?.[id], relicIcon(id), relicOf(id).name, relicOf(id).desc, skill ? `改${skill.name}` : '', skill ? `一件改變「${skill.name}」的裝備，還沒拿過。` : '還沒拿過。');
+    })),
+    page('combos', '共鳴', '種', Object.keys(COMBOS).filter(playable).map((id) => {
+      const pair = id.split('+').map((r) => relicOf(r).name).join('＋');
+      const known = id.split('+').every((r) => seen.relics?.[r]);
+      return item(id, seen.combos?.[id], comboIcon(id), comboOf(id).name, comboOf(id).desc, pair, known ? `把${id.split('+').map((r) => `〈${relicOf(r).name}〉`).join('和')}一起帶在身上看看。` : '兩件裝備會互相呼應，還沒湊到。');
+    })),
+    page('names', '名', '個', Object.keys(NAMES).filter(playable).map((id) => item(id, names.includes(id), nameIcon(id), NAMES[id].name, NAMES[id].desc, `奪自${NAMES[id].owner}`, '還有一位王，名字還在他身上。'))),
+    page('kinds', '敵人', '種', Object.keys(KINDS).filter(playable).map((id) => item(id, seen.kinds?.[id], kindIcon(id), KINDS[id].name, KINDS[id].desc, BOSS[id] ?? '', BOSS[id] ? '一位王，還沒見過。' : '還沒遇過。'))),
+    page('rooms', '房間', '間', Object.keys(ROOMS).filter(playable).map((id) => item(id, seen.rooms?.[id], roomIcon(id), roomOf(id).name, roomOf(id).desc, '', '還沒走進去過。'))),
+  ];
+}

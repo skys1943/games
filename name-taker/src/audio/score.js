@@ -6,9 +6,11 @@ import { rng } from './dsp.js';
 // battle、finale 的一拍是八分音符（12/8），其他是四分音符。bpm 可以隨階段變。
 export const SONGS = {
   title: { bpm: 52, beats: 4, form: 16, wet: 0.85, gain: 0.9 },
-  battle: { bpm: 318, beats: 12, form: 32, wet: 0.25, gain: 1.15 },
+  battle: { bpm: 318, beats: 12, form: 32, wet: 0.25, gain: 1.15, layered: true },
   boss: { bpm: [126, 140, 156], beats: 4, form: 24, wet: 0.24, gain: 1 },
   scribe: { bpm: [138, 152, 168], beats: 5, form: 24, wet: 0.32, gain: 1 },
+  faceless: { bpm: 246, beats: 12, form: 16, wet: 0.62, gain: 0.85, layered: true },
+  nameless: { bpm: [264, 288, 318], beats: 7, form: 24, wet: 0.36, gain: 0.85 },
   kneel: { bpm: 56, beats: 4, form: 4, wet: 0.8, gain: 1 },
   finale: { bpm: 366, beats: 12, form: 16, wet: 0.3, gain: 1 },
   win: { bpm: 63, beats: 4, form: 16, wet: 0.7, gain: 0.9 },
@@ -39,17 +41,19 @@ export const tension = (g) => (g.room?.id === 'hold' && g.phase === 'wave' ? Mat
 export function battleHeat(g) {
   if (isCalm(g)) return 0.04;
   const n = g.enemies?.length || 0;
-  const wave = [0.08, 0.08, 0.18, 0.28, 0.36, 0.44, 0.24, 0.34, 0.44][Math.min(8, g.wave || 0)];
+  const wave = [0.08, 0.08, 0.18, 0.28, 0.36, 0.44, 0.24, 0.34, 0.44, 0.26, 0.36, 0.46][Math.min(11, g.wave || 0)];
   const elite = g.enemies?.some?.((e) => e.elite) ? 0.14 : 0;
   return Math.min(1, wave + Math.min(0.5, n * 0.014) + elite + tension(g) * 0.25);
 }
 
+/** 每座墓各有自己的曲子；沒列的用第一座的。 */
+const SONG_OF = { battle: { 3: 'faceless' }, boss: { 2: 'scribe', 3: 'nameless' } };
 /** 遊戲狀態 → 現在該放哪一首。base 是外殼呼叫 scene() 指定的。 */
 export function songFor(base, g) {
   if ((base !== 'battle' && base !== 'boss') || !g) return base;
   if (g.phase === 'take' || g.phase === 'taking') return 'kneel';
   if (g.phase === 'finale' || g.phase === 'win' || g.phase === 'dead') return g.phase;
-  return base === 'boss' && g.tomb === 2 ? 'scribe' : base;
+  return SONG_OF[base][g.tomb] ?? base;
 }
 
 function writer() {
@@ -143,6 +147,21 @@ const ROOM_LAYER = {
     w(0, 'gale', 'room', 0, 12, b % 2 ? 1 : 0.6);
     w.chord(0, 'flute', 'room', b % 4 < 2 ? [60, 66] : [59, 65], 11.5, 0.9);
   },
+  mirror(w, b) { // 鏡廊：前半小節一句，後半小節把它倒著、反著再說一次
+    const say = [[0, 72], [1, 79], [2.5, 78]].slice(0, b % 4 === 3 ? 2 : 3);
+    const up = [0, 3, -1, 0][b % 4];
+    say.forEach(([t, m], i) => {
+      w(t, 'farbell', 'room', m + up, 3, 0.9 - i * 0.15);
+      w(11.5 - t, 'farbell', 'room', 151 - m + up, 3, 0.45 + i * 0.1);
+    });
+    if (b % 2) w.chord(0, 'flute', 'room', [60 + up, 61 + up], 11.5, 0.5);
+  },
+  crumble(w, b) { // 崩階：裂聲一格一格靠近，然後腳下一空
+    [[0, 1], [1.5, 0.5], [2.5, 0.7], [3, 0.9], [3.5, 1.1]].forEach(([t, v]) => w(t + (b % 3) * 2, 'clack', 'room', 0, 0.3, v));
+    [0, 1, 2].forEach((i) => w(6 + i * 1.5, 'tock', 'room', 55 - i * 5 - (b % 2) * 2, 0.4, 1 - i * 0.2));
+    if (b % 2) w(9, 'drum', 'room', 24, 2, 1.1);
+    w(0, 'gale', 'room', 0, 12, b % 2 ? 0.8 : 0.45);
+  },
   shelves(w, b) { // 書牆：到處都是翻頁與筆尖，偶爾有人低聲唸
     for (let i = 0; i < 12; i++) if ((i * 5 + b) % 4) w(i, 'clack', 'room', 0, 0.2, i % 3 ? 0.6 : 1);
     [0, 1.5, 3, 7.5, 9].forEach((t, i) => w(t, 'tock', 'room', [67, 66, 63, 72, 66][(i + b) % 5], 0.4, 1.1));
@@ -150,6 +169,67 @@ const ROOM_LAYER = {
     w.chord(0, 'strings', 'room', [72, 73], 11, 0.35);
   },
 };
+
+// ---------- 無面墓：同一個動機倒過來走。鼓抽掉大半，只剩倒放的鐘、壓著的低人聲、刮弦 ----------
+const BACK = [[[6, 67, 2.5], [9, 66, 2.8]], [[3, 68, 5], [9, 67, 2.8]], [[6, 60, 5.5]], [[2, 63, 3], [8, 62, 3.5]]];
+function faceless(w, bar, o, r) {
+  const b = bar % 16;
+  const in4 = b % 4;
+  const shift = [0, 0, -1, 0, 3, 3, 1, 0, -4, -4, -2, -1, 0, 1, 0, -1][b];
+  ROOM_LAYER[Object.hasOwn(ROOM_LAYER, o.room) ? o.room : 'hall'](w, b, o);
+  w(0, 'bass', 'base', 36 + shift, 12.5, 0.6);
+  // 倒放的鐘在小節尾巴漲起來，收在下一小節第一拍
+  w(3, 'swell', 'base', [60, 54, 63, 55][in4] + shift, 9, 0.85);
+  if (in4 !== 2) w(0, 'drum', 'base', 29, 2, 0.95);
+  w(in4 === 1 ? 7 : 8, 'drum', 'base', 29, 2, 0.45);
+  w.line('chant', 'base', in4 % 2 ? [[1, 43, 4], [6, 42, 5]] : [[0, 36, 10]], shift, 0.7);
+  if (b % 2 === 0) w(5, 'scrape', 'base', 36 + shift, 4, 0.5);
+  if (b % 8 === 0) w(0, 'wind', 'base', 0, 60, 0.9);
+  // 人多起來才有脈搏，而且重音落在不該落的地方
+  for (const t of [2, 5, 7, 10]) w(t, 'frame', 'perc', 45, 0.7, t === 7 ? 0.95 : 0.5);
+  for (let i = 0; i < 12; i++) if (r() < 0.45) w(i, 'clack', 'perc', 0, 0.3, 0.3 + r() * 0.4);
+  if (in4 === 3) [7.5, 8, 8.5, 9, 9.75, 10.75].forEach((t, i) => w(t, 'frame', 'perc', 52 - i, 0.5, 0.9 - i * 0.1)); // 越打越慢，像往回倒
+  for (const [t, m] of [[0, 48], [3, 49], [6, 54], [9, 48]]) w(t, 'scrape', 'strings', m + shift, 2.4, 0.72);
+  for (let i = 0; i < 12; i++) if (i % 5 !== 4) w(i, 'chop', 'strings', 36 + shift + [0, 0, 6, 0, 1][i % 5], 0.7, i % 5 ? 0.55 : 0.95);
+  w.chord(0, 'horn', 'horn', [36 + shift, 42 + shift], 5, 1);
+  w.line('horn', 'horn', BACK[in4], -12 + shift, 0.8);
+  w.chord(0, 'choir', 'choir', [48 + shift, 49 + shift, 55 + shift], 12, 1.1);
+  w.line('choir', 'choir', BACK[in4], shift, 0.7);
+}
+
+// ---------- 無名王：7/8，跟你一樣快。一段只有腳步與刮弦；二段他身上的名開始唸；三段全部的名一起喊 ----------
+const STOLEN = [[[0, 55, 1.8], [2, 54, 1.8], [4, 56, 2.8]], [[0, 55, 3.6], [4, 48, 2.8]], [[0, 51, 1.8], [2, 50, 1.8], [4, 48, 2.8]], [[2, 54, 1.8], [4, 55, 2.8]]];
+function nameless(w, bar, { phase = 1 }, r) {
+  const b = bar % 24;
+  const sec = 'ABACBD'[b >> 2];
+  const in4 = b % 4;
+  const shift = { A: [0, 0, 0, 1], B: [-2, -2, -1, 1], C: [5, 5, 3, 1], D: [6, 6, 1, 0] }[sec][in4];
+  // 二二三：斬、斬、斬過去
+  for (const [t, v] of [[[0, 1], [4, 0.75]], [[0, 1], [2, 0.7], [4, 0.95], [6, 0.5]], [[0, 1], [2, 0.8], [3, 0.6], [4, 1], [5.5, 0.8]]][phase - 1]) w(t, 'drum', 'base', 31, 1, v);
+  for (const t of phase === 2 ? [0, 2, 4] : [0, 4]) w(t, 'scrape', 'base', (t === 4 ? 49 : 48) + shift + (phase > 1 ? 12 : 0), 1.8, [0.8, 1.2, 1.25][phase - 1]);
+
+  for (let i = 0; i < 7; i++) if (phase > 1 || i % 2 === 0) w(i, 'chop', 'base', 36 + shift + [0, 0, 6, 0, 0, 1, 7][i], 0.4, i === 0 ? 1 : phase > 1 ? 0.68 : 0.5);
+  w(0, 'bass', 'base', 36 + shift, 7.3, phase > 1 ? 0.25 : 0.5);
+  w.chord(0, 'chant', 'base', [36 + shift, 43 + shift], 6.8, 0.4);
+  if (in4 % 2) w(1, 'swell', 'base', 67 + shift, 6, 0.8);
+  if (in4 === 3) w(0, 'murmur', 'base', 0, 6, 0.9);
+  if (phase < 3) for (let i = 0; i < 7; i++) if (r() < 0.5) w(i + 0.5, 'clack', 'base', 0, 0.2, 0.45);
+  if (phase > 1) {
+    w.line('choir', 'base', STOLEN[in4], shift, 1);
+    if (phase < 3) w.line('chant', 'base', STOLEN[(in4 + 1) % 4], shift - 12, 0.7); // 別人的句子，晚一輪
+    for (const t of [1, 3, 5, 6]) w(t, 'frame', 'base', 47, 0.6, 0.7);
+    for (let i = 0; i < 7; i++) w(i, 'strings', 'base', 67 + shift + [0, 1, 0, 6, 0, 1, 7][i], 0.6, 0.45);
+  }
+  if (phase > 2) {
+    for (let i = 1; i < 14; i += 2) w(i / 2, 'strings', 'base', 79 + shift + [0, 1, 0, -1][i % 4], 0.45, 0.85);
+    w.line('horn', 'base', STOLEN[in4], shift, 0.7);
+    w.line('strings', 'base', STOLEN[in4], 12 + shift, 1.1); // 人聲不加厚：越到最後越尖、越乾
+    w.line('choir', 'base', STOLEN[in4], 12 + shift, 1);
+  }
+  if (in4 === 0) w(0, 'toll', 'base', 30, 7, phase > 1 ? 0.7 : 0.5);
+  // 每四小節最後三拍全部停下來，只剩唸名字的聲音：他收刀，你也該收腳
+  if (in4 === 3) w.out.splice(0, w.out.length, ...w.out.filter((n) => n.t < 4 || n.i === 'murmur').map((n) => (n.t + n.d > 4 && n.i !== 'murmur' ? { ...n, d: 4 - n.t } : n)));
+}
 
 // ---------- 喪鐘王：4/4，三段越來越快、越來越厚；每四小節他自己的鐘敲一下 ----------
 function boss(w, bar, { phase = 1 }, r) {
@@ -285,7 +365,7 @@ function dead(w, bar) {
   if (b === 2) w(0, 'toll', 'base', 35, 8, 0.45);
 }
 
-const WRITERS = { title, battle, boss, scribe, kneel, finale, win, dead };
+const WRITERS = { title, battle, boss, scribe, faceless, nameless, kneel, finale, win, dead };
 export function barNotes(song, bar, { phase = 1, room = 'hall', tension: tight = 0 } = {}) {
   const w = writer();
   const opts = { phase: Math.max(1, Math.min(3, phase)), room, tension: tight };

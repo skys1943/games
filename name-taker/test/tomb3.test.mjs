@@ -33,7 +33,7 @@ test('起點：9／10／11／boss3／finale3；名最多帶兩個；TOMBS 是 3'
   assert.deepEqual(createGame({ names: ['seize', 'edict', 'toll'] }).player.names, ['seize', 'edict']); assert.deepEqual(createGame({ at: 9, names: ['seize'] }).player.names, ['seize'])
 })
 test('第二座屍潮清光：一扇鏡廊門、不送 win；第三座清光才 win，名換回原本帶的', () => {
-  const g = createGame({ seed: 2, at: 'finale2' }); g.finaleLeft = 0; g.queue = []; let ev = until(g, (q) => q.phase === 'door'); assert.equal(of(ev, 'win').length, 0); assert.deepEqual(g.doors.map((d) => d.room), ['mirror']); assert.deepEqual(g.taken, ['edict'])
+  const g = createGame({ seed: 2, at: 'finale2' }); g.finaleLeft = 0; g.queue = []; let ev = until(g, (q) => q.phase === 'door'); assert.equal(of(ev, 'win').length, 0); assert.deepEqual(g.doors.map((d) => [d.room, d.tomb]), [['mirror', 3]]); assert.deepEqual(g.taken, ['edict'])
   put(g, g.doors[0].x, g.doors[0].z + 0.5); ev = until(g, (q) => q.phase === 'wave'); assert.deepEqual([g.tomb, g.wave, g.room.id], [3, 9, 'mirror']); assert.ok(g.mirror); assert.equal(of(ev, 'tomb')[0].n, 3)
   const h = createGame({ seed: 2, at: 'finale3' }); assert.deepEqual(h.player.names, ['seize', 'edict']); assert.deepEqual(h.taken, ['seize']); h.finaleLeft = 0; h.queue = []; ev = until(h, (q) => q.phase === 'win'); assert.equal(of(ev, 'win').length, 1); assert.deepEqual(h.player.names, ['toll', 'edict']); assert.equal(h.player.cd.name.id, 'toll')
 })

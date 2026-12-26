@@ -1,8 +1,9 @@
 // 浸書墓的規則：漲水導電、書架、墨、裝訂線、捲軸牆、墨潮、除名，以及奪來的「落款」。不碰畫面
 import { SKILLS, STEP, MOVES, MAX_ALIVE } from './data.js'
-import { hyp, dist, clamp, angTo, emit, id, segDist, damage, alive, multi, hitProps, hurtPlayer, airborne, dropWarns, isBoss } from './core.js'
+import { hyp, dist, clamp, angTo, emit, id, segDist, damage, alive, multi, hitProps, hurtPlayer, airborne, dropWarns, isBoss, has } from './core.js'
 import { spawn } from './foes.js'
 import { DOOR } from './rooms.js'
+import { closeLoop, stepped } from './gear2.js'
 
 export const WATER = { low: 7, rise: 1.5, deep: 5, shock: 18, self: 12, r: 7, cd: 0.6 }
 export const SHELF = { burn: 0.6, len: 4, w: 2.2, dmg: 80, stun: 1.5, self: 12 }
@@ -166,27 +167,28 @@ export function clearScribe(g) {
 
 // ── 奪來的名：落款 ──
 export function castEdict(g, slot) {
-  const p = g.player; p.write = { slot, t: 0, x: p.x, z: p.z, n: 0, end: false, hit: new Map() }; p.cd[slot].again = SKILLS.edict.dur; addGlyph(g, p.x, p.z)
+  const p = g.player; p.write = { slot, t: 0, x: p.x, z: p.z, n: 0, end: false, hit: new Map(), pts: [], mul: 1 }; p.cd[slot].again = SKILLS.edict.dur; addGlyph(g, p.x, p.z)
 }
 function addGlyph(g, x, z) {
   const w = g.player.write; w.x = x; w.z = z; if (w.n >= SKILLS.edict.max) return
-  w.n++; g.glyphs.push({ id: id(g), x, z, t: 0, n: w.n, boomT: null, w }); emit(g, 'glyph', x, z, { n: w.n, hostile: false })
+  w.n++; w.pts.push({ x, z }); g.glyphs.push({ id: id(g), x, z, t: 0, n: w.n, boomT: null, w }); emit(g, 'glyph', x, z, { n: w.n, hostile: false })
 }
 function stepEdict(g) {
   const p = g.player, S = SKILLS.edict, w = p.write
   if (w) {
     w.t += STEP; for (let d = dist(w, p); d >= S.step; d = dist(w, p)) addGlyph(g, w.x + ((p.x - w.x) / d) * S.step, w.z + ((p.z - w.z) / d) * S.step)
     p.cd[w.slot].again = Math.max(0, S.dur - w.t)
-    if (w.end || w.t >= S.dur - 1e-6) { p.write = null; p.cd[w.slot].again = 0; for (const k of g.glyphs) if (k.w === w) k.boomT = (k.n - 1) * S.gap; emit(g, 'edictEnd', p.x, p.z, { n: w.n }) }
+    if (w.end || w.t >= S.dur - 1e-6) { p.write = null; p.cd[w.slot].again = 0; const shut = closeLoop(g, w); for (const k of g.glyphs) if (k.w === w) k.boomT = shut ? 0 : (k.n - 1) * S.gap; emit(g, 'edictEnd', p.x, p.z, { n: w.n }) }
   }
   if (!g.glyphs.length) return
-  let any = false
+  let any = false; const touchy = has(g, 'margin')
   for (const k of g.glyphs) {
-    k.t += STEP; if (k.boomT == null || (k.boomT -= STEP) > 1e-6) continue
+    k.t += STEP; if (touchy && !k.mirror && k.boomT == null && stepped(g, k)) k.boomT = 0 // 眉批
+    if (k.boomT == null || (k.boomT -= STEP) > 1e-6) continue
     k.gone = any = true; emit(g, 'glyphBoom', k.x, k.z, { r: S.r, hostile: false, n: k.n }); hitProps(g, { x: k.x, z: k.z, r: S.r }, 'edict', S.dmg)
     for (const e of g.enemies) if (alive(e) && dist(e, k) <= S.r + e.r) {
       const n = k.w.hit.get(e.id) || 0; if (n >= S.each) continue
-      k.w.hit.set(e.id, n + 1); if (damage(g, e, S.dmg, { source: 'edict', sx: k.x, sz: k.z, push: 3, power: 2 }) > 0) k.w.c = (k.w.c || 0) + 1
+      k.w.hit.set(e.id, n + 1); if (damage(g, e, S.dmg * (k.w.mul || 1), { source: 'edict', sx: k.x, sz: k.z, push: 3, power: 2 }) > 0) k.w.c = (k.w.c || 0) + 1
     }
     if (k.n === k.w.n) multi(g, k.w.c || 0, 'edict', k.x, k.z)
   }

@@ -8,6 +8,7 @@ import { initBoss } from './boss.js'
 import { initScribe } from './scribe.js'
 import { initNameless, clearNameless } from './nameless.js'
 import { reset3, stepTomb3 } from './tomb3.js'
+import { stepGear2 } from './gear2.js'
 import { newWater, stepTomb2, clearScribe } from './tomb2.js'
 export { RELICS, COMBOS, SKILLS, KINDS, MOVES } from './data.js'
 export { ROOMS, REWARDS } from './rooms.js'
@@ -22,7 +23,7 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
   const g = {
     t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
     arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last],
-    enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], events: [],
+    enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
     tiles: [], blades: [], shades: [], mirror: null, taken: [],
     batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
@@ -41,13 +42,13 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
 }
 export function drain(g) { const e = g.events; g.events = []; return e }
 
-const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls']
+const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls']
 /** 換場地：清掉場上的東西，主角站到南邊入口 */
 function setRoom(g, room, n) {
   const p = g.player
   for (const k of FIELDS) g[k] = []
   if (tombOf(n) > g.tomb) { g.tomb = tombOf(n); g.waveMax = LAST[g.tomb]; emit(g, 'tomb', 0, 0, { n: g.tomb }) }
-  g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.cd.name.again = p.cd.name2.again = 0
+  g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.pall = 0; p.cd.name.again = p.cd.name2.again = 0
   reset3(g, room)
   g.wave = n; g.arena = makeArena(g, room); g.path.push(room); g.lootAt = null
   g.room = { id: room, elite: !isBossRoom(room) && isElite(n), t: 0, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.length : null, dark: false, sent: false }
@@ -240,7 +241,7 @@ export function step(g, cmd = NONE) {
   if (g.phase === 'enter') stepEnter(g)
   else if (g.phase === 'taking' || g.phase === 'dead') { p.actT += STEP; ageBuffer(p); if (g.phase === 'dead') { p.vx = p.vz = 0 } }
   else stepPlayer(g, cmd)
-  stepFields(g); stepThralls(g); stepEnemies(g); stepHazards(g); if (g.phase !== 'dead') stepTomb2(g)
+  stepFields(g); stepThralls(g); stepEnemies(g); stepHazards(g); stepGear2(g); if (g.phase !== 'dead') stepTomb2(g)
   if (g.phase !== 'dead') stepTomb3(g)
   for (const c of g.corpses) c.t += STEP
   if (g.corpses.some((c) => c.t >= c.dur)) g.corpses = g.corpses.filter((c) => c.t < c.dur)

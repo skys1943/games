@@ -2,6 +2,7 @@
 import { KINDS, RULES, STEP, SHIELD_BACK, SHIELD_DASH, MOVES, isBoss } from './data.js'
 import { FIRE, burnInks, touchShelf, wet, conduct, linkOf, LOS } from './tomb2.js'
 import { hit3, mirrorCast, popShades, stealBack, steerTiles, nearSolid } from './tomb3.js'
+import { ringAgain, breakPall, dropCoal } from './gear2.js'
 export { isBoss, LOS }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
@@ -108,6 +109,7 @@ const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1 } /
 export function hitProps(g, s, source, dmg = 0) {
   if (g.inks.length && FIRE[source]) burnInks(g, s)
   if (g.shades.length) popShades(g, s)
+  if (g.bells.length) ringAgain(g, s, source)
   const P = g.arena.props; if (!P || !P.length) return 0
   let n = 0
   for (const p of P) {
@@ -150,6 +152,7 @@ export const fighting = (g) => g.phase === 'wave' || g.phase === 'relic' || g.ph
 export function hurtPlayer(g, dmg, by, x, z, dot) {
   const p = g.player
   if (p.inv > 0 || !fighting(g)) return false
+  if (p.pall > 0) { breakPall(g); return false } // 蒙喪布擋下
   if (g.phase === 'finale') dmg = Math.min(dmg * 0.3, Math.max(0, p.hp - 1))
   dmg = Math.round(dmg)
   p.hp = Math.max(0, p.hp - dmg)
@@ -194,7 +197,7 @@ export function damage(g, e, dmg, o) {
     emit(g, 'copyBreak', e.x, e.z); freeze(g, 0.12)
   }
   if (e.shieldUp) {
-    if (src === 'dash' || src === 'toll' || src === 'edict') {
+    if (src === 'dash' || src === 'toll' || src === 'edict' || src === 'loop') {
       e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; e.act = 'stun'; e.actT = 0; e.actDur = 1.5; dropWarns(g, e.id)
       emit(g, 'shieldBreak', e.x, e.z, { id: e.id }); freeze(g, 0.06); if (src === 'dash') return 0
     } else if (BLOCKED[src] && !(e.frozen > 0) && Math.abs(wrap(Math.atan2(-dx, -dz) - e.a)) <= (70 * Math.PI) / 180) {
@@ -232,7 +235,7 @@ export function kill(g, e, dx, dz, power, source) {
   e.dead = true; dropWarns(g, e.id)
   g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: isBoss(e) ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite })
   if (e.kind === 'inkling' && !e.child) { g.inks.push({ id: id(g), x: e.x, z: e.z, r: 1.1, t: 0, dur: 8 }); if (g.inks.length > 30) g.inks.shift() }
-  g.kills++; g.combo++; g.comboT = 2.5
+  dropCoal(g, e, source); g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })
   if (e.loot) stealBack(g, e)
   if (e.elite) freeze(g, 0.1)

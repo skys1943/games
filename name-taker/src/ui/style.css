@@ -34,7 +34,7 @@
 
 /* ---------- 戰鬥 ---------- */
 #hud { position: absolute; inset: 0; transition: opacity .25s; }
-body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="settings"] #hud, body[data-screen="dead"] #hud, body[data-screen="win"] #hud, body[data-screen="title"] #stick { opacity: 0; visibility: hidden; }
+body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="settings"] #hud, body[data-screen="codex"] #hud, body[data-screen="dead"] #hud, body[data-screen="win"] #hud, body[data-screen="title"] #stick { opacity: 0; visibility: hidden; }
 #veil { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; background: radial-gradient(ellipse 60% 62% at 50% 50%, transparent 40%, rgba(4,2,2,.72) 78%, #040202 100%); }
 #hud[data-phase="take"] #veil, #hud[data-phase="taking"] #veil { opacity: 1; }
 #hud.low:not([data-phase="take"]):not([data-phase="taking"]) #veil { opacity: 1; background: radial-gradient(ellipse 75% 75% at 50% 50%, transparent 55%, rgba(110,14,10,.62) 100%); animation: pulse 1s infinite alternate ease-in-out; }
@@ -72,7 +72,7 @@ body[data-screen="title"] #hud, body[data-screen="how"] #hud, body[data-screen="
 .slot.empty .face { background: var(--iron); border-style: dashed; border-color: var(--copper2); box-shadow: inset 0 3px 9px #000; color: #6d6656; }
 .slot.empty .ico { opacity: 1; } .slot.empty kbd { opacity: .35; }
 .slot[data-act="name"]:not(.empty) { --ring: var(--gold); } .slot[data-act="name2"]:not(.empty) { --ring: #4fb39a; } .slot[hidden] { display: none !important; }
-.slot.sealed .face { border-color: #d6473a; background: var(--blood2); } .slot.sealed .ico { opacity: .25; } .slot.sealed .face::before { content: "封"; position: absolute; z-index: 1; right: 1px; bottom: 0; font: 400 20px/1 Brush, var(--serif); color: #ff9d88; text-shadow: var(--out); }
+.slot:is(.sealed, .stolen, .robbed) .face { border-color: #d6473a; background: var(--blood2); } .slot:is(.sealed, .stolen, .robbed) .ico { opacity: .25; } .slot:is(.sealed, .stolen, .robbed) .face::before { content: var(--mark, "封"); position: absolute; z-index: 1; right: 1px; bottom: 0; font: 400 20px/1 Brush, var(--serif); color: #ff9d88; text-shadow: var(--out); }
 #boss p .ico { width: 26px; height: 26px; vertical-align: -6px; margin: 0 4px 0 8px; } #goal.flood.deep b { color: #8ff0d8; } #goal.flood .time s { background: #4fb39a; }
 .slot.lit .face { border-color: var(--gold); animation: glow .5s infinite alternate; }
 @keyframes glow { from { box-shadow: inset 0 0 0 3px var(--iron), inset 0 0 0 4px var(--gold), 0 0 6px var(--gold); } to { box-shadow: inset 0 0 0 3px var(--iron), inset 0 0 0 4px var(--gold), 0 0 24px 4px var(--gold); } }
@@ -222,7 +222,7 @@ body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 4
   body[data-mode="touch"] .slot { --d: 62px; }
   .shade { background: linear-gradient(0deg, rgba(5,8,9,.94), rgba(5,8,9,.72) 42%, transparent 66%, rgba(5,8,9,.4)); }
   #screens section[data-screen="title"].on { place-items: end center; } .title-in { padding: 0 0 14px; width: 100%; } #ui h1 { font-size: 29vw; justify-content: center; } #ui .pitch { font-size: 19px; text-align: center; margin: 4px 0 18px; }
-  .menu { display: grid; grid-template-columns: repeat(3, 1fr); } .menu .main { grid-column: 1 / -1; } #ui .menu .key { padding: 0; } .brand { margin-top: 18px; }
+  .menu { display: grid; grid-template-columns: repeat(4, 1fr); } .menu .main { grid-column: 1 / -1; } #ui .menu .key { padding: 0; } .brand { margin-top: 18px; }
   .plate { padding: 14px 20px 20px; } .how { grid-template-columns: 1fr; gap: 9px; } .how .ico { width: 34px; height: 34px; }
   .set input, .opts { width: 190px; } #ui .opts button { min-height: 46px; }
   #screens .result h2 { font-size: 50px; } #screens [data-screen="win"] h2 { font-size: 92px; } .result dl > div { padding: 0 18px; } .result .hint { font-size: 17px; }
@@ -298,3 +298,50 @@ body[data-screen="pause"] #way { visibility: hidden; }
 }
 @media (min-width: 601px) and (max-width: 770px) { body:not([data-mode="touch"]) #goal { width: calc(100% - 420px); } }
 @media (max-width: 1130px) { body:not([data-mode="touch"]) #worn { flex-direction: column-reverse; align-items: flex-start; gap: 4px; } body:not([data-mode="touch"]) #worn span { flex-flow: row wrap; gap: 0 10px; max-width: 250px; } }
+
+/* 操作頁多了第二個名：橫向手機的「移動」不再獨佔一排 */
+@media (max-height: 480px) and (min-width: 601px) { .how > div:first-child { grid-column: auto; } }
+/* 直向手機有第二個名時，招式多一排，教學句再往上 */
+@media (max-width: 600px) { body[data-mode="touch"] #ui #hud.two #lesson { bottom: calc(var(--b) + 214px); } }
+
+/* ---------- 里程碑 4 ---------- */
+/* 被奪走的三種樣子：封（除名）、偷（拾名鬼）、奪（無名王） */
+.slot.stolen { --mark: "失"; } .slot.robbed { --mark: "奪"; } .slot.stolen .face { border-style: dashed; } .slot.robbed .face { animation: robbed .7s infinite alternate; } .slot.robbed .face::before { font-size: 30px; }
+@keyframes robbed { to { border-color: #ff9d88; box-shadow: inset 0 0 0 3px var(--iron), inset 0 0 0 4px var(--blood), 0 0 16px var(--blood); } }
+.s-seize, .m-boss3, .m-mirror, .m-crumble { --c: #b9a3e0; } .k-caster { --c: #b48be0; } .k-inkling { --c: #4fb39a; } .k-binder, .k-scribe { --c: #4fd0b0; } .k-thief, .k-nameless { --c: #b9a3e0; }
+#boss h3 em { display: flex; align-items: center; gap: 5px; padding: 1px 9px 1px 5px; font: 700 15px/1.4 var(--serif); color: #ffd9cc; background: var(--blood2); border: 1px solid #d6473a; } #boss h3 em .ico { width: 24px; height: 24px; }
+#way.thief { border-color: #b9a3e0; } #way.thief i { background: #b9a3e0; } #way.thief .ico { color: var(--bone); }
+#goal.mirror p, #goal.mirror { align-items: center; } #goal.mirror.deep b { color: #cbb8f0; }
+#goal .floor { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin-top: 4px; } #goal .floor i { height: 7px; margin: 0; background: #6d6a78; border: 0; } #goal .floor .crack { background: #d6473a; } #goal .floor .down { background: #050607; } #goal .floor .rise { background: #3a3844; } #goal .floor .me { box-shadow: 0 0 0 1.5px var(--bone); z-index: 1; }
+
+/* 標題選名：名牌可以點 */
+.brand.pick .notch { width: auto; height: auto; padding: 6px; } #ui .notch button { flex: none; position: relative; width: 48px; height: 48px; padding: 8px; border: 1px solid var(--copper2); color: #6d6656; } .notch button .ico { opacity: .4; }
+#ui .notch button[aria-pressed="true"] { border-color: var(--gold); color: var(--bone); background: var(--iron2); } .notch button[aria-pressed="true"] .ico { opacity: 1; } #ui .notch button:hover, #ui .notch button:focus-visible { border-color: var(--bone); box-shadow: 0 0 0 1px var(--bone); }
+.notch small { position: absolute; right: 0; bottom: 0; padding: 0 5px; font: 700 14px/1.3 var(--serif); color: var(--iron); background: var(--gold); }
+
+/* 圖錄：左邊格子、右邊說明；直向手機說明在下 */
+.codex { display: grid; gap: 12px 24px; } .codex header { grid-area: head; display: flex; align-items: center; gap: 22px; } .codex .tabs { grid-area: tabs; } .codex .grid { grid-area: grid; } .codex .about { grid-area: about; } .codex > .row { grid-area: back; margin: 0; }
+.plate.codex { grid-template: "head head" auto "tabs tabs" auto "grid about" 1fr "grid back" auto / 1fr 268px; }
+.total { flex: 1; display: flex; align-items: center; gap: 12px; font-size: 16px; white-space: nowrap; } .total b { color: var(--gold); font-size: 20px; } .total i { flex: 1; height: 8px; background: var(--iron2); border: 1px solid var(--copper2); } .total s { display: block; height: 100%; background: var(--gold); }
+.tabs { display: flex; border: 1px solid var(--copper2); } #ui .tabs button { flex: 1; min-height: 46px; font-size: 17px; color: var(--ash); white-space: nowrap; } .tabs small { margin-left: 8px; font-size: 14px; } #ui .tabs button[aria-pressed="true"] { background: var(--patina2); color: #fff; box-shadow: inset 0 0 0 1px var(--patina); } #ui .tabs button:hover, #ui .tabs button:focus-visible { color: #fff; box-shadow: inset 0 0 0 1px var(--bone); }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 84px; gap: 6px; align-content: start; min-height: 354px; }
+#ui .grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; background: linear-gradient(#1c2324, var(--iron)); border: 1px solid var(--copper2); } .grid .ico { width: 42px; height: 42px; } .grid span { font-size: 14px; line-height: 1.3; white-space: nowrap; }
+#ui .grid button.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } #ui .grid button:focus-visible { border-color: var(--bone); box-shadow: inset 0 0 0 1px var(--bone); }
+/* 沒見過：只剩剪影 */
+.unseen .ico { filter: brightness(0) invert(.22); } #ui .grid .unseen { background: var(--iron); border-style: dashed; color: var(--ash); }
+.about { padding: 14px 16px; background: var(--iron2); border: 1px solid var(--copper2); } .about .pic { width: 84px; height: 84px; margin: 0 auto 8px; } #ui .about h3 { font: 34px/1.2 Brush, var(--serif); color: var(--gold); text-align: center; } .about small { display: block; min-height: 1.5em; text-align: center; font-size: 15px; color: var(--ash); } .about p { margin-top: 6px !important; line-height: 1.6; text-wrap: pretty; } .about.unseen h3 { color: var(--ash) !important; }
+@media (max-height: 480px) and (min-width: 601px) {
+  .plate.codex { gap: 6px 14px; padding: 10px 18px 12px; grid-template: "head head" auto "tabs tabs" auto "grid about" 1fr "grid back" auto / minmax(0, 1fr) 270px; }
+  .codex header h2 { line-height: 1; } .codex header { position: absolute; left: 0; top: 0; height: 48px; width: 218px; gap: 12px; } .codex .total { font-size: 15px; } .codex .total i { display: none; } .codex .tabs { margin-left: 226px; } #ui .tabs button { font-size: 16px; min-height: 48px; } .tabs small { margin-left: 5px; }
+  .grid { grid-auto-rows: 56px; gap: 5px; min-height: 239px; } .grid span { display: none; } .grid .ico { width: 38px; height: 38px; }
+  .about { padding: 8px 12px; display: grid; grid-template-columns: 50px 1fr; gap: 0 10px; align-content: start; } .about .pic { width: 50px; height: 50px; margin: 0; } #ui .about h3 { font-size: 27px; text-align: left; } .about small { text-align: left; } .about p { font-size: 15px; line-height: 1.45; } .about small:empty { display: none; }
+  .codex > .row { gap: 8px; }
+}
+@media (max-width: 600px) {
+  .plate.codex { gap: 10px; padding: 12px 14px 16px; grid-template: "head" auto "tabs" auto "grid" auto "about" auto "back" auto / minmax(0, 1fr); } .codex header { gap: 14px; } #screens .codex h2 { font-size: 34px; }
+  #ui .tabs button { font-size: 16px; min-height: 52px; line-height: 1.25; } .tabs small { display: block; margin: 0; }
+  .grid { grid-template-columns: repeat(5, 1fr); grid-auto-rows: 65px; gap: 5px; min-height: 415px; } .grid .ico { width: 34px; height: 34px; }
+  .about { display: grid; grid-template-columns: 56px 1fr; gap: 0 12px; padding: 8px 12px; min-height: 128px; align-content: start; } .about .pic { width: 56px; height: 56px; margin: 0; } #ui .about h3 { font-size: 27px; text-align: left; } .about small { text-align: left; min-height: 0; } .about p { font-size: 15px; line-height: 1.45; margin-top: 2px !important; } .codex .key.main { min-height: 50px !important; }
+}
+body[data-mode="touch"] .slot:is(.sealed, .stolen, .robbed) .face::before { right: -4px; bottom: auto; top: -4px; }
+@media (max-width: 600px) { #wave b { font-size: 15px; } body[data-mode="touch"] #life { width: 160px; } } /* 「第 10／11 間・崩階」放得下 */

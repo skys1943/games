@@ -36,6 +36,9 @@ export function bedLevels(g) {
     out.whine = Math.max(out.whine, 0.05 + 0.16 * k);
     rate.whine = 0.6 + 0.8 * k;
   }
+  // 名刃繞著你轉：一圈細細的鐵鳴
+  const spin = (g.blades ?? []).filter((o) => o.state !== 'fly').length;
+  if (spin) { out.whine = Math.max(out.whine, 0.05 + spin * 0.012); rate.whine = Math.max(rate.whine, 1.5); }
   if (g.tide?.on) { out.domehum = 0.3; rate.domehum = 0.5; }
   if (b && b.move === 'dome' && b.act === 'windup') { // 越滿越高越大聲，聽得出要爆了
     const k = clamp(b.actT / (b.actDur || 4), 0, 1);
