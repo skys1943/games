@@ -1,12 +1,12 @@
 // 無名王：跟你一樣快的決鬥。斬行、四斬、奪你的名拿來打你、假身、抹面
 import { MOVES, STEP, KINDS } from './data.js'
 import { dist, angTo, turn, emit, id, rnd, clamp, hyp, addWarn, hurtPlayer, inWarn, confine } from './core.js'
-import { targetOf, strike, spawn } from './foes.js'
+import { strike, spawn } from './foes.js'
 import { takeBack, dropBlades } from './tomb3.js'
 
-const TEMPO = [1, 0.92, 0.85], GAP = [0.7, 0.55, 0.4], RUSH = 0.2, LEAD = 0.35, LOCK = 0.25
-/** 拖太久他就越打越狠：第 105 秒起每多 20 秒傷害加一倍、斬行多連一次（最多三次）、幾乎不停手 */
-export const RAGE = [105, 20]
+const TEMPO = [1, 0.92, 0.85], GAP = [0.7, 0.55, 0.4], RUSH = 0.2, LEAD = 0.35, LOCK = 0.27
+/** 拖太久他就越打越狠：第 105 秒起每多 10 秒傷害加一倍、斬行多連一次（最多三次）、幾乎不停手 */
+export const RAGE = [105, 10]
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 export function initNameless(e) {
   e.phase = 1; e.gap = 0.6; e.last = null; e.q = ['lunge', 'flurry', 'seize', 'banner']; e.next = null; e.chase = 0
@@ -15,7 +15,7 @@ export function initNameless(e) {
 const usable = (e, m) => (m === 'seize' ? !e.held : m === 'held' ? !!e.held : m === 'blank' ? !e.blank : true)
 function pick(g, e) {
   while (e.q.length) { const m = e.q.shift(); if (usable(e, m)) return m }
-  const d = dist(e, g.player), W = { lunge: 3, flurry: d < 6 ? 3 : 1, seize: e.sinceSeize > 6 ? 6 : 0, held: 6, banner: 2, blank: e.phase > 1 && e.sinceBlank > 16 ? 3 : 0 }
+  const d = dist(e, g.player), W = { lunge: 3, flurry: d < 6 ? 3 : 1, seize: e.sinceSeize > 5 ? 8 : 0, held: 6, banner: 2, blank: e.phase > 1 && e.sinceBlank > 16 ? 3 : 0 }
   let s = 0; for (const k in W) { if ((k === e.last && k !== 'held') || !usable(e, k)) W[k] = 0; s += W[k] }
   let r = rnd(g) * s; for (const k in W) { r -= W[k]; if (r < 0) return k } return 'lunge'
 }
@@ -36,12 +36,12 @@ export function stepNameless(g, e) {
     e.stun = Math.max(0, e.stun - STEP); if (e.act !== 'stun') setAct(e, 'stun', e.stun); e.rush = 0; e.next = null; blankOff(g, e); g.shades = []
     if (e.stun <= 0) { setAct(e, 'walk', 0); e.move = null; e.gap = 0.3 } return
   }
-  if (g.phase === 'boss') { e.age += STEP; e.rage = clamp((e.age - RAGE[0]) / RAGE[1], 0, 9) }
+  if (g.phase === 'boss') { e.age += STEP; e.rage = clamp((e.age - RAGE[0]) / RAGE[1], 0, 12) }
   e.sinceSeize += STEP; e.sinceBlank += STEP
   if (e.act === 'spawn') { if (e.actT >= e.actDur && g.phase === 'boss') setAct(e, 'walk', 0); return }
   if (e.blank && (e.blankT -= STEP) <= 0 && e.act !== 'windup' && e.act !== 'attack') blankOff(g, e)
   if (e.act === 'walk' || e.act === 'idle') {
-    const T = e.blank ? behind(g, p) : e.next === 'flurry' ? p : targetOf(g, e), d = dist(e, T), v = e.blank ? 11 : e.next === 'flurry' ? 7.5 : K.speed
+    const T = e.blank ? behind(g, p) : p, d = dist(e, T), v = e.blank ? 11 : e.next === 'flurry' ? 7.5 : K.speed
     e.a = turn(e.a, angTo(e, e.blank && d < 1 ? p : T), K.turn * STEP)
     if (d > (e.blank ? 0.4 : 2.6)) { const q = angTo(e, T); e.x += Math.sin(q) * v * STEP; e.z += Math.cos(q) * v * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) } else if (e.act !== 'idle') setAct(e, 'idle', 0)
     if (g.phase !== 'boss') return
@@ -66,6 +66,7 @@ export function stepNameless(g, e) {
 /** 主角背後五公尺（出界就貼著牆） */
 function behind(g, p) { const a = hyp(p.tx - p.x, p.tz - p.z) > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a, A = g.arena; return { x: clamp(p.x - Math.sin(a) * 5, -A.hw + 1.2, A.hw - 1.2), z: clamp(p.z - Math.cos(a) * 5, -A.hh + 1.2, A.hh - 1.2) } }
 function aimLunge(g, e, dur) {
+  dur *= 1 - Math.min(0.4, 0.1 * Math.max(0, e.rage - 2)) // 第 125 秒起連預警都變短
   setAct(e, 'windup', dur); e.a = angTo(e, ahead(g.player)); e.w = line(g, e, dur, MOVES.lunge)
   for (const s of g.shades) { s.act = 'windup'; s.actT = 0; s.actDur = dur; s.a = angTo(s, ahead(g.player, 0.15)); line(g, s, dur, MOVES.lunge) }
 }
@@ -84,18 +85,20 @@ function begin(g, e, m, tempo) {
     if (m === 'held') emit(g, 'held', e.x, e.z, { id: e.held })
   }
 }
+/** 他的刀與手碰到亡僕，亡僕的名就斷了 */
+const sever = (g, w) => { for (const t of g.thralls) if (inWarn(w, t.x, t.z, 0.3)) t.hp = 0 }
 function land(g, e, tempo) {
   const m = e.move, M = MOVES[m], p = g.player, hard = 1 + e.rage
   if (m === 'lunge' || m === 'blank' && e.blank || m === 'banner' && e.step) { // 衝過去
     const L = g.warns.filter((w) => !w.gone && (w.owner === e.id || g.shades.some((s) => s.id === w.owner)))
-    for (const w of L) { strike(g, w, w.owner === e.id ? MOVES.lunge.dmg * hard : MOVES.banner.dmg * hard, m); w.gone = true }
+    for (const w of L) { sever(g, w); strike(g, w, w.owner === e.id ? MOVES.lunge.dmg * hard : MOVES.banner.dmg * hard, m); w.gone = true }
     setAct(e, 'attack', RUSH); e.rush = 1; e.hops++; for (const s of g.shades) { s.act = 'attack'; s.actT = 0; s.actDur = RUSH } emit(g, 'land', e.x, e.z, { move: 'lunge', r: 1 }); return
   }
   setAct(e, 'attack', 0.18)
-  if (m === 'flurry') { strike(g, e.w, M.hits[e.step] * hard, m); e.w.gone = true; emit(g, 'land', e.x, e.z, { move: m, r: M.r, n: e.step }) }
+  if (m === 'flurry') { sever(g, e.w); strike(g, e.w, M.hits[e.step] * hard, m); e.w.gone = true; emit(g, 'land', e.x, e.z, { move: m, r: M.r, n: e.step }) }
   else if (m === 'seize') {
     const w = e.w, S = ['name', 'name2'].filter((k) => p.cd[k].id && p.robbed?.slot !== k), hit = inWarn(w, p.x, p.z, 0.3)
-    for (const t of g.thralls) if (inWarn(w, t.x, t.z, 0.3)) t.hp = 0 // 亡僕也被扯散
+    sever(g, w)
     w.gone = true; setAct(e, 'attack', 0.3); emit(g, 'land', e.x, e.z, { move: m, r: M.r })
     if (hit && hurtPlayer(g, (S.length ? M.dmg : M.empty) * hard, 'seize', e.x, e.z) && S.length && p.hp > 0) rob(g, e, S[Math.floor(rnd(g) * S.length)])
   } else if (m === 'held') {
@@ -121,7 +124,7 @@ function after(g, e, tempo) {
   if (m === 'flurry' && e.step < 2) { const d = dist(e, g.player); e.step++; if (d > 1.6) { const a = angTo(e, g.player), k = Math.min(MOVES.flurry.stride, d - 1.6); e.x += Math.sin(a) * k; e.z += Math.cos(a) * k } aimCut(g, e); return }
   if (m === 'lunge' && e.hops < e.phase + Math.min(3, Math.floor(e.rage))) { aimLunge(g, e, MOVES.lunge.windup); return }
   if (m === 'banner') { if (!e.hops || (e.hops < (e.phase > 1 ? 2 : 1) && g.shades.length)) { aimLunge(g, e, MOVES.banner.lunge); return } g.shades = [] }
-  if ((m === 'lunge' || m === 'flurry' || m === 'banner') && !e.held && e.sinceSeize > 4.5 && !e.q.length && rnd(g) < 0.9) { e.last = 'seize'; begin(g, e, 'seize', tempo); return } // 連招接奪：留一次翻滾給它
+  if ((m === 'lunge' || m === 'flurry' || m === 'banner') && !e.held && e.sinceSeize > 3.5 && !e.q.length) { e.last = 'seize'; begin(g, e, 'seize', tempo); return } // 連招接奪：留一次翻滾給它
   setAct(e, 'recover', e.blank ? 0.35 : KINDS.nameless.recover * tempo * (m === 'seize' && !e.held ? 1.6 : 1)) // 沒抓到人，露出破綻
 }
 function ring(g, e) {

@@ -143,6 +143,7 @@ export function hit3(g, e, dmg, src, o) {
   }
   if (src === 'seize' && e.shieldUp) { e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; setAct(e, 'stun', 1.5); dropWarns(g, e.id); o.noCrit = true; emit(g, 'shieldBreak', e.x, e.z, { id: e.id }) }
   if (e.held) { if (src === 'dash') { takeBack(g, e); o.noCrit = true } else return Math.max(1, dmg * MOVES.held.guard) } // 他拿你的名擋著，斬行才搶得回來
+  if (e.kind === 'nameless' && (src === 'dash' || src === 'inferno')) return dmg * 0.4 // 斬行是他的本行，砍不深
   return dmg
 }
 /** 名字搶回來：冷卻歸零，他暈住 */

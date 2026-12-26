@@ -372,3 +372,19 @@ test('撕到喪鐘時記下最快秒數，落款不算', () => {
   assert.equal(createSave(s).data.best.bell, 280);
   assert.deepEqual(a.data.names, ['toll', 'edict']);
 });
+
+test('頭目每一招都有一句怎麼躲，短到舉手時讀得完；水淺時不教水深', async () => {
+  const { dodgeOf } = await import('../src/ui/names.js');
+  const { MOVES } = await import('../src/sim/index.js');
+  for (const id in MOVES) assert.ok(dodgeOf(id) && dodgeOf(id).length <= 14, `${id} ${dodgeOf(id)}`);
+  const l = createLessons(['move'], () => {});
+  const g = world({ room: { id: 'flood', t: 0 }, water: { deep: false, rising: false } });
+  l.update(g, [], 1 / 60);
+  assert.equal(l.current, null);
+  g.water.rising = true;
+  l.update(g, [], 1 / 60);
+  assert.equal(l.current, 'flood');
+  g.water.rising = false;
+  l.update(g, [], 1 / 60);
+  assert.equal(l.current, null);
+});

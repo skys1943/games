@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'codex', 'skills', 'aim', 'fight', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'result', 'broken'];
+const PARTS = ['menu', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'result', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -53,7 +53,7 @@ const layout = (page) => page.evaluate(() => {
     const s = getComputedStyle(e);
     return e.getClientRects().length && s.visibility !== 'hidden' && s.opacity !== '0';
   };
-  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .total, section.on .set > span')]
+  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .list > div, section.on .total, section.on .set > span')]
     .filter((e) => (document.body.dataset.screen === 'play') === !!e.closest('#hud') && seen(e))
     .map((e) => ({ e, name: e.id || e.dataset.act || e.dataset.do || e.dataset.set || e.className || e.textContent.slice(0, 6) || e.tagName, round: e.matches('.slot') && document.body.dataset.mode === 'touch', r: e.getBoundingClientRect() }))
     .filter((o) => o.r.width && o.r.height);
@@ -765,6 +765,42 @@ async function play(mode, page, context, errors) {
 
   }
 
+  /* ---------- 暫停查裝備、招名說明 ---------- */
+  if (part('bag')) {
+  const look = async () => {
+    if (touch) await press('#pause'); else await page.keyboard.press('Escape');
+    await press('[data-screen=pause] [data-do=bag]');
+  };
+  await page.evaluate(() => { __nt.start({ at: 1, seed: 5 }); });
+  await look();
+  check('沒有裝備時寫清楚', /還沒撿到/.test(await page.textContent('section.on .list')));
+  await press('section.on [data-do=back]');
+  check('返回回到暫停', await page.evaluate(() => document.body.dataset.screen) === 'pause');
+  await page.evaluate(() => { __nt.start({ at: 1, seed: 5, relics: ['fork', 'boots', 'rod', 'mask', 'cloak', 'hilt', 'orb', 'echo', 'giant', 'margin', 'decoy'] }); });
+  await look();
+  const want = await page.evaluate(() => __nt.g.player.relics.length + __nt.g.player.combos.length);
+  let got = 0;
+  for (let i = 0; i < 9; i++) {
+    got += await page.locator('section.on .list > div').count();
+    await tidy(`身上的裝備第 ${i + 1} 頁`);
+    if (i < 2) await shot(`8${i}-bag`);
+    const label = await page.locator('[data-flip]').isVisible() ? await page.textContent('[data-flip]') : '1／1';
+    const [n, all] = label.match(/\d+/g);
+    if (n === all) break;
+    await press('[data-flip]');
+  }
+  check('十一件裝備與全部共鳴都查得到', want > 14 && got === want, { want, got });
+  if (touch) check('翻頁鈕夠大', !(await small(page, 'section.on button', 48)).length);
+  // 頭目招名：第一次有怎麼躲，第二次只剩招名
+  await page.evaluate(() => { __nt.save.data.lessons = []; __nt.start({ at: 'boss', seed: 3 }); __nt.g.player.hp = __nt.g.player.hpMax = 1e6; for (let i = 0; i < 400 && __nt.g.phase !== 'boss'; i++) __nt.step(1, {}); document.querySelector('#shout').className = ''; __nt.g.events.push({ type: 'bossMove', move: 'rings', x: 0, z: 0 }); __nt.step(1, {}); });
+  await frames(3);
+  check('第一次見到的招寫怎麼躲', /三鳴.*迎著音波/.test(await page.textContent('#boss p')));
+  await tidy('招名說明');
+  await shot('82-boss-tip');
+  await page.evaluate(() => { __nt.g.events.push({ type: 'bossMove', move: 'rings', x: 0, z: 0 }); __nt.step(1, {}); });
+  check('看過就只剩招名', (await page.textContent('#boss p')) === '三鳴');
+  }
+
   /* ---------- 死亡重來 ---------- */
   if (part('dead')) {
   await page.evaluate(() => {
@@ -903,9 +939,10 @@ async function play(mode, page, context, errors) {
   check('水會漲深', await until('g.water && g.water.deep'));
   await quiet();
   await frames(4);
-  check('目標條寫著水深要站上書堆', /書堆/.test(await page.textContent('#goal')), await page.textContent('#goal'));
+  check('目標條寫著水深要站上書堆、幾秒後退', /書堆.*\d 秒後退/.test(await page.textContent('#goal')), await page.textContent('#goal'));
   await tidy('漲水');
   await shot('41-flood');
+  check('水退了就說可以放心放雷，不再掛水深的說明', await until('!g.water.deep && !g.water.rising') && await frames(4).then(() => page.textContent('#goal')).then((t) => /水淺：放心放雷.*\d 秒後漲/.test(t)) && await page.evaluate(() => __nt.step(1, {}) ?? __nt.lesson) !== 'flood');
   await page.evaluate(() => { __nt.start({ at: 7, room: 'shelves', seed: 5 }); });
   await strong();
   await step(240, {});
