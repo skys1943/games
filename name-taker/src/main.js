@@ -34,13 +34,17 @@ function fatal(title, lines) {
 function storage() {
   try { return window.localStorage; } catch { return undefined; }
 }
-function hasWebGL() {
+/** 有沒有 WebGL 2；soft＝瀏覽器沒用到顯示卡，靠處理器硬算，一定很卡。 */
+function probeWebGL() {
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return !!gl;
+    if (!gl) return { ok: false, soft: false };
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { ok: true, soft: !navigator.webdriver /* 自動測試的機器本來就沒有顯示卡，照高畫質跑 */ && /swiftshader|llvmpipe|software|basic render/i.test(name) };
   } catch {
-    return false;
+    return { ok: false, soft: false };
   }
 }
 /** ?at=boss&relics=boots,fork&names=toll、?at=3&room=pit：直接跳到某一段，測試用。 */
@@ -57,7 +61,8 @@ function fromQuery() {
 
 async function main() {
   await progress(0.1, '正在挖開沉鐘墓');
-  if (!hasWebGL()) {
+  const gpu = probeWebGL();
+  if (!gpu.ok) {
     fatal('畫面開不起來', ['這個瀏覽器沒有啟用 WebGL 2，遊戲畫不出 3D。', '請更新瀏覽器，或在瀏覽器設定裡打開「硬體加速」再試一次。']);
     return;
   }
@@ -80,6 +85,7 @@ async function main() {
   const api = {
     get game() { return g; },
     save,
+    soft: gpu.soft,
     input,
     gesture: () => audio.unlock(),
     sound: (type) => audio.event({ type }, g),
@@ -99,7 +105,7 @@ async function main() {
   const ui = createUI(root, api);
 
   /* ---------- 畫質 ---------- */
-  const auto = { quality: matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', scale: 1, sum: 0, n: 0, slow: 0 };
+  const auto = { quality: gpu.soft ? 'low' : matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', scale: 1, sum: 0, n: 0, slow: 0 };
   const pickQuality = () => (save.data.settings.quality === 'auto' ? auto.quality : save.data.settings.quality);
   let quality = pickQuality();
   let view;
@@ -139,18 +145,20 @@ async function main() {
       resize();
     } else if (changed === 'quality') resize();
   }
-  /** 連續兩段（各約 2 秒）平均低於 42 fps 就降一級，不自動升回去，免得忽上忽下。 */
+  /** 連續兩段（各約 2 秒）平均低於 42 fps 就降一級；一段低於 24 fps 直接降到低。不自動升回去，免得忽上忽下。 */
   function watchSpeed(dt) {
     if (save.data.settings.quality !== 'auto' || state !== 'play' || dt > 0.5) return;
     auto.sum += dt;
     auto.n += 1;
     if (auto.sum < 2) return;
-    auto.slow = auto.sum / auto.n > 1 / 42 ? auto.slow + 1 : 0;
+    const mean = auto.sum / auto.n;
+    const awful = mean > 1 / 24;
+    auto.slow = mean > 1 / 42 ? auto.slow + 1 : 0;
     auto.sum = auto.n = 0;
-    if (auto.slow < 2) return;
+    if (auto.slow < 2 && !awful) return;
     auto.slow = 0;
     if (auto.quality !== 'low') {
-      auto.quality = auto.quality === 'high' ? 'mid' : 'low';
+      auto.quality = auto.quality === 'high' && !awful ? 'mid' : 'low';
       applySettings();
     } else if (auto.scale > 0.6) {
       auto.scale = 0.6;

@@ -44,6 +44,7 @@ export function createScreens(root, api) {
         </nav>
         <div class="brand"><div class="notch"></div><p><b></b><span></span></p></div>
         <p class="record"></p>
+        ${api.soft ? '<p class="fine soft">畫面會卡：瀏覽器沒用到顯示卡，請打開「硬體加速」</p>' : ''}
       </div>
     </section>
     <section data-screen="codex" class="dim"><div class="plate wide codex">
@@ -62,6 +63,7 @@ export function createScreens(root, api) {
       <h2>設定</h2>
       <div class="sets">${SETTINGS.map(row).join('')}</div>
       <p class="fine" hidden>這個瀏覽器不讓網頁存檔，關掉之後進度會不見。</p>
+      ${api.soft ? '<p class="fine soft">瀏覽器沒用到顯示卡，所以會卡。到瀏覽器設定打開「硬體加速」，再重開瀏覽器。</p>' : ''}
       ${back}
     </div></section>
     <section data-screen="pause" class="dim"><div class="plate">

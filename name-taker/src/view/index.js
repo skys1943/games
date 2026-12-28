@@ -38,7 +38,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const hero = { x: 0, z: 0 };
 
   const apply = () => {
-    const cap = q === 'high' ? 2 : q === 'mid' ? 1.35 : 1, r = Math.min(D, cap);
+    const cap = q === 'high' ? 2 : q === 'mid' ? 1.35 : 1, most = q === 'high' ? 3.7e6 : q === 'mid' ? 2.1e6 : 1.3e6; // 總像素上限：4K 或高縮放螢幕不照原尺寸畫
+    const r = Math.min(D, cap, Math.sqrt(most / (W * H)));
     renderer.setPixelRatio(r); renderer.setSize(W, H, false);
     post.size(Math.max(1, Math.floor(W * r)), Math.max(1, Math.floor(H * r)), q);
     camera.aspect(W / H); fx?.size(H * r, camera.TAN);

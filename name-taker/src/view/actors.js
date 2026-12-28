@@ -97,7 +97,7 @@ void main(){
 #include <begin_vertex>
 #include <skinning_vertex>
 vN = objectNormal; vK = color.rgb; vY = transformed.y; gl_Position = projectionMatrix * viewMatrix * vec4(transformed.x + sin(transformed.y * 9.0 + transformed.z * 4.0) * 0.012, -transformed.y, transformed.z, 1.0); }`,
-  fragmentShader: `uniform float k; varying vec3 vN, vK; varying float vY; void main(){ if (vY < 0.0) discard; vec3 n = normalize(vN + vec3(0.0, 1e-4, 0.0)); float l = 0.35 + 0.65 * max(0.0, dot(n, vec3(-0.3, 0.5, 0.8))); gl_FragColor = vec4(pow(vK, vec3(1.8)) * l * k * exp(-vY * 0.42), 0.0);
+  fragmentShader: `uniform float k; varying vec3 vN, vK; varying float vY; void main(){ if (vY < 0.0) discard; vec3 n = normalize(vN + vec3(0.0, 1e-4, 0.0)); float l = 0.35 + 0.65 * max(0.0, dot(n, vec3(-0.3, 0.5, 0.8))); gl_FragColor = vec4(pow(max(vK, 0.0), vec3(1.8)) * l * k * exp(-vY * 0.42), 0.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 gl_FragColor.a = 0.0; }`,

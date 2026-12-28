@@ -187,11 +187,11 @@ const edict = () => { const g = room('pit', { names: ['toll', 'edict'] }); put(g
 test('落款（奪來的）：走路留字，再按一次從第一個字依序炸，同一人最多吃四字，破盾', () => {
   const g = edict(), s = dummy(g, 'shield', -3, 0, { shield: true }); s.shieldUp = true; let ev = go(g, 1, { name2: true }); assert.deepEqual([of(ev, 'cast')[0].skill, of(ev, 'cast')[0].id], ['name2', 'edict']); assert.ok(g.player.cd.name2.again > 4.9)
   ev = go(g, 60, () => ({ mx: 1 })); const n = g.glyphs.length; assert.ok(n >= 5 && n <= 8, `${n}`); assert.ok(g.glyphs.every((k) => k.boomT === null)); for (let i = 1; i < n; i++) assert.ok(Math.abs(dist(g.glyphs[i], g.glyphs[i - 1]) - SKILLS.edict.step) < 0.02)
-  assert.equal(of(ev, 'glyphBoom').length, 0); ev = go(g, 1, { name2: true }); assert.equal(of(ev, 'edictEnd')[0].n, n); assert.equal(g.player.cd.name2.again, 0); assert.ok(g.player.cd.name2.t > 14)
+  assert.equal(of(ev, 'glyphBoom').length, 0); ev = go(g, 1, { name2: true }); assert.equal(of(ev, 'edictEnd')[0].n, n); assert.equal(g.player.cd.name2.again, 0); assert.ok(g.player.cd.name2.t > SKILLS.edict.cd - 2)
   ev.push(...go(g, 30)); assert.deepEqual(of(ev, 'glyphBoom').map((e) => e.n), Array.from({ length: n }, (_, i) => i + 1)); assert.equal(dmgTo(ev, s.id, 'edict').length, 4); assert.equal(of(ev, 'shieldBreak').length, 1); assert.equal(g.glyphs.length, 0)
 })
-test('落款（奪來的）：五秒到自己炸；最多 28 字；冷卻 16 秒', () => {
-  const g = edict(); go(g, 1, { name2: true }); let ev = go(g, 60 * 5 + 2); assert.equal(of(ev, 'edictEnd').length, 1); assert.equal(g.player.cd.name2.dur, 16)
+test('落款（奪來的）：五秒到自己炸；最多 28 字；冷卻 13 秒', () => {
+  const g = edict(); go(g, 1, { name2: true }); let ev = go(g, 60 * 5 + 2); assert.equal(of(ev, 'edictEnd').length, 1); assert.equal(g.player.cd.name2.dur, 13)
   const h = edict(); castEdict(h, 'name2'); drain(h); for (let i = 0; i < 60; i++) { put(h, i % 2 ? -6 : 6, 0); go(h, 1) } assert.equal(h.glyphs.length, 28)
 })
 test('F 鍵：附近有裝備、門時只當 use；沒有就放第二個名；沒有第二個名就不出聲', () => {

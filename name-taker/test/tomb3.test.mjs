@@ -146,7 +146,7 @@ test('奪（奪來的）：扇形撕最多八個小怪，盾屍破盾吃 120；�
   let ev = go(g, 1, { name: true, tx: 0, tz: 0 }); assert.equal(of(ev, 'seizeCast')[0].n, 8); assert.equal(C.filter((e) => e.dead).length, 8); assert.equal(back.dead, false); assert.equal(g.blades.length, 8); assert.ok(p.cd.name.again > 5.9); for (const f of ['id', 'x', 'z', 'a', 't', 'dur', 'state', 'vx', 'vz']) assert.notEqual(g.blades[0][f], undefined)
   for (const e of g.enemies) e.dead = true; const s = dummy(g, 'ghoul', 1.8, 6), far = dummy(g, 'ghoul', 0, -6); ev = go(g, 60); assert.ok(dmgTo(ev, s.id).length && dmgTo(ev, s.id).every((d) => d === 12)); assert.ok(g.blades.every((k) => k.state === 'orbit' && Math.abs(dist(k, p) - 1.8) < 0.01))
   ev = go(g, 50, { name: true, tx: 0, tz: -6 }); assert.equal(of(ev, 'bladeFly')[0].n, 8); assert.ok(dmgTo(ev, far.id).filter((d) => d === 65).length >= 6); assert.equal(p.cd.name.again, 0); assert.equal(g.blades.length, 0)
-  const h = room('hall', { names: ['seize'] }); put(h, 0, 6); const q = dummy(h, 'shield', 0, 2, { shield: true }); ev = go(h, 1, { name: true, tx: 0, tz: 0 }); assert.equal(of(ev, 'shieldBreak').length, 1); assert.deepEqual(dmgTo(ev, q.id), [120]); assert.equal(h.blades.length, 3); ev = go(h, 60 * 7); assert.equal(of(ev, 'bladeFly').length, 1, '六秒到自己射出'); assert.equal(h.player.cd.name.dur, 15)
+  const h = room('hall', { names: ['seize'] }); put(h, 0, 6); const q = dummy(h, 'shield', 0, 2, { shield: true }); ev = go(h, 1, { name: true, tx: 0, tz: 0 }); assert.equal(of(ev, 'shieldBreak').length, 1); assert.deepEqual(dmgTo(ev, q.id), [120]); assert.equal(h.blades.length, 3); ev = go(h, 60 * 7); assert.equal(of(ev, 'bladeFly').length, 1, '六秒到自己射出'); assert.equal(h.player.cd.name.dur, 12)
 })
 
 test('同種子可重播；六十隻同場仍然快', () => {
@@ -172,7 +172,7 @@ test('契約：第三座的物件與事件都真的出現而且欄位齊全', ()
     }
   }
   assert.deepEqual(Object.keys(EV).filter((e) => !se.has(e)), []); assert.deepEqual(Object.keys(OBJ).filter((e) => !so.has(e)), [])
-  for (const m of ['lunge', 'flurry', 'seize', 'held', 'banner', 'blank']) assert.ok(MOVES[m].name && MOVES[m].desc && MOVES[m].who === 'nameless'); for (const k of ['statue', 'thief', 'nameless']) assert.ok(KINDS[k].name && KINDS[k].desc); for (const r of ['mirror', 'crumble', 'boss3']) assert.ok(ROOMS[r].name); assert.equal(SKILLS.seize.cd, 15)
+  for (const m of ['lunge', 'flurry', 'seize', 'held', 'banner', 'blank']) assert.ok(MOVES[m].name && MOVES[m].desc && MOVES[m].who === 'nameless'); for (const k of ['statue', 'thief', 'nameless']) assert.ok(KINDS[k].name && KINDS[k].desc); for (const r of ['mirror', 'crumble', 'boss3']) assert.ok(ROOMS[r].name); assert.equal(SKILLS.seize.cd, 12)
 })
 test('從第二座屍潮一路打到結算', () => {
   let r = null
