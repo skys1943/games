@@ -5,7 +5,7 @@ import { M, chamfer, rock, bellGeo, chain } from './stage-build.js';
 import { LOOK2 } from './stage-tomb2.js';
 import { LOOK3 } from './stage-tomb3.js';
 
-const L = (o) => ({ moon: [0x9cc4ee, 1.45], hemi: [0x7f9fc4, 0.95], hearth: [0xffa052, 1], back: [0x9fd0ff, 1.2], fire: 0xff8d38, fireK: 1, flame: [1.9, 0.72, 0.18], mist: [0.10, 0.16, 0.22], mistK: 1, floor: 0xb4c6d8, gain: 0.36, mark: 1, wall: 0xa4b8cc, ...o });
+const L = (o) => ({ moon: [0x9cc4ee, 1.1], hemi: [0x7f9fc4, 0.72], hearth: [0xffa052, 1.25], back: [0x9fd0ff, 1.2], fire: 0xff8d38, fireK: 1, flame: [1.9, 0.72, 0.18], mist: [0.10, 0.16, 0.22], mistK: 1, floor: 0xb4c6d8, gain: 0.36, mark: 1, wall: 0xa4b8cc, ...o });
 export const LOOK = {
   hall: L({}),
   boss: L({}),

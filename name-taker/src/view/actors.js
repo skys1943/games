@@ -33,6 +33,8 @@ const K = {
 }
 // 命中閃光跟著招式色；沒列的用原本的暖白
 Object.assign(BYTES, BYTES3); Object.assign(BOSS, BOSS3); Object.assign(K, K3)
+// 小怪加補光與邊光：要比地面亮一階，才看得出輪廓
+for (const k of ['crawler', 'ghoul', 'shield', 'caster']) Object.assign(K[k], { fill: 0xc4d2e0, fillK: 1.1, rimK: 2.6 })
 const HIT = { bolt: 0x7fb8f0, storm: 0x7fb8f0, web: 0x7fb8f0, wallbolt: 0x7fb8f0, shock: 0x7fb8f0, rod: 0x7fb8f0, orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
 // 巨屍的外身：好幾具屍體縫成一具。綁同一副骨架、用同一套人物材質，只多一次繪製
@@ -132,7 +134,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     const old = live.get(id); if (old) put(old)
     const A = pool[kind].pop() || make(kind); if (!A.root.parent) root.add(A.root)
     A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true
-    A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(e.elite ? 1 : A.cfg.rimK || 1); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = 0; live.set(id, A); return A
+    A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(e.elite ? 1 : A.cfg.rimK || 1); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = A.u.uDead.value = 0; live.set(id, A); return A
   }
 
   // ---------- 走路：腳著地時跟地面同速，不滑 ----------
@@ -269,7 +271,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     let x = c.x, z = c.z, y = 0
     if (!boss) { const d = pw * 1.1 * (1 - Math.exp(-4.5 * t)); x += (c.dx || 0) * d; z += (c.dz || 0) * d; const f = clamp(t / (D * 0.72), 0, 1); y = 4 * f * (1 - f) * (0.12 + pw * 0.16) + A.y0 * (1 - f); A.yaw += wrap(A.to + A.spin * f - A.yaw) * (1 - Math.exp(-14 * sd)) }
     const sink = c.dur ? clamp((t - (c.dur - 1.3)) / 1.3, 0, 1) : 0; y -= sink * sink * (boss ? 2.4 : 0.8); A.sp = 0
-    A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-1.2 * dt); A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
+    A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-1.2 * dt); if (!boss) A.u.uDead.value = 0.85 * clamp((t - 0.35) / 0.7, 0, 1); /* 倒地就沉進地面，跟活的分開 */ A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
     if (c.kind === 'bellking' && sd > 0) bell(A, { act: 'die' }, sd)
     finish(A, x, y, z, A.yaw, c, dt, sd)
   }

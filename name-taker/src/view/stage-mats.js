@@ -75,8 +75,8 @@ function slabs(img, S) {
       col.fillStyle = shade < 0.62 ? `rgba(12,14,20,${0.1 + shade * 0.55})` : `rgba(230,225,215,${(shade - 0.62) * 0.34})`;
       col.fillRect(X, Y, W, H);
       if (tone < 0.3) { col.fillStyle = 'rgba(70,92,96,.28)'; col.fillRect(X, Y, W, H); }
-      col.lineWidth = 15 * k; col.strokeStyle = 'rgba(8,9,12,.42)'; path(col); col.stroke();
-      col.lineWidth = 5 * k; col.strokeStyle = 'rgba(5,6,8,.75)'; path(col); col.stroke();
+      col.lineWidth = 15 * k; col.strokeStyle = 'rgba(8,9,12,.24)'; path(col); col.stroke();
+      col.lineWidth = 5 * k; col.strokeStyle = 'rgba(5,6,8,.42)'; path(col); col.stroke();
       col.restore();
       nor.save(); path(nor); nor.clip();
       nor.fillStyle = `rgba(${128 + tilt[0] | 0},${128 + tilt[1] | 0},245,.36)`; nor.fillRect(X, Y, W, H);
@@ -202,6 +202,7 @@ float mac = clamp(g1 * 2.1 + g2 * 0.9, 0.0, 1.6);
 diffuseColor.rgb *= mix(0.55, 1.25, mac * 0.75);
 gWet = 0.0; gCut = 0.0; gHeat = 0.0; gSoil = 0.0;
 if (uMode > 0.5 && uMode < 1.5) {
+  diffuseColor.rgb = mix(uTint * uGain * 0.2, diffuseColor.rgb, 0.66); // 地面是背景：壓低磚縫與刮痕的反差，人物才跳得出來
   vec2 mu = vec2(vWp.x / ${AREA[0]}.0 + 0.5, 0.5 - vWp.z / ${AREA[1]}.0);
   for (int i = 0; i < 4; i++) if (vWp.x > uPit[i].x && vWp.x < uPit[i].z && vWp.z > uPit[i].y && vWp.z < uPit[i].w) discard;
   vec4 mk = texture2D(uMarks, mu); mk.r *= mix(step(5.9, length(vWp.xz)), 1.0, uMark);
@@ -210,7 +211,7 @@ if (uMode > 0.5 && uMode < 1.5) {
   diffuseColor.rgb *= mix(1.0, 0.45, mk.b * smoothstep(0.1, 0.5, g1 + g2));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.5, 0.56), gWet);
   // 焦土蓋住石板：靠牆多、中間少
-  float ew = max(smoothstep(8.0, 15.5, abs(vWp.x)), smoothstep(6.0, 11.5, abs(vWp.z))); vec3 soil = texture2D(uGrime, vWp.xz * 0.21).rgb; float sm_ = smoothstep(0.42, 0.62, mk.b * 0.55 + ew * 0.42 + (g2 - 0.3) * 0.9 + (soil.g - 0.3) * 0.5) * (1.0 - gCut * 0.6);
+  float ew = max(smoothstep(8.0, 15.5, abs(vWp.x)), smoothstep(6.0, 11.5, abs(vWp.z))); vec3 soil = texture2D(uGrime, vWp.xz * 0.21, 3.0).rgb; float sm_ = smoothstep(0.42, 0.62, mk.b * 0.55 + ew * 0.42 + (g2 - 0.3) * 0.9 + (soil.g - 0.3) * 0.5) * (1.0 - gCut * 0.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, soil * vec3(0.30, 0.34, 0.38), sm_ * 0.82); gSoil = sm_; gWet *= (1.0 - sm_ * 0.7) * (1.0 - ew * 0.8);
   float pat = texture2D(uGrime, vWp.zx * 0.0165 + vec2(0.13, 0.57)).g + g1 * 0.6; diffuseColor.rgb *= mix(0.5, 1.22, smoothstep(0.24, 0.62, pat)) * mix(1.0, 0.78, smoothstep(3.0, 11.0, vWp.z));
   float rr = length(vWp.xz); gHeat = gCut * smoothstep(6.2, 5.4, rr);
@@ -234,7 +235,7 @@ totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035);`);
   };
   const n = (x, y = x) => new THREE.Vector2(x, y);
   const mats = {
-    floor: mk({ map: T.slabC, normalMap: T.slabN, roughnessMap: T.slabA, normalScale: n(1.25), roughness: 0.95 }, { tint: 0xb4c6d8, sat: 0.3, gain: 0.36, mode: 1 }),
+    floor: mk({ map: T.slabC, normalMap: T.slabN, roughnessMap: T.slabA, normalScale: n(0.7), roughness: 0.95 }, { tint: 0xb4c6d8, sat: 0.3, gain: 0.36, mode: 1 }),
     slab: mk({ map: T.slabC, normalMap: T.slabN, roughnessMap: T.slabA, normalScale: n(1.1), roughness: 1 }, { tint: 0xb2c2d2, sat: 0.3, gain: 0.52 }),
     stone: mk({ map: T.wallC, normalMap: T.wallN, roughnessMap: T.wallA, normalScale: n(1.05), roughness: 1 }, { tint: 0xa4b8cc, sat: 0.35, gain: 0.62 }),
     iron: mk({ map: T.metalC, normalMap: T.metalN, roughnessMap: T.metalA, metalness: 0.75, roughness: 0.85 }, { tint: 0xa9b2c0, sat: 0.35, gain: 0.75, mode: 2 }),
