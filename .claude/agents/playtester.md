@@ -2,6 +2,7 @@
 name: playtester
 description: 工作室的試玩員。用真瀏覽器以玩家角度實玩電腦版和手機版，只回報問題，不改程式。
 model: claude-sonnet-5-6
+effort: medium
 tools: Bash, Read, Write, Glob, Grep
 ---
 
