@@ -10,7 +10,7 @@ const b = await build({ entryPoints: ['dev/actors.js'], bundle: true, write: fal
 writeFileSync(join(out, 'actors.bundle.js'), b.outputFiles[0].text); writeFileSync(join(out, 'actors.html'), readFileSync('dev/actors.html'))
 const { SHOTS } = await import('./actors-shots.mjs')
 const exe = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find((p) => existsSync(p))
-const br = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const br = await chromium.launch({ executablePath: exe, args: process.env.GPU ? ['--mute-audio'] : ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const pg = await br.newPage({ viewport: { width: 1400, height: 900 } }); pg.on('pageerror', (e) => console.log('錯誤', e.message)); pg.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && console.log(m.text().slice(0, 900)))
 await pg.goto(pathToFileURL(join(out, 'actors.html')).href); await pg.waitForFunction(() => window.ok, null, { timeout: 60000 }); console.log('ready', await pg.evaluate(() => window.ok))
 for (const n of want) { const s = SHOTS[n]; if (!s) { console.log('沒有', n); continue } const t = Date.now(); const list = Array.isArray(s) ? s : [s]

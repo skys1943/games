@@ -6,7 +6,7 @@ const [dir, ...list] = process.argv.slice(2); mkdirSync(dir, { recursive: true }
 const r = await build({ entryPoints: ['dev/view.js'], bundle: true, format: 'iife', write: false, charset: 'utf8', loader: { '.webp': 'dataurl', '.glb': 'binary' } });
 const html = `${dir}/view-${process.pid}.html`;
 writeFileSync(html, `<!doctype html><meta charset=utf-8><style>body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas id=c></canvas><script>${r.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
-const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: process.env.GPU ? ['--mute-audio'] : ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: +process.env.W || 1280, height: +process.env.H || 720 } });
 p.setDefaultTimeout(180000); p.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 300))); p.on('pageerror', (e) => console.log('ERR', e.message));
 await p.goto(`file://${html}?wait&q=${process.env.Q || 'high'}`); await p.waitForFunction(() => window.__ready || window.__err);
