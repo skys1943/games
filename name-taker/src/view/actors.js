@@ -10,7 +10,7 @@ import bellB from '../../assets/bellking.glb'
 import scribeB from '../../assets/scribe.glb'
 import inklingB from '../../assets/inkling.glb'
 import binderB from '../../assets/binder.glb'
-import { loadActorTextures, actorMaterial } from './actor-material.js'
+import { loadActorTextures, loadHeroTextures, actorMaterial } from './actor-material.js'
 import { parseGlb, makeActor, applyPose, commit, cloth, F, PN } from './actor-rig.js'
 import { CLIPS, basePose, sample } from './actor-moves.js'
 import { BYTES3, BOSS3, K3, setup3, clip3, gait3, live3 } from './actors-tomb3.js'
@@ -20,7 +20,7 @@ const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, 
 const BOSS = { bellking: 1, scribe: 1 }
 // D 一個循環走多遠、st 腳著地比例、lift 抬腳、lean 前傾、bob 起伏、arm 擺手、size 模型縮放、rim 邊光、glow 發光
 const K = {
-  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.04, rim: 0xe6eeff, rimK: 2.1, fill: 0xffffff, fillK: 1.4, glow: 0x9fd8ff, glowK: 2.6, warm: 1 },
+  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.18, rim: 0xffc07a, rimK: 2.8, fill: 0xffffff, fillK: 1.9, glow: 0xff9a30, glowK: 2.6, warm: 1 },
   thrall: { D: 1.7, st: 0.55, lift: 0.14, lean: 0.12, bob: 0.03, arm: 0.12, ref: 3, size: 1, rim: 0x2fdc84, fill: 0x66ffae, fillK: 0.8, glow: 0x5dffa0, glowK: 3, warm: 4 },
   crawler: { D: 1.5, st: 0.5, lift: 0.14, ref: 4, size: 1, rim: 0x24353a, glow: 0x9dffb0, glowK: 2.4, warm: 14 },
   ghoul: { D: 2.5, st: 0.4, lift: 0.22, lean: 0.12, bob: 0.07, arm: 0.26, ref: 5, size: 1, rim: 0x2b383c, glow: 0xffb040, glowK: 2.6, warm: 5 },
@@ -113,16 +113,16 @@ export function createActors(scene, { quality = 'high' } = {}) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const c = cv.getContext('2d'), d = c.createRadialGradient(32, 32, 2, 32, 32, 31); d.addColorStop(0, '#fff'); d.addColorStop(0.45, '#888'); d.addColorStop(1, '#000'); c.fillStyle = d; c.fillRect(0, 0, 64, 64) }
   const blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 90), bm = new THREE.Matrix4(); blob.frustumCulled = false; blob.renderOrder = 2; blob.count = 0; root.add(blob)
   const foot = (x, z, r) => { if (blob.count < 90) blob.setMatrixAt(blob.count++, bm.makeScale(r, 1, r * 0.85).setPosition(x, 0.018, z)) }
-  let ground = () => 0, tx = null, H = null, lastT = 0, time = 0, q = quality, seen = 0, dead = false
+  let ground = () => 0, tx = null, heroTx = null, H = null, lastT = 0, time = 0, q = quality, seen = 0, dead = false
   const ready = loadActorTextures(quality === 'low' ? 256 : 512, quality === 'high' ? 4 : 1).then(async (t) => {
-    if (dead) return t.dispose(); tx = t
+    if (dead) return t.dispose(); tx = t; heroTx = await loadHeroTextures(quality === 'high' ? 2048 : quality === 'mid' ? 1024 : 512, quality === 'high' ? 4 : 1)
     for (const k in BYTES) { models[k] = parseGlb(BYTES[k]); if (k === 'bellking') models[k].wpnBig = 1.4; pool[k] = []; await new Promise((r) => setTimeout(r)) }
     H = make('hero'); hero.add(H.root); H.root.visible = true
     for (const k in K) for (let i = 0; i < K[k].warm; i++) if (k !== 'hero') put(make(k))
     put(make('hero')) // 蛻下的皮用的假人
   })
   function make(kind) {
-    const c = K[kind], mat = actorMaterial(tx, { rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat)
+    const c = K[kind], mat = actorMaterial(tx, { baked: kind === 'hero' ? heroTx : null, rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat)
     A.u.uFill.value.multiplyScalar(c.fillK || 0); A.u.uRim.value.multiplyScalar(c.rimK || 1); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
     A.mesh.castShadow = q !== 'low'; A.root.visible = false
     if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'inkling') A.elbowOut = 1; if (kind === 'scribe') { A.kneeOut = 0.35; A.elbowOut = 1.3 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
@@ -153,7 +153,8 @@ export function createActors(scene, { quality = 'high' } = {}) {
       o[F.hr] += c.lean * 0.5 * A.dz * m; o[F.s] += c.lean * 0.35 * A.dz * m; o[F.c] += c.lean * 0.3 * A.dz * m; o[F.hd] -= c.lean * 0.7 * A.dz * m; o[F.hr + 2] -= c.lean * 0.7 * A.dx * m
       o[F.hr + 1] = o[F.hr + 1] * (1 - 0.7 * m) + sw * 0.2 * m; o[F.c + 1] -= sw * 0.34 * m; o[F.c + 2] += Math.cos(ph) * 0.05 * m; o[F.hd + 1] += sw * 0.14 * m
       o[F.R + 2] -= sw * c.arm * m; o[F.L + 2] += sw * c.arm * m; o[F.L + 1] += Math.abs(sw) * c.arm * 0.4 * m
-      if (A.kind === 'hero') { o[F.R] -= 0.06 * m; o[F.R + 2] -= 0.12 * m; o[F.w] = lerp(o[F.w], -0.55, m); o[F.w + 1] = lerp(o[F.w + 1], -0.22, m); o[F.w + 2] = lerp(o[F.w + 2], -0.75, m); o[F.L + 1] += 0.12 * m }
+      if (A.kind === 'hero') { // 跑起來把劍從肩上放下，拖在右後方，劍尖貼地
+        const d = clamp((m - 0.25) / 0.6, 0, 1); o[F.R] = lerp(o[F.R], -0.42, d); o[F.R + 1] = lerp(o[F.R + 1], -0.3, d); o[F.R + 2] = lerp(o[F.R + 2], -0.14 - sw * 0.04, d); o[F.w] = lerp(o[F.w], -0.42, d); o[F.w + 1] = lerp(o[F.w + 1], -0.3, d); o[F.w + 2] = lerp(o[F.w + 2], -0.85, d); o[F.L + 1] += 0.12 * m }
     }
     o[F.c] += br * 0.025 * i; o[F.R + 1] += br * 0.012 * i; o[F.L + 1] += br * 0.012 * i; o[F.h + 1] += (br * 0.008 - 0.004) * i; o[F.h] += Math.sin(t * 0.7) * 0.02 * i; o[F.hd + 1] += Math.sin(t * 0.6 + 1) * 0.1 * i
     if (A.kind === 'ghoul') { o[F.hd + 2] += Math.sin(t * 3.1) * 0.12; o[F.c + 2] += Math.sin(t * 2.2) * 0.06 }
@@ -307,6 +308,6 @@ export function createActors(scene, { quality = 'high' } = {}) {
     },
     event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A) A.u.uFlashC.value.setHex(HIT[e.source] || 0xfff1da); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
     setQuality(n) { q = n; const s = n !== 'low'; if (H) H.mesh.castShadow = s; for (const A of live.values()) A.mesh.castShadow = s; for (const k in pool) for (const A of pool[k]) A.mesh.castShadow = s; for (const A of [...live.values(), ...(pool.thrall || [])]) if (A.sew) A.sew.castShadow = s },
-    dispose() { dead = true; scene.remove(root); for (const k in models) models[k].geo.dispose(); tx?.dispose() },
+    dispose() { dead = true; scene.remove(root); for (const k in models) models[k].geo.dispose(); tx?.dispose(); heroTx?.dispose() },
   }
 }

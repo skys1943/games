@@ -313,7 +313,7 @@ def ao(m, rays=28, dist=.45, strength=.75, ground=True):
         o[i] = h / rays
     m.AO = m.AO * (1 - strength * np.clip(o * 1.25, 0, 1)); return m
 
-def export(m, rig, name, extras=None, clean=0.):
+def export(m, rig, name, extras=None, clean=0., uvd=3):
     if m.UV is None: cube_uv(m)
     J = rig.names; W = np.stack([np.broadcast_to(m.W.get(n, 0.), (len(m.V),)) for n in J], 1).astype(float); W[W.sum(1) < 1e-6, J.index('hips')] = 1; W /= W.sum(1, keepdims=True)
     top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw /= tw.sum(1, keepdims=True); qw = np.round(tw * 255).astype(int); qw[:, 0] += 255 - qw.sum(1)
@@ -325,7 +325,7 @@ def export(m, rig, name, extras=None, clean=0.):
     for i, f in enumerate(m.F):
         for c, v in enumerate(f):
             near = inc[v]; s = fn[[j for j in near if un[j] @ un[i] > m.S[i] or j == i]].sum(0); n = s / (np.linalg.norm(s) + 1e-12); q = tuple(np.round(n * 127).astype(int)); uv = m.UV[i, c]
-            k = (v, q, int(m.L[i]), round(uv[0], 3), round(uv[1], 3))
+            k = (v, q, int(m.L[i]), round(uv[0], uvd), round(uv[1], uvd))
             if k not in key: key[k] = len(vert); vert.append((v, q, m.L[i], uv[0], uv[1]))
             idx.append(key[k])
     vi = np.array([x[0] for x in vert]); n = len(vi); buf = b''; views = []; acc = []
@@ -343,7 +343,7 @@ def export(m, rig, name, extras=None, clean=0.):
           'NORMAL': put(pad(np.array([x[1] for x in vert]), 1, 'i1'), 5120, 'VEC3', 34962, True, 4),
           'TEXCOORD_0': put(np.array([[x[3], x[4]] for x in vert], '<f4'), 5126, 'VEC2', 34962),
           'COLOR_0': put(np.concatenate([np.round(col[vi] * 255), np.full((n, 1), 255)], 1).astype('u1'), 5121, 'VEC4', 34962, True),
-          '_MISC': put(np.stack([[x[2] for x in vert], np.round(np.clip(m.G[vi], 0, 1) * 255), np.full(n, round(clean * 255)), np.zeros(n)], 1).astype('u1'), 5121, 'VEC4', 34962),
+          '_MISC': put(np.stack([[x[2] for x in vert], np.round(np.clip(m.G[vi], 0, 1) * 255), np.round((m.CL[vi] if hasattr(m, 'CL') else np.full(n, clean)) * 255), np.zeros(n)], 1).astype('u1'), 5121, 'VEC4', 34962),
           'JOINTS_0': put(top[vi].astype('u1'), 5121, 'VEC4', 34962), 'WEIGHTS_0': put(qw[vi].astype('u1'), 5121, 'VEC4', 34962, True)}
     ii = put(np.array(idx, '<u2' if n < 65536 else '<u4'), 5123 if n < 65536 else 5125, 'SCALAR', 34963)
     ib = np.tile(np.eye(4), (len(J), 1, 1)); 

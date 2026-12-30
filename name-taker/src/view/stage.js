@@ -4,6 +4,7 @@ import { createMaterials, rng, TILE } from './stage-mats.js';
 import { Batch, M, chamfer, rock, bellGeo, chain, bake } from './stage-build.js';
 import { LOOK, roomId, dress, portals, pitRects, REWARD_COLOR } from './stage-rooms.js';
 import { makeArena } from '../sim/rooms.js';
+import { ruin } from './stage-ruin.js';
 import { LOOK2, shell2, dress2, MOUND_H } from './stage-tomb2.js';
 import { LOOK3, shell3, dress3, createTomb3 } from './stage-tomb3.js';
 import { createWater } from './water.js';
@@ -221,7 +222,7 @@ export async function createStage(scene, quality) {
       q.add('iron', new THREE.TorusGeometry(0.4, 0.025, 5, 16), M(p.x, 0.4, p.z, 0, Math.PI / 2));
       for (let k = 0; k < 9; k++) q.add('coal', rock, M(p.x + Math.cos(k * 2.4) * 0.05 * k, 1.13 + Math.sin(k) * 0.03, p.z + Math.sin(k * 2.4) * 0.05 * k, k, k, 0, 0.11), { jitter: 0.3 });
     });
-    dress(room, arena, q, sq, flames, { candles, rubble }); if (tomb === 2) dress2(room, arena, q, sq, flames, { rubble }); else if (tomb === 3) dress3(room, arena, q, sq, flames, { rubble });
+    dress(room, arena, q, sq, flames, { candles, rubble }); if (tomb === 1) ruin(arena, q, sq, flames); if (tomb === 2) dress2(room, arena, q, sq, flames, { rubble }); else if (tomb === 3) dress3(room, arena, q, sq, flames, { rubble });
     q.meshes(mats, local);
     sq.meshes(mats, local, { cast: false });
     root.add(local); local.visible = false;
@@ -236,7 +237,7 @@ export async function createStage(scene, quality) {
   const doorSrc = [{ x: -5, z: -10.4, s: 1, y: 1.6, k: 0 }, { x: 5, z: -10.4, s: 2, y: 1.6, k: 0 }], col = new THREE.Color();
   const setLook = (id, tomb) => {
     look = (tomb === 3 ? LOOK3 : tomb === 2 ? LOOK2 : LOOK)[id]; moon.color.setHex(look.moon[0]); hemi.color.setHex(look.hemi[0]); hearth.color.setHex(look.hearth[0]); back.color.setHex(look.back[0]);
-    mats.floor.userData.u.uTint.value.setHex(look.floor); mats.floor.userData.u.uGain.value = look.gain * (tomb === 1 ? 0.78 : 1); mats.stone.userData.u.uTint.value.setHex(look.wall); shared.uMark.value = look.mark;
+    mats.floor.userData.u.uTint.value.setHex(look.floor); mats.floor.userData.u.uGain.value = look.gain * (tomb === 1 ? 0.78 : 1); mats.stone.userData.u.uTint.value.setHex(look.wall); shared.uMark.value = look.mark; shared.uEmber.value.setRGB(...(tomb === 1 ? look.ember2 || [1.5, 0.34, 0.05] : [0, 0, 0]));
     { const S = look.slab || [0xb2c2d2, 0.52]; mats.slab.userData.u.uTint.value.setHex(S[0]); mats.slab.userData.u.uGain.value = S[1]; } mats.wax.emissive.setHex(id === 'crypt' ? 0x1f6a3a : 0x9a4418); mats.wax.emissiveIntensity = 0.03;
     if (look.coal) coal.emissive.setRGB(...look.coal); else coal.emissive.setRGB(...(id === 'crypt' ? [0.1, 0.8, 0.25] : [1, 0.1, 0.007]));
   };
@@ -273,16 +274,16 @@ export async function createStage(scene, quality) {
         if (!f) { l.intensity = 0; continue; }
         const w = 0.82 + 0.12 * Math.sin(t * 9.1 + f.s * 5) + 0.09 * Math.sin(t * 23.7 + f.s * 11) + 0.06 * Math.sin(t * 3.3 + f.s);
         l.position.set(f.x + Math.sin(t * 7 + f.s) * 0.06, 2.15 + Math.sin(t * 11 + f.s) * 0.07, f.z + 0.1);
-        l.color.setHex(look.fire); l.distance = 16; l.intensity = 105 * w * L * u.k * look.fireK;
+        l.color.setHex(look.fire); l.distance = 18; l.intensity = 125 * w * L * u.k * look.fireK;
         if (f.lamp) { const w2 = lampK * (0.9 + 0.1 * w); l.color.setHex(0xffab48); l.distance = 24; l.position.y = 3.6; l.position.z += 0.5; l.intensity = 150 * w2 * u.k * (1 - dim * 0.8); }
         else if (f.c) { const m = Math.max(...f.c); l.color.copy(col.setRGB(f.c[0] / m, f.c[1] / m, f.c[2] / m)); l.position.y = f.y; l.intensity = 34 * f.k * u.k * L; }
       }
       fresh = false;
-      coal.emissiveIntensity = (2 + Math.sin(t * 5) * 0.5) * L * (cur.lamp ? lampK : 1);
+      shared.uTime.value = t; coal.emissiveIntensity = (2 + Math.sin(t * 5) * 0.5) * L * (cur.lamp ? lampK : 1);
       hearth.intensity = (menu ? 620 : 700) * (hearth.castShadow ? 1 : 0.5) * look.hearth[1] * (0.92 + 0.08 * Math.sin(t * 6.3) + 0.04 * Math.sin(t * 17)) * L;
       moon.intensity = (menu ? 0.8 : look.moon[1]) * L; back.intensity = look.back[1] * (1 - dim * 0.5) * (0.35 + 0.65 * bright) * nk; hemi.intensity = look.hemi[1] * (1 - dim * 0.6) * (0.2 + 0.8 * bright) * nk; scene.environmentIntensity = 1.25 * (0.4 + 0.6 * bright) * (0.15 + 0.85 * nk); black.update(g, t, tomb === 3 && !menu, id, (1 - dim * 0.8) * bright * nk, heroPos);
       water.update(g, t, dt, tomb === 2 && !menu, A);
-      if (menu) { hero.position.set(heroPos.x + 1.1, 2.7, heroPos.z - 1.5); hero.intensity = 46; hero.color.setHex(0xff9a4a); } else { hero.color.setHex(0xdfeaff); hero.position.set(heroPos.x + 0.2, 3.3, heroPos.z - 1.1); hero.intensity = 15 + dim * 20; }
+      if (menu) { hero.position.set(heroPos.x + 1.1, 2.7, heroPos.z - 1.5); hero.intensity = 46; hero.color.setHex(0xff9a4a); } else { hero.color.setHex(0xffb878); hero.position.set(heroPos.x + 0.9, 2.9, heroPos.z + 1.3); hero.intensity = 13 + dim * 20; }
     },
   };
 }

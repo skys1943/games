@@ -5,18 +5,18 @@ import { M, chamfer, rock, bellGeo, chain } from './stage-build.js';
 import { LOOK2 } from './stage-tomb2.js';
 import { LOOK3 } from './stage-tomb3.js';
 
-const L = (o) => ({ moon: [0x9cc4ee, 1.1], hemi: [0x7f9fc4, 0.72], hearth: [0xffa052, 1.25], back: [0x9fd0ff, 1.2], fire: 0xff8d38, fireK: 1, flame: [1.9, 0.72, 0.18], mist: [0.10, 0.16, 0.22], mistK: 1, floor: 0xb4c6d8, gain: 0.36, mark: 1, wall: 0xa4b8cc, ...o });
+const L = (o) => ({ moon: [0xa8bcd8, 1.05], hemi: [0x8a92a4, 0.7], hearth: [0xff9a4a, 1.45], back: [0x9fd0ff, 1.2], fire: 0xff8d38, fireK: 1, flame: [1.9, 0.72, 0.18], mist: [0.10, 0.16, 0.22], mistK: 1, floor: 0xc4bdb4, gain: 0.4, mark: 1, wall: 0xaeb0b4, slab: [0xc2bcb4, 0.52], ...o });
 export const LOOK = {
   hall: L({}),
   boss: L({}),
   // 斷橋：月光最冷，暖光只剩牆邊的火
-  pit: L({ moon: [0x94c4ff, 1.7], hemi: [0x6a94c8, 0.85], hearth: [0x5fa8e8, 0.45], back: [0x7fc4ff, 1.6], fireK: 0.55, mist: [0.10, 0.27, 0.42], mistK: 1.5, floor: 0xa2bad4, gain: 0.35, mark: 0, wall: 0x8fb0d8 }),
+  pit: L({ moon: [0x94c4ff, 1.7], hemi: [0x6a94c8, 0.85], hearth: [0x5fa8e8, 0.45], back: [0x7fc4ff, 1.6], fireK: 0.55, mist: [0.10, 0.27, 0.42], mistK: 1.5, ember2: [0.12, 0.5, 1.1], slab: [0xb2c2d2, 0.52], floor: 0xa2bad4, gain: 0.35, mark: 0, wall: 0x8fb0d8 }),
   // 懸鐘：古銅與青綠
   bells: L({ moon: [0x9fd8c0, 1.0], hemi: [0x8a9a78, 0.9], hearth: [0xffb04a, 1.15], back: [0xffcf8a, 1.3], fire: 0xffa040, fireK: 1.1, flame: [1.9, 0.9, 0.24], mist: [0.17, 0.15, 0.08], floor: 0xd0bc92, gain: 0.37, mark: 0, wall: 0xc4b48e }),
   // 守燈：四周壓暗，光從中間來
   hold: L({ moon: [0x7f98c8, 0.6], hemi: [0x6a7aa0, 0.5], hearth: [0xff9a40, 0.3], back: [0xffb868, 0.8], fire: 0xff9030, fireK: 0.5, mist: [0.16, 0.10, 0.05], mistK: 0.7, floor: 0xd0bca0, gain: 0.38, mark: 1, wall: 0xb0a898 }),
   // 棺列：冷灰石，只有棺縫與燭火是綠的
-  crypt: L({ moon: [0xb8cbdc, 1.0], hemi: [0x76848f, 0.8], hearth: [0x9fb4b4, 0.28], back: [0xbfe0d8, 1.1], fire: 0x6cffa0, fireK: 0.2, flame: [0.42, 1.75, 0.62], mist: [0.09, 0.13, 0.13], mistK: 1.3, floor: 0xb4bfca, gain: 0.33, mark: 0, wall: 0xa2acb4 }),
+  crypt: L({ moon: [0xb8cbdc, 1.0], hemi: [0x76848f, 0.8], hearth: [0x9fb4b4, 0.28], back: [0xbfe0d8, 1.1], fire: 0x6cffa0, fireK: 0.2, flame: [0.42, 1.75, 0.62], ember2: [0.12, 1.0, 0.3], mist: [0.09, 0.13, 0.13], mistK: 1.3, floor: 0xb4bfca, gain: 0.33, mark: 0, wall: 0xa2acb4 }),
 };
 export const REWARD_COLOR = { bolt: [0.32, 0.85, 1.6], dash: [1.0, 1.1, 1.4], rain: [2.0, 0.6, 0.12], raise: [0.28, 1.3, 0.42], roll: [0.85, 0.5, 1.7], heal: [1.7, 0.12, 0.2], any: [1.9, 1.05, 0.32], boss: [1.7, 0.3, 0.1] };
 export const roomId = (g) => { const k = g.room?.id, T = g.tomb === 3 ? LOOK3 : g.tomb === 2 ? LOOK2 : LOOK; return T[k] ? k : g.tomb > 1 && /^boss/.test(k || g.phase || '') ? 'boss' + g.tomb : 'hall'; };

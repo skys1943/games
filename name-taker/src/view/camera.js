@@ -16,7 +16,7 @@ export function createCamera() {
     update(g, dt, alpha, { menu, shake = 1 }) {
       const p = g.player, a = cam.aspect;
       const px = p.px + (p.x - p.px) * alpha, pz = p.pz + (p.z - p.pz) * alpha;
-      let x, z, y = 0.6, h = 10.6, pitch = 52, yaw = 0, off = 0, spd = 5;
+      let x, z, y = 0.4, h = 8.6, pitch = 47, yaw = 0, off = 0, spd = 5;
       if (menu) {
         x = px; z = pz; y = 1.04; h = a < 0.8 ? 4.3 : 2.62; pitch = 3; yaw = Math.sin(f.t * 0.12) * 0.035 - 0.1; off = a < 0.8 ? 0 : -0.24 * Math.min(1.25, a / 1.78 + 0.05);
         if (a < 0.8) y = 0.3; // 直向：人在上半，下半留給標題與按鈕
@@ -26,7 +26,7 @@ export function createCamera() {
         // 往敵人那側讓出一點畫面；大半都在遠處就稍微拉高，讓人先看到牠們過來
         let ex = 0, ez = 0, n = 0, far = 0;
         for (const e of g.enemies) { const dx = e.x - px, dz = e.z - pz, d = Math.hypot(dx, dz); if (d > 14 || d < 0.1) continue; const w = 1 / (2 + d); ex += dx * w; ez += dz * w; n += w; if (d > 6.5) far += 1; }
-        if (n > 0) { const m = Math.hypot(ex, ez) / n, w = Math.min(1.3, m * 0.24) / (m || 1) / n; x += ex * w; z += ez * w; h += Math.min(1, far * 0.12); }
+        if (n > 0) { const m = Math.hypot(ex, ez) / n, w = Math.min(0.8, m * 0.16) / (m || 1) / n; x += ex * w; z += ez * w; h += Math.min(2, far * 0.25); }
         if (g.phase === 'boss' || g.phase === 'bossIntro') { h = g.tomb === 3 ? 12.6 : 15; const b = g.boss; if (b) { const w = g.phase === 'bossIntro' ? 0.75 : 0.42; x += (b.x - x) * w; z += (b.z - z) * w - 1; if (g.phase === 'bossIntro') { h = 11.5; pitch = 40; y = 1.8; spd = 3; } } }
         if ((g.phase === 'take' || g.phase === 'taking') && g.boss) { const w = g.phase === 'taking' ? 0.55 : 0.3; x += (g.boss.x - x) * w; z += (g.boss.z - z) * w; if (g.phase === 'taking') { h = 8.4; pitch = 38; y = 2; spd = 3.2; } else h = 11; }
         if (g.phase === 'door' && g.doors?.length) { h += 1.6; z += (-9 - z) * 0.3; } // 門亮了，往北帶一點

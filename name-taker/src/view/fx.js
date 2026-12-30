@@ -5,6 +5,7 @@ import { Ribbons, makeGround, G, makeCards, C, makeWaves, makeDigits, NOISE } fr
 import { pool, bellMesh, spectral, handGeo, shardGeo, chunkGeo, domeMesh, nameMeshes, relicModels, RELIC_COLOR } from './fx-props.js';
 
 import { makeGhosts } from './fx-ghost.js';
+import { makeBlade } from './fx-blade.js';
 import { createRoomFx } from './fx-rooms.js';
 import { createGearFx, ECHO, ICE } from './fx-gear.js';
 import { createTomb3Fx, RIP } from './fx-tomb3.js';
@@ -24,7 +25,7 @@ const INKY = { inkling: [0.006, 0.026, 0.026], scribe: [0.006, 0.022, 0.022], st
 
 export function createFx(scene, stage, quality, heroObj) {
   const ghosts = makeGhosts(scene, heroObj);
-  let ghostT = 0;
+  let ghostT = 0, swingT = 0;
   const time = { value: 0 };
   let q = quality, scrH = 720;
   const parts = new Particles(scene, 2600);
@@ -67,6 +68,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   };
 
   // ── 一次性清單
+  const blade = makeBlade(scene, heroObj, time), SLASH = [2.1, 0.72, 0.17], SHADOW = [1.5, 0.2, 0.08]; // 主角的斬行：熔金刀光、血紅殘影
   const bolts = [], decals = [], fly = [], meteors = [], waveL = [], nums = [], cardsL = [], gore = [], bigBells = [], graves = [], again = new Map();
   const cap = (a, n) => { if (a.length > n) a.splice(0, a.length - n); };
   const decal = (kind, x, z, o) => { decals.push({ kind, x, z, t: 0, dur: 1, rot: R() * TAU, sx: 1, c: FIRE, a: 1, seed: R() * 9, y: 0.03, tilt: 0, p: 0, grow: 0, k: 1, ...o }); cap(decals, 110); };
@@ -131,13 +133,17 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       }
       case 'dashStart': dust(x, z, 0.3, 7, 3, [0.2, 0.21, 0.24], 0.4, 0.7); break;
       case 'dashEnd': {
-        const dx = x - e.x0, dz = z - e.z0, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz), ux = dx / L, uz = dz / L, col = e.thrall ? GREEN : STEEL;
+        const dx = x - e.x0, dz = z - e.z0, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz), ux = dx / L, uz = dz / L, col = e.thrall ? GREEN : SLASH;
         decal(G.CUT, (x + e.x0) / 2, (z + e.z0) / 2, { rot: a, sx: 0.24, sz: L * 0.52, c: col, dur: 2.4, ember: 1, a: 0.95 });
         const sd = e.back ? -1 : 1;
-        for (const [k, s, o, tl] of [[0.3, 1.75, 0.5, 0.35], [0.64, 2.15, -0.42, -0.28]]) decal(G.SLASH, e.x0 + dx * k, e.z0 + dz * k, { rot: a + o * sd, sx: s, c: col.map((v) => v * 1.5), dur: 0.3 + k * 0.1, p: 3.1, y: 0.75, tilt: tl, lin: 1 });
+        for (const [k, s, o, tl] of [[0.3, 1.75, 0.5, 0.35], [0.64, 2.15, -0.42, -0.28]]) decal(e.thrall ? G.SLASH : G.EMBER, e.x0 + dx * k, e.z0 + dz * k, { rot: a + o * sd, sx: e.thrall ? s : s * 1.18, c: e.thrall ? col.map((v) => v * 1.5) : col, dur: (e.thrall ? 0.3 : 0.4) + k * 0.1, p: 3.1, y: 0.75, tilt: tl, lin: 1 });
+        if (!e.thrall) { // 劍過之處燒焦，焦痕上還冒著火星
+          const m = Math.max(2, Math.round(L / 1.5)); for (let i = 0; i < m; i++) { const k = (i + 0.5) / m; decal(G.SCORCH, e.x0 + dx * k + rr(-0.15, 0.15), e.z0 + dz * k + rr(-0.15, 0.15), { sx: rr(0.75, 1.05), c: SLASH, p: 0.9, dur: 2.2 + k * 0.6 }); }
+          for (let i = n_(26); i > 0; i--) { const k = R(); parts.emit(e.x0 + dx * k + rr(-0.2, 0.2), 0.08, e.z0 + dz * k + rr(-0.2, 0.2), rr(-0.4, 0.4), rr(0.7, 2.4), rr(-0.4, 0.4), rr(0.6, 1.5), 0.06, 0.015, CELL.GLOW, 3.4, 1.3, 0.28, 1, 1, -0.4, 0.5); }
+        }
         if (e.thrall) for (let i = 0; i < 4; i++) card(C.GHOST, e.x0 + dx * i / 4.6, 0, e.z0 + dz * i / 4.6, { w: 1.3, h: 1.95, c: col, a: 0.14 + i * 0.12, dur: 0.2 + i * 0.07 });
         for (let i = 0; i < 3; i++) { const s = (i - 1) * 0.3; fly.push({ set: 'streak', x: e.x0 + uz * s, y: 0.7 + i * 0.35, z: e.z0 - ux * s, x2: x + uz * s - ux * 0.6, z2: z - ux * s - uz * 0.6, c: col, s: i === 1 ? 0.13 : 0.06, t: 0, dur: 0.22 + i * 0.05 }); }
-        for (let i = n_(14); i > 0; i--) { const k = R(); parts.emit(e.x0 + dx * k, rr(0.1, 1.3), e.z0 + dz * k, ux * rr(1, 5), rr(0, 1.5), uz * rr(1, 5), rr(0.25, 0.5), 0.09, 0.02, CELL.SPARK, 1.9, 2.1, 2.7, 1, 1, 5, 2, 0, 0.12); }
+        for (let i = n_(14); i > 0; i--) { const k = R(); parts.emit(e.x0 + dx * k, rr(0.1, 1.3), e.z0 + dz * k, ux * rr(1, 5), rr(0, 1.5), uz * rr(1, 5), rr(0.25, 0.5), 0.09, 0.02, CELL.SPARK, col[0] * 1.6, col[1] * 1.6, col[2] * 1.6, 1, 1, 5, 2, 0, 0.12); }
         light(e.x0 + dx * 0.6, 1.4, e.z0 + dz * 0.6, col, 26, 0.25, 9);
         break;
       }
@@ -248,14 +254,20 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     rooms.update(g, dt, opt); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); tomb3.update(g, dt, alpha, opt, px, pz); ash.u.ember.value.setRGB(...(stage.look.ember || (stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]))); ash.u.rise.value = (g.tomb === 3 ? 1 : 0);
     // 固定火：燭火與火盆
     for (const f of stage.flames) cards.put(C.FLAME, f.x, f.y - 0.03, f.z, f.w, f.h, (f.c || FL)[0], (f.c || FL)[1], (f.c || FL)[2], (opt.dim ? 0.35 : 0.95) * lit, 1, f.s);
+    if (!opt.menu) for (const f of stage.flames) if (f.g) { const c = f.c || FL, k = 0.34 * lit * (0.9 + 0.1 * Math.sin(t * 9 + f.s)); gnd.put(G.GLOW, f.x, f.z, 0, f.g, f.g, 0, 0, c[0], c[1], c[2], k); if (dt > 0 && R() < dt * 2.5) parts.emit(f.x + rr(-0.2, 0.2), 0.8, f.z, rr(-0.4, 0.4), rr(1, 2.2), rr(-0.4, 0.4), rr(0.8, 1.6), 0.06, 0.02, CELL.GLOW, c[0] * 2, c[1] * 2, c[2] * 2, 1, 1, -0.4, 0.4); }
     for (const f of stage.braziers) {
       const k = (opt.dim ? 0.4 : 1) * lit; if (k < 0.02) continue; const F0 = FL[0], F1 = FL[1] * 0.8, F2 = FL[2] * 0.6;
       cards.put(C.FLAME, f.x, 1.02, f.z + 0.12, 1.25, 1.75, F0, F1, F2, 0.95 * k, 0.9, f.s); cards.put(C.FLAME, f.x - 0.14, 1.04, f.z - 0.05, 0.8, 1.25, F0, F1, F2, 0.8 * k, 1, f.s + 4); cards.put(C.FLAME, f.x + 0.16, 1.04, f.z + 0.02, 0.7, 1.1, F0, F1, F2, 0.8 * k, 1, f.s + 7);
       if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, F0 * 2.3, F1 * 2.3, F2 * 2.3, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
-    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.62, 0.74, 0.92, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.4 : 0.85);
-    if (!opt.menu && !opt.cine) gnd.put(G.RING, px, pz, 0, 0.98, 0.98, 0, 0.09, 1.15, 1.3, 1.6, 0.8 + 0.12 * Math.sin(t * 3), stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03));
+    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.95, 0.36, 0.10, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.3 : 0.42);
+    if (!opt.menu && !opt.cine) { // 腳下一圈細的骨白：看得出自己在哪，又不把黑衣照成剪影。不用金色，那是菁英怪的圈
+      const y = stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03), k = 0.8 + 0.12 * Math.sin(t * 3);
+      gnd.put(G.RING, px, pz, 0, 1.0, 1.0, 0, 0.05, 1.35, 1.2, 0.98, k * 0.75, y);
+      // 身上飄起的餘燼，衝刺時更多
+      if (dt > 0 && R() < dt * (p.act === 'dash' ? 90 : 20) * (q === 'low' ? 0.4 : 1)) { const a = R() * TAU, d = rr(0.1, 0.45); parts.emit(px + Math.cos(a) * d, rr(0.2, 1.7), pz + Math.sin(a) * d, rr(-0.3, 0.3), rr(0.6, 1.7), rr(-0.3, 0.3), rr(0.6, 1.3), 0.055, 0.015, CELL.GLOW, 3.4, 1.35, 0.3, 1, 1, -0.4, 0.4); }
+    }
 
     // 血跡
     for (const b of gore) { b.t += dt; const a = 0.85 * (1 - sm(9, 13, b.t)); if (a > 0) gnd.put(G.BLOOD, b.x, b.z, b.rot, b.s * sm(0, 0.25, b.t + 0.08), b.s * sm(0, 0.25, b.t + 0.08), 0, 0, 0.038, 0.003, 0.004, a, 0.02, 0, b.seed); }
@@ -378,9 +390,11 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     for (const th of g.thralls) { gnd.put(G.GLOW, ix(th), iz(th), 0, 1.05, 1.05, 0, 0, GREEN[0], GREEN[1], GREEN[2], 0.42); if (th.act === 'spawn') gnd.put(G.GRAVE, th.x, th.z, th.id, 1.1, 0.9, clamp(th.actT / 0.15), 0, GREEN[0], GREEN[1], GREEN[2], 1, 0.032, 0, th.id % 9); if (dt > 0 && R() < dt * 4) parts.emit(ix(th) + rr(-0.3, 0.3), rr(0.3, 1.4), iz(th) + rr(-0.3, 0.3), 0, 0.9, 0, 0.8, 0.09, 0.02, CELL.GLOW, 0.5, 2.2, 0.8, 0.9, 1, 0, 0.5); }
 
     // 斬行途中的尾光
-    if (p.act !== 'dash') ghostT = 0;
+    if (p.act !== 'dash') ghostT = 0; swingT = p.act === 'dash' ? 0.1 : swingT - dt;
+    if (blade.update(dt, !opt.menu && !opt.cine && swingT > 0) && !opt.menu && !opt.cine && dt > 0 && (p.act === 'run' || p.act === 'idle' || p.act === 'walk') && blade.tip.y < 0.4 && Math.hypot(p.x - (p.px ?? p.x), p.z - (p.pz ?? p.z)) * 60 > 2.5 && R() < dt * (q === 'low' ? 12 : 34)) // 拖劍跑：劍尖刮地冒火星
+      parts.emit(blade.tip.x, 0.07, blade.tip.z, -Math.sin(p.a) * rr(0, 1.6) + rr(-0.8, 0.8), rr(0.5, 2.2), -Math.cos(p.a) * rr(0, 1.6) + rr(-0.8, 0.8), rr(0.2, 0.5), 0.06, 0.015, CELL.SPARK, 3.6, 1.7, 0.45, 1, 1, 6, 1.5, 0, 0.1);
     ghosts.update(dt); ghosts.show(!opt.menu && !opt.cine && (g.phase === 'boss' || g.enemies.some((e) => Math.abs(e.x - px) < 2.6 && e.z - pz > -0.6 && e.z - pz < 3.4) || g.thralls.some((e) => Math.abs(e.x - px) < 2 && Math.abs(e.z - pz - 1) < 2) || (g.arena.props || []).some((e) => Math.hypot(e.x - px, e.z - pz) < 4.5)));
-    if (p.act === 'dash' && p.dash) { ghostT -= dt; if (ghostT <= 0) { ghosts.capture(STEEL); ghostT = 0.052; } const ux = Math.sin(p.a), uz = Math.cos(p.a); for (let i = 0; i < 3; i++) { const s = (i - 1) * 0.32; rib.seg(p.dash.x0 + uz * s, 0.6 + i * 0.4, p.dash.z0 - ux * s, px + uz * s - ux * 0.5, 0.6 + i * 0.4, pz - ux * s - uz * 0.5, 0.02, 0.17, STEEL[0], STEEL[1], STEEL[2], 0, 1.3, 0.8); } }
+    if (p.act === 'dash' && p.dash) { ghostT -= dt; if (ghostT <= 0) { ghosts.capture(SHADOW); ghostT = 0.052; } const ux = Math.sin(p.a), uz = Math.cos(p.a); for (let i = 0; i < 3; i++) { const s = (i - 1) * 0.32; rib.seg(p.dash.x0 + uz * s, 0.6 + i * 0.4, p.dash.z0 - ux * s, px + uz * s - ux * 0.5, 0.6 + i * 0.4, pz - ux * s - uz * 0.5, 0.02, i === 1 ? 0.15 : 0.09, SLASH[0], SLASH[1], SLASH[2], 0, 0.9, 0.5); } }
 
     // 鐘罩
     const boss = g.boss; dome.visible = false;
@@ -444,7 +458,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   return {
     event, update, lights, light,
     setQuality(v) { q = v; lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
-    clear() { ghosts.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
+    clear() { ghosts.clear(); blade.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
     size(h, tan) { scrH = h; ash.u.s.value = h / (2 * tan) * 0.012; },
   };
 }

@@ -799,4 +799,5 @@ def thief():
 
 if __name__ == '__main__':
     A = dict(hero=hero, thrall=thrall, crawler=crawler, ghoul=ghoul, shield=shield, caster=caster, bellking=bellking, scribe=scribe, inkling=inkling, binder=binder, nameless=nameless, statue=statue, thief=thief)
-    for n in sys.argv[1:] or A: A[n]()
+    # 現在的主角由 tools/hero.py 產生；這裡的 hero 是舊的無名劍客，要指名才會跑，免得蓋掉
+    for n in sys.argv[1:] or [k for k in A if k != 'hero']: A[n]()

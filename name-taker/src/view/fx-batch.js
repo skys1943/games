@@ -78,7 +78,7 @@ export function instanced(scene, base, max, attrs, mat, order) {
 }
 
 // ── 貼地圖形。kind 見 G
-export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12, FROST: 13, INK: 14 };
+export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12, FROST: 13, INK: 14, EMBER: 15 };
 export function makeGround(scene, max, time) {
   const plane = new THREE.PlaneGeometry(2, 2); plane.rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
@@ -126,6 +126,10 @@ void main(){
   float edge = smoothstep(0.12, 0.0, abs(r + (n - 0.5) * 0.55 - t * 0.72)); col = vC.rgb * e * (0.07 + 0.13 * n + sp * 0.3 + br * 0.26 + gl * 1.4) + vC.rgb * edge * 0.22 * e; a = e * 0.5; }
  else if (k == 14) { // 墨灘：邊緣參差、四面甩出細條，黑得發亮
   float n = fbm(m * 1.7 + sd * 3.0), fg = pow(vn(vec2(ang * 5.0 + sd * 9.0, sd)), 2.0) * 0.42; float o = r * (1.28 - fg) + (n - 0.5) * 0.5; float e = smoothstep(t * 0.86, t * 0.86 - 0.07, o), rim = smoothstep(0.10, 0.0, abs(o - t * 0.80)); float sh = smoothstep(0.62, 0.8, vn(m * 2.1 + vec2(time * 0.25, sd))) * e; a = e * 0.95; col = vC.rgb * (rim * 0.75 * vS.w + sh * 0.10) + vec3(0.002, 0.006, 0.006) * e; }
+ else if (k == 15) { // 主角的刀光：外緣白金、身子熔金、內側血紅，尾巴像火一樣燒散
+  float u = ang / p + 0.5; if (u < 0.0 || u > 1.0) discard; float th = 0.44 * sin(3.1416 * u); float x = (r - (1.0 - th)) / max(th, 1e-3); if (x < 0.0) discard; float hd = t * 1.5, sw = smoothstep(hd, hd - 0.10, u), old = clamp((hd - u) * 0.95, 0.0, 1.0);
+  float n = fbm(vec2(r * 9.0 + sd, u * 5.0 - time * 1.5)); float live = smoothstep(old - 0.14, old + 0.10, n * 0.8 + x * 0.34); float e = smoothstep(1.0, 0.965, r);
+  col = (mix(vec3(0.62, 0.03, 0.02), vC.rgb, x * x) * (0.2 + 0.65 * x) + vec3(1.9, 1.25, 0.6) * smoothstep(0.86, 0.98, x) * (1.0 - old)) * sw * e * live; }
  else { float d1 = line((r - 0.93) * R, 0.035 + px), d2 = line((r - 0.74) * R, 0.02 + px); float g = step(0.35, h21(vec2(floor((ang + time * 0.3) * 20.0 / 6.2832), sd))) * smoothstep(0.06, 0.03, abs(r - 0.835)) * step(0.25, fract((ang + time * 0.3) * 20.0 / 6.2832)); float br = smoothstep(0.25, 0.6, vn(vec2(ang * 4.0 + time * 0.5, sd))); float dia = smoothstep(0.055, 0.03, abs(r - 0.835) + abs(fract(ang * 12.0 / 6.2832 + time * 0.05) - 0.5) * 0.28); col = vC.rgb * (d1 * (0.35 + 0.6 * br) + d2 * 0.4 * (1.0 - br) + dia * 0.55 + g * 0.0); }
  gl_FragColor = vec4(max(col, 0.0), 1.0);${TAIL}
  gl_FragColor = vec4(gl_FragColor.rgb * vC.a, clamp(a, 0.0, 1.0) * vC.a); }`,
