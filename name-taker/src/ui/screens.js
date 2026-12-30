@@ -1,6 +1,8 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
 import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon } from './icons.js';
 import { codexPages } from './codex.js';
+import { createTitleArt } from './title-art.js';
+import { titleLogo } from './title-logo.js';
 import { NAMES, TOMB_COUNT, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, skillOf, unseen } from './names.js';
 
 const HOW = [
@@ -31,9 +33,8 @@ export function createScreens(root, api) {
   const back = '<nav class="row"><button class="key main" data-do="back" data-first>返回</button></nav>';
   box.innerHTML = `
     <section data-screen="title">
-      <div class="shade"></div>
       <div class="title-in">
-        <h1 aria-label="奪名者"><span>奪</span><span class="torn"><i>名</i><i>名</i></span><span>者</span></h1>
+        <h1 aria-label="奪名者">${titleLogo()}</h1>
         <p class="pitch">殺了王，他的招就是你的</p>
         <nav class="menu">
           <button class="key main" data-do="start" data-first>開始</button>
@@ -246,13 +247,18 @@ export function createScreens(root, api) {
     }
   }
 
+  const art = createTitleArt();
+  box.prepend(art.el);
+
   const focusables = () => (current ? [...section(current).querySelectorAll('button, input')].filter((e) => e.offsetParent) : []);
   function show(name, data) {
+    if (name === 'title') section(name).classList.toggle('fresh', !['settings', 'how', 'codex'].includes(current)); // 從設定、圖錄返回時，不重播斬字
     if (current) section(current).classList.remove('on');
     previous = ['settings', 'how', 'codex', 'bag'].includes(name) ? current : null;
     current = name;
     openedAt = performance.now();
     document.body.dataset.screen = name ?? 'play';
+    art.show(name === 'title' || previous === 'title', api.save.data.settings.flash); // 從標題開的圖錄、設定，底下仍是主視覺
     document.activeElement?.blur?.();
     if (!name) return;
     fill(name, data);
@@ -304,6 +310,7 @@ export function createScreens(root, api) {
     } else if (b.dataset.set) {
       const v = b.dataset.value;
       api.setting(b.dataset.set, v === 'true' ? true : v === 'false' ? false : v);
+      if (previous === 'title') art.show(true, api.save.data.settings.flash);
       api.sound('click');
       fill('settings');
     }

@@ -505,6 +505,8 @@ async function play(mode, page, context, errors) {
   await shot('01-title');
   await tidy('標題');
   check('標題沒有名字時是空的刻痕', (await page.textContent('.brand b')) === '還沒有名字');
+  check('標題有主視覺', await page.evaluate(() => { const i = document.querySelector('.art.on .pic img'); return !!i?.complete && i.naturalWidth > 1000; }));
+  check('標題字五層都載入', await page.evaluate(() => { const l = [...document.querySelectorAll('h1 img')]; return l.length === 5 && l.every((i) => i.complete && i.naturalWidth > 1000); }));
   check('標題大字用到筆刷字型', await page.evaluate(() => document.fonts.check('40px Brush', '奪名者')));
   if (part('menu')) {
   await press('[data-screen=title] [data-do=how]');

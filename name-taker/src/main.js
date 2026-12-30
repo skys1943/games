@@ -323,13 +323,14 @@ async function main() {
   let last = performance.now();
   let frame = 0;
   let manual = false; // 測試用：時間只由 __nt.step 推進
+  let covered = false; // 標題有主視覺蓋住，3D 只在開機時畫一次（先把材質備好），之後不畫，省電
   let still = false; // 測試用：只算鏡頭不繪製，沒有顯示卡的機器才跑得快
 
   function draw(dt) {
     const s = save.data.settings;
     const events = pending;
     pending = [];
-    view.render(g, events, dt, { alpha: state === 'play' && !manual ? acc / STEP : 1, menu: state === 'title', shake: s.shake, flash: s.flash, numbers: s.numbers, skip: still, aim: state === 'play' ? input.aiming(g) : null });
+    view.render(g, events, dt, { alpha: state === 'play' && !manual ? acc / STEP : 1, menu: state === 'title', shake: s.shake, flash: s.flash, numbers: s.numbers, skip: still || covered, aim: state === 'play' ? input.aiming(g) : null });
   }
   function tick(now) {
     requestAnimationFrame(tick);
@@ -358,6 +359,7 @@ async function main() {
       return;
     }
     // 暫停時畫面不動，偶爾重畫就好
+    covered = state === 'title';
     if (state !== 'pause' || frame % 20 === 0) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
     if (state !== 'title') ui.hud.update(g, view, state !== 'play' ? 0 : manual ? STEP : dt, { lessons, mode: input.mode });
     audio.update(g, dt);
