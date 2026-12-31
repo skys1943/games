@@ -17,7 +17,7 @@ export function createCamera() {
     update(g, dt, alpha, { menu, shake = 1, calm = false /* 輕招的停頓不推近 */ }) {
       const p = g.player, a = cam.aspect;
       const px = p.px + (p.x - p.px) * alpha, pz = p.pz + (p.z - p.pz) * alpha;
-      let x, z, y = 0.4, h = 8.6, pitch = 47, yaw = 0, off = 0, spd = 5;
+      let x, z, y = 0.4, h = 12, pitch = 52, yaw = 0, off = 0, spd = 5;
       if (menu) {
         x = px; z = pz; y = 1.04; h = a < 0.8 ? 4.3 : 2.62; pitch = 3; yaw = Math.sin(f.t * 0.12) * 0.035 - 0.1; off = a < 0.8 ? 0 : -0.24 * Math.min(1.25, a / 1.78 + 0.05);
         if (a < 0.8) y = 0.3; // 直向：人在上半，下半留給標題與按鈕
