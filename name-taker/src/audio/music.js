@@ -1,4 +1,4 @@
-// 音樂播放：提前一小段時間排音符，各層音量跟著戰況走，換場時交叉淡化。
+// 音樂播放：有音檔的曲子循環播音檔（見 tracks.js），其餘提前一小段時間排音符，各層音量跟著戰況走，換場時交叉淡化。
 import { BASE } from './bank.js';
 import { SONGS, LAYERS, barNotes, layerGain, tempo } from './score.js';
 import { rng } from './dsp.js';
@@ -30,10 +30,11 @@ const VOICES = {
 };
 const hz = (m) => 65.41 * 2 ** ((m - 36) / 12);
 
-export function createMusic(mix) {
+export function createMusic(mix, tracks = null) {
   const { ctx } = mix;
   const r = rng(5);
   let deck = null; // 現在這首
+  let want = null; // 該放的曲子；音檔還在解碼時會跟 deck 不同
   let old = [];
   let heat = 0;
   let phase = 1;
@@ -51,6 +52,22 @@ export function createMusic(mix) {
     return { name, song, bus, send, layers, level: { base: 1 }, next: t + (deck ? FADE[name] * 0.4 : 0.08), bar: 0, queue: [], nodes: new Set() };
   }
 
+  function openTrack(name, track) {
+    const t = ctx.currentTime;
+    const bus = mix.gain(0, mix.music);
+    bus.gain.setTargetAtTime(track.gain, t, name === 'title' ? 0.4 : 0.08);
+    const base = mix.gain(1, bus);
+    const src = ctx.createBufferSource();
+    src.buffer = track.buffer;
+    src.loop = true;
+    src.loopStart = track.loopStart;
+    src.loopEnd = track.loopEnd;
+    src.connect(base);
+    src.onended = () => src.disconnect();
+    src.start(t + (deck ? FADE[name] * 0.4 : 0.08), track.start);
+    return { name, track, bus, send: base, layers: {}, level: { base: 1 }, nodes: new Set([src]) };
+  }
+
   function close(d, fade) {
     const t = ctx.currentTime;
     d.bus.gain.cancelScheduledValues(t);
@@ -60,10 +77,18 @@ export function createMusic(mix) {
   }
 
   function play(name) {
-    if (!SONGS[name] || deck?.name === name) return;
+    if (!SONGS[name]) return;
+    want = name;
+    if (deck?.name === name) return;
+    const track = tracks?.get(name);
+    if (track === null) return; // 還在解碼，tick 會再試
+    if (track && deck?.track === track) { // 同一個音檔：接著放，不重頭
+      deck.name = name;
+      return;
+    }
     if (deck) close(deck, FADE[name]);
-    deck = open(name);
-    if (deck.song.layered) heat = 0;
+    deck = track ? openTrack(name, track) : open(name);
+    if (SONGS[name].layered) heat = 0;
   }
 
   function note(d, n, t, spb) {
@@ -95,8 +120,17 @@ export function createMusic(mix) {
       for (const n of [d.bus, d.send, ...Object.values(d.layers)]) n.disconnect();
       return false;
     });
+    if (want && deck?.name !== want) play(want);
     const d = deck;
     if (!d) return;
+    if (d.track) {
+      const target = SONGS[d.name].layered && place.calm ? d.track.calm : 1;
+      if (target !== d.level.base) {
+        d.level.base = target;
+        d.send.gain.setTargetAtTime(target, now, 0.7);
+      }
+      return;
+    }
     if (d.song.layered) for (const l of LAYERS) {
       const target = layerGain(l, heat, place.calm);
       if (Math.abs(target - (d.level[l] ?? 0)) > 0.01) {
@@ -130,7 +164,9 @@ export function createMusic(mix) {
     set place(v) { place = v; },
     set phase(v) { phase = Math.max(1, Math.min(3, v || 1)); },
     get phase() { return phase; },
-    get name() { return deck?.name; },
+    get name() { return want ?? undefined; },
+    /** 正在放的音檔；放合成曲時為 undefined。 */
+    get track() { return deck?.track?.id; },
     get heat() { return heat; },
   };
 }

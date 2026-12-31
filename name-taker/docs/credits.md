@@ -1,5 +1,6 @@
 # 素材來源
-- 規則、介面、圖示（全部手繪 SVG）、特效、音樂與音效：本專案自製，由程式產生
+- 規則、介面、圖示（全部手繪 SVG）、特效、音效，以及撕名、屍潮、勝敗的音樂：本專案自製，由程式產生
+- 標題與戰鬥音樂 `assets/bg.mp3`、頭目音樂 `assets/boss.mp3`：作者提供，來源未註明；本作非商業，只供自己和朋友玩
 - 人物模型與場景：本專案自製，模型由 `tools/models.py` 產生（Python 3.13＋bpy；人體底模為 MakeHuman 衍生的 CC0 資料，見 `tools/models_lib.py` 檔頭）
 - 第二座墓（浸書墓）的抄經王、墨童、裝訂僧、書架、黑水著色器、經紙貼圖：同上，全部自製；經紙的仿字筆畫由 `src/view/paper.js` 程式畫出，不是真的文字，也沒有新增外部素材
 - 場景與人物貼圖：Poly Haven，CC0 1.0（https://polyhaven.com/license ），清單見 `../../studio/cc0-textures/README.md`

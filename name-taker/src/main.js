@@ -3,6 +3,8 @@ import { STEP, createGame, drain, step } from './sim/index.js';
 import { createView } from './view/index.js';
 import { createCinema } from './view/cinema.js';
 import { createAudio } from './audio/index.js';
+import bg from '../assets/bg.mp3';
+import bossTheme from '../assets/boss.mp3';
 import { createInput } from './input.js';
 import { createSave } from './save.js';
 import { createUI } from './ui/index.js';
@@ -74,7 +76,7 @@ async function main() {
   }
   const save = createSave(storage());
   const input = createInput(canvas);
-  const audio = createAudio();
+  const audio = createAudio({ tracks: { bg, boss: bossTheme } });
 
   const idleGame = () => createGame({ seed: 7, names: save.data.carry });
   let g = idleGame();

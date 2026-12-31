@@ -1,13 +1,16 @@
 // 離線渲染：用同一套引擎把事件或音樂算成波形，供測試與畫圖。只在瀏覽器裡跑。
 import { createEngine } from './engine.js';
+import { loadTracks } from './tracks.js';
 
 /**
  * script(engine, t) 每 1/60（或 step）秒被呼叫一次，跟遊戲迴圈一樣。
  * 回傳 {rate, left, right}。
  */
-export async function render(seconds, script, { rate = 44100, step = 1 / 60, seed = 1, volumes } = {}) {
+export async function render(seconds, script, { rate = 44100, step = 1 / 60, seed = 1, volumes, files } = {}) {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
-  const engine = createEngine(ctx, { seed });
+  const tracks = loadTracks(ctx, files);
+  await tracks.ready;
+  const engine = createEngine(ctx, { seed, tracks });
   if (volumes) engine.mix.setVolumes(volumes);
   const run = () => { script(engine, ctx.currentTime); engine.tick(); };
   run();

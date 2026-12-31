@@ -7,11 +7,11 @@ import { battleHeat, songFor, tension, isCalm } from './score.js';
 
 const QUIET = new Set(['title', 'win', 'dead']);
 
-export function createEngine(ctx, { seed = 1, missing } = {}) {
+export function createEngine(ctx, { seed = 1, missing, tracks } = {}) {
   const mix = createMixer(ctx, { missing });
   const sfx = createSfx(mix, seed);
   const beds = createBeds(mix, sfx);
-  const music = createMusic(mix);
+  const music = createMusic(mix, tracks);
   let scene = null, paused = false, tomb = 1;
 
   const tick = () => { sfx.flush(); beds.watchdog(); music.tick(); };

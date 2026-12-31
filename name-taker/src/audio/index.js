@@ -1,6 +1,7 @@
 // 聲音對外介面，見 docs/contract.md。
 // 沒有 AudioContext、尚未 unlock、或合成途中出錯，都不可影響遊戲。
 import { createEngine } from './engine.js';
+import { loadTracks } from './tracks.js';
 import { WARM, ready, work } from './bank.js';
 
 const SCENES = new Set(['title', 'battle', 'boss', 'win', 'dead']);
@@ -33,7 +34,8 @@ export function createWarmer(delay = 200) {
   };
 }
 
-export function createAudio() {
+/** tracks＝{bg, boss} 音檔內容；不給就全部用合成曲。 */
+export function createAudio({ tracks } = {}) {
   const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
   const volumes = { master: 0.8, music: 0.6, sfx: 0.9 };
   let ctx = null, engine = null, broken = null;
@@ -67,7 +69,7 @@ export function createAudio() {
       safe(() => {
         if (!ctx) {
           ctx = new Ctor({ latencyHint: 'interactive' });
-          engine = createEngine(ctx, { seed: (Math.random() * 1e9) | 0, missing: warmer?.hurry });
+          engine = createEngine(ctx, { seed: (Math.random() * 1e9) | 0, missing: warmer?.hurry, tracks: loadTracks(ctx, tracks) });
           engine.mix.setVolumes(volumes);
           engine.mix.mute(muted);
           if (paused) engine.pause(true);
@@ -114,6 +116,6 @@ export function createAudio() {
       if (engine) safe(() => engine.pause(paused));
     },
     /** 測試與除錯用。 */
-    status: () => ({ supported: !!Ctor, state: ctx?.state ?? 'none', scene, song: engine?.music.name, warm: warmer?.done() ?? null, error: broken, voices: engine?.mix.voices() ?? 0, nodes: engine?.mix.nodes() ?? 0 }),
+    status: () => ({ supported: !!Ctor, state: ctx?.state ?? 'none', scene, song: engine?.music.name, track: engine?.music.track, warm: warmer?.done() ?? null, error: broken, voices: engine?.mix.voices() ?? 0, nodes: engine?.mix.nodes() ?? 0 }),
   };
 }
