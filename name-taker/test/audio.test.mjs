@@ -16,6 +16,9 @@ const EVENTS = [
   { type: 'tollDrop', hostile: false }, { type: 'tollDrop', hostile: true },
   ...[1, 2, 3].map((n) => ({ type: 'toll', n, hostile: false })), ...[1, 2, 3].map((n) => ({ type: 'toll', n, hostile: true })),
   { type: 'hit', id: 1, kind: 'crawler', dmg: 32, source: 'bolt' }, { type: 'hit', id: 1, kind: 'bellking', dmg: 45, source: 'dash', crit: true }, { type: 'hit', id: 1, kind: 'ghoul', dmg: 7, source: 'rain' },
+  ...['thrall', 'moon', 'fireball', 'blast', 'beam', 'toll', 'burn', 'edict'].map((source) => ({ type: 'hit', id: 1, kind: 'ghoul', dmg: 40, source })),
+  ...['shield', 'statue', 'scribe', 'nameless'].map((kind) => ({ type: 'hit', id: 1, kind, dmg: 40, source: 'dash' })),
+  ...['bolt', 'dash', 'rain', 'fireball', 'thrall', 'blast', 'toll'].map((source) => ({ type: 'die', id: 1, kind: 'ghoul', power: 1.4, source })),
   { type: 'multi', n: 4, source: 'toll' }, { type: 'multi', n: 8, source: 'toll' }, { type: 'multi', n: 20, source: 'toll' },
   { type: 'block', id: 1 }, { type: 'shieldBreak', id: 1 }, { type: 'die', id: 1, kind: 'crawler', power: 1 }, { type: 'die', id: 1, kind: 'shield', elite: true, power: 1 }, { type: 'spawn', id: 1, kind: 'crawler' },
   { type: 'hurt', dmg: 20, hp: 50 }, { type: 'roll' }, { type: 'shoot' },
@@ -292,18 +295,42 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
       return { warns, lit, dark, open: hi(await paused(false)), shut: hi(await paused(true)), taking: [4, 11, 18].map((i) => taking[i]) };
     });
 
+    // 命中與擊殺的材質：同一個敵人、同一個傷害，只換招式；再各量一次十人同中
+    const impacts = async (page) => page.evaluate(async () => {
+      const hit = (source, id = 0) => ({ type: 'hit', id, kind: 'crawler', x: 2, z: 1, dmg: 40, source });
+      const die = (source, id = 0) => ({ type: 'die', id, kind: 'crawler', x: 2, z: 1, power: 1.4, source });
+      const probe = async (events) => {
+        let sent = false, voices = 0;
+        const r = await A.render(1.6, (en, t) => {
+          if (!sent && t >= 0.05) { sent = true; for (const e of events) en.event(e, { player: { x: 0, z: 0 } }); }
+          voices = Math.max(voices, en.mix.voices());
+        }, { rate: 32000, step: 0.01 });
+        return { ...A.measure(r), tail: A.tail(r), voices, bands: A.bands(r.left, r.rate).map((x) => x.share) };
+      };
+      const ten = (make, source) => Array.from({ length: 10 }, (_, i) => make(source, i));
+      const out = {};
+      for (const s of ['dash', 'bolt', 'rain', 'thrall']) {
+        out[s] = { hit: await probe([hit(s)]), die: await probe([die(s)]), tenDie: await probe(ten(die, s)),
+          tenHit: await probe([...ten(hit, s), ...(['dash', 'bolt'].includes(s) ? [{ type: 'multi', n: 10, x: 2, z: 1, source: s }] : [])]) }; // 規則會替斬與雷同時送 multi
+      }
+      return out;
+    });
+
     const quarter = (list, i, n) => list.filter((_, k) => k % n === i);
     const [fxA, fxB, fxC, rest] = await Promise.all([
       effects(pages[0], quarter(EVENTS, 0, 3)).then(async (fx) => ({ fx, songs: await songs(pages[0], quarter(songPlan, 0, 3)) })),
       effects(pages[1], quarter(EVENTS, 1, 3)).then(async (fx) => ({ fx, songs: await songs(pages[1], quarter(songPlan, 1, 3)) })),
       effects(pages[2], quarter(EVENTS, 2, 3)).then(async (fx) => ({ fx, songs: await songs(pages[2], quarter(songPlan, 2, 3)) })),
-      live(pages[3]).then(async (l) => ({ live: l, storm: await storm(pages[3]), rel: await relations(pages[3]) })),
+      live(pages[3]).then(async (l) => ({ live: l, storm: await storm(pages[3]), rel: await relations(pages[3]), blows: await impacts(pages[3]) })),
     ]);
     const parts = [fxA, fxB, fxC];
     const fx = EVENTS.map((e, i) => ({ name: label(e), ...parts[i % 3].fx[Math.floor(i / 3)] }));
     const music = songPlan.map((_, i) => parts[i % 3].songs[Math.floor(i / 3)]);
+    const apart = (p, q) => p.bands.reduce((s, x, k) => s + Math.abs(x - q.bands[k]), 0);
     if (process.env.AUDIO_REPORT) {
       for (const m of [...fx, { name: 'storm', ...rest.storm }, ...music]) console.log(m.name.padEnd(18), 'peak', m.peak.toFixed(2), 'loud', m.loud.toFixed(1), 'rms', m.rms.toFixed(1), 'cent', Math.round(m.centroid), m.drops ?? '');
+      for (const [src, set] of Object.entries(rest.blows)) for (const [k, m] of Object.entries(set)) console.log(`${src}:${k}`.padEnd(18), 'peak', m.peak.toFixed(2), 'loud', m.loud.toFixed(1), 'cent', Math.round(m.centroid), 'tail', m.tail.toFixed(2), 'voices', m.voices);
+      for (const k of ['hit', 'die']) for (const [p, x] of Object.entries(rest.blows)) console.log(`${k}差異 ${p}`.padEnd(18), ...Object.entries(rest.blows).map(([q, y]) => `${q} ${apart(x[k], y[k]).toFixed(2)}`));
       const { blocks, ...s } = rest.storm;
       console.log(JSON.stringify({ live: rest.live, s, rel: rest.rel }));
     }
@@ -317,6 +344,25 @@ test('Chromium 離線渲染：每個音效、每首音樂、極端情況', { tim
     for (const m of fx) if (m.name !== 'toll:3') assert.ok(m.loud < loud('toll:3') - 0.5, `喪鐘第三響要是全遊戲最重，但 ${m.name} ${m.loud}`);
     assert.ok(loud('multi:toll:4') + 2 < loud('multi:toll:8') && loud('multi:toll:8') + 1 < loud('multi:toll:20'), '殺越多越重');
     assert.ok(loud('hit:bolt') > loud('hover') + 6);
+
+    // 命中三層、擊殺收尾：聽得出是哪一招
+    const { dash, bolt } = rest.blows;
+    assert.ok(dash.hit.centroid < bolt.hit.centroid * 0.6, `斬要比雷低沉 ${dash.hit.centroid} ${bolt.hit.centroid}`);
+    assert.ok(dash.hit.tail > bolt.hit.tail * 1.4 && dash.hit.loud > bolt.hit.loud + 2, `斬要比雷長而重 ${dash.hit.tail} ${bolt.hit.tail}`);
+    const blows = Object.entries(rest.blows);
+    for (let i = 0; i < blows.length; i++) for (let j = i + 1; j < blows.length; j++) for (const k of ['hit', 'die']) {
+      const d = apart(blows[i][1][k], blows[j][1][k]);
+      assert.ok(d > 0.4, `${blows[i][0]} 與 ${blows[j][0]} 的 ${k} 太像 ${d}`);
+    }
+    for (const [src, m] of blows) {
+      for (const [k, x] of Object.entries(m)) {
+        assert.equal(x.bad + x.clipped, 0, `${src} ${k}`);
+        assert.ok(x.loud < loud('toll:3') - 3, `${src} ${k} 壓過喪鐘 ${x.loud}`);
+      }
+      assert.ok(m.tenHit.voices <= m.hit.voices * 3 && m.tenDie.voices <= m.die.voices * 3, `${src} 十人同中不可以是十聲 ${m.tenHit.voices}/${m.hit.voices} ${m.tenDie.voices}/${m.die.voices}`);
+      assert.ok(m.tenHit.loud > m.hit.loud + 2 && m.tenDie.loud > m.die.loud + 1.5, `${src} 十人同中要更重`);
+      assert.ok(m.tenHit.centroid < m.hit.centroid, `${src} 十人同中要更低`);
+    }
 
     assert.equal(rest.storm.bad + rest.storm.clipped, 0);
     assert.ok(rest.storm.peak < 0.985);

@@ -1,10 +1,22 @@
 // 每個遊戲事件怎麼響。五招各有自己的材質：電、刃、火、土骨、青銅。
+// 命中分三層：起音看招式、身體看敵人、低頻尾音只有重擊有；擊殺再多一聲依招式不同的收尾。
 import { rng } from './dsp.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const semi = (n) => 2 ** (n / 12);
 const HEAVY = { crawler: 0.8, ghoul: 1.1, shield: 1.8, caster: 1, bellking: 5, statue: 2.4, thief: 0.8, nameless: 4, inkling: 0.8, binder: 1, scribe: 5 };
-const DOT = new Set(['rain', 'wall', 'web', 'inferno']);
+const DOT = new Set(['rain', 'wall', 'web', 'burn']); // 持續傷害：小聲、不搶
+// 傷害來源 → 招式材質；沒列到的（鐘、落款、奪、環境）用素的骨肉聲，招式本身已經夠響
+const FAMILY = {};
+for (const [fam, list] of Object.entries({
+  volt: 'bolt rod storm wallbolt beam tree orb nail shock web',
+  steel: 'dash moon echo blade',
+  fire: 'rain wall burn wave implode fireball inferno',
+  bone: 'thrall giant leash blast bind',
+})) for (const src of list.split(' ')) FAMILY[src] = fam;
+// 重擊才有低頻尾音
+const WEIGHTY = new Set(['dash', 'moon', 'echo', 'fireball', 'inferno', 'blast', 'giant', 'beam', 'toll', 'edict', 'loop', 'seize']);
+const BODY = { shield: 'iron', bellking: 'bronze', statue: 'stone', inkling: 'ink', scribe: 'ink', binder: 'ink', caster: 'bone', thief: 'bone', nameless: 'bone' };
 
 // 各事件的相對音量，依離線量測的響度調整：常響的小聲，重要的大聲
 const TRIM = {
@@ -29,6 +41,7 @@ export function createSfx(mix, seed = 1) {
   const jit = (amount) => 1 + (r() * 2 - 1) * amount;
   const pick = (...a) => a[Math.floor(r() * a.length)];
   let hits = [];
+  let deaths = [];
   let trim = 1;
   let ear = { x: 0, z: 0 };
 
@@ -51,50 +64,118 @@ export function createSfx(mix, seed = 1) {
     return ok;
   }
 
-  // 打在身上：m 為份量 0.6～3，越重越低越長
-  function impact(out, t, m, prio = 0.75) {
-    const low = clamp(1.25 - m * 0.17, 0.62, 1.2) * jit(0.06);
-    play(m > 1.7 ? 'sub' : 'thud', out, { t, gain: 0.5 + m * 0.14, rate: low * (m > 1.7 ? 1.15 : 1), prio });
-    play(pick('flesh1', 'flesh2'), out, { t: t + 0.002, gain: 0.6 + m * 0.15, rate: low * jit(0.12), prio: prio * 0.9 });
-    play(pick('bone1', 'bone2', 'bone3'), out, { t: t + 0.004, gain: 0.55 + m * 0.12, rate: low * jit(0.14), prio: prio * 0.9 });
-  }
+  // 命中第一層，起音：聽得出是哪一招。low 越小越低；big＝重擊
+  const ONSET = {
+    volt(out, t, low, big) {
+      play('volthit', out, { t, gain: 1.7, rate: low * jit(0.12), prio: 0.8 });
+      if (big) play('zap3', out, { t, gain: 0.6, rate: 0.75 * low, prio: 0.8 });
+    },
+    steel(out, t, low) {
+      play('slice', out, { t, gain: 1.15, rate: 0.95 * low * jit(0.08), prio: 0.8 });
+      play('cleave', out, { t: t + 0.006, gain: 1.05, rate: 1.1 * low * jit(0.07), prio: 0.85 });
+    },
+    fire(out, t, low, big) {
+      play('scorch', out, { t, gain: 0.8, rate: low * jit(0.1), prio: 0.75 });
+      if (big) play('fireburst', out, { t, gain: 0.7, rate: 0.85 * low, prio: 0.8 });
+    },
+    bone(out, t, low, big) {
+      if (big) play('boneburst', out, { t, gain: 1.1, rate: low * jit(0.08), prio: 0.85 });
+      else play('claw', out, { t, gain: 0.8, rate: low * jit(0.12), prio: 0.6 });
+    },
+    plain(out, t, low) {
+      play('thud', out, { t, gain: 0.6, rate: low, prio: 0.75 });
+      play(pick('bone1', 'bone2', 'bone3'), out, { t: t + 0.004, gain: 0.65, rate: low * jit(0.14), prio: 0.7 });
+    },
+  };
+  // 第二層，身體：打到的是什麼
+  const HITBODY = {
+    flesh: (out, o) => play(pick('flesh1', 'flesh2'), out, o),
+    bone: (out, o) => play(pick('bone1', 'bone2', 'bone3'), out, o),
+    iron: (out, o) => play('clang', out, { ...o, gain: o.gain * 0.85, rate: o.rate * 0.62, dur: 0.16 }),
+    bronze: (out, o) => play('clang', out, { ...o, gain: o.gain * 0.9, rate: o.rate * 0.42 }),
+    stone: (out, o) => play('stone', out, { ...o, dur: 0.22 }),
+    ink: (out, o) => play('inkwet', out, { ...o, gain: o.gain * 1.1 }),
+  };
+  // 擊殺收尾：人是怎麼沒的。g 音量、k 音高
+  const FINISH = {
+    volt(out, t, g, k) {
+      play('char', out, { t, gain: 1.5 * g, rate: k * jit(0.1), prio: 0.75 });
+      play('gasp', out, { t: t + 0.01, gain: 0.16 * g, rate: 1.2 * k * jit(0.12), prio: 0.55 });
+    },
+    steel(out, t, g, k) {
+      play('sever', out, { t, gain: 1.05 * g, rate: k * jit(0.08), prio: 0.8 });
+      play('flesh2', out, { t: t + 0.05, gain: 0.55 * g, rate: 0.85 * k * jit(0.12), prio: 0.6 });
+    },
+    fire(out, t, g, k) {
+      play('ash', out, { t, gain: 0.42 * g, rate: k * jit(0.08), prio: 0.7 });
+      play('scorch', out, { t, gain: 0.4 * g, rate: 0.75 * k, prio: 0.6 });
+    },
+    bone(out, t, g, k) {
+      play('scatter', out, { t, gain: 0.85 * g, rate: k * jit(0.1), prio: 0.7 });
+      play('bone2', out, { t, gain: 0.4 * g, rate: k * jit(0.12), prio: 0.6 });
+    },
+    plain(out, t, g, k) {
+      play('gasp', out, { t: t + 0.01, gain: 0.4 * g, rate: k * jit(0.14), prio: 0.6 });
+      play('bones', out, { t: t + 0.03, gain: 0.55 * g, rate: 1.15 * k * jit(0.12), prio: 0.65 });
+      play('flesh2', out, { t: t + 0.02, gain: 0.5 * g, rate: k * jit(0.12), prio: 0.6 });
+    },
+  };
+  const family = (e) => FAMILY[e.source] || 'plain';
+  const crowdOf = (n) => clamp(Math.log2(n) / 3.4, 0, 1); // 1 人→0，10 人→約 1
 
-  // 同一幀的命中合併：最重的一下完整播，其餘最多兩下短促跟上
+  // 同一格的命中合成一聲：最重的一下完整播，兩三人時再跟一下輕的；人越多越低越重
   function flush() {
-    if (!hits.length) return;
-    const list = hits;
+    if (hits.length) strike(hits);
+    if (deaths.length) finishOff(deaths);
     hits = [];
+    deaths = [];
+    trim = 1;
+  }
+  function strike(list) {
     const now = ctx.currentTime;
+    trim = TRIM.hit ?? 1;
     const burn = list.filter((h) => DOT.has(h.source));
     const solid = list.filter((h) => !DOT.has(h.source));
-    trim = TRIM.hit ?? 1;
     if (burn.length && gate('burn', 0.11)) {
-      const n = Math.min(1, burn.length / 8);
-      play('sizzle', at(burn[0]), { gain: 0.35 + n * 0.3, rate: jit(0.18), prio: 0.45 });
-    }
-    if (solid.length && gate('hit', 0.1, 3)) {
-      solid.sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
-      const top = solid[0];
-      const m = clamp(0.6 + Math.sqrt(top.dmg || 20) / 12 + (top.crit ? 0.4 : 0) + (solid.length - 1) * 0.16, 0.7, 2.8);
-      const out = at(top, { wet: m > 2 ? 0.4 : 0.2 });
-      if (top.source === 'thrall') {
-        play(pick('bone1', 'bone3'), out, { gain: 0.6, rate: jit(0.15), prio: 0.5 });
-        play('flesh1', out, { gain: 0.5, rate: jit(0.15), prio: 0.5 });
-      } else {
-        impact(out, now, m);
-        if (top.source === 'dash') play('slice', out, { gain: 0.8, rate: jit(0.08), prio: 0.8 });
-        if (top.source === 'bolt' || top.source === 'rod' || top.source === 'storm' || top.source === 'wallbolt') play('sizzle', out, { gain: 0.6, rate: 1.3 * jit(0.1), prio: 0.7 });
-        if (top.kind === 'bellking') play('clang', out, { gain: 0.3, rate: 0.42 * jit(0.05), prio: 0.8 }); // 打在銅上
-        if (top.crit) play('slice', out, { gain: 0.5, rate: 0.6 * jit(0.05), prio: 0.7 });
+      const k = crowdOf(burn.length);
+      const out = at(burn[0], { gain: 0.28 + k * 0.4 });
+      const rate = (1 - k * 0.3) * jit(0.14);
+      if (burn[0].source === 'web') play('volthit', out, { gain: 0.6, rate, prio: 0.45 });
+      else {
+        play('scorch', out, { gain: 0.95, rate: rate * 0.8, prio: 0.45 });
+        play('sizzle', out, { gain: 0.12, rate, prio: 0.4 });
       }
-      solid.slice(1, 3).forEach((h, i) => {
-        const t = now + (i + 1) * (0.032 + r() * 0.014);
-        const o = at(h, { gain: 0.65 });
-        play('thud', o, { t, gain: 0.5, rate: 1.1 * jit(0.14), prio: 0.6 });
-        play(pick('bone1', 'bone3'), o, { t, gain: 0.6, rate: jit(0.18), prio: 0.55 });
-      });
     }
-    trim = 1;
+    if (!solid.length || !gate('hit', 0.1, 3)) return;
+    const heft = (h) => (h.dmg || 0) + (WEIGHTY.has(h.source) ? 1000 : 0);
+    solid.sort((a, b) => heft(b) - heft(a));
+    const top = solid[0];
+    const n = solid.length;
+    const k = crowdOf(n);
+    const big = WEIGHTY.has(top.source);
+    const m = clamp(Math.sqrt(top.dmg || 20) / 12 + (top.crit ? 0.25 : 0), 0.2, 1.3); // 40 傷害約 0.5
+    const low = clamp(1.16 - m * 0.22 - k * 0.32, 0.55, 1.1);
+    const out = at(top, { wet: big || k > 0.5 ? 0.4 : 0.2, gain: 0.75 + m * 0.3 + k * 0.45 });
+    ONSET[family(top)](out, now, low, big);
+    HITBODY[BODY[top.kind] || 'flesh'](out, { t: now + 0.004, gain: big ? 0.8 : 0.5, rate: low * (big ? 0.85 : 1.25) * jit(0.12), prio: 0.68 });
+    if (big) play('sub', out, { t: now + 0.012, gain: 0.28 + m * 0.2, rate: low * 1.1 * jit(0.05), prio: 0.75 }); // 第三層，尾音
+    if (top.crit) play('slice', out, { t: now, gain: 0.5, rate: 0.6 * jit(0.05), prio: 0.7 });
+    if (n === 2 || n === 3) { // 四人以上由 multi 補上
+      const h = solid[1];
+      ONSET[family(h)](at(h, { gain: 0.45 }), now + 0.034 + r() * 0.014, 1.05, false);
+    }
+  }
+  function finishOff(list) {
+    if (!gate('die', 0.12, 3)) return;
+    const now = ctx.currentTime;
+    trim = TRIM.die ?? 1;
+    const rank = (e) => (HEAVY[e.kind] || 1) + (DOT.has(e.source) ? 0 : 10);
+    const top = list.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+    const w = HEAVY[top.kind] || 1;
+    const k = crowdOf(list.length);
+    const out = at(top, { wet: k > 0.5 ? 0.4 : 0.2, gain: 1 + k * 0.4 });
+    FINISH[family(top)](out, now + 0.02, 1, clamp(1.14 - w * 0.1, 0.6, 1.1) * (1 - k * 0.28));
+    if (list.length >= 4) play('thud', out, { t: now + 0.05, gain: 0.3 + k * 0.25, rate: 0.8, prio: 0.7 }); // 一群人一起倒下的悶響
   }
 
   // 頭目與小怪各招的預警。頭目的預警要壓過音樂
@@ -318,7 +399,8 @@ export function createSfx(mix, seed = 1) {
       const out = at(e, { wet: 0.4 });
       mix.duckMusic(0.5 - k * 0.35, 0.12 + k * 0.15, 0.25);
       play('sub', out, { t, gain: 0.5 + k * 0.5, rate: 1.1 - k * 0.35 });
-      play('bones', out, { t: t + 0.02, gain: 0.5 + k * 0.5, rate: (1.15 - k * 0.3) * jit(0.05), prio: 0.9 });
+      const grit = { volt: 'char', steel: 'sever', fire: 'scorch', bone: 'boneburst' }[family(e)] ?? 'bones'; // 碎的是什麼，跟著招式走
+      play(grit, out, { t: t + 0.02, gain: 0.5 + k * 0.5, rate: (1.15 - k * 0.3) * jit(0.05), prio: 0.9 });
       if (n >= 7) play('boom', out, { t, gain: 0.35 + k * 0.6, rate: 1.2 - k * 0.35 });
       if (n >= 12) play('stone', out, { t: t + 0.06, gain: 0.7, rate: 0.75, prio: 0.9 });
     },
@@ -336,21 +418,15 @@ export function createSfx(mix, seed = 1) {
       play('sub', out, { t, gain: 0.7, rate: 1.1 });
       play('clang', out, { t, gain: 0.45, rate: 0.55 });
     },
-    die(e) {
-      if (!gate('die', 0.12, 3)) return;
+    die(e) { // 收尾聲等同一格的人到齊再出（finishOff）；菁英另外加重
+      deaths.push(e);
+      if (!e.elite || !gate('dieElite', 0.12, 3)) return;
       const t = ctx.currentTime;
-      const w = HEAVY[e.kind] || 1;
-      const k = clamp(1.2 - w * 0.12, 0.55, 1.15);
-      const out = at(e, { wet: e.elite ? 0.45 : 0.2 });
-      play('gasp', out, { t: t + 0.01, gain: 0.4, rate: k * jit(0.14), prio: 0.6 });
-      play('bones', out, { t: t + 0.03, gain: 0.55, rate: 1.15 * k * jit(0.12), prio: 0.65 });
-      play('flesh2', out, { t: t + 0.02, gain: 0.5, rate: k * jit(0.12), prio: 0.6 });
-      if (e.elite) {
-        mix.duckMusic(0.3, 0.3, 0.4);
-        play('boom', out, { t, gain: 0.7 });
-        play('groan', out, { t: t + 0.05, gain: 0.8, rate: 0.7 });
-        play('great', out, { t: t + 0.1, gain: 0.35, rate: 1.5, dur: 1.6, release: 0.8 });
-      }
+      const out = at(e, { wet: 0.45 });
+      mix.duckMusic(0.3, 0.3, 0.4);
+      play('boom', out, { t, gain: 0.7 });
+      play('groan', out, { t: t + 0.05, gain: 0.8, rate: 0.7 });
+      play('great', out, { t: t + 0.1, gain: 0.35, rate: 1.5, dur: 1.6, release: 0.8 });
     },
     spawn(e) {
       if (e.kind === 'bellking' || !gate('spawn', 0.35, 2)) return;

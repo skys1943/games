@@ -313,6 +313,57 @@ const late = {
     for (const [f, q, g, sp] of [[520, 5, 1, 7.1], [1250, 6, 0.9, 5.3], [2700, 7, 0.7, 8.7]]) add(b, shape(filter(noise(1.5, r), 'bp', (p) => f * (1 + 0.25 * Math.sin(p * sp * 3)), q), (p) => Math.max(0, Math.sin(p * Math.PI * sp)) ** 1.5), g);
     return shape(b, hump(0.8, 0.8));
   },
+  // ---- 命中的起音：每招一種材質 ----
+  volthit(r) { // 電裂：極短、極尖，停得乾脆
+    const b = decay(filter(granular(0.13, r, 1300, 0.0005), 'hp', 2300), 0, 0.022);
+    return drive(add(b, decay(filter(noise(0.03, r), 'hp', 1700), 0, 0.003), 1.5), 1.6);
+  },
+  cleave(r) { // 切肉：刃口先咬進去一下，後面是悶而寬的一記剁
+    const b = drive(sweep(0.5, 210, 62, 0.03, 0.085), 2.2);
+    modes(b, 0.004, 0.6, [[168, 1, 0.07], [287, 0.9, 0.05], [463, 0.6, 0.03]], r);
+    add(b, decay(filter(noise(0.4, r), 'lp', (p) => 1500 * (1 - p) ** 3 + 180), 0.003, 0.05), 1.8);
+    add(b, decay(filter(granular(0.3, r, 260, 0.004), 'bp', (p) => 3300 - 2300 * p, 1), 0.001, 0.022), 1.3);
+    return modes(b, 0, 0.12, [[2140, 1, 0.035], [3260, 0.7, 0.025]], r);
+  },
+  scorch(r) { // 悶燒：火舌舔上來，沒有尖的起音
+    const b = decay(filter(noise(0.42, r), 'bp', (p) => 720 - 420 * p, 0.8), 0.018, 0.08);
+    return add(b, decay(filter(granular(0.4, r, 110, 0.003), 'bp', 1500, 0.8), 0.01, 0.09), 0.4);
+  },
+  claw(r) { // 三道爪痕：乾骨頭刮過去
+    const b = buf(0.24);
+    for (let i = 0; i < 3; i++) add(b, shape(filter(granular(0.1, r, 520, 0.0016), 'bp', (p) => 1250 + 700 * p + i * 130, 3), hump(0.5, 1.2)), 1 - i * 0.18, i * 0.042);
+    return add(b, bone(r, 5, 0.16, 820), 0.35, 0.01);
+  },
+  boneburst(r) { // 骨爆：一聲折斷，碎骨往外彈
+    const b = decay(filter(noise(0.6, r), 'lp', (p) => 2600 * (1 - p) ** 4 + 200), 0, 0.035);
+    modes(b, 0, 0.9, [[310, 1, 0.045], [540, 0.9, 0.03], [1130, 0.6, 0.014]], r);
+    return add(b, bone(r, 16, 0.55, 430), 0.8, 0.012);
+  },
+  inkwet(r) { // 墨：濕、黏，尾巴冒一個泡
+    const b = decay(filter(granular(0.3, r, 170, 0.008), 'lp', 850), 0.002, 0.05);
+    return add(b, sweep(0.16, 210, 520, 0.05, 0.03, 0.006), 0.5, 0.05);
+  },
+  // ---- 擊殺收尾 ----
+  char(r) { // 焦裂：一聲脆斷，殘電再跳兩下
+    const b = decay(filter(granular(0.5, r, 240, 0.0011), 'bp', 1700, 0.9), 0, 0.1);
+    for (const [at, g] of [[0, 1], [0.15, 0.5], [0.27, 0.32]]) add(b, decay(filter(noise(0.04, r), 'bp', 1900, 0.8), 0, 0.0045), g * 1.5, at);
+    return modes(b, 0, 0.3, [[1420, 1, 0.012], [2380, 0.7, 0.008]], r);
+  },
+  sever(r) { // 斷開：骨頭先折，肉被扯開，重的落下
+    const b = modes(buf(0.62), 0, 1, [[236, 1, 0.05], [402, 0.9, 0.032], [710, 0.6, 0.018]], r);
+    add(b, decay(filter(noise(0.05, r), 'bp', 1300, 0.6), 0, 0.007), 1.6);
+    add(b, shape(filter(granular(0.3, r, 190, 0.007), 'lp', (p) => 1500 - 1000 * p), hump(0.5)), 1.5, 0.03);
+    return add(b, drive(sweep(0.36, 150, 52, 0.03, 0.07), 2), 0.8, 0.2);
+  },
+  ash(r) { // 化灰：長長一口嘶聲，越來越細
+    const b = shape(filter(noise(1.15, r), 'bp', (p) => 3300 + 2600 * p, 1), (p) => Math.min(1, p * 9) * (1 - p) ** 2.2);
+    return add(b, shape(filter(granular(1.1, r, 60, 0.002), 'bp', 2900, 1), (p) => (1 - p) ** 1.5), 0.5);
+  },
+  scatter(r) { // 散骨：一塊塊落地彈開，越彈越密越小
+    const b = buf(0.85);
+    for (let i = 0; i < 15; i++) { const p = i / 15, f = 620 + r() * 780; modes(b, 0.02 + p ** 0.75 * 0.62 + r() * 0.02, (1 - p) ** 0.8 * (0.5 + r() * 0.5), [[f, 1, 0.014], [f * 1.63, 0.7, 0.009], [f * 2.7, 0.35, 0.004]], r); }
+    return filter(b, 'hp', 380);
+  },
 };
 
 /** 有音高音色的原始頻率，供換算播放速度。 */
@@ -320,7 +371,7 @@ export const BASE = { chop: 65, bass: 65, strings: 262, choir: 131, horn: 98, fl
 export const LOOPS = new Set(Object.keys(loops));
 export const NAMES = [...Object.keys(one), ...Object.keys(loops), ...Object.keys(late)];
 /** 分批算的順序：先介面與標題曲，再來是第一場馬上要用的。 */
-export const WARM = [...new Set(['tick', 'wind', 'bass', 'flute', 'bell', 'choir', 'drum', 'chop', 'zap1', 'thud', 'flesh1', 'blade', 'slice', ...NAMES])];
+export const WARM = [...new Set(['tick', 'wind', 'bass', 'flute', 'bell', 'choir', 'drum', 'chop', 'zap1', 'thud', 'flesh1', 'blade', 'slice', 'volthit', 'cleave', 'scorch', 'claw', 'inkwet', 'char', 'sever', 'ash', 'scatter', ...NAMES])];
 
 const cache = new Map();
 export const ready = (name) => cache.has(name);

@@ -65,6 +65,19 @@ export function measure({ rate, left, right }) {
   return { peak, bad, clipped, rms: db(sum / n), loud: db(loud), centroid: centroid(left, rate), blocks: blocks.map(db) };
 }
 
+/** 尾音：從最響的 10 毫秒算起，多久之後就一直低於它 drop 分貝（秒）。 */
+export function tail({ rate, left, right }, drop = 30) {
+  const n = Math.round(rate * 0.01);
+  const e = [];
+  for (let i = 0; i + n <= left.length; i += n) {
+    let s = 0;
+    for (let j = i; j < i + n; j++) s += left[j] ** 2 + right[j] ** 2;
+    e.push(s);
+  }
+  const top = Math.max(...e);
+  return Math.max(0, e.findLastIndex((v) => v > top * 10 ** (-drop / 10)) - e.indexOf(top)) * 0.01;
+}
+
 // 以 Goertzel 風格的粗頻帶能量求重心，免得帶 FFT 函式庫
 export function bands(x, rate) {
   const edges = [40, 80, 160, 320, 640, 1280, 2560, 5120, 10240];
