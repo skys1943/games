@@ -6,7 +6,7 @@ export const EARN = { kill: 1, killCap: 40, clear: 15, king: { toll: 80, edict: 
 
 /** 強化：輔助，有上限。costs 有幾格就能刻幾次。 */
 export const UPGRADES = {
-  hp: { id: 'hp', name: '厚棺', costs: [20, 150, 400], step: 3, desc: '血量上限加 3。' },
+  hp: { id: 'hp', name: '厚棺', costs: [20, 120, 300], step: 4, desc: '血量上限加 4。' },
   roll: { id: 'roll', name: '碎步', costs: [450], desc: '翻滾多存一次。' },
   pick: { id: 'pick', name: '陪葬品', costs: [650], desc: '開場先從三件裝備裡選一件。' },
   revive: { id: 'revive', name: '未亡', costs: [800], hp: 20, desc: '每場一次，倒下時留 20 點血站起來，震開身邊的敵人。' },
