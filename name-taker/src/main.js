@@ -269,7 +269,7 @@ async function main() {
   const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25 };
   function buzz(e) {
     const power = save.data.settings.shake;
-    if (BUZZ[e.type] && power && input.mode === 'touch') navigator.vibrate?.(BUZZ[e.type] * power);
+    if (BUZZ[e.type] && power && input.mode === 'touch' && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(BUZZ[e.type] * power);
   }
 
   /** 推進一步，並處理這一步發生的事。回傳 false 代表這一格到此為止。 */

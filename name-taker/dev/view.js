@@ -182,3 +182,6 @@ for (const [t, hp] of [['ten', 900], ['tenK', 6]]) {
 S.hitWarn = () => { const g = base(); stand(g, -3, 0.4); put(g, [['ghoul', -0.6, -0.8], ['crawler', 0.6, -1.4], ['shield', 2.4, -2.6, { cool: 0 }], ['ghoul', 3.4, -0.4, { cool: 0 }], ['caster', 4.6, -5, { cool: 0 }]], 900); return { g, cmd: (i) => ({ dash: i === 40, tx: 3.4, tz: -2 }) }; };
 // 設定全關：震動 0、閃光關
 for (const k of ['tenDash', 'tenBolt', 'tenToll', 'killDash', 'hitBolt', 'killBlast']) S[k + 'Off'] = () => ({ ...S[k](), opt: { shake: 0, flash: false } });
+
+// 站在預警裡：看腳下的圈還找不找得到
+for (const [k, mk] of [['inWarn', () => room('crypt')], ['inWarn2', () => room2('flood')]]) S[k] = () => { const g = mk(); Object.assign(g.player, { x: 0, z: 1, px: 0, pz: 1 }); (k === 'inWarn' ? crowd : crowd2)(g); for (const [i, w] of [{ shape: 'circle', x: 0.4, z: 0.6, r: 1.9 }, { shape: 'line', x: -3, z: -2.4, a: 0.75, len: 6, w: 1.1 }, { shape: 'circle', x: 1.8, z: 1.6, r: 1.6 }].entries()) g.warns.push({ id: 9900 + i, a: 0, arc: 0, len: 0, w: 0, r: 0, owner: 0, t: 0, dur: 2, ...w }); return { g }; };

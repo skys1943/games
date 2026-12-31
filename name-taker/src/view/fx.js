@@ -251,9 +251,10 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
     gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.95, 0.36, 0.10, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.18 : g.tomb === 2 ? 0.12 : 0.2);
+    let ringAt = null; // 骨白圈最後才畫，見預警之後
     if (!opt.menu && !opt.cine) { // 腳下一圈細的骨白：看得出自己在哪，又不把黑衣照成剪影。不用金色，那是菁英怪的圈
       const y = stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03), k = 0.8 + 0.12 * Math.sin(t * 3);
-      gnd.put(G.RING, px, pz, 0, 1.0, 1.0, 0, 0.05, 1.35, 1.2, 0.98, k * 0.75, y);
+      ringAt = { y, k };
       // 身上飄起的餘燼，衝刺時更多
       if (dt > 0 && R() < dt * (p.act === 'dash' ? 90 : 20) * (q === 'low' ? 0.4 : 1)) { const a = R() * TAU, d = rr(0.1, 0.45); parts.emit(px + Math.cos(a) * d, rr(0.2, 1.7), pz + Math.sin(a) * d, rr(-0.3, 0.3), rr(0.6, 1.7), rr(-0.3, 0.3), rr(0.6, 1.3), 0.055, 0.015, CELL.GLOW, 3.4, 1.35, 0.3, 1, 1, -0.4, 0.4); }
     }
@@ -269,6 +270,9 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       else if (w.shape === 'cone') gnd.put(G.CONE, w.x, w.z, w.a, w.r, w.r, k, w.arc, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
       else gnd.put(G.LINE, w.x + Math.sin(w.a) * w.len / 2, w.z + Math.cos(w.a) * w.len / 2, w.a, w.w / 2, w.len / 2, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
     }
+
+    // 主角的圈疊在預警上面；踩在預警裡時加粗加亮，紅圈底下也找得到自己
+    if (ringAt) { const hot = g.warns.some((w) => { const dx = px - w.x, dz = pz - w.z; if (w.shape !== 'line') return Math.hypot(dx, dz) < w.r + 1; const u = clamp(dx * Math.sin(w.a) + dz * Math.cos(w.a), 0, w.len); return Math.hypot(dx - Math.sin(w.a) * u, dz - Math.cos(w.a) * u) < w.w / 2 + 1; }); gnd.put(G.RING, px, pz, 0, hot ? 1.06 : 1, hot ? 1.06 : 1, 0, hot ? 0.13 : 0.05, hot ? 1.7 : 1.35, hot ? 1.9 : 1.2, hot ? 2.1 : 0.98, hot ? 1 : ringAt.k * 0.75, ringAt.y + (hot ? 0.03 : 0)); }
 
     // 火雨
     for (const r of g.rains) {
