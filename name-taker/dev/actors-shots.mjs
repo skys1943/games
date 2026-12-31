@@ -42,3 +42,7 @@ export const SHOTS = {
   thrall: [{ w: 700, h: 800, eye: [1.2, 1.9, 3.1], at: [0, 0.9, 0], g: { player: away, thralls: [E('thrall', 0, 0)] }, lampAt: [2, 2.4, 2] }],
   game: { ...GAME(), g: { player: { x: 0, z: 1, px: 0, pz: 1, a: 0.6, act: 'idle', actT: 0, actDur: 0 }, enemies: [E('crawler', -4, -1, { a: 1.4 }), E('crawler', -3, 3, { a: 2.2 }), E('crawler', -5.5, 1.5, { a: 1.6 }), E('ghoul', 3.6, -1, { a: -1 }), E('ghoul', 5, 2.6, { a: -1.7 }), E('shield', -1.2, -4, { a: 0.2 }), E('shield', 1.6, -4.3, { a: -0.2 }), E('caster', 6.5, -4.5, { a: -0.9 }), E('bellking', -6.5, -4.5, { a: 0.9 }), E('ghoul', 3.4, 4.6, { a: -2.4, elite: true, scale: 1.45 })], thralls: [E('thrall', 1.8, 1.4, { a: 0.4 }), E('thrall', -1.8, 0.4, { a: -0.4 })] } },
 }
+// 小怪列隊：遊戲視角（俯角 47 度）下從輪廓認不認得出種類。lineup 一般、lineupBlack 剪影，各三個朝向
+const MOB = ['crawler', 'ghoul', 'shield', 'caster', 'inkling', 'binder', 'statue', 'thief', 'thrall']
+const line = (a, black) => ({ w: 1400, h: 330, fov: 5.4, eye: [0, 26, 24.6], at: [0, 0.75, 0], lampAt: [0, 5, 6], black, steps: 40, g: { player: { x: 0, z: 40, px: 0, pz: 40, a: 0, act: 'idle', actT: 0, actDur: 0, hp: 100 }, enemies: MOB.map((kind, i) => ({ id: 900 + i, kind, x: (i - 4) * 1.66, z: 0, px: (i - 4) * 1.66, pz: 0, a, hp: 90, hpMax: 90, r: 0.45, act: 'walk', actT: 0, actDur: 0, scale: 1, shieldUp: kind === 'shield', stone: 0 })) } })
+SHOTS.lineup = [0, 1.2, 3.6].map((a) => line(a, false)); SHOTS.lineupBlack = [0, 1.2, 3.6].map((a) => line(a, true))

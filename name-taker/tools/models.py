@@ -321,6 +321,12 @@ def ghoul():
     parts.append(rag(rig, lerp_rows([(1.61, .085, .09, .13, .0), (1.52, .20, .12, .19, .0, .8), (1.18, .24, .17, .22, .0, 1.8)], 6), 16, 27, (.26, .235, .20), .35, ['chest', 'clavL', 'clavR', 'uarmR', 'neck'], 5, body_=hi, pleat=.07, arc=(150, 330)))
     for i, y in enumerate(np.linspace(1.12, 1.6, 7)): zz = surf(hi, 0, y)[2]; parts.append(tube([(0, y, zz + .015), (0, y - .01, zz - .075)], [.022, .002], 4, False, layer=BONE, color=(.55, .5, .4)).weights({'chest': float(y > 1.28), 'spine': float(y <= 1.28)}))
     parts.append(rag(rig, lerp_rows([(1.10, .155, .15, .09, .02), (.95, .20, .165, .14, .02, .6), (.50, .27, .21, .22, .03, 1.7)], 7), 22, 3, (.19, .165, .15), .3, ['hips', 'thighL', 'thighR'], 5, body_=hi)); parts.append(belt(1.06, .165, .155, .105, .02, .04, (.16, .10, .07), 16))
+    # 剪影：外彎的一對大角、背上往兩側張開的骨刺，跟爬屍與墨童分得開
+    HORN = (.62, .54, .40)
+    for sx in (-1, 1):
+        o = P['head'] + [sx * .055, .150, .0]; parts.append(tube([o, o + [sx * .09, .06, -.02], o + [sx * .20, .07, -.05], o + [sx * .29, .15, -.04], o + [sx * .31, .28, .02], o + [sx * .26, .38, .07]], [.040, .038, .032, .025, .015, .001], 6, False, layer=BONE, color=HORN).rigid('head'))
+        for y, L, up_ in ((1.52, .50, .34), (1.40, .46, .16), (1.28, .36, .02)):
+            q = surf(hi, sx * .085, y); parts.append(tube([q + [0, 0, .03], q + [sx * L * .35, up_ * .5, -.13], q + [sx * L * .72, up_ * .95, -.20], q + [sx * L, up_ * 1.5, -.18]], [.030, .025, .015, .001], 5, False, layer=BONE, color=tuple(np.array(HORN) * .9)).weights({'chest': float(y > 1.3), 'spine': float(y <= 1.3)}))
     m = join(parts); m.C[m.G > .5] = (1, .75, .35); red = sm(.3, 1, noise(m.V, 5, 9)) * (m.V[:, 1] > .9); m.C *= 1 - np.outer(red * .5, (.35, 1, 1)); finish(dirt(m, 0, .45), rig, 'ghoul', dist=.32)
 
 # ================= 盾屍 =================
@@ -545,6 +551,8 @@ def inkling():
     for sx in (-1, 1): parts.append(ball((.017, .012, .008), 6, 4, layer=SMOOTH, color=TEAL).move((sx * .031, top - .100, fz + .020)).rigid('head').glow(1)); parts.append(tube([(sx * .031, top - .105, fz + .020), (sx * .034, top - .16, fz + .024), (sx * .033, top - .225, fz + .026)], [.008, .006, .002], 4, False, layer=SMOOTH, color=INK).rigid('head'))
     for i, a in enumerate(np.linspace(-1.3, 1.3, 6)): parts.append(tube([(math.sin(a) * .07, top - .02, -.03), (math.sin(a) * .11, top - .06, -.10), (math.sin(a) * .12, top - .20 - .05 * (i % 2), -.12)], [.022, .018, .003], 4, False, layer=SMOOTH, color=(.05, .07, .075)).rigid('head'))
     for i in range(3): st = slip([(-.05, .04, .0)[i], (1.02, .92, .80)[i] * P['chest'][1] / .87 * .93, (-.10, .115, -.11)[i]], .10, .26, (math.pi, .2, math.pi)[i], 80 + i, 6, out=.02); inkhem(st, .8, .3); parts.append(skin_from(st, hi, 4, ['chest', 'spine', 'hips']))
+    # 剪影：斜背一支比自己還高的大筆，筆尖朝上發青光
+    br = pen(1.5, 2.1).rot('z', 34); br.move((-.10, P['chest'][1] + .16, -.20)); parts.append(br.rigid('chest'))
     m = join(parts); m.C[m.G > .6] = TEAL; finish(m, rig, 'inkling', 1, 20, .22, .55)
 
 def binder():
