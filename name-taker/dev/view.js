@@ -44,15 +44,18 @@ const S = {
 let cur = null, n = 0;
 const load = (k) => { cur = S[k](); n = 0; };
 const opt = { alpha: 1, shake: +(P.get('shake') ?? 1), flash: true, numbers: true };
+// 目前活著的粒子數，與這個場面的最高值
+let PM = null, peak = 0; const at = []; /* at：有命中的格 */ const alive = () => { if (!PM) view.scene.traverse((o) => { if (o.geometry?.attributes?.aP && o.geometry.attributes.aQ) PM = o; }); return PM ? PM.geometry.instanceCount : 0; };
 function tick(skip) {
   const { g } = cur; n += 1;
   const c = cur.cmd?.(n);
   if (cur.freeze) { g.t += 1 / 60; if (cur.tickDrops) for (const d of g.drops) d.t += 1 / 60; } else { step(g, { ...IDLE, ...c }); g.player.inv = Math.max(g.player.inv, 0.1); }
   if (cur.near) { const C = view.camera, o = C.lookAt; if (!C.__near) { C.__near = 1; C.lookAt = function (v) { if (window.__cur().near) { this.position.set(0.4, 2.1, 5.6); return o.call(this, 0.3, 1.15, 0); } return o.call(this, v); }; } }
-  view.render(g, drain(g), 1 / 60, { ...opt, menu: !!cur.menu, aim: cur.aim || null, skip });
+  const ev = drain(g); if (ev.some((e) => e.type === 'hit')) at.push(n);
+  view.render(g, ev, 1 / 60, { ...opt, ...cur.opt, menu: !!cur.menu, aim: cur.aim || null, skip }); peak = Math.max(peak, alive());
 }
 // 給截圖用：同一頁連續跳到多個場面
-window.__seek = (k, t) => { if (cur?.k !== k || n / 60 > t) { load(k); cur.k = k; } while (n < Math.round(t * 60) - 1) tick(true); tick(false); return { ...view.stats(), phase: cur.g.phase, n }; };
+window.__seek = (k, t) => { if (cur?.k !== k || n / 60 > t) { load(k); cur.k = k; peak = 0; at.length = 0; } while (n < Math.round(t * 60) - 1) tick(true); tick(false); return { ...view.stats(), phase: cur.g.phase, n, parts: alive(), peak, at: at.slice(-9).join() }; };
 window.__scenes = () => Object.keys(S); window.__view = view; window.__cur = () => cur;
 view.ready.then(() => {
   const k = P.get('fx') || 'still';
@@ -154,3 +157,28 @@ S.loot = () => { const g = room3('hall'); const e = foe(g, 'thief', 3, -1.4, { l
 // 過場：__cine(id, 秒) 推到那一刻並繪製
 const cinema = createCinema(view); let ck = null, ct = 0;
 window.__cine = (id, t) => { if (ck !== id || ct > t || !cinema.active) { cinema.skip(); cinema.play(id, { onLine: (x) => { window.__line = x; } }); ck = id; ct = 0; cinema.step(0, { skip: true }); } while (ct < t - 1e-6) { const d = Math.min(1 / 30, t - ct); ct += d; if (!cinema.step(d, { skip: ct < t - 1e-6 })) return 'done'; } return { line: window.__line, ...view.stats() }; };
+
+// ── 打擊感：四招的命中與擊殺。hit＝血厚只看命中，kill＝一下就死，ten＝同時十個（tenK 為擊殺）──
+const put = (g, L, hp) => L.forEach(([k, x, z, o]) => foe(g, k, x, z, { hp, hpMax: hp, ...o }));
+const PAIR = [['ghoul', 0.2, -1.6], ['crawler', 1.9, -2.5], ['shield', 3.6, -1.7]];
+const TEN = Array.from({ length: 10 }, (_, i) => [i % 4 === 2 ? 'ghoul' : i % 5 === 4 ? 'shield' : 'crawler', -2.6 + i * 0.55, -1.5 + (i % 2 ? 0.75 : -0.75) * (i % 3 ? 1 : 0.5)]);
+const PACK = Array.from({ length: 10 }, (_, i) => { const a = i * 2.4, d = 0.7 + Math.sqrt(i) * 0.62; return [i % 4 === 2 ? 'ghoul' : i % 5 === 4 ? 'shield' : 'crawler', 0.6 + Math.cos(a) * d, -2.4 + Math.sin(a) * d * 0.8]; });
+const stand = (g, x, z) => Object.assign(g.player, { x, z, px: x, pz: z });
+for (const [t, hp] of [['hit', 900], ['kill', 6]]) {
+  S[t + 'Bolt'] = () => { const g = base(); put(g, PAIR.map(([k, x, z]) => [k === 'shield' ? 'ghoul' : k, x, z]), hp); return { g, cmd: (i) => ({ bolt: i === 5, tx: 0.2, tz: -1.6 }) }; };
+  S[t + 'Dash'] = () => { const g = base(); stand(g, -3, 0.4); put(g, [['ghoul', -0.6, -0.8], ['crawler', 1.2, -1.2], ['shield', 2.6, -2, { shieldUp: hp > 99 }]], hp); return { g, cmd: (i) => ({ dash: i === 5, tx: 3.4, tz: -2 }) }; };
+  S[t + 'Rain'] = () => { const g = base(); put(g, PAIR.map(([k, x, z]) => [k, x, z, { cool: 99, stun: 9, act: 'stun', actDur: 9 }]), hp); return { g, cmd: (i) => ({ rain: i === 5, tx: 1.8, tz: -2 }) }; };
+  S[t + 'Fire'] = () => { const g = base({ relics: ['cloak', 'boots'] }); stand(g, -3, 0.6); put(g, [['ghoul', 3.1, -1.2], ['crawler', 4.4, -0.4], ['crawler', 2.6, 0.8], ['ghoul', 4.4, 1.2]], hp * 9); return { g, cmd: (i) => ({ rain: i === 5, dash: i === 40, tx: 3, tz: 0 }) }; };
+  S[t + 'Claw'] = () => { const g = base(); put(g, [['ghoul', 0.6, -2.4], ['crawler', 1.8, -1.8], ['ghoul', 2.6, -2.8]], hp); return { g, cmd: (i) => ({ raise: i === 5, tx: 1.4, tz: -1 }) }; };
+  S[t + 'Blast'] = () => { const g = base({ relics: ['mask'] }); put(g, [['ghoul', 0.6, -2.4], ['crawler', 1.8, -1.4], ['ghoul', 2.8, -2.2]], hp); g.thralls.push({ id: 70, x: 1.6, z: -2, px: 1.6, pz: -2, a: 0, act: 'idle', actT: 0, actDur: 0, t: 9.8, dur: 10, hp: 30, cool: 9, scale: 1, leap: null }); return { g }; };
+}
+for (const [t, hp] of [['ten', 900], ['tenK', 6]]) {
+  S[t + 'Bolt'] = () => { const g = base({ relics: ['fork', 'rod'] }); put(g, PACK.map(([k, x, z]) => [k === 'shield' ? 'ghoul' : k, x, z]), hp); g.thralls.push({ id: 71, x: 0.6, z: -1.7, px: 0.6, pz: -1.7, a: 0, act: 'idle', actT: 0, actDur: 0, t: 1, dur: 10, hp: 30, cool: 9, scale: 1, leap: null }); return { g, cmd: (i) => ({ bolt: i === 5, tx: 0.6, tz: -2.4 }) }; };
+  S[t + 'Dash'] = () => { const g = base(); stand(g, -3.6, -1.5); put(g, TEN.map(([k, x, z]) => [k, x, z, { shieldUp: false }]), hp); return { g, cmd: (i) => ({ dash: i === 5, tx: 5, tz: -1.5 }) }; };
+  S[t + 'Rain'] = () => { const g = base(); put(g, PACK.map(([k, x, z]) => [k, x, z, { stun: 9, act: 'stun', actDur: 9 }]), hp); return { g, cmd: (i) => ({ rain: i === 5, tx: 0.6, tz: -2.4 }) }; };
+  S[t + 'Toll'] = () => { const g = createGame({ seed: 5, names: ['toll'] }); run(g, 2); g.enemies.length = 0; g.queue && (g.queue.length = 0); g.batchIn = 99; stand(g, 0, 0.5); put(g, Array.from({ length: 10 }, (_, i) => { const a = i * 0.63 + 0.3; return [i % 4 === 2 ? 'ghoul' : i % 5 === 4 ? 'shield' : 'crawler', Math.cos(a) * 1.9, 0.3 + Math.sin(a) * 1.7]; }), hp); return { g, cmd: (i) => ({ name: i === 1 }) }; };
+}
+// 斬進正在預警的人群：預警要看得清楚
+S.hitWarn = () => { const g = base(); stand(g, -3, 0.4); put(g, [['ghoul', -0.6, -0.8], ['crawler', 0.6, -1.4], ['shield', 2.4, -2.6, { cool: 0 }], ['ghoul', 3.4, -0.4, { cool: 0 }], ['caster', 4.6, -5, { cool: 0 }]], 900); return { g, cmd: (i) => ({ dash: i === 40, tx: 3.4, tz: -2 }) }; };
+// 設定全關：震動 0、閃光關
+for (const k of ['tenDash', 'tenBolt', 'tenToll', 'killDash', 'hitBolt', 'killBlast']) S[k + 'Off'] = () => ({ ...S[k](), opt: { shake: 0, flash: false } });

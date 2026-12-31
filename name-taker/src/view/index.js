@@ -4,6 +4,7 @@ import { createStage } from './stage.js';
 import { createActors } from './actors.js';
 import { createFx } from './fx.js';
 import { createCamera } from './camera.js';
+import { createPlanner, styleOf } from './hit-plan.js';
 import { Post } from './post.js';
 import { createVeil } from './stage-veil.js';
 
@@ -33,10 +34,10 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const scene = new THREE.Scene();
   scene.environment = environment(renderer);
   scene.environmentIntensity = 1.25; // 給人物；場景材質另設較低的反射量，人物才會比地面亮
-  const camera = createCamera(), post = new Post(renderer), veil = createVeil();
+  const camera = createCamera(), post = new Post(renderer), veil = createVeil(), planner = createPlanner();
   const actors = createActors(scene, { quality });
   let still = 1, sig = ''; // 低畫質的影子：畫面有變動時重畫 still 秒，其餘時間沿用
-  let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0;
+  let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0, calm = 0;
   const hero = { x: 0, z: 0 };
 
   const apply = () => {
@@ -77,13 +78,14 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const same = g === lastG, gt = same ? g.t - lastT : 0; lastT = g.t;
       dt = Math.min(dt, 0.1); t += dt;
       const fdt = Math.max(dt, Math.min(gt, 0.4)); // 掉幀時特效跟著規則時間走，不拖慢
-      if (g !== lastG) { fx.clear(); quiet = hurt = flash = ca = 0; }
+      if (g !== lastG) { fx.clear(); planner.clear(); quiet = hurt = flash = ca = 0; }
       if (g !== lastG || menu !== menuWas) { camera.snap(); menuWas = menu; lastG = g; }
       // 標題畫面自己擺主角，不管規則層此刻的位置與朝向
       if (menu) g = { ...g, player: { ...g.player, ...MENU }, enemies: [], thralls: [], corpses: [], drops: [], warns: [], shots: [] };
       const p = g.player;
       hero.x = p.px + (p.x - p.px) * alpha; hero.z = p.pz + (p.z - p.pz) * alpha;
-      const opt = { numbers, menu, cine: !!cine, dim: false, aim: menu ? null : aim };
+      const opt = { numbers, menu, cine: !!cine, dim: false, aim: menu ? null : aim, flash: flashOn };
+      const plan = planner.plan(events, p, t); if (events.length) calm = plan.calm ? 0.12 : plan.hits.length ? 0 : calm; calm = Math.max(0, calm - dt);
       for (const e of events) {
         if (/^(glyphBoom|loopBoom|copyBreak|shock)$/.test(e.type) || (e.type === 'taken' && e.id === 'edict')) post.fx.flashC.value.setRGB(0.45, 1, 0.9); else if (e.type === 'takeBack' || e.type === 'taken' && e.id === 'seize') post.fx.flashC.value.setRGB(0.85, 0.75, 1); else if (e.type === 'toll' || e.type === 'taken' || e.type.startsWith('dome')) post.fx.flashC.value.setRGB(1, 0.85, 0.6);
         fx.event(e, g, opt); actors.event?.(e, g);
@@ -91,6 +93,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
         if (e.type === 'toll') k = e.hostile ? 0.3 : 0.6 + e.n * 0.13;
         if (e.type === 'land' && (e.move === 'leap' || e.move === 'curse')) k = 0.12;
         if (e.type === 'glyphBoom') k = e.hostile ? 0.25 : Math.min(0.75, 0.3 + (e.n || 1) * 0.02);
+        if (e.type === 'multi' && !styleOf(e.source).heavy) k = 0; // 鏈雷與火雨打很多人也不動鏡頭
         if (k) camera.kick(k);
         if (e.type === 'hurt') hurt = 1;
         if (e.type === 'toll' && !e.hostile) { ca = 1; flash = Math.max(flash, e.n === 1 ? 0.5 : 0.22); camera.punch(1); }
@@ -99,20 +102,21 @@ export function createView(canvas, { quality = 'high' } = {}) {
         if (e.type === 'glyphBoom' && !e.hostile) flash = Math.max(flash, 0.1);
         if (e.type === 'domeBreak' || e.type === 'domeBurst') { ca = 0.8; flash = Math.max(flash, 0.4); }
       }
+      fx.hits(plan, g, opt); actors.hits(plan, g); if (plan.push) camera.nudge(plan.push.x, plan.push.z, plan.push.k);
       const want = g.phase === 'taking' ? 1 : g.phase === 'take' ? 0.45 : g.phase === 'dead' ? 0.8 : 0;
       quiet += (want - quiet) * (1 - Math.exp(-dt * (want > quiet ? 4 : 9)));
       hurt = Math.max(0, hurt - dt * 2.4); flash = Math.max(0, flash - dt * 4.5); ca = Math.max(0, ca - dt * 2.2);
       const lowHp = !menu && p.hpMax && p.hp > 0 && p.hp / p.hpMax < 0.3 ? 0.4 + 0.15 * Math.sin(t * 5) : 0;
       opt.dim = quiet > 0.55;
       stage.update(g, t, quiet * 0.85, hero, menu);
-      camera.update(g, dt, alpha, { menu, shake });
+      camera.update(g, dt, alpha, { menu, shake, calm: calm > 0 });
       if (cine) { // 直向畫面放寬視角，左右才裝得下
         const C = camera.cam, k = cine.mix || 0, F = C.fov; if (k > 0) { P0.copy(C.position); Q0.copy(C.quaternion); }
         C.position.set(...cine.pos); C.lookAt(v.set(...cine.look)); if (k > 0) { C.position.lerp(P0, k); C.quaternion.slerp(Q0, k); }
         const f = Math.atan(Math.tan(cine.fov * Math.PI / 360) * Math.max(1, Math.min(2, 1.35 / C.aspect))) * 360 / Math.PI; C.fov = k > 0 ? f + (F - f) * k : f; C.updateProjectionMatrix(); C.updateMatrixWorld(); C.fov = F;
       }
       veil.update(g, camera.cam.position, dt, stage.tall, menu || !!cine);
-      actors.update(g, dt, alpha, { menu, ground: stage.ground, black: g.tomb === 3 });
+      actors.update(g, dt, alpha, { menu, ground: stage.ground, black: g.tomb === 3, shake, flash: flashOn });
       fx.update(g, fdt, alpha, camera.cam, opt);
       const u = post.fx;
       { const k = g.phase === 'enter' ? g.phaseT / (g.phaseDur || 0.9) : -1; u.fade.value = menu || k < 0 ? 0 : k < 0.5 ? Math.min(1, k / 0.36) ** 1.5 : k < 0.56 ? 1 : Math.max(0, 1 - (k - 0.56) / 0.44) ** 1.5; }

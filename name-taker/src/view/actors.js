@@ -13,6 +13,7 @@ import binderB from '../../assets/binder.glb'
 import { loadActorTextures, loadBakedTextures, actorMaterial } from './actor-material.js'
 import { parseGlb, makeActor, applyPose, commit, cloth, F, PN } from './actor-rig.js'
 import { CLIPS, basePose, sample } from './actor-moves.js'
+import { newHold, startHold, stepHold, tossOf, tossAt, tossTime, slide } from './hit-plan.js'
 import { BYTES3, BOSS3, K3, setup3, clip3, gait3, live3 } from './actors-tomb3.js'
 
 const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, shield: shieldB, caster: casterB, bellking: bellB, scribe: scribeB, inkling: inklingB, binder: binderB }
@@ -35,7 +36,9 @@ const K = {
 Object.assign(BYTES, BYTES3); Object.assign(BOSS, BOSS3); Object.assign(K, K3)
 // 小怪加補光與邊光：要比地面亮一階，才看得出輪廓
 for (const k of ['crawler', 'ghoul', 'shield', 'caster']) Object.assign(K[k], { fill: 0xc4d2e0, fillK: 1.1, rimK: 2.6 })
-const HIT = { bolt: 0x7fb8f0, storm: 0x7fb8f0, web: 0x7fb8f0, wallbolt: 0x7fb8f0, shock: 0x7fb8f0, rod: 0x7fb8f0, orb: 0x8fd4ff, beam: 0x8fd4ff, tree: 0x8fd4ff, wave: 0xff9a48, implode: 0xff8436, giant: 0x7dff9a, leash: 0x7dff9a }
+const HIT = { bolt: 0x8fc4f4, dash: 0xffb060, rain: 0xff7a2a, fire: 0xff8436, claw: 0x7dff9a, bone: 0x7dff9a }
+// 白閃的份量：一群人同時中，只有前幾個真的閃
+const FLASH = { bolt: 0.75, dash: 0.9, rain: 0.25, fire: 0.8, claw: 0.6, bone: 0.8 }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
 // 巨屍的外身：好幾具屍體縫成一具。綁同一副骨架、用同一套人物材質，只多一次繪製
 function giantGeo(model) {
@@ -108,7 +111,8 @@ gl_FragColor.a = 0.0; }`,
 export function createActors(scene, { quality = 'high' } = {}) {
   const root = new THREE.Group(); root.name = 'actors'; scene.add(root)
   const hero = new THREE.Group(), bossHead = new THREE.Object3D(); hero.name = 'hero'; root.add(hero, bossHead)
-  const models = {}, pool = {}, live = new Map(), tmp = new Float32Array(PN)
+  const models = {}, pool = {}, live = new Map(), tmp = new Float32Array(PN), keep = new Float32Array(PN), killed = new Map() // killed：誰被哪一招殺的，屍體要用
+  let shakeK = 1, flashK = 1
   // 腳下的接地陰影：全部人物共用一個實例網格
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const c = cv.getContext('2d'), d = c.createRadialGradient(32, 32, 2, 32, 32, 31); d.addColorStop(0, '#fff'); d.addColorStop(0.45, '#888'); d.addColorStop(1, '#000'); c.fillStyle = d; c.fillRect(0, 0, 64, 64) }
   const blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 90), bm = new THREE.Matrix4(); blob.frustumCulled = false; blob.renderOrder = 2; blob.count = 0; root.add(blob)
@@ -133,7 +137,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   function take(kind, id, e) {
     const old = live.get(id); if (old) put(old)
     const A = pool[kind].pop() || make(kind); if (!A.root.parent) root.add(A.root)
-    A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true
+    A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true; A.hold = newHold(); A.hit = null; A.sx = A.sz = undefined; A.flK = 1; A.toss = null; A.root.scale.y = 1
     A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(e.elite ? 1 : A.cfg.rimK || 1); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = A.u.uDead.value = 0; live.set(id, A); return A
   }
 
@@ -215,11 +219,21 @@ export function createActors(scene, { quality = 'high' } = {}) {
   }
   function finish(A, x, y, z, a, e, dt, sd) {
     const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.big) r.scale.set(A.scale * 1.1, A.scale, A.scale * 1.08); else r.scale.setScalar(A.scale); A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
-    applyPose(A, A.out); cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
+    if (A.hit) { keep.set(A.out); react(A, dt); applyPose(A, A.out); A.out.set(keep) } else applyPose(A, A.out)
+    cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
   }
+  // 挨打的反應疊在姿勢上，不寫回去：往受力方向一仰、鏈雷的抽搐、身體抖動
+  function react(A, dt) {
+    const h = A.hit, o = A.out; h.t += dt; const k = 1 - h.t / h.dur; if (k <= 0) { A.hit = null; return }
+    const n = (i) => Math.sin(h.t * 95 + i * 2.4 + A.seed * 40), j = shakeK * k * h.w; A.root.position.x += n(1) * 0.035 * j; A.root.position.z += n(2) * 0.025 * j
+    if (!h.pose) return
+    const s = Math.sin(A.yaw), c = Math.cos(A.yaw), lz = h.dx * s + h.dz * c, lx = h.dx * c - h.dz * s, b = 0.34 * h.lean * k
+    o[F.c] += lz * b; o[F.s] += lz * b * 0.6; o[F.hd] -= lz * b * 0.9; o[F.c + 2] -= lx * b; o[F.hr + 2] -= lx * b * 0.5
+    if (h.zap && shakeK > 0) { const z = shakeK * k * 0.3; o[F.c] += n(3) * z; o[F.c + 2] += n(4) * z; o[F.hd] += n(5) * z * 1.5; o[F.hd + 1] += n(6) * z; o[F.R + 1] += n(7) * z * 0.6; o[F.L + 1] += n(8) * z * 0.6 }
+  }
   // 閃光一下就收；連續挨打會越閃越淡，不會整隻一直白著
-  function flash(A, e, dt) { const f = clamp(e.flash || 0, 0, 1), n = A.tired || 0; if (f > (A.fl || 0) + 0.2) A.tired = Math.min(1, n + 0.4); else A.tired = Math.max(0, n - dt * 1.6); A.fl = f; A.u.uFlash.value = f * f * (e.burn > 0 ? 0.3 : 0.8) * (1 - 0.7 * n); const b = e.burn > 0 ? (BOSS[A.kind] ? 0.3 : 1) : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
+  function flash(A, e, dt) { const f = clamp(e.flash || 0, 0, 1), n = A.tired || 0; if (f > (A.fl || 0) + 0.2) A.tired = Math.min(1, n + 0.4); else A.tired = Math.max(0, n - dt * 1.6); A.fl = f; A.u.uFlash.value = f * f * (e.burn > 0 ? 0.3 : 0.8) * (1 - 0.7 * n) * (A.flK ?? 1) * flashK; const b = e.burn > 0 ? (BOSS[A.kind] ? 0.3 : 1) : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
 
   function foe(e, kind, sd, dt, alpha) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)
@@ -228,12 +242,13 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (A.big && !iced && A.u.uGlowK.value === A.cfg.glowK) A.big = false // 剛解凍：重設巨屍的顏色
     stitch(A, !!e.giant)
     A.busy = kind === 'scribe' && e.writeT > 0 && (e.act === 'walk' || e.act === 'idle')
-    if (!iced) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
+    let X = lerp(e.px, e.x, alpha), Z = lerp(e.pz, e.z, alpha); const still = stepHold(A.hold, dt, e.act, X, Z) && !A.first; X += A.hold.ox; Z += A.hold.oz
+    if (!iced && !still) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
     live3(A, e, sd, dt)
     if (A.model.shd >= 0 && !A.t3) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
-    if (e.act !== 'spawn' && kind !== 'caster') foot(lerp(e.px, e.x, alpha), lerp(e.pz, e.z, alpha), (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
-    const X = lerp(e.px, e.x, alpha), Z = lerp(e.pz, e.z, alpha); finish(A, X, (e.y || 0) + ground(X, Z), Z, A.yaw, e, dt, sd); return A
+    if (e.act !== 'spawn' && kind !== 'caster') foot(X, Z, (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
+    if (A.hit && (e.act === 'windup' || e.act === 'attack')) A.hit.pose = false; A.sx = X; A.sz = Z; finish(A, X, (e.y || 0) + ground(X, Z), Z, A.yaw, e, dt, sd); return A
   }
   // 巨屍：亡僕的骨架外面套上縫合的身體。A.big 記住現在是不是，回收重用時要換回來
   let sewn = null
@@ -266,13 +281,14 @@ export function createActors(scene, { quality = 'high' } = {}) {
   }
   function corpse(c, sd, dt) {
     let A = live.get(c.id); if (!A || A.kind !== c.kind) A = take(c.kind, c.id, c); const boss = !!BOSS[c.kind]
-    if (!A.corpse) { A.corpse = { x0: A.root.position.lengthSq() ? A.root.position.x : c.x, z0: A.root.position.lengthSq() ? A.root.position.z : c.z }; A.from.set(A.out); for (let i = 0; i < 3; i++) A.from[F.r + i] = wrap(A.from[F.r + i]); A.y0 = A.root.position.y; A.to = c.dx || c.dz ? Math.atan2(-c.dx, -c.dz) : A.yaw; A.spin = (A.seed - 0.5) * 1.2; A.scale = (c.scale || A.scaleKeep || 1) * A.cfg.size }
-    A.stamp = seen; const t = c.t, pw = clamp(c.power ?? 1, 0.2, 5), D = boss ? 1.8 : 0.62 + pw * 0.08, k = CLIPS[c.kind].die
+    if (!A.corpse) { A.corpse = { x0: A.root.position.lengthSq() ? A.root.position.x : c.x, z0: A.root.position.lengthSq() ? A.root.position.z : c.z }; A.from.set(A.out); for (let i = 0; i < 3; i++) A.from[F.r + i] = wrap(A.from[F.r + i]); A.y0 = A.root.position.y; A.to = c.dx || c.dz ? Math.atan2(-c.dx, -c.dz) : A.yaw; A.spin = (A.seed - 0.5) * 1.2; A.scale = (c.scale || A.scaleKeep || 1) * A.cfg.size; A.how = killed.get(c.id) || ''; killed.delete(c.id); A.toss = tossOf(clamp(c.power ?? 1, 0.2, 5), boss ? '' : A.how) }
+    A.stamp = seen; const O = A.toss, t = boss ? c.t : tossTime(c.t, O.stop), pw = clamp(c.power ?? 1, 0.2, 5), D = boss ? 1.8 : O.turn ? O.T / 0.65 : 0.62 + pw * 0.08, k = CLIPS[c.kind].die
     sample(k, Math.min(1, t / D), A.out); const s = clamp(t / 0.09, 0, 1); if (s < 1) for (let i = 0; i < PN; i++) A.out[i] = A.from[i] + (A.out[i] - A.from[i]) * s
     let x = c.x, z = c.z, y = 0
-    if (!boss) { const d = pw * 1.1 * (1 - Math.exp(-4.5 * t)); x += (c.dx || 0) * d; z += (c.dz || 0) * d; const f = clamp(t / (D * 0.72), 0, 1); y = 4 * f * (1 - f) * (0.12 + pw * 0.16) + A.y0 * (1 - f); A.yaw += wrap(A.to + A.spin * f - A.yaw) * (1 - Math.exp(-14 * sd)) }
+    if (!boss) { const d = slide(t, pw), u = tossAt(O, t), f = u.f; x += (c.dx || 0) * d; z += (c.dz || 0) * d; y = u.y + A.y0 * (1 - f); A.out[F.r] -= u.turn * TAU; // 往後翻一圈再躺平
+      A.yaw += wrap(A.to + A.spin * f - A.yaw) * (1 - Math.exp(-14 * sd)) }
     const sink = c.dur ? clamp((t - (c.dur - 1.3)) / 1.3, 0, 1) : 0; y -= sink * sink * (boss ? 2.4 : 0.8); A.sp = 0
-    A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-(boss ? 1.2 : 4) * dt); if (!boss) { A.u.uDead.value = 0.7 * clamp((t - 0.15) / 0.35, 0, 1) + 0.3 * clamp((t - 0.7) / 1.6, 0, 1); const f = clamp((t - 1.1) / 1.8, 0, 1); y -= 0.12 * f * f * (3 - 2 * f) } /* 倒地就沉進地面，跟活的分開 */ A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
+    A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-(boss ? 1.2 : 4) * dt); if (!boss) { A.u.uDead.value = 0.7 * clamp((t - 0.15) / 0.35, 0, 1) + 0.3 * clamp((t - 0.7) / 1.6, 0, 1); const f = clamp((t - 1.1) / 1.8, 0, 1); y -= 0.12 * f * f * (3 - 2 * f) } /* 倒地就沉進地面，跟活的分開 */ if (A.how === 'rain') { const f = clamp((t - 0.25) / 0.9, 0, 1); A.u.uDead.value = Math.max(A.u.uDead.value, clamp(t / 0.3, 0, 1)); A.u.uBurn.value = 0.9 * (1 - f); y -= 0.16 * f * f } else if (A.how === 'bolt') A.u.uDead.value = Math.max(A.u.uDead.value, 0.85 * clamp((t - 0.04) / 0.14, 0, 1)) // 燒焦 A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
     if (c.kind === 'bellking' && sd > 0) bell(A, { act: 'die' }, sd)
     finish(A, x, y, z, A.yaw, c, dt, sd)
   }
@@ -281,15 +297,18 @@ export function createActors(scene, { quality = 'high' } = {}) {
     ready, hero, bossHead,
     /** 換鏡頭或一格走太遠：布料直接落到定位，不甩 */
     settle() { for (const A of [H, ...live.values()]) A?.chains.forEach((c) => { c.fresh = true }) },
-    update(g, dt, alpha = 1, { menu = false, ground: gy, black = false } = {}) {
+    update(g, dt, alpha = 1, { menu = false, ground: gy, black = false, shake = 1, flash: flashOn = true } = {}) {
       if (!H) return
+      shakeK = shake; flashK = flashOn ? 1 : 0.15
       ground = menu || !gy ? () => 0 : gy
       const sd = clamp(g.t - lastT, 0, 0.1) || (menu ? Math.min(dt, 0.1) : 0); lastT = g.t; blob.count = 0; time += g.freeze > 0 ? 0 : Math.min(dt, 0.1); seen++
       wet = g.tomb === 2; const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
       speed(H, p, sd); const e = menu ? { act: 'menu', actT: 0, actDur: 1, x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a } : p; if (menu) H.sp = 0
-      pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
+      // 斬中人時主角只凍姿勢，位置照走；一有新動作就放開
+      H.hold ||= newHold(); if (H.hold.t > 0 && p.act !== H.act && p.act !== 'idle' && p.act !== 'run' && p.act !== 'walk') H.hold.t = 1e-9
+      if (!stepHold(H.hold, dt, menu ? 'attack' : 'idle', 0, 0)) pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
       H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : H.cfg.rimK); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 0; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
-      H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
+      H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) * flashK : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
       const hx = lerp(p.px ?? p.x, p.x, alpha), hz = lerp(p.pz ?? p.z, p.z, alpha); finish(H, hx, ground(hx, hz), hz, H.yaw, p, dt, sd)
       foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }
       let B = null
@@ -306,7 +325,20 @@ export function createActors(scene, { quality = 'high' } = {}) {
       for (const [id, A] of live) if (A.stamp !== seen) { live.delete(id); put(A) }
       if (B) { B.root.updateMatrixWorld(true); B.bones[B.model.bell >= 0 ? B.model.bell : B.model.id('head')].getWorldPosition(bossHead.position) }
     },
-    event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A) A.u.uFlashC.value.setHex(HIT[e.source] || 0xfff1da); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
+    event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
+    /** 這一格的命中：停頓、抖動、白閃顏色。規劃見 hit-plan.js */
+    hits(plan, g) {
+      if (!H) return
+      for (const h of plan.hits) {
+        const A = live.get(h.id); if (!A || A.corpse) continue; const boss = !!BOSS[A.kind]
+        A.u.uFlashC.value.setHex(HIT[h.style] || 0xfff1da); A.flK = (FLASH[h.style] ?? 0.8) * (h.full ? 1 : 0.4)
+        if (h.style === 'rain' || h.hold <= 0) continue
+        if (!A.hit || A.hit.t > 0.05) A.hit = { t: 0, dur: h.style === 'bolt' ? 0.14 : h.hold + 0.1, dx: h.dx, dz: h.dz, w: boss ? 0.8 : h.heavy ? 1.2 : 0.7, lean: h.heavy ? 1 : 0.4, zap: h.style === 'bolt', pose: !boss }
+        const e = g.enemies.find((q) => q.id === h.id); if (e) startHold(A.hold, h.hold, A.sx ?? e.x, A.sz ?? e.z, e.act, boss)
+      }
+      if (plan.hits.some((h) => h.style === 'dash' && h.source !== 'echo' && h.source !== 'moon')) startHold(H.hold, 0.05, 0, 0, 'idle')
+      for (const k of plan.kills) killed.set(k.id, k.style); if (killed.size > 80) killed.clear()
+    },
     setQuality(n) { q = n; const s = n !== 'low'; if (H) H.mesh.castShadow = s; for (const A of live.values()) A.mesh.castShadow = s; for (const k in pool) for (const A of pool[k]) A.mesh.castShadow = s; for (const A of [...live.values(), ...(pool.thrall || [])]) if (A.sew) A.sew.castShadow = s },
     dispose() { dead = true; scene.remove(root); for (const k in models) models[k].geo.dispose(); tx?.dispose(); for (const k in baked) baked[k].dispose() },
   }

@@ -6,6 +6,7 @@ import { pool, bellMesh, spectral, handGeo, shardGeo, chunkGeo, domeMesh, nameMe
 
 import { makeGhosts } from './fx-ghost.js';
 import { makeBlade } from './fx-blade.js';
+import { createHitFx } from './fx-hit.js';
 import { createRoomFx } from './fx-rooms.js';
 import { createGearFx, ECHO, ICE } from './fx-gear.js';
 import { createTomb3Fx, RIP } from './fx-tomb3.js';
@@ -39,7 +40,7 @@ export function createFx(scene, stage, quality, heroObj) {
   const BG = bellMesh(), bells = pool(scene, BG, M_.bell, 14, { colors: true }), bellGhost = pool(scene, BG, spectral(), 4, { cast: false, colors: true });
   bellGhost.mesh.renderOrder = 7;
   const hands = pool(scene, handGeo(), M_.bone, 24);
-  const shards = pool(scene, shardGeo(), M_.slab, 60);
+  const shards = pool(scene, shardGeo(), M_.slab, 60, { colors: true });
   const chunks = pool(scene, chunkGeo(), M_.bronze, 40);
   const dome = domeMesh(scene, stage.T, time);
   const chars = nameMeshes(scene, time);
@@ -60,7 +61,9 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   // ── 燈池：數量固定，只改強度
   const LN = { high: 4, mid: 3, low: 1 };
   const lights = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xffffff, 0, 12, 1.7); l.u = { k: 0, d: 1, t: 9, dur: 1 }; scene.add(l); return l; });
+  let fk = 1; // 「閃光」關掉時，星芒、亮面、瞬間燈光只剩不到兩成
   const light = (x, y, z, c, k, dur, dist = 12) => {
+    k *= fk;
     let best = null, b = 1e9;
     for (let i = 0; i < (LN[q] || 3); i++) { const l = lights[i], v = l.u.k * Math.max(0, 1 - l.u.t / l.u.dur); if (v < b) { b = v; best = l; } }
     if (!best || b > k) return;
@@ -71,15 +74,15 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   const blade = makeBlade(scene, heroObj, time), SLASH = [2.1, 0.72, 0.17], SHADOW = [1.5, 0.2, 0.08]; // 主角的斬行：熔金刀光、血紅殘影
   const bolts = [], decals = [], fly = [], meteors = [], waveL = [], nums = [], cardsL = [], gore = [], bigBells = [], graves = [], again = new Map();
   const cap = (a, n) => { if (a.length > n) a.splice(0, a.length - n); };
-  const decal = (kind, x, z, o) => { decals.push({ kind, x, z, t: 0, dur: 1, rot: R() * TAU, sx: 1, c: FIRE, a: 1, seed: R() * 9, y: 0.03, tilt: 0, p: 0, grow: 0, k: 1, ...o }); cap(decals, 110); };
+  const decal = (kind, x, z, o) => { decals.push({ kind, x, z, t: 0, dur: 1, rot: R() * TAU, sx: 1, c: FIRE, a: 1, seed: R() * 9, y: 0.03, tilt: 0, p: 0, grow: 0, k: 1, ...o }); if (fk < 1 && (kind === G.GLOW || (kind === G.RING && o.grow))) decals[decals.length - 1].a *= fk; cap(decals, 110); };
   const card = (kind, x, y, z, o) => { cardsL.push({ kind, x, y, z, t: 0, dur: 0.5, w: 1, h: 1, c: FIRE, a: 1, hot: 1, seed: R() * 9, grow: 0, vy: 0, ...o }); cap(cardsL, 90); };
   const n_ = (n) => Math.ceil(n * (q === 'high' ? 1 : q === 'mid' ? 0.7 : 0.4));
   const sparks = (x, y, z, c, n, v = 6, s = 0.1, life = 0.4, grav = 11, dx = 0, dz = 0) => { for (let i = n_(n); i > 0; i--) { const a = R() * TAU, u = rr(0.3, 1) * v; parts.emit(x, y, z, Math.cos(a) * u + dx * v, rr(0.1, 0.9) * v, Math.sin(a) * u + dz * v, life * rr(0.6, 1.4), s * rr(0.7, 1.3), s * 0.3, CELL.SPARK, c[0] * 2.4, c[1] * 2.4, c[2] * 2.4, 1, 1, grav, 1.5, 0, 0.13); } };
   const dust = (x, z, r, n, v, c = [0.16, 0.17, 0.19], a = 0.5, life = 1.2) => { for (let i = n_(n); i > 0; i--) { const t = R() * TAU; parts.emit(x + Math.cos(t) * r, rr(0.1, 0.4), z + Math.sin(t) * r, Math.cos(t) * v * rr(0.5, 1.1), rr(0.3, 1.5), Math.sin(t) * v * rr(0.5, 1.1), life * rr(0.7, 1.3), rr(0.5, 0.9), rr(1.6, 2.6), CELL.SMOKE, ...c, a, 0, -0.1, 2.4, rr(-0.6, 0.6)); } };
-  const flare = (x, y, z, c, s, life = 0.14) => parts.emit(x, y, z, 0, 0, 0, life, s, s * 1.3, CELL.STAR, c[0] * 2, c[1] * 2, c[2] * 2, 1, 1, 0, 0);
-  const glow = (x, y, z, c, s, life = 0.2, a = 0.7) => parts.emit(x, y, z, 0, 0, 0, life, s, s * 1.2, CELL.GLOW, c[0], c[1], c[2], a, 1, 0, 0);
-  const debris = (set, x, y, z, n, v, s, up = 1, life = 2.2) => { for (let i = Math.ceil(n * (q === 'low' ? 0.5 : 1)); i > 0; i--) { const a = R() * TAU, u = rr(0.3, 1) * v; fly.push({ set, x, y, z, vx: Math.cos(a) * u, vy: rr(0.5, 1.1) * v * up, vz: Math.sin(a) * u, rx: R() * 6, ry: R() * 6, rz: R() * 6, w: rr(-9, 9), s: s * rr(0.5, 1.3), t: 0, dur: life * rr(0.8, 1.2) }); } cap(fly, 90); };
-  const wave = (x, z, r0, r1, dur, c, h, a = 1, delay = 0) => { waveL.push({ x, z, r0, r1, dur, c, h, a, t: -delay }); cap(waveL, 10); };
+  const flare = (x, y, z, c, s, life = 0.14) => parts.emit(x, y, z, 0, 0, 0, life, s, s * 1.3, CELL.STAR, c[0] * 2 * fk, c[1] * 2 * fk, c[2] * 2 * fk, 1, 1, 0, 0);
+  const glow = (x, y, z, c, s, life = 0.2, a = 0.7) => parts.emit(x, y, z, 0, 0, 0, life, s, s * 1.2, CELL.GLOW, c[0], c[1], c[2], a * fk, 1, 0, 0);
+  const debris = (set, x, y, z, n, v, s, up = 1, life = 2.2) => { for (let i = Math.ceil(n * (q === 'low' ? 0.4 : 1)); i > 0; i--) { const a = R() * TAU, u = rr(0.3, 1) * v; fly.push({ set, x, y, z, vx: Math.cos(a) * u, vy: rr(0.5, 1.1) * v * up, vz: Math.sin(a) * u, rx: R() * 6, ry: R() * 6, rz: R() * 6, w: rr(-9, 9), s: s * rr(0.5, 1.3), t: 0, dur: life * rr(0.8, 1.2) }); } cap(fly, 90); };
+  const wave = (x, z, r0, r1, dur, c, h, a = 1, delay = 0) => { waveL.push({ x, z, r0, r1, dur, c, h, a: a * fk, t: -delay }); cap(waveL, 10); };
 
   // ── 閃電：折線每 45 毫秒重抖一次
   const zag = (ax, ay, az, bx, by, bz, w, c, k, seed, amp = 0.3, core = 1) => {
@@ -101,18 +104,18 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   };
 
   const explode = (x, z, r, c, pow = 1) => {
-    decal(G.GLOW, x, z, { sx: r * 1.9, c: c.map((v) => v * 1.3), dur: 0.45, a: 1 });
-    decal(G.RING, x, z, { sx: r * 1.25, dur: 0.38, c: c.map((v) => v * 1.3), p: 0.24, grow: 1 });
+    decal(G.GLOW, x, z, { sx: r * 1.5, c, dur: 0.3, a: 0.6 });
+    decal(G.RING, x, z, { sx: r * 1.25, dur: 0.34, c: c.map((v) => v * 1.3), p: 0.18, grow: 1, a: 0.8 });
     decal(G.CRACK, x, z, { sx: r * 0.95, dur: 3.2, c, p: 11, a: 0.95, ember: 1 });
     sparks(x, 0.4, z, c, 26 * pow, 7 + r, 0.12, 0.6, 12); dust(x, z, r * 0.5, 12 * pow, 4);
-    glow(x, 0.8, z, c, r * 1.5, 0.2, 0.6); light(x, 1.5, z, c, 60 * pow, 0.45, 12);
+    glow(x, 0.8, z, c, r * 1.1, 0.12, 0.45); light(x, 1.5, z, c, 42 * pow, 0.4, 12); // 亮面短一點，才看得到誰被炸到
   };
 
-  const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, low: () => q === 'low', fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
-  const rooms = createRoomFx(X), gear = createGearFx(X), tomb = createTomb2Fx(X), tomb3 = createTomb3Fx(X);
+  const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, fk: () => fk, low: () => q === 'low', fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
+  const rooms = createRoomFx(X), gear = createGearFx(X), tomb = createTomb2Fx(X), tomb3 = createTomb3Fx(X), strike = createHitFx(X, { HUE, INKY, nums });
 
   function event(e, g, opt) {
-    const { x, z } = e, p = g.player;
+    const { x, z } = e, p = g.player; fk = opt.flash === false ? 0.18 : 1;
     rooms.event(e, g); gear.event(e, g); tomb.event(e, g, opt); tomb3.event(e, g);
     switch (e.type) {
       case 'cast': {
@@ -124,10 +127,11 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
         break;
       }
       case 'bolt': {
-        const w = e.source === 'player' ? 0.17 : 0.12, BOLT = e.source === 'mirror' ? VIO : BOLT0;
-        bolts.push({ pts: e.pts.map((v) => ({ ...v })), t: 0, dur: e.source === 'rain' ? 0.32 : 0.27, w, s: R() * 99, sky: e.source === 'rain', c: BOLT }); cap(bolts, 26);
-        for (let i = 1; i < e.pts.length; i++) { const v = e.pts[i]; flare(v.x, v.y, v.z, BOLT, 0.7, 0.09); sparks(v.x, v.y, v.z, BOLT, 12, 9, 0.07, 0.16, 9); decal(G.GLOW, v.x, v.z, { sx: 1.5, c: BOLT, dur: 0.16, a: 0.7 }); for (let j = 0; j < 5; j++) { const a = R() * TAU, l = rr(0.45, 1.05), y2 = v.y + rr(-0.5, 0.7); fly.push({ set: 'streak', x: v.x, y: Math.max(0.08, y2), z: v.z, x2: v.x + Math.cos(a) * l, z2: v.z + Math.sin(a) * l, c: BOLT, s: 0.05, t: 0, dur: rr(0.09, 0.15) }); } }
-        const m = e.pts[e.pts.length >> 1]; light(m.x, 1.7, m.z, BOLT, e.source === 'player' ? 46 : 30, 0.24, 11);
+        const same = bolts.reduce((n, b) => n + (b.t === 0), 0), crowd = same > 2; // 同一格好幾道雷：後面的只畫細線，不疊亮面
+        const w = (e.source === 'player' ? 0.17 : 0.12) * (crowd ? 0.6 : 1), BOLT = e.source === 'mirror' ? VIO : BOLT0;
+        bolts.push({ pts: e.pts.map((v) => ({ ...v })), t: 0, dur: e.source === 'rain' ? 0.32 : crowd ? 0.2 : 0.27, w, s: R() * 99, sky: e.source === 'rain', c: BOLT, k: crowd ? 0.6 : 1 }); cap(bolts, 26);
+        for (let i = 1; i < e.pts.length; i++) { const v = e.pts[i], few = crowd || i > 3; if (!few) { flare(v.x, v.y, v.z, BOLT, 0.6, 0.08); decal(G.GLOW, v.x, v.z, { sx: 1.3, c: BOLT, dur: 0.14, a: 0.5 }); } sparks(v.x, v.y, v.z, BOLT, few ? 2 : 6, 8, 0.07, 0.16, 9); for (let j = 0; j < (few ? 1 : 4); j++) { const a = R() * TAU, l = rr(0.45, 1.05), y2 = v.y + rr(-0.5, 0.7); fly.push({ set: 'streak', x: v.x, y: Math.max(0.08, y2), z: v.z, x2: v.x + Math.cos(a) * l, z2: v.z + Math.sin(a) * l, c: BOLT, s: 0.05, t: 0, dur: rr(0.09, 0.15) }); } }
+        if (!crowd) { const m = e.pts[e.pts.length >> 1]; light(m.x, 1.7, m.z, BOLT, e.source === 'player' ? 40 : 22, 0.2, 11); }
         if (e.source === 'rain') { const l = e.pts[e.pts.length - 1]; decal(G.RING, l.x, l.z, { sx: 1.5, dur: 0.28, c: BOLT, p: 0.3, grow: 1 }); }
         break;
       }
@@ -178,29 +182,14 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
         if (n === 1) { decal(G.CRACK, x, z - 1.7, { sx: 5.2, c: GOLD, dur: 5, p: 15, ember: 1 }); debris('stone', x, 0.2, z - 1.8, 20, 7.5, 0.34, 1.1, 2.6); sparks(x, 0.3, z - 1.8, GOLD, 50, 11, 0.13, 0.8, 13); dust(x, z - 2, 2, 26, 8, [0.26, 0.23, 0.19], 0.6, 1.9); } else { sparks(x, 0.3, z, GOLD, 22, 10, 0.1, 0.6, 9); debris('stone', x, 0.1, z - 1.5, 6, 5, 0.18); }
         break;
       }
-      case 'hit': {
-        const c = HUE[e.source] || STEEL, y = e.kind === 'crawler' ? 0.45 : isBoss(e.kind) ? 2.4 : 1.05, soft = e.source === 'rain' || e.source === 'wall' || e.source === 'burn' || e.source === 'web';
-        if (opt.numbers && nums.length < 60) nums.push({ x: x + rr(-0.35, 0.35), y: y + 0.7, z, n: e.dmg, t: 0, c, s: (e.crit ? 0.78 : soft ? 0.4 : e.source === 'toll' ? 0.42 : 0.56) * (e.dmg > 60 ? 1.25 : 1), dur: soft ? 0.5 : 0.75, v: rr(1.4, 2.2) });
-        if (soft) { sparks(x, y, z, c, 3, 3, 0.07, 0.3); break; }
-        flare(x, y, z, c, e.crit ? 1.7 : 1.15, 0.12); sparks(x, y, z, c, 7, 7, 0.1, 0.3);
-        if (e.kind === 'scribe') { sparks(x, y, z, JADE, 8, 7, 0.09, 0.5); for (let i = n_(5); i > 0; i--) parts.emit(x, y + 0.5, z, rr(-4, 4), rr(1, 5), rr(-3, 4), rr(0.4, 0.9), rr(0.15, 0.3), 0.08, i % 2 ? CELL.DROP : CELL.SHARD, i % 2 ? 0.006 : 0.4, i % 2 ? 0.02 : 0.38, i % 2 ? 0.02 : 0.27, 1, 0, 9, 1, rr(-8, 8)); } else if (e.kind === 'bellking') sparks(x, y, z, GOLD, 10, 7, 0.09, 0.5);
-        else for (let i = n_(6); i > 0; i--) { const a = R() * TAU; parts.emit(x, y, z, Math.cos(a) * rr(1, 4), rr(1, 4), Math.sin(a) * rr(1, 4), rr(0.35, 0.6), rr(0.07, 0.15), 0.04, CELL.DROP, ...(INKY[e.kind] || [0.2, 0.012, 0.014]), 0.95, 0, 14, 0.6, 0, 0.05); }
-        parts.emit(x, y, z, 0, 0.6, 0, 0.35, 0.4, 1.25, CELL.PUFF, ...(INKY[e.kind] || [0.26, 0.02, 0.024]), 0.6, 0, 0, 1);
-        break;
-      }
+      // 命中的長相由 hits() 一次畫（fx-hit.js）；這裡只留血跡與菁英的爆光
       case 'die': {
-        const inky = INKY[e.kind], y = e.kind === 'crawler' ? 0.35 : 0.8, pw = clamp(e.power || 1, 0.5, 4), c = HUE[e.source] || STEEL;
-        for (let i = n_(12); i > 0; i--) { const a = R() * TAU, v = rr(1, 4) + pw; parts.emit(x, y, z, Math.cos(a) * rr(0.5, 3) + (e.dx || 0) * v, rr(1.5, 5), Math.sin(a) * rr(0.5, 3) + (e.dz || 0) * v, rr(0.4, 0.9), rr(0.08, 0.2), 0.05, i % 3 ? CELL.DROP : CELL.SHARD, i % 3 ? inky?.[0] ?? 0.22 : 0.3, i % 3 ? inky?.[1] ?? 0.014 : 0.27, i % 3 ? inky?.[2] ?? 0.015 : 0.22, 1, 0, 14, 0.5, rr(-9, 9), i % 3 ? 0.05 : 0); }
-        for (let i = 0; i < 3; i++) parts.emit(x, y, z, (e.dx || 0) * 2 + rr(-1, 1), rr(0.3, 1), (e.dz || 0) * 2 + rr(-1, 1), 0.6, 0.5, 1.7, CELL.PUFF, ...(inky || [0.2, 0.016, 0.02]), 0.6, 0, 0, 2);
-        debris('bone', x, y, z, e.kind === 'crawler' ? 1 : 3, 3 + pw, 0.12);
-        if (!inky) gore.push({ x: x + (e.dx || 0) * 0.5, z: z + (e.dz || 0) * 0.5, s: rr(0.6, 1) * (e.kind === 'crawler' ? 0.8 : 1.15) * (e.elite ? 1.6 : 1), t: 0, seed: R() * 9, rot: R() * TAU }); cap(gore, 26);
-        // 名字散掉：一縷往上的微光
-        for (let i = 0; i < 4; i++) parts.emit(x + rr(-0.2, 0.2), y, z + rr(-0.2, 0.2), rr(-0.3, 0.3), rr(1, 2.2), rr(-0.3, 0.3), rr(0.6, 1), 0.07, 0.01, CELL.GLOW, c[0] * 2, c[1] * 2, c[2] * 2, 0.9, 1, -0.6, 0.6);
+        if (!INKY[e.kind] && e.source !== 'rain' && e.source !== 'wall' && e.source !== 'burn') gore.push({ x: x + (e.dx || 0) * 0.5, z: z + (e.dz || 0) * 0.5, s: rr(0.6, 1) * (e.kind === 'crawler' ? 0.8 : 1.15) * (e.elite ? 1.6 : 1), t: 0, seed: R() * 9, rot: R() * TAU }); cap(gore, 26);
         if (e.elite) { explode(x, z, 2.2, GOLD, 0.8); card(C.PILLAR, x, 0, z, { w: 1.6, h: 5, c: GOLD, dur: 1.1 }); }
         break;
       }
-      case 'block': flare(x, 1.1, z, [1.5, 1.2, 0.7], 1.1, 0.12); sparks(x, 1.1, z, [1.5, 1.0, 0.4], 14, 6, 0.08, 0.35); break;
-      case 'shieldBreak': flare(x, 1.1, z, STEEL, 2, 0.16); decal(G.RING, x, z, { sx: 2.2, c: STEEL, dur: 0.3, p: 0.3, grow: 1 }); debris('bronze', x, 1, z, 7, 6, 0.24); sparks(x, 1.1, z, STEEL, 20, 8, 0.1, 0.5); light(x, 1.6, z, STEEL, 30, 0.25, 8); break;
+      case 'block': { const l = Math.hypot(p.x - x, p.z - z) || 1, ux = (p.x - x) / l, uz = (p.z - z) / l; flare(x + ux * 0.5, 1.1, z + uz * 0.5, [1.5, 1.2, 0.7], 0.75, 0.09); sparks(x + ux * 0.5, 1.1, z + uz * 0.5, [1.5, 1.0, 0.4], 9, 4, 0.08, 0.3, 11, ux * 0.8, uz * 0.8); break; } // 火星彈回出手的人那邊
+      case 'shieldBreak': light(x, 1.6, z, [1.6, 1.1, 0.6], 24, 0.22, 8); break; // 切線與鐵片在 fx-hit.js
       case 'spawn': if (!isBoss(e.kind)) { dust(x, z, 0.35, 5, 1.6, [0.14, 0.15, 0.16], 0.5, 0.9); decal(G.CRACK, x, z, { sx: 0.95, c: [0.05, 0.05, 0.06], dur: 1.6, p: 8 }); } break;
       case 'hurt': flare(p.x, 1.2, p.z, RED, 1.5, 0.12); for (let i = n_(12); i > 0; i--) { const a = R() * TAU; parts.emit(p.x, 1.1, p.z, Math.cos(a) * rr(1, 5), rr(1, 4), Math.sin(a) * rr(1, 5), 0.5, 0.13, 0.04, CELL.DROP, 0.6, 0.02, 0.02, 1, 0, 13, 0.6, 0, 0.05); } break;
       case 'roll': dust(x, z, 0.25, 8, 2.6, [0.2, 0.21, 0.23], 0.42, 0.7); break;
@@ -240,7 +229,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   const tear = { x: 0, y: 2.6, z: 0, burst: 0, set: 0 };
   let tick = 0;
   function update(g, dt, alpha, camera, opt) {
-    time.value += dt; const t = time.value, p = g.player;
+    time.value += dt; fk = opt.flash === false ? 0.18 : 1; const t = time.value, p = g.player;
     const NAMEC = g.boss?.kind === 'scribe' ? JADE : g.boss?.kind === 'nameless' ? RIP : GOLD; // 撕名演出的顏色
     tick += dt;
     const frame = Math.floor(t / 0.045);
@@ -298,7 +287,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       const m = meteors[i], FIRE = m.foe ? FOEF : FIRE0; m.t += dt; const k = m.t / m.dur;
       if (k >= 1) {
         meteors.splice(i, 1);
-        if (m.big) { explode(m.x, m.z, m.r * 1.15, FIRE, 1.8); debris('stone', m.x, 0.1, m.z, 12, 7, 0.28); for (let j = 0; j < 9; j++) { const a = j * 0.7; card(C.FLAME, m.x + Math.cos(a) * m.r * 0.5, 0, m.z + Math.sin(a) * m.r * 0.45, { w: 2, h: rr(2.2, 3.6), c: FIRE, dur: rr(0.5, 0.9), grow: 0.4 }); } decal(G.SCORCH, m.x, m.z, { sx: m.r * 1.3, c: FIRE, p: 1.8, dur: 5 }); light(m.x, 2, m.z, FIRE, 130, 0.7, 16); } else {
+        if (m.big) { explode(m.x, m.z, m.r * 1.15, FIRE, 1.8); debris('stone', m.x, 0.1, m.z, 12, 7, 0.28); for (let j = 0; j < 8; j++) { const a = j * 0.785; card(C.FLAME, m.x + Math.cos(a) * m.r * 0.5, 0, m.z + Math.sin(a) * m.r * 0.45, { w: 1.7, h: rr(1.8, 3), c: FIRE, dur: rr(0.45, 0.8), grow: 0.4, a: 0.75 }); } decal(G.SCORCH, m.x, m.z, { sx: m.r * 1.3, c: FIRE, p: 1.8, dur: 5 }); light(m.x, 2, m.z, FIRE, 80, 0.55, 16); } else {
           decal(G.GLOW, m.x, m.z, { sx: 1.5, c: FIRE, dur: 0.35, a: 0.9 }); decal(G.SCORCH, m.x, m.z, { sx: rr(0.5, 0.75), c: FIRE, p: 0.8, dur: 1.4 }); card(C.FLAME, m.x, 0, m.z, { w: 1.1, h: rr(1.2, 1.8), c: FIRE, dur: rr(0.3, 0.5), grow: 0.5 }); sparks(m.x, 0.2, m.z, FIRE, 6, 5.5, 0.09, 0.45);
         }
         continue;
@@ -320,6 +309,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (dt > 0 && R() < dt * 14) { const u = R(); parts.emit(w.x1 + dx * u, 0.7, w.z1 + dz * u, rr(-0.3, 0.3), rr(1.2, 3), rr(-0.3, 0.3), rr(0.5, 1), 0.08, 0.02, CELL.GLOW, 4.5, 1.3, 0.2, 1, 1, -0.5, 0.5); }
       if (dt > 0 && R() < dt * 3) light(w.x1 + dx * 0.5, 1.2, w.z1 + dz * 0.5, ch ? BOLT : FIRE, ch ? 40 : 20, 0.5, 9);
     }
+    strike.update(g, dt, frame);
     // 燃燒的敵人、菁英光
     for (const e of g.enemies) {
       const x = ix(e), z = iz(e), s = e.scale || 1;
@@ -365,7 +355,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       else { const f = (1 - sm(0.7, 1.45, after)) * (0.2 + ring * 0.4), s = S * (1 - up * 0.18); if (f > 0.004) bellGhost.put(bx, y, b.z, rx, 0.4, rz, s, s, s, GOLD[0] * f, GOLD[1] * f, GOLD[2] * f); }
       if (k < 1) for (let j = 0; j < 5; j++) { const a = j * 1.257; rib.seg(b.x + Math.cos(a) * 2.4, y + 7, b.z + Math.sin(a) * 2.4, b.x + Math.cos(a) * 2.6, y + 0.6, b.z + Math.sin(a) * 2.6, 0.05, 0.3, GOLD[0], GOLD[1], GOLD[2], 0, 0.9, 0.3); }
       if (after > 0 && after < 1.6) stage.shared.uGlow.value = Math.max(stage.shared.uGlow.value, ring * 1.4);
-      gnd.put(G.GLOW, b.x, b.z, 0, 4.2, 4.2, 0, 0, GOLD[0], GOLD[1], GOLD[2], after > 0 ? ring * 0.8 : k * 0.4);
+      gnd.put(G.GLOW, b.x, b.z, 0, 4.2, 4.2, 0, 0, GOLD[0], GOLD[1], GOLD[2], (after > 0 ? ring * 0.8 : k * 0.4) * fk);
     }
     // 鐘舌：留在原地的小鐘，約人的一倍半高；擋到主角時自己變淡
     for (const b of g.bells) {
@@ -380,7 +370,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     // 雷
     for (let i = bolts.length - 1; i >= 0; i--) {
       const b = bolts[i], BOLT = b.c || BOLT0; b.t += dt; if (b.t > b.dur) { bolts.splice(i, 1); continue; }
-      const k = b.t / b.dur, f = (1 - k * k) * (hash(frame + b.s) > 0.18 ? 1 : 0.45) * 1.5, P = b.pts, w = b.w * (1.25 - k * 0.7);
+      const k = b.t / b.dur, f = (1 - k * k) * (hash(frame + b.s) > 0.18 ? 1 : 0.45) * 1.5 * (b.k || 1), P = b.pts, w = b.w * (1.25 - k * 0.7);
       for (let j = 1; j < P.length; j++) { const A = P[j - 1], B = P[j]; zag(A.x, A.y, A.z, B.x, B.y, B.z, w, BOLT, f, b.s + frame * 3.7 + j * 13, b.sky ? 0.42 : 0.3); zag(A.x, A.y, A.z, B.x, B.y, B.z, w * 0.45, BOLT, f * 0.65, b.s + frame * 5.1 + j * 29 + 50, 0.5, 0.6); }
     }
     for (let i = 0; i < g.web.length; i++) { const w = g.web[i], s = frame * 2.3 + i * 17; zag(w.x1, 1.0, w.z1, w.x2, 1.0, w.z2, 0.12, BOLT, 0.95, s, 0.26); zag(w.x1, 0.5, w.z1, w.x2, 1.3, w.z2, 0.055, BOLT, 0.7, s + 40, 0.36); gnd.put(G.CUT, (w.x1 + w.x2) / 2, (w.z1 + w.z2) / 2, Math.atan2(w.x2 - w.x1, w.z2 - w.z1), 0.5, Math.hypot(w.x2 - w.x1, w.z2 - w.z1) / 2, 0, 0, BOLT[0], BOLT[1], BOLT[2], 0.5, 0.035, 0, i, 0.6); }
@@ -444,7 +434,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (f.t < 0) continue; if (f.set === 'streak') { const s = k * 0.55; rib.seg(lerp(f.x, f.x2, s), f.y, lerp(f.z, f.z2, s), f.x2, f.y, f.z2, f.s * 0.2, f.s * (1 - k), f.c[0], f.c[1], f.c[2], 0.1, 1.7 * (1 - k), 1); continue; }
       f.vy -= 17 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.rx += f.w * dt; f.rz += f.w * 0.7 * dt;
       if (f.y < f.s * 0.25) { f.y = f.s * 0.25; f.vy *= -0.32; f.vx *= 0.55; f.vz *= 0.55; f.w *= 0.45; }
-      const s = f.s * (1 - sm(0.75, 1, k)); (f.set === 'bronze' ? chunks : f.set === 'ice' ? gear.ice : shards).put(f.x, f.y, f.z, f.rx, f.ry, f.rz, s, s * (f.set === 'bone' ? 0.6 : 1), s);
+      const s = f.s * (1 - sm(0.75, 1, k)); (f.set === 'bronze' ? chunks : f.set === 'ice' ? gear.ice : shards).put(f.x, f.y, f.z, f.rx, f.ry, f.rz, s, s * (f.flat || (f.set === 'bone' ? 0.6 : 1)), s, f.col?.[0], f.col?.[1], f.col?.[2]);
     }
     for (let i = nums.length - 1; i >= 0; i--) { const n = nums[i]; n.t += dt; const k = n.t / n.dur; if (k >= 1) { nums.splice(i, 1); continue; } const pop = 1 + Math.max(0, 0.12 - n.t) * 6; const m = 0.45; digits.num(n.n, n.x, n.y + n.v * n.t - 1.4 * n.t * n.t, n.z, n.s * pop, lerp(1.1, n.c[0], m), lerp(1.05, n.c[1], m), lerp(1, n.c[2], m), 1 - k * k * k); }
 
@@ -457,10 +447,11 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   const rainT = new Map();
   return {
     event, update, lights, light,
+    hits(plan, g, opt) { fk = opt.flash === false ? 0.18 : 1; strike.play(plan, g, opt); },
     setQuality(v) { q = v;
       const keep = new Set([M_.shelfW, M_.shelfB, M_.shelfP, M_.bell]); scene.traverse((o) => { if (!o.isInstancedMesh) return; o.userData.cast ??= o.castShadow; o.castShadow = o.userData.cast && (v !== 'low' || keep.has(o.material)); }); // 低畫質影子不是每格重畫，飛的碎塊不投影，才不會留下殘影
       lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
-    clear() { ghosts.clear(); blade.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
+    clear() { strike.clear(); ghosts.clear(); blade.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
     size(h, tan) { scrH = h; ash.u.s.value = h / (2 * tan) * 0.012; },
   };
 }
