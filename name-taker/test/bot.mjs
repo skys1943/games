@@ -177,7 +177,7 @@ const aim = (c, o) => { c.tx = o.x; c.tz = o.z }
 /** react＝看到預警後幾秒才動：0.22 是快手，0.45 接近一般人 */
 export function makeBot(kind, seed = 1, react = 0.22) {
   const r = rng(seed * 7919 + 13), m = { kind, r, slip: 1, miss: 0, think: 0 }
-  const solo = SOLO.includes(kind), smart = !solo
+  const solo = SOLO.includes(kind) || kind === 'roll', smart = !solo
   m.miss = 0.1; m.brk = !solo && kind !== 'mono' && kind !== 'stubborn' // mono 只用鏈雷；stubborn 什麼都會，就是不打斷抄錄
   return (g) => {
     const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }
@@ -189,6 +189,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
     if (!E.length && g.mirror && smart && kind !== 'plain' && g.enemies.length && !p.dash && !p.roll) { m.think -= 1 / 60; tomb3(g, m, cmd, E, p.cd, null, (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait }); return cmd }
     if (!E.length && cof && !p.dash && !p.roll) { if (p.cd.rain.t <= 0 && cd0 < 8 && kind !== 'dash') { aim(cmd, cof); cmd.rain = true } else if (p.cd.dash.t <= 0 && cd0 < 6) { aim(cmd, cof); cmd.dash = true } return cmd }
     if (m.hold > 0) { m.hold--; const n = E.filter((e) => !(e.dome > 0)).sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; if (n) aim(cmd, n); cmd.bolt = m.hold > 0 && p.cd.bolt.n > 0; return cmd }
+    if (kind === 'roll') { if (E.length && p.cd.roll.n > 0 && !p.roll) { const n = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)); if (hyp(n.x - p.x, n.z - p.z) < 5) cmd.roll = true } return cmd } // 只會翻滾（配縱火者）
     if (!E.length || p.dash || p.roll || ((m.k = (m.k || 0) + 1) & 1 && kind !== 'mash')) return cmd
     const stay = g.tide && g.tide.t > 0.8 && !(boss && boss.copying > 0.2)
     let cd = stay ? { ...p.cd, dash: { t: 9, again: 0 }, ...(p.sealed && p.sealed.skill !== 'dash' ? { [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : null) } : p.sealed ? { ...p.cd, [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : p.cd, near = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), nd = hyp(near.x - p.x, near.z - p.z)
@@ -252,12 +253,12 @@ export function makeBot(kind, seed = 1, react = 0.22) {
       const l = dashLine(g, E, p), raining = own('cloak') && own('boots') && g.rains.length
       if (l.at && (!boss || boss.stun > 0 || boss.since < 9) && l.n >= (raining || own('boots') ? 1 : boss ? 0.8 : 1.6)) return act('dash', l.at)
     }
-    if (cd.bolt.n > 0 && !wet(g, p)) { // 站在水裡不放雷
+    if ((cd.bolt.n > 0 || (p.free && !p.sealed && !p.stolen && !p.robbed)) && !wet(g, p)) { // 站在水裡不放雷
       const T = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 12 && !front(e, p) && !blocked(g, p, e) && !(e.dome > 0))
       const val = (e) => (e.stun > 0 ? 6 : 0) - (e.stone >= 0.5 ? 6 : 0) + (e.kind === 'caster' ? 5 : 0) + (e.kind === 'ghoul' ? 2 : 0) + E.filter((o) => o !== e && hyp(o.x - e.x, o.z - e.z) < 4.5).length - hyp(e.x - p.x, e.z - p.z) * 0.3
       T.sort((a, b) => val(b) - val(a))
       // 省著用：留一發給咒祭或暈住的敵人
-      if (T[0] && (cd.bolt.n > 1 || val(T[0]) > 3 || nd < 2.4)) { const n = 0.35; return act('bolt', { x: T[0].x + (r() - 0.5) * n, z: T[0].z + (r() - 0.5) * n }, 0.3) }
+      if (T[0] && (cd.bolt.n > 1 || p.free || val(T[0]) > 3 || nd < 2.4)) { const n = 0.35; return act('bolt', { x: T[0].x + (r() - 0.5) * n, z: T[0].z + (r() - 0.5) * n }, 0.3) }
     }
     return cmd
   }

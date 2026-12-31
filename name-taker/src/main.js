@@ -1,5 +1,5 @@
 // 外殼：開機、固定步進迴圈、畫面切換、存檔。規則在 sim/，畫面在 view/，聲音在 audio/。
-import { STEP, createGame, drain, step } from './sim/index.js';
+import { RELICS, STEP, createGame, drain, step } from './sim/index.js';
 import { createView } from './view/index.js';
 import { createCinema } from './view/cinema.js';
 import { createAudio } from './audio/index.js';
@@ -88,6 +88,7 @@ async function main() {
   let lessons = null;
   let trip = { rooms: [], names: [], relics: new Set(), combos: new Set() }; // 這一場走過的房間、第一次拿到的東西
   let jumped = false; // 測試跳段開場，不記分段紀錄
+  let campAt = 0; // 從存點接著打時是第幾座墓，0＝從頭打
   let pending = []; // 還沒交給畫面的事件
 
   const api = {
@@ -98,6 +99,7 @@ async function main() {
     gesture: () => audio.unlock(),
     sound: (type) => audio.event({ type }, g),
     start: () => begin(),
+    camp: () => fromCamp(),
     resume,
     pause: () => pause(),
     title: toTitle,
@@ -210,6 +212,15 @@ async function main() {
     save.lesson('cine-open');
     playCine('open', () => start());
   }
+  /** 從存點接著打：帶著當時的裝備、名、時間與擊殺，血是滿的。 */
+  function fromCamp() {
+    const c = save.data.camp;
+    if (!c) return begin();
+    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names });
+    Object.assign(g, { t: c.t, kills: c.kills, taken: [...c.taken], reward: 'any' });
+    jumped = false;
+    campAt = c.tomb;
+  }
   function start(opts = {}) {
     if (cinema.active) { // 測試直接開場時，過場讓路
       next = null;
@@ -221,6 +232,7 @@ async function main() {
     save.begin();
     trip = { rooms: [], names: [], relics: new Set(), combos: new Set() };
     jumped = !!opts.at;
+    campAt = 0;
     pending = [];
     endT = 0;
     killer = null;
@@ -261,7 +273,7 @@ async function main() {
     else alert('這個瀏覽器不支援全螢幕。iPhone 可以用「加入主畫面」。');
   }
   function finish(name) {
-    const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win', tombs: TOMB_COUNT });
+    const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win', tombs: TOMB_COUNT, timed: !campAt });
     setState(name);
     ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip });
     audio.scene(name);
@@ -282,8 +294,8 @@ async function main() {
       if (e.type === 'boss') audio.scene('boss', g);
       if (e.type === 'tomb') {
         audio.scene('battle', g);
-        if (e.n === 3 && !jumped) save.passTwo(g.t);
-        if (!jumped && !manual) queued = `tomb${e.n}`;
+        if (e.n === 3 && !jumped && !campAt) save.passTwo(g.t);
+        if (!jumped && !manual && e.n !== campAt) queued = `tomb${e.n}`;
       }
       if (e.type === 'spawn') save.see('kinds', e.kind);
       if (e.type === 'room') {
@@ -300,6 +312,7 @@ async function main() {
         save.take(e.id, g.t);
         trip.names.push(e.id);
       }
+      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills });
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
     }

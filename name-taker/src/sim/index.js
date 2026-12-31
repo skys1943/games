@@ -9,6 +9,7 @@ import { initScribe } from './scribe.js'
 import { initNameless, clearNameless } from './nameless.js'
 import { reset3, stepTomb3 } from './tomb3.js'
 import { stepGear2 } from './gear2.js'
+import { fightStart } from './boons.js'
 import { newWater, stepTomb2, clearScribe } from './tomb2.js'
 export { RELICS, COMBOS, SKILLS, KINDS, MOVES } from './data.js'
 export { ROOMS, REWARDS } from './rooms.js'
@@ -18,24 +19,28 @@ export const TOMBS = 3
 const LAST = [0, ROOM_MAX, ROOM_MAX2, ROOM_MAX3], tombOf = (n) => (n > ROOM_MAX2 ? 3 : n > ROOM_MAX ? 2 : 1), KING = [null, 'bellking', 'scribe', 'nameless']
 const ENDS = { boss: 1, finale: 1, boss2: 2, finale2: 2, boss3: 3, finale3: 3 }
 
-/** at：第幾間（1..11）、'boss'、'finale'、'boss2'、'finale2'、'boss3'、'finale3'；names：帶進場的名，最多兩個；room 指定房型（測試用）；last：上一場撿過的裝備 */
-export function createGame({ seed = 1, names = [], relics = [], last = [], at, room } = {}) {
+/** at：第幾間（1..11）、'boss'、'finale'、'boss2'、'finale2'、'boss3'、'finale3'；names：帶進場的名，最多兩個；room 指定房型（測試用）；last：上一場撿過的裝備；
+ *  boons、start：場外養成帶進來的強化與起手（src/meta.js 的 boonsOf 與 meta.start），不給就跟沒有一樣 */
+export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null } = {}) {
   const g = {
     t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
     arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last],
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
     tiles: [], blades: [], shades: [], mirror: null, taken: [],
-    batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
+    opening: false, batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
   }
   const n = clamp(Math.floor(+at) || 1, 1, ROOM_MAX3), final = !!ENDS[at], T = ENDS[at] || tombOf(n), boss = T === 1 ? 'boss' : 'boss' + T
-  const start = ROOMS[room] && !isBossRoom(room) ? room : { 6: 'flood', 7: 'shelves', 8: 'crypt', 9: 'mirror', 10: 'crumble', 11: 'pit' }[n] || 'hall'
+  const first = ROOMS[room] && !isBossRoom(room) ? room : { 6: 'flood', 7: 'shelves', 8: 'crypt', 9: 'mirror', 10: 'crumble', 11: 'pit' }[n] || 'hall'
   if (T === 3) names = names.length ? names : ['toll', 'edict']; else for (const q of at === 'finale2' ? ['toll', 'edict'] : T === 2 ? ['toll'] : []) if (!names.includes(q)) names = [...names, q]
   names = names.slice(0, 2)
-  g.arena = makeArena(g, final ? boss : start)
-  makePlayer(g, names, relics); g.shown = [...relics]
-  if (final) { setRoom(g, boss, LAST[T]); g.player.z = g.player.pz = 3 } else startRoom(g, start, n)
+  g.arena = makeArena(g, final ? boss : first)
+  makePlayer(g, names, relics, boons || {}, start); g.shown = [...relics]
+  if (final) { setRoom(g, boss, LAST[T]); g.player.z = g.player.pz = 3 } else { setRoom(g, first, n); emit(g, 'room', 0, 0, { room: first }); g.batchIn = 0.7 }
   if (n === 1 && !final && g.room.id === 'hall') g.player.z = g.player.pz = 3
+  if (n === 1 && !final && boons?.pick) { // 陪葬品：撿了才開打，不開門
+    g.phase = 'relic'; g.opening = true; g.lootAt = { x: g.player.x, z: g.player.z - 2.5 }; dropLoot(g, 'any')
+  } else if (!final) startWave(g, 0.7)
   if (final && at.startsWith('boss')) startBoss(g)
   else if (final) { ownName(g, NAME_OF[KING[T]]); startFinale(g) }
   return g
@@ -50,14 +55,14 @@ function setRoom(g, room, n) {
   if (tombOf(n) > g.tomb) { g.tomb = tombOf(n); g.waveMax = LAST[g.tomb]; emit(g, 'tomb', 0, 0, { n: g.tomb }) }
   g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.pall = 0; p.cd.name.again = p.cd.name2.again = 0
   reset3(g, room)
-  g.wave = n; g.arena = makeArena(g, room); g.path.push(room); g.lootAt = null
+  g.wave = n; g.arena = makeArena(g, room); g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 }); g.path.push(room); g.lootAt = null
   g.room = { id: room, elite: !isBossRoom(room) && isElite(n), t: 0, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.length : null, dark: false, sent: false }
   p.x = p.px = 0; p.z = p.pz = 8.6; p.kx = p.kz = 0; p.home = p.far = null; p.cd.dash.again = 0
 }
-function startRoom(g, room, n) {
-  setRoom(g, room, n); g.phase = 'wave'; g.phaseT = 0; g.phaseDur = 0; g.batch = 0; g.batchT = 0; g.batchIn = 0.7
-  g.arena.props.forEach((p, i) => { p.next = 2 + i * 1.1 })
-  emit(g, 'room', 0, 0, { room }); emit(g, 'wave', 0, 0, { n, max: g.waveMax })
+/** 這間開打 */
+function startWave(g, wait) {
+  g.phase = 'wave'; g.phaseT = 0; g.phaseDur = 0; g.batch = 0; g.batchT = 0; g.batchIn = wait
+  emit(g, 'wave', 0, 0, { n: g.wave, max: g.waveMax }); fightStart(g)
 }
 function startBoss(g) {
   g.phase = 'bossIntro'; g.phaseT = 0; g.phaseDur = 2.4
@@ -76,8 +81,8 @@ function startFinale(g) {
   g.phase = 'finale'; g.phaseT = 0; g.phaseDur = 0; g.finaleLeft = RULES.finaleN; g.batchIn = 0.4; emit(g, 'finale', 0, 0)
 }
 
-function dropLoot(g) {
-  const at = g.lootAt; g.lootAt = null; const L = pickLoot(g, g.reward), S = lootSpots(g, at, L.length)
+function dropLoot(g, reward = g.reward) {
+  const at = g.lootAt; g.lootAt = null; const L = pickLoot(g, reward), S = lootSpots(g, at, L.length)
   L.forEach((r, i) => { const d = { id: id(g), relic: r, x: S[i].x, z: S[i].z, t: 0, near: 0 }; g.drops.push(d); emit(g, 'drop', d.x, d.z, { relic: r }) })
 }
 function clearRoom(g) {
@@ -102,14 +107,13 @@ function stepEnter(g) {
   if (g.next && g.phaseT >= g.phaseDur / 2) {
     const { room, reward } = g.next; g.next = null; g.reward = reward
     setRoom(g, room, isBossRoom(room) ? g.wave : g.wave + 1); emit(g, 'room', 0, 0, { room })
-    g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 })
   }
   if (!g.next) { p.vz = -3; p.z -= 3 * STEP } else p.vz = 0
   p.vx = 0; p.actT += STEP; confine(g, p, 0.45); ageBuffer(p)
   if (g.next || g.phaseT < g.phaseDur) return
   p.act = 'idle'; p.actT = 0; p.actDur = 0
   if (isBossRoom(g.room.id)) startBoss(g)
-  else { g.phase = 'wave'; g.phaseT = 0; g.phaseDur = 0; g.batch = 0; g.batchT = 0; g.batchIn = 0.5; emit(g, 'wave', 0, 0, { n: g.wave, max: g.waveMax }) }
+  else startWave(g, 0.5)
 }
 function stepDrops(g) {
   const p = g.player; let take = null
@@ -119,7 +123,8 @@ function stepDrops(g) {
   }
   if (!take && p.buf.use > 0) { const c = g.drops.filter((d) => dist(p, d) < 2).sort((a, b) => dist(p, a) - dist(p, b))[0]; if (c) { take = c; p.buf.use = 0 } }
   if (!take) return
-  g.drops = []; gainRelic(g, take.relic); p.hp = Math.min(p.hpMax, p.hp + RULES.relicHeal[g.wave - 1]); g.phaseT = 0
+  g.drops = []; gainRelic(g, take.relic); if (g.opening) { g.opening = false; startWave(g, 0.7); return }
+  p.hp = Math.min(p.hpMax, p.hp + RULES.relicHeal[g.wave - 1]); g.phaseT = 0
 }
 
 function spot(g, side) { // 場邊，離主角至少 7 公尺
@@ -195,7 +200,7 @@ function director(g) {
   } else if (g.phase === 'relic') {
     if (g.drops.length) g.phaseT = 0
     else if (g.phaseT > 0.5) { g.phase = 'door'; g.phaseT = 0; g.doors = makeDoors(g); emit(g, 'doors', p.x, p.z) }
-  } else if (g.phase === 'bossIntro') { if (g.phaseT >= g.phaseDur) { g.phase = 'boss'; g.phaseT = 0 } }
+  } else if (g.phase === 'bossIntro') { if (g.phaseT >= g.phaseDur) { g.phase = 'boss'; g.phaseT = 0; fightStart(g) } }
   else if (g.phase === 'boss') {
     if (g.boss.fall) {
       const b = g.boss; b.fall = false; b.act = 'kneel'; b.actT = 0; b.actDur = 1.2; b.move = null; b.stun = 0; b.dome = 0; b.burn = 0

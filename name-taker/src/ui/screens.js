@@ -3,7 +3,7 @@ import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon } from 
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
-import { NAMES, TOMB_COUNT, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, skillOf, unseen } from './names.js';
+import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, skillOf, unseen } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
@@ -37,6 +37,7 @@ export function createScreens(root, api) {
         <h1 aria-label="奪名者">${titleLogo()}</h1>
         <p class="pitch">殺了王，他的招就是你的</p>
         <nav class="menu">
+          <button class="key main" data-do="camp" hidden></button>
           <button class="key main" data-do="start" data-first>開始</button>
           <button class="key" data-do="codex">圖錄</button>
           <button class="key" data-do="settings">設定</button>
@@ -91,7 +92,7 @@ export function createScreens(root, api) {
       <div class="trip"></div>
       <p class="more"></p>
       <dl></dl>
-      <nav class="row"><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="title">回標題</button></nav>
+      <nav class="row"><button class="key main" data-do="camp" hidden></button><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="title">回標題</button></nav>
     </div></section>
     <section data-screen="win" class="dim"><div class="result">
       <div class="seal"></div>
@@ -181,9 +182,23 @@ export function createScreens(root, api) {
     section('codex').querySelectorAll('.tabs button')[book.tab].focus({ preventScroll: true });
   }
 
+  /** 有存點時，「從那座墓接著打」排第一，從頭開始退到第二。 */
+  function fillCamp(el, fresh) {
+    const { camp } = api.save.data;
+    const go = el.querySelector('[data-do=camp]');
+    const anew = el.querySelector('[data-do=start], [data-do=restart]');
+    go.hidden = !camp;
+    go.textContent = camp ? `繼續・${TOMBS[camp.tomb]}` : '';
+    go.toggleAttribute('data-first', !!camp);
+    anew.toggleAttribute('data-first', !camp);
+    anew.classList.toggle('main', !camp);
+    anew.textContent = camp ? '從頭開始' : fresh;
+  }
   function fill(name, data) {
     const el = section(name);
     const { save, input } = api;
+    if (name === 'title') fillCamp(el, '開始');
+    if (name === 'dead') fillCamp(el, '再來一場');
     if (name === 'codex') fillCodex();
     if (name === 'bag') fillBag();
     if (name === 'title') {
@@ -340,7 +355,7 @@ export function createScreens(root, api) {
     back: goBack,
     page,
     again() {
-      if (current === 'dead' || current === 'win') act('restart');
+      if (current === 'dead' || current === 'win') act(current === 'dead' && api.save.data.camp ? 'camp' : 'restart');
     },
     confirm() {
       const el = document.activeElement;
