@@ -222,7 +222,7 @@ export async function createStage(scene, quality) {
       q.add('iron', new THREE.TorusGeometry(0.4, 0.025, 5, 16), M(p.x, 0.4, p.z, 0, Math.PI / 2));
       for (let k = 0; k < 9; k++) q.add('coal', rock, M(p.x + Math.cos(k * 2.4) * 0.05 * k, 1.13 + Math.sin(k) * 0.03, p.z + Math.sin(k * 2.4) * 0.05 * k, k, k, 0, 0.11), { jitter: 0.3 });
     });
-    dress(room, arena, q, sq, flames, { candles, rubble }); if (tomb === 1) ruin(arena, q, sq, flames); if (tomb === 2) dress2(room, arena, q, sq, flames, { rubble, pq }); else if (tomb === 3) dress3(room, arena, q, sq, flames, { rubble, pq });
+    dress(room, arena, q, sq, flames, { candles, rubble }); if (tomb === 1) ruin(arena, q, sq, flames); if (tomb === 2) dress2(room, arena, q, sq, flames, { candles, pq }); else if (tomb === 3) dress3(room, arena, q, sq, flames, { rubble, pq });
     q.meshes(mats, local); pq.meshes({ slab: mats.slabV, iron: mats.ironV, bronze: mats.bronzeV, page: mats.pageV, cloth: mats.clothV }, local);
     sq.meshes(mats, local, { cast: false });
     root.add(local); local.visible = false;
@@ -239,6 +239,7 @@ export async function createStage(scene, quality) {
     look = (tomb === 3 ? LOOK3 : tomb === 2 ? LOOK2 : LOOK)[id]; moon.color.setHex(look.moon[0]); hemi.color.setHex(look.hemi[0]); hearth.color.setHex(look.hearth[0]); back.color.setHex(look.back[0]);
     mats.floor.userData.u.uTint.value.setHex(look.floor); mats.floor.userData.u.uGain.value = look.gain * (tomb === 1 ? 0.78 : 1); mats.stone.userData.u.uTint.value.setHex(look.wall); shared.uMark.value = look.mark; shared.uEmber.value.setRGB(...(tomb === 1 ? look.ember2 || [1.5, 0.34, 0.05] : [0, 0, 0]));
     { const S = look.slab || [0xb2c2d2, 0.52]; mats.slab.userData.u.uTint.value.setHex(S[0]); mats.slab.userData.u.uGain.value = S[1]; } mats.wax.emissive.setHex(id === 'crypt' ? 0x1f6a3a : 0x9a4418); mats.wax.emissiveIntensity = 0.03;
+    if (look.water) water.u.uTint.value.setRGB(...look.water);
     if (look.coal) coal.emissive.setRGB(...look.coal); else coal.emissive.setRGB(...(id === 'crypt' ? [0.1, 0.8, 0.25] : [1, 0.1, 0.007]));
   };
   return {

@@ -2,16 +2,18 @@
 import * as THREE from 'three';
 import { rng } from './stage-mats.js';
 import { M, chamfer, rock } from './stage-build.js';
+import { drown, AMBER } from './stage-drown.js';
 
-const L = (o) => ({ moon: [0xa4ccd0, 1.2], hemi: [0x64868e, 0.7], hearth: [0x58c8b8, 0.32], back: [0x8ff2e0, 1.5], fire: 0x3cf0c4, fireK: 0.62, flame: [0.24, 1.5, 1.12], mist: [0.010, 0.042, 0.043], mistK: 0.75, floor: 0x90b8b4, gain: 0.2, mark: 0, wall: 0x84a8a8, coal: [0.04, 0.75, 0.5], wet: 1, ...o });
+const L = (o) => ({ moon: [0xa4ccd0, 1.2], hemi: [0x64868e, 0.7], hearth: [0x58c8b8, 0.32], back: [0x8ff2e0, 1.5], fire: 0x3cf0c4, fireK: 0.62, flame: [0.24, 1.5, 1.12], mist: [0.010, 0.042, 0.043], mistK: 0.75, floor: 0x90b8b4, gain: 0.2, mark: 0, wall: 0x84a8a8, coal: [0.04, 0.75, 0.5], wet: 1, water: [0.05, 0.42, 0.36], ...o });
+// water：水的顏色。每間房一種光：漲水藍青、書庫暖黃、棺列灰綠、斷谷深藍、抄經堂青玉
 export const LOOK2 = {
   hall: L({}),
-  flood: L({ moon: [0x86cfd8, 1.25], mistK: 1.3 }),
-  shelves: L({ moon: [0x9cd6c4, 1.1], hemi: [0x70908a, 0.85], hearth: [0x5fd0a8, 0.5], floor: 0x9cb8a8, gain: 0.22 }),
-  boss2: L({ moon: [0x7cc8d0, 1.05], hearth: [0x48ccbc, 0.45], back: [0x7cf4e2, 1.75], fireK: 0.8, mistK: 1.2 }),
-  pit: L({ moon: [0x86d2dc, 1.45], hearth: [0x3fc8c0, 0.4], back: [0x74e8e4, 1.7], fireK: 0.5, mist: [0.018, 0.13, 0.145], mistK: 1.4 }),
-  hold: L({ moon: [0x6f9ca8, 0.6], hemi: [0x557a80, 0.5], hearth: [0x46c8b0, 0.25], back: [0xa8e8d0, 0.8], fireK: 0.4, mistK: 0.7, gain: 0.3 }),
-  crypt: L({ moon: [0x9cd0cc, 0.95], hearth: [0x54c0a8, 0.3], fireK: 0.35, mistK: 1.3 }),
+  flood: L({ moon: [0x86cfe8, 1.3], hearth: [0x4fb4d8, 0.4], back: [0x86e0ff, 1.6], fire: 0x3cd8e0, flame: [0.22, 1.25, 1.4], mistK: 1.3, floor: 0x8cb4c4, wall: 0x7ca0b4, water: [0.04, 0.36, 0.46] }),
+  shelves: L({ moon: [0xb8d0b0, 1.1], hemi: [0x86886a, 0.85], hearth: [0xffb25a, 0.85], back: [0xd8f0b8, 1.3], fire: 0xffa648, fireK: 0.85, flame: AMBER, mist: [0.05, 0.05, 0.026], floor: 0xb0ae8c, gain: 0.25, wall: 0xa89c7c, coal: [1, 0.24, 0.03], water: [0.09, 0.30, 0.19] }),
+  boss2: L({ moon: [0x7cc8c0, 1.05], hearth: [0x48ccac, 0.55], back: [0x9cf4d8, 1.75], fireK: 0.8, mistK: 1.2, water: [0.03, 0.40, 0.31] }),
+  pit: L({ moon: [0x7cb4f0, 1.45], hemi: [0x5878a8, 0.75], hearth: [0x3f8cd8, 0.45], back: [0x74b8f4, 1.7], fire: 0x4aa0ff, fireK: 0.55, flame: [0.24, 0.8, 1.7], mist: [0.018, 0.075, 0.16], mistK: 1.4, floor: 0x8ca4c8, wall: 0x7890b8, coal: [0.03, 0.3, 0.9], water: [0.05, 0.24, 0.52] }),
+  hold: L({ moon: [0x7c98a0, 0.6], hemi: [0x62706c, 0.5], hearth: [0xe0a050, 0.35], back: [0xf0d8a0, 0.8], fireK: 0.4, mistK: 0.7, gain: 0.3, water: [0.07, 0.27, 0.22] }),
+  crypt: L({ moon: [0xb4ccc0, 1.0], hemi: [0x76867c, 0.75], hearth: [0x8cb890, 0.35], back: [0xc8e8c4, 1.2], fire: 0xb4d8b4, fireK: 0.36, flame: [0.8, 1.35, 0.8], mist: [0.034, 0.05, 0.036], mistK: 1.3, floor: 0xa4b4a4, wall: 0x94a494, coal: [0.3, 0.65, 0.3], water: [0.10, 0.27, 0.21] }),
 };
 
 const COVER = [0x5a2018, 0x1f4a48, 0x54391f, 0x27324a, 0x6a5328, 0x331a1c, 0x2c4430, 0x4a4238];
@@ -81,8 +83,8 @@ export function shell2(b, s, flames, { wall, buttress, rubble, candles, portals 
   // 牆前垂掛的經卷
   for (const [x, w, h, k] of [[-14.7, 0.9, 2.6, 4], [-10.9, 0.8, 3.1, 5], [10.9, 0.9, 2.7, 6], [14.6, 0.8, 3.2, 7], [-2.95, 0.7, 2.5, 8], [2.95, 0.7, 2.2, 9]]) hang(b, M(x, 5.1, BZ + 1.35), w, h, k);
   for (const sd of [-1, 1]) for (const [z, w, h, k] of [[-6.6, 0.9, 2.9, 11], [1.2, 1, 2.6, 12], [5.2, 0.8, 3.1, 13]]) hang(b, M(sd * (SX - 1.15), 5, z, -sd * Math.PI / 2), w, h, k + sd);
-  // 倒塌的書櫃：斜靠、趴倒、只剩骨架。前側兩座放在矮牆外，後側兩座半沉在水裡，不蓋住預警
-  for (const [x, z, ry, rx, rz, y, w, h, m] of [[-13.6, -8.2, 0.7, 1.45, 0, 0.1, 2.6, 3.8, 0.5], [13.7, -7.6, -0.9, 1.43, 0.05, 0.1, 2.5, 3.6, 0.6], [-12.6, 13.6, 1.75, 1.4, 0, -0.1, 2.6, 3.6, 0.55], [12.2, 13.7, -1.7, 1.38, 0, -0.1, 2.7, 3.7, 0.5], [-14.6, 1.0, 1.35, -0.42, 0.1, 0, 2.2, 3.4, 0.45], [14.7, 4.6, -1.5, -0.5, -0.12, 0, 2.2, 3.3, 0.5]]) bookcase(b, s, M(x, y, z, ry, rx, rz), w, h, 200 + x * 7 + z | 0, { miss: m });
+  // 倒塌的書櫃：斜靠、趴倒、只剩骨架。趴倒的放在矮牆外、書朝上，不蓋住預警
+  for (const [x, z, ry, rx, rz, y, w, h, m] of [[-12.6, 13.6, 1.75 + Math.PI, -1.4, 0, -0.1, 2.6, 3.6, 0.55], [12.2, 13.7, -1.7 + Math.PI, -1.38, 0, -0.1, 2.7, 3.7, 0.5], [-14.6, 1.0, 1.35, -0.42, 0.1, 0, 2.2, 3.4, 0.45], [14.7, 4.6, -1.5, -0.5, -0.12, 0, 2.2, 3.3, 0.5]]) bookcase(b, s, M(x, y, z, ry, rx, rz), w, h, 200 + x * 7 + z | 0, { miss: m });
   for (const [x, z, n, q] of [[-12.6, -9.2, 26, 1.9], [12.4, -9, 24, 1.8], [-13.2, 7.2, 22, 1.7], [12.6, 8.4, 24, 1.9], [-13.6, 3, 14, 1.3], [13.6, 1.6, 14, 1.4], [0, -11.4, 10, 2.4], [-7.4, -11.2, 12, 1.2], [7.6, -11.2, 12, 1.2]]) { spill(s, x, z, n, q, 260 + x * 5 + z | 0); spill(s, x, z, n >> 1, q * 0.5, 290 + x * 5 + z | 0, 0.13); }
   for (let i = 0; i < 40; i++) spill(s, (r() - 0.5) * 29, (r() - 0.5) * 21, 1, 0.5, 320 + i, -0.03);
   // 靠鏡頭側的矮牆與沉在水裡的書
@@ -96,7 +98,8 @@ export function shell2(b, s, flames, { wall, buttress, rubble, candles, portals 
 }
 
 /** 依房型擺在場中的東西（柱、火盆與 props 由共用的 layout／dress 處理） */
-export function dress2(room, arena, b, s, flames, { rubble, pq }) {
+export function dress2(room, arena, b, s, flames, { candles, pq }) {
+  drown(room, arena, b, s, flames, { book, bookcase, hang, candles });
   arena.pillars.forEach((p, i) => { spill(s, p.x, p.z, 8, p.r + 0.7, 600 + i); const h = p.z < 0 ? 2.9 : 1.2; for (let k = 0; k < 2; k++) { const g = new THREE.CylinderGeometry(p.r * 0.91, p.r * 0.93, 0.34, 20, 1, true, k * 2.2 + i, 4.4); pq.add('page', g, M(p.x, 0.85 + k * (h - 0.9) * 0.55, p.z, 0, 0.07 * (k ? 1 : -1), 0.06), { tint: 0.7 }); } });
   (arena.mounds || []).forEach((m, i) => mound(b, s, m.x, m.z, m.r || 1.8, 700 + i));
   for (const p of arena.props || []) if (p.kind === 'shelf') { spill(s, p.x, p.z, 7, 1.7, 740 + p.x * 3 + p.z | 0); b.add('slab', chamfer(2.7, 0.12, 1.3, 0.04), M(p.x, 0.04, p.z, p.a || 0), { tint: 0.8 }); }
