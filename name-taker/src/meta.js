@@ -1,0 +1,62 @@
+// 場外養成「刻碑」：賺多少殘字、能刻什麼、下一個還差多少。純資料與純函式，不碰畫面與存檔。
+// 規格 docs/growth.md；價格與收入改之前先跑 dev/income.mjs。
+
+/** 殘字：擊殺一個一枚（同一間最多算 killCap 個，免得賴著刷）、清完一間、撕下一位王的名。死了照樣留著。 */
+export const EARN = { kill: 1, killCap: 40, clear: 15, king: { toll: 80, edict: 120, seize: 200 } };
+
+/** 強化：輔助，有上限。costs 有幾格就能刻幾次。 */
+export const UPGRADES = {
+  hp: { id: 'hp', name: '厚棺', costs: [20, 60, 120], step: 5, desc: '血量上限加 5。' },
+  roll: { id: 'roll', name: '碎步', costs: [150], desc: '翻滾多存一次。' },
+  pick: { id: 'pick', name: '陪葬品', costs: [200], desc: '開場先從三件裝備裡選一件。' },
+  revive: { id: 'revive', name: '未亡', costs: [280], hp: 30, desc: '每場一次，倒下時留 30 點血站起來，震開身邊的敵人。' },
+};
+/** 起手：改變開場打法，一次帶一種，有得有失。不帶就是原本的樣子。 */
+export const STARTS = {
+  digger: { id: 'digger', name: '掘墓人', cost: 50, desc: '每進一間，腳邊先爬出兩具亡僕。', cost2: '翻滾少存一次。' },
+  headsman: { id: 'headsman', name: '執刑人', cost: 100, desc: '斬行穿過敵人後，下一發鏈雷不耗次數。', cost2: '鏈雷少存一發。' },
+  arson: { id: 'arson', name: '縱火者', cost: 160, desc: '翻滾停下的地方燒起一小片火。', cost2: '血量上限少 20。' },
+  grudge: { id: 'grudge', name: '記仇的人', cost: 220, desc: '挨打時放出一圈雷，三秒最多一次。', cost2: '起屍少爬出一具。' },
+};
+export const ITEMS = { ...UPGRADES, ...STARTS };
+
+export const emptyMeta = () => ({ coins: 0, total: 0, owned: {}, start: null }); // owned：id → 刻到第幾格；start：帶著哪個起手
+const costsOf = (id) => ITEMS[id]?.costs ?? (ITEMS[id] ? [ITEMS[id].cost] : []);
+export const maxOf = (id) => costsOf(id).length;
+export const levelOf = (meta, id) => Math.min(maxOf(id), meta.owned[id] || 0);
+/** 下一格的價錢；刻滿了是 null。 */
+export const priceOf = (meta, id) => costsOf(id)[levelOf(meta, id)] ?? null;
+export const canBuy = (meta, id) => { const c = priceOf(meta, id); return c !== null && meta.coins >= c; };
+/** 買下一格，回傳新的 meta；買不起或刻滿了回 null。第一次買到起手就直接帶上。 */
+export function buy(meta, id) {
+  if (!canBuy(meta, id)) return null;
+  return { ...meta, coins: meta.coins - priceOf(meta, id), owned: { ...meta.owned, [id]: levelOf(meta, id) + 1 }, start: STARTS[id] ? id : meta.start };
+}
+/** 帶上起手；已經帶著就放下。 */
+export const wear = (meta, id) => (STARTS[id] && levelOf(meta, id) ? { ...meta, start: meta.start === id ? null : id } : meta);
+
+/** 還沒刻的裡面最便宜的那個：{id, name, cost, left}，left＝還差多少，0＝現在就能刻；全刻滿回 null。 */
+export function nextGoal(meta) {
+  const list = Object.keys(ITEMS).map((id) => ({ id, name: ITEMS[id].name, cost: priceOf(meta, id) })).filter((o) => o.cost !== null).sort((a, b) => a.cost - b.cost);
+  return list.length ? { ...list[0], left: Math.max(0, list[0].cost - meta.coins) } : null;
+}
+/** 交給 createGame 的 boons。 */
+export const boonsOf = (meta) => ({ hp: levelOf(meta, 'hp') * UPGRADES.hp.step, roll: levelOf(meta, 'roll'), pick: levelOf(meta, 'pick') > 0, revive: levelOf(meta, 'revive') ? UPGRADES.revive.hp : 0 });
+
+/** 一場賺多少。event 逐一餵規則事件；take 拿走還沒入帳的部分；sum 是這場到目前的明細。 */
+export function createTally() {
+  const sum = { kills: 0, clears: 0, kings: 0, total: 0 };
+  let room = 0;
+  let paid = 0;
+  const add = (key, n) => { sum[key] += n; sum.total += n; };
+  return {
+    sum,
+    event(e) {
+      if (e.type === 'room' || e.type === 'finale' || e.type === 'boss') room = 0;
+      else if ((e.type === 'die' || e.type === 'fall') && room < EARN.killCap) { room += 1; add('kills', EARN.kill); }
+      else if (e.type === 'clear') add('clears', EARN.clear);
+      else if (e.type === 'taken') add('kings', EARN.king[e.id] ?? 0);
+    },
+    take() { const n = sum.total - paid; paid = sum.total; return n; },
+  };
+}
