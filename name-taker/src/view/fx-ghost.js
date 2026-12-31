@@ -19,7 +19,7 @@ void main(){
 #include <skinnormal_vertex>
 #include <begin_vertex>
 #include <skinning_vertex>
-vec4 mv = viewMatrix * vec4(transformed, 1.0); vN = (viewMatrix * vec4(objectNormal, 0.0)).xyz; vV = -mv.xyz; gl_Position = projectionMatrix * mv; vec4 q = projectionMatrix * vec4(mv.xy, mv.z + 0.5, 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }`, // 往鏡頭挪半公尺再比深度，自己的手腳不算遮擋
+vec4 mv = viewMatrix * vec4(transformed, 1.0); vN = (viewMatrix * vec4(objectNormal, 0.0)).xyz; vV = -mv.xyz; gl_Position = projectionMatrix * mv; vec4 q = projectionMatrix * vec4(mv.xy, mv.z + 1.3, 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }`, // 往鏡頭挪 1.3 公尺再比深度，自己的手腳與披風不算遮擋
       fragmentShader: `varying vec3 vN; varying vec3 vV;
 void main(){ float l = length(vN); float f = l > 1e-4 ? 1.0 - abs(dot(vN / l, normalize(vV))) : 0.5; gl_FragColor = vec4(vec3(0.62, 0.78, 1.0) * (0.16 + 1.2 * f * f), 0.5);
 #include <tonemapping_fragment>

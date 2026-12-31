@@ -118,13 +118,16 @@ mat3 actTBN(vec3 p,vec3 n,vec2 q){vec3 a=dFdx(p),b=dFdy(p);vec2 s=dFdx(q),t=dFdy
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(uRgh[aI].x+uRgh[aI].y*aM.g,.08,1.);\n#ifdef BAKED\nif(aB)roughnessFactor=clamp(bM.g*.72,.2,1.);\n#endif\n')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=aL.w;\n#ifdef BAKED\nif(aB)metalnessFactor=bM.b*.3;\n#endif\n')
       .replace('#include <normal_fragment_maps>', 'vec3 aN=texture(uNrm,aT).xyz*2.-1.;aN.xy*=aL.z;\n#ifdef BAKED\nif(aB)normal=normalize(actTBN(-vViewPosition,normal,vec2(vT.x,-vT.y))*bN);else\n#endif\nnormal=normalize(actTBN(-vViewPosition,normal,vT)*aN);')
-      .replace('#include <emissivemap_fragment>', `float aF=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      .replace('#include <emissivemap_fragment>', `float aF=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),aO=1.;
+#ifdef BAKED
+if(vLay==0||!gl_FrontFacing)aO=.12;
+#endif
 float aW=clamp(dot(normal,vec3(-.38,.68,.63))*.5+.5,0.,1.);totalEmissiveRadiance+=diffuseColor.rgb*uFill*(.12+.88*aW*aW);
 
 #ifdef BAKED
 if(aB)totalEmissiveRadiance+=uGlow*(smoothstep(.3,.8,bM.r)*uGlowK);
 #endif
-totalEmissiveRadiance+=uGlow*(vGlowA*uGlowK*pow(max(vColor.rgb,0.),vec3(1.6)))+uRim*(aF*aF*aF*smoothstep(-.35,.5,normal.y)*1.15*aG*(1.-uDead)*(.3+1.3*min(1.,diffuseColor.g*1.6)));
+totalEmissiveRadiance+=uGlow*(vGlowA*uGlowK*pow(max(vColor.rgb,0.),vec3(1.6)))+uRim*(aO*aF*aF*aF*smoothstep(-.35,.5,normal.y)*1.15*aG*(1.-uDead)*(.3+1.3*min(1.,diffuseColor.g*1.6)));
 if(uBurn>0.){vec2 q=vT*9.;float n=aV(q+aV(q*2.3)*1.4),r=1.-abs(n*2.-1.),k=smoothstep(.86,1.,r),b=.65+.35*sin(uTime*6.+n*19.);
 diffuseColor.rgb*=1.-uBurn*.5*smoothstep(.35,.8,r);totalEmissiveRadiance+=uBurn*(vec3(1.9,.4,.04)*k*b+vec3(1.5,.34,.04)*aF*aF*aF*aF);}`)
       .replace('#include <opaque_fragment>', 'float aP=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(aP>uCap)outgoingLight*=(uCap+(aP-uCap)*.12)/aP;outgoingLight*=1.-uDead*.45;outgoingLight+=uEdge*(1.-uDead)*(aF*aF*(.35+.65*smoothstep(-.4,.6,normal.y))*.85+.012);outgoingLight+=uFlashC*uFlash*(.10+.95*aF*aF)+outgoingLight*uFlash*.8;\n#include <opaque_fragment>')

@@ -261,7 +261,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, F0 * 2.3, F1 * 2.3, F2 * 2.3, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
-    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.95, 0.36, 0.10, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.3 : g.tomb === 2 ? 0.16 : 0.42);
+    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.95, 0.36, 0.10, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.18 : g.tomb === 2 ? 0.12 : 0.2);
     if (!opt.menu && !opt.cine) { // 腳下一圈細的骨白：看得出自己在哪，又不把黑衣照成剪影。不用金色，那是菁英怪的圈
       const y = stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03), k = 0.8 + 0.12 * Math.sin(t * 3);
       gnd.put(G.RING, px, pz, 0, 1.0, 1.0, 0, 0.05, 1.35, 1.2, 0.98, k * 0.75, y);

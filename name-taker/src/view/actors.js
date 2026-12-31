@@ -20,7 +20,7 @@ const BYTES = { hero: heroB, thrall: thrallB, crawler: crawlerB, ghoul: ghoulB, 
 const BOSS = { bellking: 1, scribe: 1 }
 // D 一個循環走多遠、st 腳著地比例、lift 抬腳、lean 前傾、bob 起伏、arm 擺手、size 模型縮放、rim 邊光、glow 發光
 const K = {
-  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.18, rim: 0xffc07a, rimK: 2.8, fill: 0xffffff, fillK: 1.9, glow: 0xff9a30, glowK: 2.6, warm: 1 },
+  hero: { D: 2.9, st: 0.36, lift: 0.26, lean: 0.3, bob: 0.05, arm: 0.2, ref: 5, size: 1.18, tall: 1.1, base: 1.15, rim: 0xffb070, rimK: 3.2, fill: 0xc4d2ff, fillK: 0.95, glow: 0xff8a2c, glowK: 2.2, warm: 1 },
   thrall: { D: 1.7, st: 0.55, lift: 0.14, lean: 0.12, bob: 0.03, arm: 0.12, ref: 3, size: 1, rim: 0x2fdc84, fill: 0x66ffae, fillK: 0.8, glow: 0x5dffa0, glowK: 3, warm: 4 },
   crawler: { D: 1.5, st: 0.5, lift: 0.14, ref: 4, size: 1, rim: 0x24353a, glow: 0x9dffb0, glowK: 2.4, warm: 14 },
   ghoul: { D: 2.5, st: 0.4, lift: 0.22, lean: 0.12, bob: 0.07, arm: 0.26, ref: 5, size: 1, rim: 0x2b383c, glow: 0xffb040, glowK: 2.6, warm: 5 },
@@ -122,7 +122,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     put(make('hero')) // 蛻下的皮用的假人
   })
   function make(kind) {
-    const c = K[kind], mat = actorMaterial(tx, { baked: baked[kind] || null, rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat)
+    const c = K[kind], mat = actorMaterial(tx, { baked: baked[kind] || null, rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat); if (c.base) A.u.uBK.value = c.base
     A.u.uFill.value.multiplyScalar(c.fillK || 0); A.u.uRim.value.multiplyScalar(c.rimK || 1); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
     A.mesh.castShadow = q !== 'low'; A.root.visible = false
     if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'inkling') A.elbowOut = 1; if (kind === 'scribe') { A.kneeOut = 0.35; A.elbowOut = 1.3 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
@@ -214,7 +214,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (sd > 0) { const a = A.out[F.b] + A.out[F.hd] * 0.5 + A.out[F.c] * 0.5; A.clapV += ((-a * 0.9 - A.clapX) * 90 - A.clapV * 3.2) * sd; A.clapX = clamp(A.clapX + A.clapV * sd, -0.55, 0.55); A.clapZ = -A.out[F.b + 1] * 0.8 }
   }
   function finish(A, x, y, z, a, e, dt, sd) {
-    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.big) r.scale.set(A.scale * 1.1, A.scale, A.scale * 1.08); else r.scale.setScalar(A.scale); A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
+    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.big) r.scale.set(A.scale * 1.1, A.scale, A.scale * 1.08); else r.scale.set(A.scale, A.scale * (A.cfg.tall || 1), A.scale); /* 俯視會把主角壓扁 */ A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
     applyPose(A, A.out); cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
   }
@@ -288,7 +288,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       wet = g.tomb === 2; const p = g.player; H.scale = H.cfg.size; if (!H.id) { H.id = -1; H.seed = 0.2; H.first = true; H.yaw = p.a }
       speed(H, p, sd); const e = menu ? { act: 'menu', actT: 0, actDur: 1, x: p.x, z: p.z, px: p.x, pz: p.z, a: p.a } : p; if (menu) H.sp = 0
       pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
-      H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : H.cfg.rimK); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 0; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
+      H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : H.cfg.rimK); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 9 + Math.sin(time * 1.1) * 4 + Math.sin(time * 2.7) * 2; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
       H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
       const hx = lerp(p.px ?? p.x, p.x, alpha), hz = lerp(p.pz ?? p.z, p.z, alpha); finish(H, hx, ground(hx, hz), hz, H.yaw, p, dt, sd)
       foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }

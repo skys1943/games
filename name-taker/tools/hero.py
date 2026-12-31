@@ -93,25 +93,25 @@ def textures():
 
 # ---------- 披風、碎冠、大劍 ----------
 def cape():
-    rows = [(1.590, .125, .10, .120, .03), (1.545, .225, .12, .165, .02, .3), (1.42, .275, .14, .205, .01, .8), (1.20, .295, .14, .245, 0, 1.2), (.90, .325, .14, .305, -.02, 1.7), (.52, .37, .14, .375, -.04, 2.1)]; R = np.array([r[:5] for r in rows])
+    rows = [(1.600, .135, .10, .125, .03), (1.555, .245, .12, .170, .02, .3), (1.42, .305, .14, .215, .01, .8), (1.20, .345, .14, .270, 0, 1.3), (.90, .41, .14, .355, -.02, 1.9), (.55, .49, .14, .455, -.04, 2.5), (.22, .56, .14, .54, -.05, 3.0)]; R = np.array([r[:5] for r in rows])
     def at(deg, yy): r_ = [np.interp(-yy, -R[:, 0], R[:, i]) for i in range(1, 5)]; t = math.radians(deg); return (math.sin(t) * r_[0], yy, r_[3] + r_[2] * math.cos(t))
     cols = [('capeC', 150), ('capeB', 190), ('capeA', 230)]
-    for n, d in cols: chain(rig, n, 'chest', [at(d, yy) for yy in (1.42, 1.15, .88, .64)])
-    m = wrap(lerp_rows(rows, 20), 40, .034, 8, 7, arc=(138, 246), layer=CLOTH, color=(.42, .06, .055), smooth=65); m = tatter(m, .76, 9, 6.5, .06); fray(m, .35); chain_w(m, rig, [(n, math.radians(d)) for n, d in cols], 'chest'); return mottle(m, .16, 9)
+    for n, d in cols: chain(rig, n, 'chest', [at(d, yy) for yy in (1.42, 1.16, .90, .64, .40)])
+    m = wrap(lerp_rows(rows, 24), 46, .040, 8, 7, arc=(126, 250), layer=CLOTH, color=(.30, .028, .030), smooth=65); m = tatter(m, .50, 9, 6.5, .12); fray(m, .55); chain_w(m, rig, [(n, math.radians(d)) for n, d in cols], 'chest'); return mottle(m, .16, 9)
 def crown():
-    r = np.random.default_rng(4); out = []; c = np.array([0, 1.835, .035]); n = 8
+    r = np.random.default_rng(4); out = []; c = np.array([0, 1.905, .010]); n = 7
     for i in range(n):
-        a0 = 2 * math.pi * i / n + .2; half = r.uniform(.20, .30); dy = r.uniform(-.016, .022); rad = .178 + r.uniform(-.006, .012); A = np.linspace(-half, half, 7); hgt = r.uniform(.035, .060)
-        rows = [[(math.sin(a0 + t) * rad * k_, h0 + top * hgt * (1 if top > 0 else .5) * max(0, 1 - abs(t) / half * 1.25), math.cos(a0 + t) * rad * k_) for t in A] for k_, h0, top in ((1.02, 0, -1), (1.03, .010, 0), (1.0, .024, 0), (1.03, .032, 1))]
-        g = grid(np.array(rows), layer=METAL, color=(.74, .50, .19), smooth=35); g.C[7:21] = (.22, .13, .07); g.G[:] = .32; Mesh_flip_out(g, np.zeros(3)); g = solid(g, .009); g.rot('z', r.uniform(-14, 14), (math.sin(a0) * rad, .02, 0)).move(c + [0, dy, 0]); out.append(g)
+        a0 = 2 * math.pi * i / n + .2; half = r.uniform(.24, .36); dy = r.uniform(-.02, .035); rad = .168 + r.uniform(-.006, .014); A = np.linspace(-half, half, 7); hgt = r.uniform(.085, .15)
+        rows = [[(math.sin(a0 + t) * rad * k_, h0 + top * hgt * (1 if top > 0 else .5) * max(0, 1 - abs(t) / half * 1.25) ** 1.4, math.cos(a0 + t) * rad * k_) for t in A] for k_, h0, top in ((1.02, 0, -1), (1.03, .010, 0), (1.0, .024, 0), (1.10, .032, 1))]
+        g = grid(np.array(rows), layer=METAL, color=(.60, .40, .17), smooth=35); g.C[7:21] = (.16, .10, .06); g.G[:] = .10; g.G[7:14] = .5; Mesh_flip_out(g, np.zeros(3)); g = solid(g, .009); g.rot('z', r.uniform(-14, 14), (math.sin(a0) * rad, .02, 0)).move(c + [0, dy, 0]); out.append(g)
     return join(out).rot('x', -13, c).rigid('head')
 def greatsword():
-    L = 1.30; ys = np.array([0, .05, .12, .45, .85, 1.08, 1.20, L]); w = np.array([.050, .060, .055, .058, .064, .060, .040, .001]); th = .010; rows = []
+    L = 1.58; ys = np.array([0, .05, .14, .52, 1.0, 1.30, 1.46, L]); w = np.array([.056, .074, .062, .066, .078, .074, .048, .001]); th = .010; rows = []
     for yy, h in zip(ys, w): rows.append([(-h, yy, 0), (-h * .62, yy, th), (0, yy, th * .55), (h * .62, yy, th), (h, yy, 0), (h * .62, yy, -th), (0, yy, -th * .55), (-h * .62, yy, -th)])
-    bl = fixout(grid(np.array(rows), True, layer=METAL, color=(.24, .23, .25), smooth=20)); e = np.arange(len(bl.V)) % 4 == 0; bl.C[e] = (1, .62, .26); bl.G[e] = .45; r = np.random.default_rng(3); cr = []
+    bl = fixout(grid(np.array(rows), True, layer=METAL, color=(.17, .165, .19), smooth=20)); e = np.arange(len(bl.V)) % 4 == 0; bl.C[e] = (.95, .50, .20); bl.G[e] = .16; r = np.random.default_rng(3); cr = []
     for sd in (1, -1):
         yy = .06; xx = 0.
-        while yy < 1.12:
+        while yy < 1.36:
             y2 = yy + r.uniform(.05, .10); x2 = float(np.clip(xx + r.uniform(-.03, .03), -.028, .028)); segs = [((xx, yy), (x2, y2), .0032)]
             if r.random() < .6: segs.append(((x2, y2), (x2 + r.choice([-1, 1]) * r.uniform(.015, .03), y2 + r.uniform(.015, .045)), .002))
             for p, q, h in segs:
@@ -121,8 +121,17 @@ def greatsword():
     gr = tube([(0, yy, 0) for yy in np.linspace(-.34, -.01, 10)], [.014, .017, .015, .017, .015, .017, .015, .017, .015, .018], 8, layer=LEATHER, color=(.14, .09, .07)); pm = tube([(0, -.42, 0), (0, -.385, 0), (0, -.35, 0), (0, -.33, 0)], [.001, .022, .026, .014], 6, layer=METAL, color=(.72, .52, .24))
     return weapon(join([bl, gr, pm] + gd + cr).rot('y', 55).move((0, .11, 0)), rig)   # 劍身轉個角度：俯視鏡頭才看得到寬面
 rig.add('wpn', 'handR', P['palmR'])
-parts = [cape(), crown(), greatsword()]; m = join([hero] + parts); ao(m, 20, .35, .6); 
+def spikes():
+    """左肩尖刺加大：俯視鏡頭下認得出來"""
+    S = np.array([.215, 1.50, .035]); out = []
+    for d, l, r_ in (((.35, 1, .1), .19, .042), ((.85, .75, .35), .20, .042), ((.85, .7, -.40), .19, .040), ((1, .15, .0), .16, .036), ((.25, .85, -.65), .15, .034)): d = norm(np.array(d, float)); q = S + d * .075; out.append(tube([q, q + d * l * .45 + [0, .006, 0], q + d * l + [0, .03, 0]], [r_, r_ * .62, .001], 7, layer=METAL, color=(.27, .23, .20)))
+    m_ = join(out); tip = np.linalg.norm(m_.V - S, axis=1); m_.C = m_.C + (np.array([.42, .31, .18]) - m_.C) * (sm(.15, .27, tip) * .8)[:, None]; return m_.weights({'uarmL': .5, 'clavL': .5})
+pl = np.linalg.norm((V - [.225, 1.47, .035]) * [1, 1, 1], axis=1); k = 1 - sm(.12, .20, pl); hero.V = hero.V + (V - [.19, 1.46, .035]) * (.26 * k * sm(.10, .16, x))[:, None]   # 左肩甲放大
+parts = [cape(), crown(), greatsword(), spikes()]; m = join([hero] + parts); ao(m, 20, .35, .6); 
 # 倒影等效果直接讀頂點色，所以頂點色放貼圖的顏色；環境遮蔽改放 _misc.z，材質自己乘
 n_ = len(V); tex = np.asarray(Image.open(f'{SRC}/color.png').convert('RGB')) / 255.; vu = np.zeros((n_, 2)); vu[F.reshape(-1)] = UV.reshape(-1, 2); px = np.clip((vu * len(tex)).astype(int), 0, len(tex) - 1)
 m.CL = np.zeros(len(m.V)); m.CL[:n_] = m.AO[:n_]; m.AO[:n_] = 1; m.C[:n_] = tex[px[:, 1], px[:, 0]]; m.C = np.clip(m.C, 0, 1)
-textures(); export(m, rig, 'hero', uvd=5)
+def tall(q, head):
+    """俯視會把人壓扁：腿拉長、頭縮小"""
+    q = np.array(q, float); one = q.ndim == 1; q = np.atleast_2d(q); c = np.array([0, 1.62, .035]); q = q + (c - q) * .13 * np.reshape(head, (-1, 1)); yy = q[:, 1]; q[:, 1] = yy + .11 * np.clip(yy, 0, .97) / .97; return q[0] if one else q
+textures(); m.V = tall(m.V, m.W['head']); rig.pos = {n: tall(p, 0) for n, p in rig.pos.items()}; export(m, rig, 'hero', uvd=5)
