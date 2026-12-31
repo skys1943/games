@@ -75,7 +75,7 @@ test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；�
   const s = box({ [KEY]: JSON.stringify(old) });
   const a = createSave(s);
   assert.equal(a.recovered, false);
-  assert.deepEqual(a.data, { ...old, v: VERSION, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 } } });
+  assert.deepEqual(a.data, { ...old, v: VERSION, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, camp: null, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 } } });
   a.carry(['orb', 'beam', 'orb', 3]);
   assert.deepEqual(createSave(s).recent(), ['orb', 'beam']);
   assert.deepEqual(normalize({ last: 'fork' }).last, []);
@@ -387,4 +387,23 @@ test('頭目每一招都有一句怎麼躲，短到舉手時讀得完；水淺�
   g.water.rising = false;
   l.update(g, [], 1 / 60);
   assert.equal(l.current, null);
+});
+
+test('存點：打過王就記，更深的不被蓋掉，壞資料丟掉，獲勝後作廢、接著打的不算最快紀錄', () => {
+  const s = box();
+  const a = createSave(s);
+  assert.equal(a.data.camp, null);
+  const two = { tomb: 2, relics: ['fork'], names: ['toll'], taken: ['toll'], t: 200, kills: 90 };
+  a.pitch(two);
+  assert.deepEqual(createSave(s).data.camp, two);
+  a.pitch({ ...two, tomb: 3 });
+  a.pitch(two);
+  assert.equal(createSave(s).data.camp.tomb, 3);
+  a.finish({ win: false });
+  assert.equal(a.data.camp.tomb, 3);
+  a.finish({ win: true, time: 100, timed: false });
+  assert.equal(createSave(s).data.camp, null);
+  assert.equal(a.data.best.wins, 1);
+  assert.equal(a.data.best.time, 0);
+  for (const camp of [{ tomb: 9 }, 'x', [], { relics: [] }]) assert.equal(normalize({ camp }).camp, null);
 });

@@ -15,6 +15,7 @@ export function defaults() {
     carry: [], // 下一場帶哪兩個名，順序＝R、F 兩格
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }, // time＝破三座墓最快秒數、two＝破兩座墓最快秒數、bell＝打倒喪鐘王最快秒數，0＝還沒有
     seen: { relics: {}, combos: {}, kinds: {}, rooms: {} }, // id → 撿過幾次
+    camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打
     last: [], // 最近四場各拿過哪些裝備，舊的在前：[[id, …], …]；下一場少掉這些
   };
 }
@@ -45,6 +46,8 @@ export function normalize(raw) {
   // 沒寫過（舊存檔）就帶前兩個；只能帶已經奪到的
   out.carry = (Array.isArray(raw.carry) ? ids(raw.carry) : out.names).filter((id) => out.names.includes(id)).slice(0, 2);
   out.last = loadouts(raw.last);
+  const c = raw.camp;
+  if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)) };
   const b = isObject(raw.best) ? raw.best : {};
   for (const k in out.best) out.best[k] = number(b[k], 0);
   const v = number(raw.v, 1);
@@ -135,6 +138,12 @@ export function createSave(storage) {
       else data.carry = [...data.carry, id].slice(-2);
       write();
     },
+    /** 打過一位王就記下存點；已經有更深的就不蓋掉。 */
+    pitch(camp) {
+      if (data.camp && data.camp.tomb > camp.tomb) return;
+      data = normalize({ ...data, camp });
+      write();
+    },
     /** 破完第二座墓的最快秒數。 */
     passTwo(time) {
       if (!(time > 0) || (data.best.two && time >= data.best.two)) return;
@@ -158,8 +167,8 @@ export function createSave(storage) {
       carrying = true;
       write();
     },
-    /** 一場結束，回傳破了哪些紀錄（第一場不算）。tombs＝這個版本破幾座墓算獲勝，紀錄分開記。 */
-    finish({ wave = 0, kills = 0, time = 0, win = false, tombs = 3 }) {
+    /** 一場結束，回傳破了哪些紀錄（第一場不算）。tombs＝這個版本破幾座墓算獲勝，紀錄分開記。timed＝false 是從存點接著打的，不算最快紀錄。獲勝後存點作廢。 */
+    finish({ wave = 0, kills = 0, time = 0, win = false, tombs = 3, timed = true }) {
       const clock = tombs > 2 ? 'time' : 'two';
       const b = data.best;
       const first = b.runs === 0;
@@ -167,7 +176,8 @@ export function createSave(storage) {
       b.runs += 1;
       if (win) {
         b.wins += 1;
-        if (!b[clock] || time < b[clock]) {
+        data.camp = null;
+        if (timed && (!b[clock] || time < b[clock])) {
           b[clock] = time;
           broke.push('time');
         }

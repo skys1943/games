@@ -233,7 +233,7 @@ body[data-mode="touch"] #worn { bottom: auto; top: calc(var(--t) + 30px); gap: 4
   #ui #lesson { display: block; left: 14px; right: 14px; bottom: calc(var(--b) + 172px); transform: none; text-align: center; white-space: normal; font-size: 16px; line-height: 1.7; width: fit-content; margin: 0 auto; } #lesson kbd { margin: 0 6px; }
   body[data-mode="touch"] .slot { --d: 62px; }
   #screens section[data-screen="title"].on { place-items: end center; } .title-in { padding: 0 0 14px; width: 100%; } #ui h1 { width: min(92vw, 100%); margin: 0 auto; } #ui .pitch { font-size: 19px; text-align: center; margin: 4px 0 18px; }
-  .menu { display: grid; grid-template-columns: repeat(4, 1fr); } .menu .main { grid-column: 1 / -1; } #ui .menu .key { padding: 0; } .brand { margin-top: 18px; }
+  .menu { display: grid; grid-template-columns: repeat(4, 1fr); } .menu .main, .menu [data-do=start] { grid-column: 1 / -1; } #ui .menu .key { padding: 0; } .brand { margin-top: 18px; }
   .plate { padding: 14px 20px 20px; } .how { grid-template-columns: 1fr; gap: 9px; } .how .ico { width: 34px; height: 34px; }
   .set input, .opts { width: 190px; } #ui .opts button { min-height: 46px; }
   #screens .result h2 { font-size: 50px; } #screens [data-screen="win"] h2 { font-size: 92px; } .result dl > div { padding: 0 18px; } .result .hint { font-size: 17px; }

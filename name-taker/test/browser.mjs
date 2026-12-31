@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'result', 'broken'];
+const PARTS = ['menu', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'result', 'camp', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -1103,6 +1103,43 @@ async function play(mode, page, context, errors) {
   if (part('rooms')) await rooms();
   if (part('gear')) await gear();
   if (part('result')) await result();
+
+  /* ---------- 存點：打過喪鐘王之後死掉，從浸書墓接著打 ---------- */
+  if (part('camp')) {
+    await page.evaluate(() => {
+      __nt.start({ seed: 5, names: [] });
+      const { g } = __nt;
+      __nt.step(1, {});
+      Object.assign(g.player, { relics: ['boots', 'fork'], names: ['toll'] });
+      Object.assign(g, { phase: 'finale', finaleLeft: 0, enemies: [], queue: [], t: 200, kills: 90, taken: ['toll'] });
+      __nt.step(90, {});
+    });
+    const camp = await page.evaluate(() => __nt.save.data.camp);
+    check('屍潮清光、門一開就存', camp?.tomb === 2 && camp.relics.join() === 'boots,fork' && camp.names.join() === 'toll', camp);
+    await page.evaluate(() => { __nt.g.player.hp = 0.01; __nt.start({ names: [] }); __nt.g.player.hp = 0.01; for (let i = 0; i < 200 && __nt.state === 'play'; i++) __nt.step(15, {}); });
+    await frames(3);
+    check('死亡畫面可以從浸書墓繼續', /浸書墓/.test(await page.textContent('section.on [data-do=camp]')) && await page.isVisible('section.on [data-do=restart]'));
+    await tidy('死亡（有存點）');
+    await shot('70-camp-dead');
+    await page.waitForTimeout(400);
+    await press('section.on [data-do=title]');
+    await frames(3);
+    await page.waitForTimeout(1500); // 標題字進場
+    await tidy('標題（有存點）');
+    if (touch) check('標題按鈕夠大（有存點）', !(await small(page, 'section.on .menu button', 46)).length, await small(page, 'section.on .menu button', 46));
+    await shot('71-camp-title');
+    await page.reload();
+    await ready();
+    await take();
+    await press('section.on [data-do=camp]');
+    await step(5, {});
+    const got = await page.evaluate(() => { const { g } = __nt; return [__nt.state, g.tomb, g.wave, g.room.id, g.player.relics.join(), g.player.names.join(), g.kills >= 90, g.t >= 200, g.player.hp === g.player.hpMax].join(' '); });
+    check('關掉重開也能接著打，裝備、名、進度都在，血是滿的', got === 'play 2 6 flood boots,fork toll true true true', got);
+    await frames(3);
+    await shot('72-camp-play');
+    await page.evaluate(() => { __nt.save.finish({ win: true, time: 1, timed: false }); });
+    check('破關後存點作廢', await page.evaluate(() => __nt.save.data.camp) === null);
+  }
 
   /* ---------- 壞存檔、參數跳段 ---------- */
   if (part('broken')) {
