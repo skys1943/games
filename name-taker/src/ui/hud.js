@@ -303,9 +303,11 @@ export function createHud(root, api) {
       const y0 = fit(beside ? tag.at.y - h * 0.6 : tag.at.y - h - (tag.open ? 30 : 0), h, innerHeight);
       let best = null;
       // 完全沒有空位時寧可蓋到介面，也要留在畫面內：先放過介面，再放過主角
-      for (const walls of [solid, solid.slice(-1), []]) for (let i = best ? 7 : -6; i <= 6; i++) for (let j = -12; j <= 12; j++) {
+      // 高度除了每 22 像素試一次，也試剛好貼著介面上下緣的位置：窄縫塞得下就不必蓋到介面
+      const rows = [...Array.from({ length: 25 }, (_, j) => y0 + (j - 12) * 22), ...solid.flatMap((r) => [r.y + r.h + 6, r.y - h - 6])];
+      for (const walls of [solid, solid.slice(-1), []]) for (let i = best ? 7 : -6; i <= 6; i++) for (const row of rows) {
         const x = fit(x0 + i * 40, w, innerWidth);
-        const y = fit(y0 + j * 22, h, innerHeight);
+        const y = fit(row, h, innerHeight);
         const dx = x - x0;
         const dy = y - y0;
         // 靠近上次的位置比較便宜，走動時才不會跳來跳去
