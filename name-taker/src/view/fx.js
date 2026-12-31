@@ -287,8 +287,8 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       const m = meteors[i], FIRE = m.foe ? FOEF : FIRE0; m.t += dt; const k = m.t / m.dur;
       if (k >= 1) {
         meteors.splice(i, 1);
-        if (m.big) { explode(m.x, m.z, m.r * 1.15, FIRE, 1.8); debris('stone', m.x, 0.1, m.z, 12, 7, 0.28); for (let j = 0; j < 8; j++) { const a = j * 0.785; card(C.FLAME, m.x + Math.cos(a) * m.r * 0.5, 0, m.z + Math.sin(a) * m.r * 0.45, { w: 1.7, h: rr(1.8, 3), c: FIRE, dur: rr(0.45, 0.8), grow: 0.4, a: 0.75 }); } decal(G.SCORCH, m.x, m.z, { sx: m.r * 1.3, c: FIRE, p: 1.8, dur: 5 }); light(m.x, 2, m.z, FIRE, 80, 0.55, 16); } else {
-          decal(G.GLOW, m.x, m.z, { sx: 1.5, c: FIRE, dur: 0.35, a: 0.9 }); decal(G.SCORCH, m.x, m.z, { sx: rr(0.5, 0.75), c: FIRE, p: 0.8, dur: 1.4 }); card(C.FLAME, m.x, 0, m.z, { w: 1.1, h: rr(1.2, 1.8), c: FIRE, dur: rr(0.3, 0.5), grow: 0.5 }); sparks(m.x, 0.2, m.z, FIRE, 6, 5.5, 0.09, 0.45);
+        if (m.big) { explode(m.x, m.z, m.r * 1.15, FIRE, 1.8); debris('stone', m.x, 0.1, m.z, 12, 7, 0.28); for (let j = 0; j < 8; j++) { const a = j * 0.785, fx = m.x + Math.cos(a) * m.r * 0.5, fz = m.z + Math.sin(a) * m.r * 0.45; if (Math.abs(fx - px) < 1.1 && fz - pz > -0.7 && fz - pz < 2.6) continue; /* 主角身前不立火柱 */ card(C.FLAME, fx, 0, fz, { w: 1.7, h: rr(1.8, 3), c: FIRE, dur: rr(0.45, 0.8), grow: 0.4, a: 0.75 }); } decal(G.SCORCH, m.x, m.z, { sx: m.r * 1.3, c: FIRE, p: 1.8, dur: 5 }); light(m.x, 2, m.z, FIRE, 80, 0.55, 16); } else {
+          decal(G.GLOW, m.x, m.z, { sx: 1.5, c: FIRE, dur: 0.35, a: 0.9 }); decal(G.SCORCH, m.x, m.z, { sx: rr(0.5, 0.75), c: FIRE, p: 0.8, dur: 1.4 }); { const own = Math.abs(m.x - px) < 0.9 && m.z - pz > -0.4 && m.z - pz < 2 ? 0.35 : 1; card(C.FLAME, m.x, 0, m.z, { w: 1.1, h: rr(1.2, 1.8) * (own < 1 ? 0.6 : 1), c: FIRE, dur: rr(0.3, 0.5), grow: 0.5, a: own }); } sparks(m.x, 0.2, m.z, FIRE, 6, 5.5, 0.09, 0.45);
         }
         continue;
       }

@@ -33,9 +33,10 @@ export function createHitFx(X, { HUE, INKY, nums }) {
     },
     dash(e, y, big) {
       if (!big) { spray(e.x, y, e.z, MOLTEN, 3, e.dx, e.dz, 0.6, 9, 0.09, 0.26); return; }
-      const L = e.boss ? 2.1 : e.kind === 'crawler' ? 1.2 : 1.5, up = (hash(e.id || 1) > 0.5 ? 1 : -1) * (e.kind === 'crawler' ? 0.22 : 0.5) * L; // 斜貫身體，每人上挑或下劈不同
-      const A = [e.x - e.dx * L, Math.max(0.12, y - up), e.z - e.dz * L + 0.4], B = [e.x + e.dx * L * 1.15, Math.max(0.12, y + up), e.z + e.dz * L * 1.15 + 0.4]; // 往鏡頭讓一點，才不會被身體擋住
-      cut(...A, ...B, 0.24, BLOOD, 0.28, { core: 0 }); cut(...A, ...B, 0.115, MOLTEN, 0.2);
+      // 陡一點地劈過身體：刀光與殘影都是橫的，順著它們畫就看不出每人都挨了一刀。等刀光過去才亮
+      const s = e.boss ? 1.7 : e.kind === 'crawler' ? 0.75 : 1, f = hash(e.id || 1) > 0.5 ? 1 : -1, H = 0.95 * s, L = 0.62 * s, z = e.z + 0.45;
+      const A = [e.x - e.dx * L, Math.max(0.1, y + H * f), z - e.dz * L], B = [e.x + e.dx * L * 1.3, Math.max(0.1, y - H * f), z + e.dz * L * 1.3];
+      cut(...A, ...B, 0.3, BLOOD, 0.36, { core: 0, delay: 0.03 }); cut(...A, ...B, 0.15, MOLTEN, 0.3, { delay: 0.03, k: 1.25 });
       spray(e.x + e.dx * 0.3, y, e.z + e.dz * 0.3, MOLTEN, 9, e.dx, e.dz, 0.65, 13, 0.15, 0.32); if (!e.dead) drops(e, y, 5, e.dx, e.dz, 5);
     },
     rain(e, y, big) { if (big) embers(e.x, y, e.z, 2); else if (R() < 0.5) embers(e.x, y, e.z, 1); },
