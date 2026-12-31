@@ -5,7 +5,7 @@ import { M, chamfer, rock } from './stage-build.js';
 import { pitRects } from './stage-rooms.js';
 
 const cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
-function sword(b, x, z, ry, lean, k, r) {
+export function sword(b, x, z, ry, lean, k, r) {
   const T = M(x, -0.12, z, ry, lean, (r() - 0.5) * 0.3, k), at = (...a) => T.clone().multiply(M(...a)), g = chamfer(0.13, 1.25, 0.035, 0.014);
   b.add('iron', g, at(0, 0.62, 0), { tint: 1.5 + r() * 0.5 }); b.add('bronze', chamfer(0.46, 0.06, 0.08, 0.02), at(0, 1.27, 0), { tint: 1.5 });
   b.add('wood', cyl(0.028, 0.032, 0.3), at(0, 1.44, 0), { tint: 0.7 }); b.add('bronze', rock, at(0, 1.62, 0, 0, 0, 0, 0.055), { tint: 1.5 });

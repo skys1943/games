@@ -171,9 +171,10 @@ export async function createMaterials(quality) {
     metalC: tex(img.metalC, true), metalN: tex(img.metalN), metalA: tex(img.metalA),
     clothC: tex(img.clothC, true), clothN: tex(img.clothN), woodC: tex(img.woodC, true), woodN: tex(img.woodN),
     leatherC: tex(img.leatherC, true), leatherN: tex(img.leatherN), page: tex(paperCanvas(quality === 'low' ? 512 : 1024, { cols: 9, rows: 12, seed: 23, ink: 0.85 }), true, 4),
-    grime: tex(img.groundC),
+    grime: tex(img.groundC), rockC: tex(img.groundC, true, 4), rockN: tex(img.groundN, false, 4),
     marks: tex(marks(big)),
   };
+  T.rockC.repeat.set(2.4, 2.4); T.rockN.repeat.set(2.4, 2.4); // 石像用細顆粒，不用磚牆那張
   T.marks.wrapS = T.marks.wrapT = THREE.ClampToEdgeWrapping;
   const shared = { uGrime: { value: T.grime }, uMarks: { value: T.marks }, uGlow: { value: 0 }, uGlowC: { value: new THREE.Color(1, 0.62, 0.2) }, uMark: { value: 1 }, uEmber: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uPit: { value: PITS } };
   // mode 0 一般、1 地面、2 金屬（不去色）
@@ -210,6 +211,12 @@ vec2 gp = uMode > 0.5 && uMode < 1.5 ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
 float g1 = texture2D(uGrime, gp * 0.043 + 0.31).g, g2 = texture2D(uGrime, gp.yx * 0.17).g;
 float mac = clamp(g1 * 2.1 + g2 * 0.9, 0.0, 1.6);
 diffuseColor.rgb *= mix(0.55, 1.25, mac * 0.75);
+#ifdef CARVED
+{ // 石像與碑：細裂痕、從上往下流的髒污、凹處積黑
+  vec2 cp = vec2(vWp.x + vWp.z * 0.8, vWp.y); float a1 = texture2D(uGrime, cp * 0.13 + 0.21).g, a2 = texture2D(uGrime, cp.yx * 0.41 + 0.4).g, a3 = a1 + (a2 - 0.35) * 0.22;
+  float cr = smoothstep(0.011, 0.002, abs(a3 - 0.34)) * smoothstep(0.24, 0.40, texture2D(uGrime, cp * 0.05).g); float run = texture2D(uGrime, vec2(cp.x * 0.42, cp.y * 0.035)).g;
+  diffuseColor.rgb *= (1.0 - 0.82 * cr) * mix(0.42, 1.12, smoothstep(0.18, 0.46, run)); }
+#endif
 gWet = 0.0; gCut = 0.0; gHeat = 0.0; gSoil = 0.0; gEmber = 0.0;
 if (uMode > 0.5 && uMode < 1.5) {
   diffuseColor.rgb = mix(uTint * uGain * 0.2, diffuseColor.rgb, 0.8); // 地面是背景：壓低磚縫與刮痕的反差，人物才跳得出來
@@ -260,7 +267,8 @@ totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035) + uEmber * gEmber * 0.
     shelfW: mk({ map: T.woodC, normalMap: T.woodN, roughness: 0.75 }, { tint: 0xb8967c, sat: 0.8, gain: 1.05, veil: 1 }),
     shelfB: mk({ map: T.leatherC, normalMap: T.leatherN, roughness: 0.62 }, { sat: 0.6, gain: 5, veil: 1 }),
     shelfP: mk({ map: T.page, roughness: 0.75, side: THREE.DoubleSide }, { tint: 0xd8dcc0, sat: 0.7, gain: 0.8, veil: 1 }),
-    marble: mk({ normalMap: T.clothN, roughness: 0.46, normalScale: n(0.12) }, { tint: 0x86819a, sat: 0.9, gain: 0.29 }),
+    marble: mk({ map: T.rockC, normalMap: T.rockN, normalScale: n(0.55), roughness: 0.88, defines: { STANDARD: '', CARVED: 1 } }, { tint: 0xa8a2b8, sat: 0.1, gain: 1.45 }),
+    mirror: mk({ roughness: 0.22, metalness: 0.7, emissive: 0x46557e, emissiveIntensity: 0.55, side: THREE.DoubleSide }, { tint: 0xc8d2f0, sat: 1, gain: 0.9, mode: 2 }),
     spore: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0.25, 1.9, 1.4) }),
     bone: mk({ map: T.slabC, roughness: 0.8 }, { tint: 0xe6dcc6, sat: 0.4, gain: 0.8 }),
     wax: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x5c5140, emissive: 0xff7a28, emissiveIntensity: 0.04, roughness: 0.6 }),

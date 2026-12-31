@@ -3,17 +3,19 @@ import * as THREE from 'three';
 import { rng, HOLES, PITS } from './stage-mats.js';
 import { M, chamfer } from './stage-build.js';
 import { NOISE } from './fx-batch.js';
+import { faceless } from './stage-faceless.js';
 
-const L = (o) => ({ moon: [0xc2bcd6, 1.15], hemi: [0x7d788c, 0.62], hearth: [0xa492e0, 0.5], back: [0xcabfff, 1.5], fire: 0xc4b4f4, fireK: 0.55, flame: [1.0, 0.82, 1.65], mist: [0.075, 0.062, 0.105], mistK: 0.8, floor: 0x9a94b0, gain: 0.2, mark: 0, wall: 0x7d7690, slab: [0xaba6ba, 0.62], coal: [0.32, 0.2, 0.72], wet: 0, ember: [1.5, 1.3, 2.1], pit: 1, ...o });
+const L = (o) => ({ moon: [0xc2bcd6, 1.15], hemi: [0x7d788c, 0.62], hearth: [0xa492e0, 0.5], back: [0xcabfff, 1.5], fire: 0xc4b4f4, fireK: 0.55, flame: [1.0, 0.82, 1.65], mist: [0.075, 0.062, 0.105], mistK: 0.8, floor: 0x9a94b0, gain: 0.2, mark: 0, wall: 0x7d7690, slab: [0xaba6ba, 0.62], coal: [0.32, 0.2, 0.72], wet: 0, ember: [1.5, 1.3, 2.1], pit: 1, crack: [0.75, 0.62, 1.4], ...o });
+// crack：靠牆地縫裡的光。鏡廊銀白、崩階艷紫、棺列青灰、懸鐘玫紅、守燈暖、斷谷藍紫、無名王深紫
 export const LOOK3 = {
   hall: L({}),
-  mirror: L({ moon: [0xc4bce8, 1.2], back: [0xd8ccff, 1.7] }),
-  crumble: L({ hearth: [0x8f78d8, 0.7], mistK: 0.5 }),
-  boss3: L({ moon: [0xc2b6ec, 1.0], hearth: [0xb59cff, 0.75], back: [0xd6c8ff, 1.8], fireK: 0.5 }),
-  bells: L({ hearth: [0xc8a0d8, 0.6] }),
-  hold: L({ moon: [0x8f86b4, 0.55], hemi: [0x5e5874, 0.45], hearth: [0x9080c8, 0.25], back: [0xe0ccff, 0.8], fireK: 0.4, mistK: 0.6 }),
-  crypt: L({ moon: [0xaca8c0, 0.95], fireK: 0.35 }),
-  pit: L({ moon: [0xb0a8e4, 1.35], hearth: [0x7c68c8, 0.4], back: [0xc4b4ff, 1.7] }),
+  mirror: L({ moon: [0xd0daf4, 1.25], hemi: [0x7c86a0, 0.62], hearth: [0xa8bcec, 0.5], back: [0xdce8ff, 1.75], fire: 0xc8d8ff, flame: [0.85, 1.0, 1.6], wall: 0x7a849c, coal: [0.3, 0.4, 0.8], crack: [0.55, 0.72, 1.25] }),
+  crumble: L({ moon: [0xb8a0e0, 1.05], hearth: [0x9a5ae0, 0.8], back: [0xd0a4ff, 1.6], fire: 0xb880ff, flame: [1.1, 0.55, 1.8], mist: [0.08, 0.04, 0.13], mistK: 0.5, crack: [0.95, 0.30, 1.5] }),
+  boss3: L({ moon: [0xb4a4ec, 1.0], hearth: [0xa884ff, 0.8], back: [0xd0bcff, 1.85], fire: 0xb498ff, fireK: 0.5, flame: [0.95, 0.65, 1.75], crack: [0.85, 0.50, 1.7] }),
+  bells: L({ moon: [0xd8bcc8, 1.1], hearth: [0xe08ca0, 0.65], back: [0xffd0d8, 1.45], fire: 0xffb0b0, flame: [1.5, 0.72, 0.85], mist: [0.10, 0.055, 0.08], wall: 0x907684, coal: [0.9, 0.2, 0.2], crack: [1.2, 0.42, 0.62] }),
+  hold: L({ moon: [0x8f86b4, 0.55], hemi: [0x6a5e6c, 0.45], hearth: [0xd89858, 0.3], back: [0xffdcb8, 0.8], fireK: 0.4, mistK: 0.6, crack: [1.1, 0.55, 0.25] }),
+  crypt: L({ moon: [0xb4c0c4, 1.0], hemi: [0x74808a, 0.62], hearth: [0x88a8b0, 0.45], back: [0xc8e0e4, 1.4], fire: 0xb8dce0, fireK: 0.4, flame: [0.65, 1.1, 1.2], mist: [0.05, 0.075, 0.085], wall: 0x74828a, coal: [0.15, 0.5, 0.55], crack: [0.35, 0.95, 1.0] }),
+  pit: L({ moon: [0x9ca4ec, 1.35], hearth: [0x6068d8, 0.45], back: [0xb0b8ff, 1.7], fire: 0x9ca8ff, flame: [0.6, 0.7, 1.8], mist: [0.045, 0.05, 0.13], crack: [0.42, 0.50, 1.6] }),
 };
 // 六道從高處裂縫斜落的光：落點 x,z、寬、深、轉角、亮度
 const SHAFTS = [[-9.2, -5.4, 1.5, 2.6, 0.25, 1], [8.6, -6.2, 1.2, 2.2, -0.2, 0.9], [-3.4, 3.4, 1.0, 1.9, 0.4, 0.55], [11.6, 4.4, 1.5, 2.4, 0.1, 0.8], [-12.4, 6.6, 1.1, 2.0, -0.3, 0.7], [3.2, -9.4, 1.1, 1.6, 0.15, 0.8]];
@@ -88,17 +90,19 @@ export function shell3(b, s, flames, { wall, buttress, rubble, candles, portals 
   for (const [x, z, n] of [[-7.4, -10.9, 4], [7.4, -10.9, 4], [-14.2, -7.2, 4], [14.2, 4.4, 4], [-14, 5.4, 3]]) candles(s, x, z, n, 560 + x * 5 + z | 0, flames);
 }
 /** 場中：柱腳邊的碎字 */
-export function dress3(room, arena, b, s, flames, { rubble, pq }) { arena.pillars.forEach((p, i) => { rubble(s, p.x, p.z, 7, p.r + 0.8, 620 + i, 0.05, 0.16); if (p.z < 0) banner(pq, M(p.x, 3.4, p.z + p.r + 0.12), 0.9, 2.2, 640 + i); }); }
+export function dress3(room, arena, b, s, flames, { rubble, candles, pq }) { faceless(room, arena, b, s, flames, { figure, stele, candles }); arena.pillars.forEach((p, i) => { rubble(s, p.x, p.z, 7, p.r + 0.8, 620 + i, 0.05, 0.16); if (p.z < 0) banner(pq, M(p.x, 3.4, p.z + p.r + 0.12), 0.9, 2.2, 640 + i); }); }
 
 const FLOOR = `
-uniform float uT, uDim, uMid, uLow; uniform vec4 uSh[6], uLp3[5]; uniform vec3 uLc3[5];
+uniform vec3 uCrk; uniform float uT, uDim, uMid, uLow; uniform vec4 uSh[6], uLp3[5]; uniform vec3 uLc3[5];
 varying vec3 vFw; varying vec2 vTile;${NOISE}
+// 離最近兩個格心的距離差：接近 0 就是裂縫，邊直、會分岔
+float cell(vec2 p){ vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); float d = length(g + vec2(h21(i + g), h21(i + g + 17.0)) - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return b - a; }
 // 真的鏡面算法只用在光源上：視線在地面反射後離光多近，就多亮；再順著視線拉長，像磨過的石頭
 vec3 polish(vec3 w, vec3 V, vec2 g, float gloss){ vec3 R = reflect(-V, normalize(vec3(g.x, 1.0, g.y))), c = vec3(0.0); for (int i = 0; i < 5; i++) { vec3 l = uLp3[i].xyz - w; float t = max(0.0, dot(l, R)); vec3 d = l - R * t; d.y *= 0.42; float q = dot(d, d); c += uLc3[i] * (exp(-q * 2.6) * 0.75 + 0.10 * exp(-q * 0.35)) * step(0.02, t); } return c * gloss; }
 float shaft(vec2 p){ float s = 0.0; for (int i = 0; i < 6; i++) { vec2 d = p - uSh[i].xy; float a = uSh[i].w; d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d; vec2 h = vec2(fract(uSh[i].z) * 10.0, floor(uSh[i].z) * 0.1); vec2 e = smoothstep(h + 0.35, h - 0.45, abs(d + (vn(p * 2.0) - 0.5) * 0.3)); s += e.x * e.y * (0.55 + 0.6 * vn(vec2(d.x * 3.5, d.y * 0.4 + float(i)))); } return s; }`;
 
 export function createTomb3(scene, mats, T, stageLights, envMap) {
-  const u = { uT: { value: 0 }, uDim: { value: 1 }, uMid: { value: 0 }, uLow: { value: 0 }, uSh: { value: SHAFTS.map(([x, z, w, d, a]) => new THREE.Vector4(x, z, Math.round(d * 10) + w / 10, a)) }, uLp3: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uLc3: { value: Array.from({ length: 5 }, () => new THREE.Vector3()) }, uGrime3: { value: T.grime }, uPit3: { value: PITS } };
+  const u = { uT: { value: 0 }, uDim: { value: 1 }, uMid: { value: 0 }, uLow: { value: 0 }, uCrk: { value: new THREE.Color(0.75, 0.62, 1.4) }, uSh: { value: SHAFTS.map(([x, z, w, d, a]) => new THREE.Vector4(x, z, Math.round(d * 10) + w / 10, a)) }, uLp3: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uLc3: { value: Array.from({ length: 5 }, () => new THREE.Vector3()) }, uGrime3: { value: T.grime }, uPit3: { value: PITS } };
   const make = (tile) => {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0, envMap, envMapIntensity: 0.22, defines: tile ? { TILE: 1, STANDARD: '' } : { STANDARD: '' } });
     m.onBeforeCompile = (s) => {
@@ -126,6 +130,11 @@ float sf = shaft(fp); vec2 ed = smoothstep(vec2(15.0, 11.5), vec2(24.0, 18.0), a
         .replace('#include <emissivemap_fragment>', `vec3 fV = normalize(cameraPosition - vFw); float gl = (1.0 - worn * 0.7) * (1.0 - seam) * ek;
 vec2 fg = (vec2(vn(fp * 1.6), vn(fp * 1.6 + 9.0)) - 0.5) * 0.035 + (vec2(g2, gr) - 0.35) * 0.022;
 totalEmissiveRadiance += (polish(vFw, fV, fg, gl) + vec3(0.15, 0.137, 0.195) * sf * (0.55 + 0.45 * worn + 0.5 * bev)) * uDim + vec3(0.022, 0.020, 0.031) * bev * (1.0 - seam) * ek * uDim;
+#ifndef TILE
+{ // 靠牆的黑石裂開，縫底透光，慢慢明滅；中間不裂，不跟預警搶
+  float eg = max(smoothstep(10.5, 14.5, abs(fp.x)), smoothstep(7.5, 10.5, abs(fp.y))); if (eg > 0.01) { vec2 wq = fp * 0.42 + (vec2(vn(fp * 2.2), vn(fp * 2.2 + 7.0)) - 0.5) * 0.22; float n1 = cell(wq), n2 = cell(wq * 2.7 + 4.0), on = smoothstep(0.3, 0.75, eg + (vn(fp * 0.5 + 2.0) - 0.5) * 0.9);
+  float ck = max(smoothstep(0.050, 0.012, n1), smoothstep(0.045, 0.01, n2) * 0.35 * smoothstep(0.3, 0.05, n1)) * on, halo = smoothstep(0.30, 0.0, n1) * on; diffuseColor.rgb *= 1.0 - ck * 0.9; totalEmissiveRadiance += uCrk * (ck * 0.42 + halo * halo * 0.05) * (0.65 + 0.35 * sin(uT * 0.9 + fp.x * 0.7 + fp.y)) * ek * uDim; } }
+#endif
 if (uMid > 0.01) { float mx = abs(fp.x), w = 0.02 + 0.012 * sin(uT * 3.0 + fp.y * 2.0); totalEmissiveRadiance += vec3(1.1, 1.02, 1.5) * uMid * uDim * step(abs(fp.y), 11.2) * (smoothstep(w + 0.05, w, mx) * 1.7 + exp(-mx * 3.2) * 0.22 * (0.7 + 0.5 * vn(vec2(fp.y * 1.2 - uT * 0.6, mx * 3.0))) + exp(-mx * 0.8) * 0.035); }
 #ifdef TILE
 if (vTile.x > 0.001) { // 裂開：從中心往外長、縫裡透紅光，快塌時整塊邊框亮起
