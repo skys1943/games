@@ -351,7 +351,7 @@ export function createHud(root, api) {
       put('goal.n', n, (v) => { goalEl.querySelector('em').textContent = v; });
     };
     if (kind === 'opening') {
-      text('挑一件陪葬品，拿了就開打', '');
+      text('走上去拿一件，拿了就開打', '');
       return;
     }
     if (kind === 'mirror') {
@@ -620,7 +620,7 @@ export function createHud(root, api) {
       worn(g);
       const end = g.phase === 'finale' ? '屍潮' : ['bossIntro', 'boss', 'take', 'taking'].includes(g.phase) ? TOMBS[g.tomb ?? 1] : `第 ${g.wave}／${g.waveMax} 間${g.room?.id ? `・${roomOf(g.room.id).name}` : ''}`;
       put('wave', end, (v) => { $('#wave b').textContent = v; });
-      put('kills', `${clock(g.t)}　擊殺 ${g.kills}`, (v) => { $('#wave span').textContent = v; });
+      put('kills', `${clock(g.opening ? 0 : g.t)}　擊殺 ${g.kills}`, (v) => { $('#wave span').textContent = v; });
       boss(g, dt);
       elite(g, view);
       goal(g);

@@ -651,7 +651,7 @@ async function play(mode, page, context, errors) {
     await frames(4);
     const got = await page.evaluate(() => { const { g } = __nt; return { hp: g.player.hpMax, start: g.player.start, opening: g.opening, drops: g.drops.length, foes: g.enemies.length, lesson: __nt.lesson, revive: g.player.revive }; });
     check('開場帶著強化與起手，先挑三件陪葬品', got.hp > 100 && got.start === 'headsman' && got.opening && got.drops === 3 && !got.foes && got.revive > 0, got);
-    check('上方提示挑一件，教學句不搶', /挑一件陪葬品，拿了就開打/.test(await page.textContent('#goal')) && await page.locator('#goal').isVisible() && got.lesson === null, got.lesson);
+    check('上方提示挑一件，教學句不搶', /走上去拿一件，拿了就開打/.test(await page.textContent('#goal')) && await page.locator('#goal').isVisible() && got.lesson === null, got.lesson);
     check('翻滾格數照上限畫', await page.locator('[data-act=roll] .pips i').count() === await page.evaluate(() => __nt.g.player.cd.roll.max));
     await tidy('挑陪葬品');
     await shot('94-opening');

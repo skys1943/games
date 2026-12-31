@@ -223,6 +223,7 @@ async function main() {
     start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, start: c.start ?? null, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
     g.player.revived = !!c.revive;
     Object.assign(g, { t: c.t, kills: c.kills, taken: [...c.taken], reward: 'any' });
+    trip.before = c.kills; // 存點之前的擊殺，那時已經入帳
     jumped = false;
     campAt = c.tomb;
   }
