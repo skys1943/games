@@ -112,12 +112,12 @@ function begin(g, e, K, T) {
   e.aim = { x: T.x, z: T.z }
   if (K.bite) { e.a = angTo(e, T) }
   else if (e.kind === 'binder') { mv = 'hookline'; e.a = angTo(e, T); e.w = addWarn(g, { shape: 'line', x: e.x, z: e.z, a: e.a, len: 9 * big, w: big, dur, owner: e.id }) }
-  else if (e.kind === 'ghoul') { mv = 'leap'; e.a = angTo(e, T); if (e.elite) dur = 0.65; e.w = addWarn(g, { shape: 'line', x: e.x, z: e.z, a: e.a, len: 5.6 * big, w: 1.1 * big, dur, owner: e.id }) }
+  else if (e.kind === 'ghoul') { mv = 'leap'; e.a = angTo(e, T); if (e.elite) dur = K.elite; e.w = addWarn(g, { shape: 'line', x: e.x, z: e.z, a: e.a, len: 5.6 * big, w: 1.1 * big, dur, owner: e.id }) }
   else if (e.kind === 'shield') { mv = 'smash'; e.w = addWarn(g, { shape: 'circle', x: e.x + Math.sin(e.a) * 1.5 * big, z: e.z + Math.cos(e.a) * 1.5 * big, r: 2 * big, dur, owner: e.id }) }
   else {
     e.n = (e.n || 0) + 1; mv = (e.n + e.id) % 2 ? 'orbs' : 'curse'
     if (mv === 'curse') {
-      const p = T.decoy ? T : g.player, N = e.elite ? 3 : 1; dur = 0.95
+      const p = T.decoy ? T : g.player, N = e.elite ? 3 : 1; dur = K.curse
       for (let i = 0; i < N; i++) { const a = rnd(g) * 6.28, q = i ? 3.2 : 0; addWarn(g, { shape: 'circle', x: p.x + Math.sin(a) * q, z: p.z + Math.cos(a) * q, r: 2, dur, boom: { dmg: 15, by: 'caster', move: 'curse' }, owner: e.id }) }
     }
   }
@@ -143,7 +143,7 @@ function windup(g, e, K, T) {
   else {
     if (e.move === 'orbs') {
       const n = e.elite ? 5 : 3, a = angTo(e, T.decoy ? T : g.player)
-      for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * 0.26; g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.6, z: e.z + Math.cos(q) * 0.6, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * 5.5, vz: Math.cos(q) * 5.5, t: 0, dmg }) }
+      for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * 0.26; g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.6, z: e.z + Math.cos(q) * 0.6, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * K.orbV, vz: Math.cos(q) * K.orbV, t: 0, dmg }) }
       emit(g, 'shoot', e.x, e.z, { id: e.id })
     }
     setAct(e, 'attack', 0.25)

@@ -174,7 +174,8 @@ function dashLine(g, E, from) { // 哪個方向一刀砍最多
 }
 const aim = (c, o) => { c.tx = o.x; c.tz = o.z }
 
-export function makeBot(kind, seed = 1) {
+/** react＝看到預警後幾秒才動：0.22 是快手，0.45 接近一般人 */
+export function makeBot(kind, seed = 1, react = 0.22) {
   const r = rng(seed * 7919 + 13), m = { kind, r, slip: 1, miss: 0, think: 0 }
   const solo = SOLO.includes(kind), smart = !solo
   m.miss = 0.1; m.brk = !solo && kind !== 'mono' && kind !== 'stubborn' // mono 只用鏈雷；stubborn 什麼都會，就是不打斷抄錄
@@ -182,7 +183,7 @@ export function makeBot(kind, seed = 1) {
     const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }
     const E = ups(g).filter((e) => !e.veiled || kind === 'plain' || solo), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null
     const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : boss ? 5 : 4.8
-    const mv = move(g, m, 0.22, keep); cmd.mx = mv.mx; cmd.mz = mv.mz; cmd.roll = mv.roll
+    const mv = move(g, m, react, keep); cmd.mx = mv.mx; cmd.mz = mv.mz; cmd.roll = mv.roll
     if (g.phase === 'take' || g.phase === 'door' || g.phase === 'enter') return cmd
     const cof = coffin(g), cd0 = hyp((cof?.x ?? 99) - p.x, (cof?.z ?? 99) - p.z)
     if (!E.length && g.mirror && smart && kind !== 'plain' && g.enemies.length && !p.dash && !p.roll) { m.think -= 1 / 60; tomb3(g, m, cmd, E, p.cd, null, (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait }); return cmd }
@@ -265,8 +266,8 @@ export function makeBot(kind, seed = 1) {
 const R3 = { seized: 1, takeBack: 1, crackStone: 1, steal: 1, stealBack: 1, fallHurt: 1, veilBlock: 1, shadeBreak: 1, seizeCast: 1 }
 const COMBAT = { wave: 1, boss: 1, finale: 1 }
 /** 跑一場，回傳量測 */
-export function run(kind, seed, { names = [], last = [], limit = 1500, stop = null, ...opt } = {}) {
-  const g = createGame({ seed, names, last, ...opt }), bot = makeBot(kind, seed), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0, rooms: [], fall: 0, bell: 0, lampOut: 0, coffin: 0, king: false, tomb2: null, copyBreak: 0, copied: 0, shock: 0, shelf: 0, split: 0, cut: 0 }
+export function run(kind, seed, { names = [], last = [], limit = 1500, stop = null, react = 0.22, ...opt } = {}) {
+  const g = createGame({ seed, names, last, ...opt }), bot = makeBot(kind, seed, react), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0, rooms: [], fall: 0, bell: 0, lampOut: 0, coffin: 0, king: false, tomb2: null, copyBreak: 0, copied: 0, shock: 0, shelf: 0, split: 0, cut: 0 }
   // king＝打贏喪鐘王；tomb2＝第二座：{t0 進去的時間, clear 清完到第幾間, bossT 王戰開始, bossLen, kneel}
   let bt = 0
   for (let i = 0; i < limit * 60; i++) {

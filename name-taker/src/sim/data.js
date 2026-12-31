@@ -74,11 +74,12 @@ export const COMBOS = {
 }
 export const comboOf = (a, b) => COMBOS[a + '+' + b] || COMBOS[b + '+' + a] || null
 
+// 預告長度（windup、curse）照一般人調：看到到動手約 0.45 秒，走位與瞄準也慢半拍。改之前先跑 dev/tomb1.mjs，那種機器人要有五到七成見得到喪鐘王、一到兩成打贏
 export const KINDS = {
-  crawler: { id: 'crawler', name: '爬屍', desc: '血少，成群貼地湧來。', hp: 16, r: 0.45, speed: 5, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1, bite: true },
-  ghoul: { id: 'ghoul', name: '啃骨鬼', desc: '蹲下之後會撲過來。', hp: 42, r: 0.5, speed: 6, dmg: 20, windup: 0.55, range: 5, recover: 0.9, turn: 8, power: 1 },
-  shield: { id: 'shield', name: '盾屍', desc: '正面擋雷也擋亡僕。斬行把盾撞開，趁他重新舉起前換別招打死。', hp: 90, r: 0.65, speed: 2.8, dmg: 26, windup: 0.75, range: 2.3, recover: 1, turn: 2.6, power: 0.5 },
-  caster: { id: 'caster', name: '咒祭', desc: '站在遠處放魂彈，或在你腳下畫圈。', hp: 45, r: 0.5, speed: 3.2, dmg: 14, windup: 0.7, range: 10.5, recover: 1.3, turn: 6, power: 0.9 },
+  crawler: { id: 'crawler', name: '爬屍', desc: '血少，成群貼地湧來。', hp: 16, r: 0.45, speed: 5, dmg: 11, windup: 0.65, range: 2, recover: 0.7, turn: 9, power: 1, bite: true },
+  ghoul: { id: 'ghoul', name: '啃骨鬼', desc: '蹲下之後會撲過來。', hp: 42, r: 0.5, speed: 6, dmg: 20, windup: 0.8, elite: 0.9, range: 5, recover: 0.9, turn: 8, power: 1 },
+  shield: { id: 'shield', name: '盾屍', desc: '正面擋雷也擋亡僕。斬行把盾撞開，趁他重新舉起前換別招打死。', hp: 90, r: 0.65, speed: 2.8, dmg: 26, windup: 1, range: 2.3, recover: 1, turn: 2.6, power: 0.5 },
+  caster: { id: 'caster', name: '咒祭', desc: '站在遠處放魂彈，或在你腳下畫圈。', hp: 45, r: 0.5, speed: 3.2, dmg: 14, windup: 1.1, curse: 1.35, orbV: 4.6, range: 10.5, recover: 1.3, turn: 6, power: 0.9 },
   inkling: { id: 'inkling', name: '墨童', desc: '死後留下一灘墨，別的墨童踩到就多一隻。火燒得掉。', hp: 22, r: 0.42, speed: 5.6, dmg: 11, windup: 0.45, range: 2, recover: 0.7, turn: 9, power: 1, bite: true },
   binder: { id: 'binder', name: '裝訂僧', desc: '用線把兩個同伴綁在一起分擔傷害。斬行切得斷線。', hp: 80, r: 0.55, speed: 3, dmg: 12, windup: 0.8, range: 5.5, recover: 1.4, turn: 5, power: 0.8 },
   bellking: { id: 'bellking', name: '喪鐘王', desc: '頭是一口青銅鐘。', hp: 5200, r: 1.5, speed: 2.6, dmg: 24, windup: 0.9, range: 5, recover: 0.7, turn: 3, power: 0 },
@@ -90,10 +91,10 @@ export const KINDS = {
 }
 
 export const MOVES = {
-  slam: { id: 'slam', name: '砸鐘', desc: '往你站的地方砸下鐘槌。', windup: 0.95, r: 3.4, dmg: 32 },
-  sweep: { id: 'sweep', name: '掃臂', desc: '前方扇形橫掃。', windup: 0.85, r: 5.4, arc: 2.5, dmg: 28 },
-  rings: { id: 'rings', name: '三鳴', desc: '三圈音波往外擴，翻滾或斬行穿過。', windup: 0.8, dmg: 17 },
-  bells: { id: 'bells', name: '落鐘', desc: '鐘從頭頂落下。', windup: 0.6, r: 1.9, dmg: 24 },
+  slam: { id: 'slam', name: '砸鐘', desc: '往你站的地方砸下鐘槌。', windup: 1.25, r: 3.4, dmg: 32 },
+  sweep: { id: 'sweep', name: '掃臂', desc: '前方扇形橫掃。', windup: 1.15, r: 5.4, arc: 2.5, dmg: 28 },
+  rings: { id: 'rings', name: '三鳴', desc: '三圈音波往外擴，翻滾或斬行穿過。', windup: 1.1, dmg: 17 },
+  bells: { id: 'bells', name: '落鐘', desc: '鐘從頭頂落下。', windup: 0.95, r: 1.9, dmg: 24 },
   dome: { id: 'dome', name: '鐘罩', desc: '罩住自己蓄力，斬行打得破。', windup: 4.2, dmg: 45 },
   knock: { id: 'knock', name: '叩墓', desc: '敲地叫出爬屍。', windup: 0.9, dmg: 0 },
   // 抄經王（who＝誰的招）
@@ -120,4 +121,4 @@ export const SHIELD_DASH = 0.3 // 斬行只負責撞開盾：斬行與焚圈打�
 export const isBoss = (e) => e.kind === 'bellking' || e.kind === 'scribe' || e.kind === 'nameless'
 export const MAX_ALIVE = 64
 export const ELITE_HP = { ghoul: 170, shield: 240, caster: 200 }
-export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [16, 18, 12, 12, 36, 20, 20, 40, 20, 20, 40], melee: 7, ranged: 4, buffer: 0.18, finaleN: 48, finaleCd: 2.2 }
+export const RULES = { hp: 100, speed: 6, rollDur: 0.28, rollLen: 4, rollN: 2, rollCd: 2, hurtInv: 0.55, relicHeal: [42, 38, 32, 30, 45, 20, 20, 40, 20, 20, 40], melee: 7, ranged: 2, buffer: 0.18, finaleN: 48, finaleCd: 2.2 }

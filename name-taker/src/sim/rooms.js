@@ -81,8 +81,8 @@ export const BATCHES = [
   [B3(14, 4, 6, 2, 1, 2, 1, 12, 5.5), B3(12, 7, 6, 3, 1, 3, 1, 13, 6), B3(15, 6, 6, 4, 1, 3, 1, 13, 6), B3(13, 8, 7, 3, 1, 3, 1, 13, 6), B3(15, 7, 7, 4, 1, 3, 1, 0, 99)],
   [B3(15, 5, 6, 3, 1, 3, 1, 12, 5.5), B3(13, 8, 6, 4, 1, 3, 1, 13, 6), B3(16, 7, 7, 4, 1, 3, 1, 13, 6), B3(15, 8, 7, 4, 1, 3, 1, 13, 6), B3(16, 8, 8, 4, 2, 3, 1, 0, 99)],
 ]
-/** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人） */
-export const MORE = [{ every: 4.6, at: { crawler: 8, ghoul: 3 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }, null, null, { every: 6.5, at: { inkling: 7, ghoul: 2 } }, null, null, { every: 6.5, at: { crawler: 8, ghoul: 2 } }]
+/** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人：預告加長後單招斬行、火雨會過關，所以要湧得夠快） */
+export const MORE = [{ every: 3, at: { crawler: 9, ghoul: 4 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }, null, null, { every: 6.5, at: { inkling: 7, ghoul: 2 } }, null, null, { every: 6.5, at: { crawler: 8, ghoul: 2 } }]
 export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }, null, { inkling: 11, ghoul: 4, shield: 3, caster: 1, binder: 1 }, { inkling: 12, ghoul: 5, shield: 3, caster: 2, binder: 1 }, ...[1, 1, 2].map((s, i) => ({ crawler: 11 + i, ghoul: 4, shield: 3, caster: 2, statue: s, thief: i % 2 }))] }
 /** 棺列：每具棺 every 秒爬出一組；過了 rush 秒還沒拆的棺爬得快一倍多 */
 export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk'], ['ccccc', 'ggc', 'ssm', 'sk'], ['ccccc', 'ggcc', 'ssm', 'skt'], ['ccccc', 'gggc', 'ssm', 'skkt']] }
