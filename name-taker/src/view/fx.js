@@ -450,7 +450,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   }
   const rainT = new Map();
   return {
-    event, update, lights, light,
+    event, update, lights, light, parts,
     hits(plan, g, opt) { fk = opt.flash === false ? 0.18 : 1; strike.play(plan, g, opt); },
     setQuality(v) { q = v;
       const keep = new Set([M_.shelfW, M_.shelfB, M_.shelfP, M_.bell]); scene.traverse((o) => { if (!o.isInstancedMesh) return; o.userData.cast ??= o.castShadow; o.castShadow = o.userData.cast && (v !== 'low' || keep.has(o.material)); }); // 低畫質影子不是每格重畫，飛的碎塊不投影，才不會留下殘影
