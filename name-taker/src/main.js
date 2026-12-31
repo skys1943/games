@@ -21,14 +21,20 @@ const nextFrame = () => new Promise((done) => {
   const id = setTimeout(done, 200); // 分頁在背景時不會有畫面更新，用計時器保底
   requestAnimationFrame(() => { clearTimeout(id); setTimeout(done, 0); });
 });
+/** 載入進度 0..1：熔金裂紋往右燒，主視覺跟著變亮 */
+function burn(p) {
+  boot.style.setProperty('--p', p.toFixed(3));
+  const bar = boot.querySelector('b');
+  if (bar) bar.style.width = `${p * 100}%`;
+}
 async function progress(p, text) {
-  boot.querySelector('b').style.width = `${p * 100}%`;
+  burn(p);
   boot.querySelector('span').textContent = text;
   await nextFrame();
 }
 function fatal(title, lines) {
   boot.classList.remove('gone');
-  boot.innerHTML = `<strong>${title}</strong><span>${lines.join('<br>')}</span><button>重新載入</button>`;
+  boot.querySelector('.foot').innerHTML = `<strong>${title}</strong><span>${lines.join('<br>')}</span><button>重新載入</button>`;
   boot.querySelector('button').onclick = () => location.reload();
 }
 function storage() {
@@ -60,7 +66,7 @@ function fromQuery() {
 }
 
 async function main() {
-  await progress(0.1, '正在挖開沉鐘墓');
+  await progress(0.1, '死人還記得你的名字');
   const gpu = probeWebGL();
   if (!gpu.ok) {
     fatal('畫面開不起來', ['這個瀏覽器沒有啟用 WebGL 2，遊戲畫不出 3D。', '請更新瀏覽器，或在瀏覽器設定裡打開「硬體加速」再試一次。']);
@@ -115,7 +121,7 @@ async function main() {
     let p = 0.4;
     const creep = setInterval(() => {
       p += (0.92 - p) * 0.12;
-      boot.querySelector('b').style.width = `${p * 100}%`;
+      burn(p);
     }, 250);
     try { await view.ready; } finally { clearInterval(creep); }
   } catch (error) {
@@ -400,10 +406,10 @@ async function main() {
   const jump = fromQuery();
   if (jump) start(jump);
   else ui.screens.show('title');
-  await progress(0.95, '死人醒了');
+  await progress(0.95, '王已經醒了');
   draw(0.016);
   await Promise.race([document.fonts?.ready, new Promise((done) => setTimeout(done, 1500))]);
-  await progress(1, '死人醒了');
+  await progress(1, '王已經醒了');
   if (!jump) audio.scene('title');
   boot.classList.add('gone');
   requestAnimationFrame((t) => {

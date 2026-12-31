@@ -12,20 +12,29 @@
 <style>
 html,body{margin:0;height:100%;background:#080b0c;overflow:hidden;overscroll-behavior:none}
 #stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
-#boot{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;gap:18px;background:#080b0c;color:#aaa391;font:16px/1.7 "Noto Serif TC","Songti TC",PMingLiU,serif;letter-spacing:.12em;text-align:center;padding:24px;transition:opacity .5s}
-#boot.gone{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
-#boot svg{width:84px;transform-origin:50% 0;animation:sway 2.4s infinite ease-in-out}
-@keyframes sway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
-#boot i{display:block;width:min(60vw,340px);height:8px;border:1px solid #9a7446;padding:2px}
-#boot i b{display:block;height:100%;width:3%;background:#c08a3e;transition:width .25s}
-#boot strong{color:#e9e1cf;font-size:24px}
-#boot button{font:inherit;color:#e9e1cf;background:#6b1712;border:1px solid #c08a3e;padding:12px 28px;min-height:48px;cursor:pointer}
+/* 載入：主視覺由暗轉亮，取景跟標題（style.css 的 .art .pic）一樣，淡出時才不會跳。只用透明度，主執行緒忙的時候也不卡 */
+#boot{position:fixed;inset:0;z-index:50;overflow:hidden;background:#070606;color:#c9bda2;font:16px/1.7 "Noto Serif TC","Songti TC",PMingLiU,serif;letter-spacing:.2em;text-align:center;transition:opacity .9s}
+#boot.gone{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
+#boot .pic{--w:max(100vw,177.8vh);position:absolute;width:var(--w);aspect-ratio:1932/1087;left:calc((100vw - var(--w))*.7);top:calc((100vh - var(--w)*.5627)*.32);transform:scale(1.02);background:url(/*BOOTIMG*/) 0 0/100% 100%}
+#boot .dark{position:absolute;inset:0;background:#070606;opacity:calc(.86 - .62*var(--p,0));transition:opacity 1.4s linear}
+#boot .glow{position:absolute;inset:0;background:radial-gradient(60vmax 40vmax at 50% 108%,rgba(255,122,36,.34),transparent 70%);animation:boot-glow 2.6s infinite ease-in-out alternate}
+@keyframes boot-glow{from{opacity:.35}to{opacity:1}}
+#boot .foot{position:absolute;left:0;right:0;bottom:calc(9vh + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px;padding:0 24px;text-shadow:0 1px 8px #000,0 0 2px #000}
+#boot .foot::before{content:"";position:absolute;z-index:-1;inset:-70px 0 -30vh;background:linear-gradient(transparent,rgba(7,6,6,.86) 45%)}
+#boot i{position:relative;display:block;width:min(78vw,400px);aspect-ratio:400/18}
+#boot i svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#4a3524;stroke-width:1.6}
+#boot i b{position:absolute;inset:-12px auto -12px 0;width:3%;overflow:hidden;transition:width .5s linear;-webkit-mask:linear-gradient(270deg,transparent,#000 14px);mask:linear-gradient(270deg,transparent,#000 14px)}
+#boot i b svg{inset:12px auto auto 0;width:min(78vw,400px);height:auto;stroke:#ffc36a;stroke-width:2;overflow:visible;filter:drop-shadow(0 0 3px #ff7a24) drop-shadow(0 0 9px #ff5a14)}
+#boot strong{color:#f0dfb8;font-size:24px;font-weight:600}
+#boot button{font:inherit;color:#f0dfb8;background:#5c1410;border:1px solid #c08a3e;padding:12px 28px;min-height:48px;margin-top:8px;cursor:pointer}
+@media (orientation:portrait){#boot .pic{--w:254vw;left:-151vw;top:-8vw}#boot .pic::after{content:"";position:absolute;inset:50% 0 -1px;background:linear-gradient(transparent,#070606)}}
+@media (prefers-reduced-motion:reduce){#boot .glow{animation:none;opacity:.6}}
 </style>
 </head>
 <body>
 <canvas id="stage" tabindex="-1"></canvas>
 <div id="ui"></div>
-<div id="boot"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#9a7446" d="M24 1v6c-2 0-3 1-3 3-6 2-9 8-9 15v8l-4 5h32l-4-5v-8c0-7-3-13-9-15 0-2-1-3-3-3z"/><path fill="#e9e1cf" d="M20 39h8c0 6-8 6-8 0z"/></svg><span>正在挖開沉鐘墓</span><i><b></b></i></div>
+<div id="boot"><div class="pic"></div><div class="dark"></div><div class="glow"></div><div class="foot"><span>死人還記得你的名字</span><i><svg viewBox="0 0 400 18" aria-hidden="true"><path d="M0 9 L22 7 L37 11 L58 6 L74 9 L96 12 L113 7 L140 9 L158 5 L171 10 L198 8 L214 12 L239 7 L262 9 L281 6 L303 11 L322 8 L347 10 L366 6 L389 9 L400 8 M58 6 L66 1 M113 7 L121 15 M214 12 L222 17 M281 6 L290 1 M347 10 L355 16"/></svg><b><svg viewBox="0 0 400 18" aria-hidden="true"><path d="M0 9 L22 7 L37 11 L58 6 L74 9 L96 12 L113 7 L140 9 L158 5 L171 10 L198 8 L214 12 L239 7 L262 9 L281 6 L303 11 L322 8 L347 10 L366 6 L389 9 L400 8 M58 6 L66 1 M113 7 L121 15 M214 12 L222 17 M281 6 L290 1 M347 10 L355 16"/></svg></b></i></div></div>
 <noscript>這個遊戲需要 JavaScript。</noscript>
 <script>/*GAME*/</script>
 </body>
