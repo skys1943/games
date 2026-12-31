@@ -41,6 +41,8 @@ const EVENTS = [
   { type: 'mirrorCast', skill: 'bolt' }, { type: 'mirrorCast', skill: 'dash' }, ...['veilBlock', 'tileCrack', 'tileDown', 'tileRise', 'fallHurt', 'crackStone', 'shades', 'shadeBreak', 'bladeHit'].map((type) => ({ type, id: 1 })),
   { type: 'stone', id: 1, on: true }, { type: 'stone', id: 1, on: false }, { type: 'steal', id: 1, skill: 'dash' }, { type: 'stealBack', id: 1, skill: 'dash' },
   { type: 'seized', id: 'toll' }, { type: 'takeBack', id: 'toll' }, { type: 'held', id: 'toll' }, { type: 'blank', on: true }, { type: 'blank', on: false },
+  // 刻碑
+  { type: 'revive', hp: 30 }, { type: 'spite', r: 3.2 }, { type: 'carve' }, { type: 'hit', id: 1, kind: 'ghoul', dmg: 24, source: 'spite' },
   { type: 'seizeCast', n: 3 }, { type: 'seizeCast', n: 8 }, { type: 'bladeFly', n: 8 },
 ].map((e) => ({ x: 2, z: 1, ...e }));
 const SILENT = new Set(['bossMove', 'mine', 'scrolls']); // 招式聲由同時送出的 warn 負責

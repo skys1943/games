@@ -1,5 +1,6 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
-import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon } from './icons.js';
+import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
+import { ITEMS, STARTS, UPGRADES, canBuy, levelOf, maxOf, nextGoal, priceOf } from '../meta.js';
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
@@ -22,6 +23,9 @@ const SETTINGS = [
 ];
 const GUARD = { dead: 350, win: 900 }; // 剛跳出來時擋一下連按，避免誤觸
 
+/** 從別的畫面打開、按返回要回到原處的。 */
+const OVER = ['settings', 'how', 'codex', 'bag', 'stone'];
+
 export function createScreens(root, api) {
   const box = document.createElement('div');
   box.id = 'screens';
@@ -29,6 +33,11 @@ export function createScreens(root, api) {
     if (type === 'range') return `<label class="set"><span>${label}</span><input type="range" min="0" max="1" step="0.1" data-set="${key}"></label>`;
     const list = type === 'toggle' ? [['true', '開'], ['false', '關']] : options;
     return `<div class="set"><span>${label}</span><div class="opts">${list.map(([v, t]) => `<button data-set="${key}" data-value="${v}">${t}</button>`).join('')}</div></div>`;
+  };
+  const steleRow = (id) => {
+    const o = ITEMS[id];
+    const pips = maxOf(id) > 1 ? `<i class="pips">${'<i></i>'.repeat(maxOf(id))}</i>` : '';
+    return `<div class="item" data-item="${id}">${steleIcon(id)}<p><b>${o.name}${pips}</b><span>${o.desc}${o.cost2 ? `<em>${o.cost2}</em>` : ''}</span></p><button data-stele="${id}"></button></div>`;
   };
   const back = '<nav class="row"><button class="key main" data-do="back" data-first>返回</button></nav>';
   box.innerHTML = `
@@ -39,6 +48,7 @@ export function createScreens(root, api) {
         <nav class="menu">
           <button class="key main" data-do="camp" hidden></button>
           <button class="key main" data-do="start" data-first>開始</button>
+          <button class="key" data-do="stone">刻碑</button>
           <button class="key" data-do="codex">圖錄</button>
           <button class="key" data-do="settings">設定</button>
           <button class="key" data-do="how">操作</button>
@@ -55,6 +65,12 @@ export function createScreens(root, api) {
       <div class="grid"></div>
       <div class="about"><div class="pic"></div><div><h3></h3><small></small><p></p></div></div>
       <nav class="row"><button class="key" data-turn hidden></button><button class="key main" data-do="back">返回</button></nav>
+    </div></section>
+    <section data-screen="stone" class="dim"><div class="plate wide stone">
+      <header><h2>刻碑</h2><p class="purse">${steleIcon('coin')}<span>殘字</span><b></b></p></header>
+      <div class="side"><h3>起手<small>一次帶一種，再按一下放下</small></h3>${Object.keys(STARTS).map(steleRow).join('')}</div>
+      <div class="side"><h3>強化<small>刻了就一直有</small></h3>${Object.keys(UPGRADES).map(steleRow).join('')}</div>
+      <nav class="row"><button class="key" data-do="back">返回</button></nav>
     </div></section>
     <section data-screen="how" class="dim"><div class="plate wide">
       <h2>操作</h2>
@@ -92,7 +108,8 @@ export function createScreens(root, api) {
       <div class="trip"></div>
       <p class="more"></p>
       <dl></dl>
-      <nav class="row"><button class="key main" data-do="camp" hidden></button><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="title">回標題</button></nav>
+      <div class="earn"></div>
+      <nav class="row"><button class="key main" data-do="camp" hidden></button><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="stone">刻碑</button><button class="key" data-do="title">回標題</button></nav>
     </div></section>
     <section data-screen="win" class="dim"><div class="result">
       <div class="seal"></div>
@@ -103,7 +120,8 @@ export function createScreens(root, api) {
       <div class="trip"></div>
       <p class="more"></p>
       <dl></dl>
-      <nav class="row"><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="title">回標題</button></nav>
+      <div class="earn"></div>
+      <nav class="row"><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="stone">刻碑</button><button class="key" data-do="title">回標題</button></nav>
     </div></section>`;
   root.append(box);
   for (const h of box.querySelectorAll('.plate')) h.insertAdjacentHTML('beforeend', NAIL.repeat(4));
@@ -112,6 +130,70 @@ export function createScreens(root, api) {
   let current = null;
   let previous = null;
   let openedAt = 0;
+  let kept = null; // 結算的內容，從刻碑返回時照原樣再畫一次
+
+  /* ---------- 刻碑 ---------- */
+  let shortOf = 0; // 「還差多少」顯示完要改回價錢
+  function fillStone() {
+    const el = section('stone');
+    const { meta } = api.save.data;
+    clearTimeout(shortOf);
+    document.body.toggleAttribute('data-calm', !api.save.data.settings.flash); // 關掉閃光：刻下去只換顏色
+    el.querySelector('.purse b').textContent = meta.coins;
+    for (const row of el.querySelectorAll('.item')) {
+      const id = row.dataset.item;
+      const n = levelOf(meta, id);
+      const price = priceOf(meta, id);
+      const own = price === null;
+      const worn = meta.start === id;
+      row.classList.toggle('own', n > 0);
+      row.classList.toggle('worn', worn);
+      row.querySelectorAll('.pips i').forEach((i, k) => i.classList.toggle('on', k < n));
+      const b = row.querySelector('button');
+      b.className = !own ? `key ${canBuy(meta, id) ? 'main' : 'poor'}` : STARTS[id] ? `key${worn ? ' worn' : ''}` : 'key full';
+      b.innerHTML = !own ? `${steleIcon('coin')}<span>${price}</span>` : STARTS[id] ? (worn ? '帶著' : '帶上') : '已刻';
+      b.setAttribute('aria-label', own ? `${ITEMS[id].name}，${b.textContent}` : `刻${ITEMS[id].name}，${price} 枚殘字`);
+      b.toggleAttribute('aria-pressed', false);
+      if (own && STARTS[id]) b.setAttribute('aria-pressed', worn);
+    }
+  }
+  function carve(b) {
+    const id = b.dataset.stele;
+    const row = b.closest('.item');
+    const { save } = api;
+    const replay = (el, cls) => {
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+    };
+    if (priceOf(save.data.meta, id) === null) {
+      if (!STARTS[id]) return; // 刻滿的強化沒有下一步
+      save.wear(id);
+      api.sound('click');
+      fillStone();
+    } else if (save.buy(id)) {
+      api.sound('carve');
+      fillStone();
+      replay(row, 'struck');
+      replay(section('stone').querySelector('.purse'), 'struck');
+    } else {
+      api.sound('noCd');
+      fillStone();
+      b.textContent = `還差 ${priceOf(save.data.meta, id) - save.data.meta.coins}`;
+      replay(b, 'no');
+      shortOf = setTimeout(fillStone, 1600);
+    }
+  }
+  /** 結算：這場賺的殘字，離下一個還差多少。 */
+  function fillEarn(el, { sum, gift }) {
+    const { meta } = api.save.data;
+    const goal = nextGoal(meta);
+    const parts = [['擊殺', sum.kills], ['清房', sum.clears], ['撕名', sum.kings]].filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join('・');
+    el.querySelector('.earn').innerHTML = `<p>${steleIcon('coin')}<b>殘字 +${sum.total}</b>${parts ? `<small>${parts}</small>` : ''}</p>${gift ? `<p class="gift">第一次倒下，墓裡的字借你 +${gift}</p>` : ''}
+      <p class="next"><i><s style="width:${goal ? Math.min(1, meta.coins / goal.cost) * 100 : 100}%"></s></i><span>${!goal ? '碑上刻滿了' : goal.left ? `離〈${goal.name}〉還差 ${goal.left}` : `夠刻〈${goal.name}〉了`}</span></p>`;
+  }
+  /** 買得起東西時，刻碑按鈕右上一個小金點。 */
+  const dot = (el) => el.querySelector('[data-do=stone]').classList.toggle('dot', nextGoal(api.save.data.meta)?.left === 0);
 
   /* ---------- 圖錄 ---------- */
   const PER = 28; // 一頁放得下的格數（七乘四；直向手機五乘六）
@@ -157,15 +239,21 @@ export function createScreens(root, api) {
   function fillBag(turn = 0) {
     const el = section('bag');
     const p = api.game.player;
+    const { start } = p;
+    const boons = [
+      ...(STARTS[start] ? [{ icon: steleIcon(start), name: STARTS[start].name, desc: `${STARTS[start].desc}${STARTS[start].cost2}`, tag: '起手' }] : []),
+      ...(p.revive > 0 || p.revived ? [{ icon: steleIcon('revive'), name: UPGRADES.revive.name, desc: p.revived ? '這場已經站起來過一次。' : UPGRADES.revive.desc, tag: p.revived ? '用掉了' : '還在', spent: p.revived }] : []),
+    ];
     const all = [
+      ...boons,
       ...p.relics.map((id) => ({ icon: relicIcon(id), ...relicOf(id), tag: skillOf(id) ? `改${skillOf(id).name}` : '' })),
       ...p.combos.map((id) => ({ icon: comboIcon(id), ...comboOf(id), tag: '共鳴', pair: true })),
     ];
     const per = innerHeight <= 480 ? 6 : innerWidth <= 600 ? 8 : 12;
     bag.turns = Math.max(1, Math.ceil(all.length / per));
     bag.turn = (turn + bag.turns) % bag.turns;
-    el.querySelector('.list').innerHTML = all.slice(bag.turn * per, (bag.turn + 1) * per).map((o) => `<div class="${o.pair ? 'pair' : ''}">${o.icon}<p><b>${o.name}</b><small>${o.tag}</small><span>${o.desc}</span></p></div>`).join('')
-      || '<p class="none">還沒撿到裝備。清完一間就會掉。</p>';
+    el.querySelector('.list').innerHTML = all.slice(bag.turn * per, (bag.turn + 1) * per).map((o) => `<div class="${o.pair ? 'pair' : o.spent ? 'spent' : ''}">${o.icon}<p><b>${o.name}</b><small>${o.tag}</small><span>${o.desc}</span></p></div>`).join('')
+      + (all.length > boons.length ? '' : '<p class="none">還沒撿到裝備。清完一間就會掉。</p>');
     const more = el.querySelector('[data-flip]');
     more.hidden = bag.turns < 2;
     more.textContent = `換頁 ${bag.turn + 1}／${bag.turns}`;
@@ -200,6 +288,10 @@ export function createScreens(root, api) {
     if (name === 'title') fillCamp(el, '開始');
     if (name === 'dead') fillCamp(el, '再來一場');
     if (name === 'codex') fillCodex();
+    if (name === 'stone') {
+      for (const o of el.querySelectorAll('.struck')) o.classList.remove('struck'); // 上次的亮光不重播
+      fillStone();
+    }
     if (name === 'bag') fillBag();
     if (name === 'title') {
       const id = save.data.names.at(-1);
@@ -214,9 +306,12 @@ export function createScreens(root, api) {
         : all.length ? carry.map(nameIcon).join('') : nameIcon(id);
       el.querySelector('.brand b').textContent = all.length ? (choose ? carry : all).map(nameOf).join('・') : '還沒有名字';
       el.querySelector('.brand span').textContent = choose ? '點名牌選這場帶哪兩個，再點一次對調' : all.length > 1 ? '兩位王的招，開場就能用' : id ? `從${NAMES[id]?.owner ?? '王'}身上奪來，開場就能用` : '打倒王，這裡會刻上他的名';
+      dot(el);
       const b = save.data.best;
       const three = TOMB_COUNT > 2;
       el.querySelector('.record').textContent = three && b.time ? `破三座墓最快 ${clock(b.time)}　勝 ${b.wins} 場` : b.two ? `破兩座墓最快 ${clock(b.two)}　${three ? '還有一座墓沒破' : `勝 ${b.wins} 場`}` : b.bell ? `喪鐘王最快 ${clock(b.bell)}　還有${three ? '兩' : '一'}座墓沒破` : b.runs ? `已闖 ${b.runs} 場　最多擊殺 ${b.kills}` : '';
+      const start = STARTS[save.data.meta.start]?.name;
+      if (start) el.querySelector('.record').insertAdjacentHTML('afterbegin', `<b class="start">起手・${start}</b>`);
     }
     if (name === 'how') {
       const pick = (o) => (typeof o === 'string' ? o : o[input.mode]);
@@ -236,6 +331,8 @@ export function createScreens(root, api) {
     }
     if (name === 'dead' || name === 'win') {
       const { g, by, broke, trip } = data;
+      fillEarn(el, data.earn);
+      dot(el);
       const p = g.player;
       if (name === 'dead') {
         const { who, what } = killerOf(by);
@@ -267,28 +364,31 @@ export function createScreens(root, api) {
 
   const focusables = () => (current ? [...section(current).querySelectorAll('button, input')].filter((e) => e.offsetParent) : []);
   function show(name, data) {
-    if (name === 'title') section(name).classList.toggle('fresh', !['settings', 'how', 'codex'].includes(current)); // 從設定、圖錄返回時，不重播斬字
+    if (name === 'title') section(name).classList.toggle('fresh', !OVER.includes(current)); // 從設定、圖錄返回時，不重播斬字
     if (current) section(current).classList.remove('on');
-    previous = ['settings', 'how', 'codex', 'bag'].includes(name) ? current : null;
+    const again = OVER.includes(current) && (name === 'dead' || name === 'win'); // 從刻碑回到結算
+    if (data) kept = data;
+    previous = OVER.includes(name) ? current : null;
     current = name;
-    openedAt = performance.now();
+    openedAt = again ? 0 : performance.now();
     document.body.dataset.screen = name ?? 'play';
     art.show(name === 'title' || previous === 'title', api.save.data.settings.flash); // 從標題開的圖錄、設定，底下仍是主視覺
     document.activeElement?.blur?.();
     if (!name) return;
-    fill(name, data);
+    fill(name, kept);
     const el = section(name);
     el.classList.add('on');
     el.scrollTop = 0;
     // 鍵盤與手把才需要看得到目前選到哪
-    if (api.input.mode !== 'touch') el.querySelector('[data-first]')?.focus({ preventScroll: true });
+    const first = name === 'stone' ? el.querySelector('.item .main') ?? el.querySelector('[data-stele]') : again ? el.querySelector('[data-do=stone]') : el.querySelector('[data-first]');
+    if (api.input.mode !== 'touch') first?.focus({ preventScroll: true });
   }
-  const ready = () => performance.now() - openedAt >= (GUARD[current] ?? 0);
+  const ready = () => !openedAt || performance.now() - openedAt >= (GUARD[current] ?? 0);
 
   function act(name) {
     if (!ready()) return;
     api.sound('click');
-    if (['settings', 'how', 'codex', 'bag'].includes(name)) show(name);
+    if (OVER.includes(name)) show(name);
     else if (name === 'back') goBack();
     else if (name === 'restart') api.start();
     else api[name]();
@@ -303,6 +403,7 @@ export function createScreens(root, api) {
     if (!b) return;
     api.gesture();
     if (b.dataset.do) act(b.dataset.do);
+    else if (b.dataset.stele) carve(b);
     else if (b.dataset.tab) {
       api.sound('click');
       openTab(Number(b.dataset.tab));
@@ -371,6 +472,7 @@ export function createScreens(root, api) {
         section(current).querySelector('[data-cell]').focus();
         return;
       }
+      if (el?.dataset?.stele && x) list = list.filter((o) => o.dataset.stele); // 左右只在兩欄之間走，不會岔到返回
       if (el?.dataset?.cell && x) list = list.filter((o) => !o.dataset.tab);
       if (!list.includes(el)) {
         (section(current).querySelector('[data-first]') ?? list[0]).focus();

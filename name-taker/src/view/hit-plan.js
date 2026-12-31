@@ -4,7 +4,7 @@
 const BOLT = { style: 'bolt', hold: 0.03 }, DASH = { style: 'dash', hold: 0.08, heavy: 1, push: 1 }, RAIN = { style: 'rain', hold: 0 }, FIRE = { style: 'fire', hold: 0.07, heavy: 1 }
 const CLAW = { style: 'claw', hold: 0.03 }, BONE = { style: 'bone', hold: 0.07, heavy: 1 }, NAME = { style: 'name', hold: 0.05, heavy: 1 }, ELSE = { style: 'plain', hold: 0.03 }
 export const SOURCE = {
-  bolt: BOLT, rod: BOLT, storm: BOLT, wallbolt: BOLT, beam: BOLT, tree: BOLT, orb: BOLT, nail: BOLT, shock: BOLT, web: { style: 'bolt', hold: 0 },
+  bolt: BOLT, rod: BOLT, storm: BOLT, wallbolt: BOLT, beam: BOLT, tree: BOLT, orb: BOLT, spite: BOLT, nail: BOLT, shock: BOLT, web: { style: 'bolt', hold: 0 },
   dash: DASH, moon: DASH, echo: DASH, rain: RAIN, wall: RAIN, burn: RAIN, wave: RAIN, implode: RAIN, coal: RAIN, fireball: FIRE, inferno: FIRE,
   thrall: CLAW, leash: CLAW, bind: CLAW, blast: BONE, giant: BONE, toll: NAME, edict: NAME, loop: NAME, margin: NAME, seize: NAME, blade: NAME,
 }

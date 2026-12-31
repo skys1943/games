@@ -1,5 +1,5 @@
 // 戰鬥介面：招式鈕（鍵鼠是底部一排，觸控是右下扇形，同一組元件）、血、第幾間、目標條、身上的裝備、頭目、掉落與門的牌子、教學句、大字。
-import { NAIL, comboIcon, nameIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon } from './icons.js';
+import { NAIL, comboIcon, nameIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
 import { dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
 
 const SLOTS = [
@@ -45,7 +45,7 @@ const LESSON = {
   crypt: { mouse: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], touch: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], pad: ['打破石棺', '用斬行或火雨，不破就一直爬出來'] },
 };
 const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一'];
-const BIG = new Set(['combo', 'boss', 'taken', 'dark', 'warn']);
+const BIG = new Set(['revive', 'combo', 'boss', 'taken', 'dark', 'warn']);
 const LIVE = new Set(['wave', 'door', 'enter', 'relic', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
 
 export function createHud(root, api) {
@@ -139,7 +139,7 @@ export function createHud(root, api) {
   }
 
   /* ---------- 招式鈕 ---------- */
-  function slot(id, { t, dur, n, max, lit, off, left }) {
+  function slot(id, { t, dur, n, max, lit, off, left, free = 0 }) {
     const s = slots[id];
     // 三種被奪走：封（抄經王除名）、失（拾名鬼偷走）、奪（無名王撕走你的名）。鈕上各蓋一個字
     const hold = [sealedBy, stolenBy].filter((o) => o?.skill === id).sort((a, b) => (b.dur - b.t) - (a.dur - a.t))[0];
@@ -155,8 +155,9 @@ export function createHud(root, api) {
       t = Math.max(0.01, hold.dur - hold.t);
       dur = hold.dur;
       n = n === undefined ? undefined : 0;
+      free = 0;
     }
-    const ready = n === undefined ? t <= 0 : n > 0;
+    const ready = n === undefined ? t <= 0 : n > 0 || free > 0;
     const turn = t > 0 && dur > 0 ? Math.min(1, t / dur) : 0;
     put(`${id}.t`, Math.round(turn * 120), (v) => s.u.style.setProperty('--left', `${v * 3}deg`));
     const cls = `slot${id === 'name' && off ? ' empty' : ''}${ready && !off ? ' ready' : ' wait'}${lit ? ' lit' : ''}`;
@@ -170,7 +171,10 @@ export function createHud(root, api) {
       s.was.ready = ready;
     });
     put(`${id}.s`, left > 0 ? Math.ceil(left) : !ready && !off && t >= 0.95 ? Math.ceil(t) : '', (v) => { s.num.textContent = v; });
-    if (max) put(`${id}.n`, `${n}/${max}`, () => { s.pips.innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); });
+    if (max) put(`${id}.n`, `${n}/${max}/${free}`, () => {
+      s.pips.innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('') + (free ? '<b>免費</b>' : ''); // 執刑人：斬中之後下一發不扣次數
+      s.el.classList.toggle('free', free > 0);
+    });
   }
   let sealedBy = null;
   let stolenBy = null;
@@ -181,7 +185,8 @@ export function createHud(root, api) {
     stolenBy = g.player.stolen ?? null;
     robbedOf = g.player.robbed ?? null;
     const newest = g.taken?.at?.(-1) ?? TOMB_NAME[g.tomb ?? 1];
-    slot('bolt', cd.bolt);
+    slot('bolt', { ...cd.bolt, free: g.player.free ?? 0 });
+    put('bolt.label', g.player.free ? '免費' : '鏈雷', (v) => { slots.bolt.el.querySelector(':scope > span').textContent = v; }); // 觸控的圓鈕上面塞不下牌子，直接換字
     slot('dash', { ...cd.dash, t: cd.dash.again > 0 ? 0 : cd.dash.t, lit: cd.dash.again > 0 && !['take', 'taking'].includes(g.phase) });
     put('dash.label', cd.dash.again > 0 ? '回斬' : '斬行', (v) => { slots.dash.el.querySelector('span').textContent = v; });
     slot('rain', cd.rain);
@@ -330,11 +335,11 @@ export function createHud(root, api) {
     const fighting = g.phase === 'wave';
     const lamp = room?.id === 'hold' ? g.arena.props?.find((o) => o.kind === 'lamp') : null;
     const coffins = room?.id === 'crypt' ? (g.arena.props ?? []).filter((o) => o.kind === 'coffin') : [];
-    const kind = !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : g.water && room?.id === 'flood' ? 'flood' : room?.id === 'mirror' ? 'mirror' : room?.id === 'crumble' ? 'crumble' : '';
+    const kind = g.opening ? 'opening' : !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : g.water && room?.id === 'flood' ? 'flood' : room?.id === 'mirror' ? 'mirror' : room?.id === 'crumble' ? 'crumble' : '';
     put('goal', kind, () => {
       goalEl.hidden = !kind;
       goalEl.className = kind;
-      if (kind) goalEl.innerHTML = `${roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'mirror' ? '' : kind === 'crumble' ? `<div class="floor">${'<i></i>'.repeat(24)}</div>` : kind === 'flood' ? '<i class="time"><s></s></i>' : kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
+      if (kind) goalEl.innerHTML = kind === 'opening' ? `${steleIcon('pick')}<div><p><b></b><em></em></p></div>` : `${roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'mirror' ? '' : kind === 'crumble' ? `<div class="floor">${'<i></i>'.repeat(24)}</div>` : kind === 'flood' ? '<i class="time"><s></s></i>' : kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
       for (const k of ['goal.b', 'goal.n', 'goal.t', 'goal.hp', 'goal.out', 'goal.c', 'goal.f']) last.delete(k);
     });
     if (!kind) {
@@ -345,6 +350,10 @@ export function createHud(root, api) {
       put('goal.b', b, (v) => { goalEl.querySelector('b').textContent = v; });
       put('goal.n', n, (v) => { goalEl.querySelector('em').textContent = v; });
     };
+    if (kind === 'opening') {
+      text('挑一件陪葬品，拿了就開打', '');
+      return;
+    }
     if (kind === 'mirror') {
       const veiled = g.enemies.filter((e) => e.veiled).length;
       text(veiled ? '蒙面的只有倒影打得傷' : '倒影出一樣的招', veiled ? `剩 ${veiled} 個` : '');
@@ -567,6 +576,7 @@ export function createHud(root, api) {
       EVENT.unseal({ skill: g.player.cd.name2?.id === e.id ? 'name2' : 'name' }, g);
     },
     fallHurt: () => shout('', '', '掉下去了。地板裂開就要走', { cls: 'note', time: 1.8 }),
+    revive: (e) => shout('', '未亡', `留 ${Math.round(e.hp)} 點血，站起來`, { cls: 'revive', time: 2.4 }),
     domeBreak: () => shout('', '鐘罩破', '', { cls: 'low', time: 1.4 }),
     taken: (e, g) => {
       const mode = api.input.mode;
@@ -605,7 +615,7 @@ export function createHud(root, api) {
       put('hp', Math.round(hp * 200) / 2, (v) => { life.bar.style.width = `${v}%`; });
       put('hpg', Math.round(life.shown * 200) / 2, (v) => { life.ghost.style.width = `${v}%`; });
       put('hpt', Math.max(0, Math.ceil(p.hp)), (v) => { life.text.textContent = v; });
-      put('low', hp > 0 && hp <= 0.3, (v) => box.classList.toggle('low', v));
+      put('low', hp > 0 && hp <= 0.3 && !(p.revived && p.inv > 0.5) /* 剛站起來先看金光 */, (v) => box.classList.toggle('low', v));
       skills(g);
       worn(g);
       const end = g.phase === 'finale' ? '屍潮' : ['bossIntro', 'boss', 'take', 'taking'].includes(g.phase) ? TOMBS[g.tomb ?? 1] : `第 ${g.wave}／${g.waveMax} 間${g.room?.id ? `・${roomOf(g.room.id).name}` : ''}`;
@@ -634,7 +644,7 @@ export function createHud(root, api) {
       tags.clear();
       for (const s of Object.values(slots)) {
         s.was = {};
-        s.el.classList.remove('flash', 'born', 'no', 'lit', 'full', 'sealed', 'stolen', 'robbed');
+        s.el.classList.remove('flash', 'born', 'no', 'lit', 'full', 'sealed', 'stolen', 'robbed', 'free');
       }
     },
   };

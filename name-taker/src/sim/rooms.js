@@ -83,6 +83,8 @@ export const BATCHES = [
 ]
 /** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人：預告加長後單招斬行、火雨會過關，所以要湧得夠快） */
 export const MORE = [{ every: 3, at: { crawler: 9, ghoul: 4 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }, null, null, { every: 6.5, at: { inkling: 7, ghoul: 2 } }, null, null, { every: 6.5, at: { crawler: 8, ghoul: 2 } }]
+/** 帶著強化或起手進場時，第一間收尾湧得更快：不然單招斬行、火雨撐得過去。會撞盾收盾的人碰不太到。改之前先跑 dev/income.mjs solo */
+export const MORE_BOON = { every: 2, at: { crawler: 11, ghoul: 6 }, late: 22, lateAt: { crawler: 9, ghoul: 4, shield: 2 } }
 export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }, null, { inkling: 11, ghoul: 4, shield: 3, caster: 1, binder: 1 }, { inkling: 12, ghoul: 5, shield: 3, caster: 2, binder: 1 }, ...[1, 1, 2].map((s, i) => ({ crawler: 11 + i, ghoul: 4, shield: 3, caster: 2, statue: s, thief: i % 2 }))] }
 /** 棺列：每具棺 every 秒爬出一組；過了 rush 秒還沒拆的棺爬得快一倍多 */
 export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk'], ['ccccc', 'ggc', 'ssm', 'sk'], ['ccccc', 'ggcc', 'ssm', 'skt'], ['ccccc', 'gggc', 'ssm', 'skkt']] }

@@ -1,5 +1,6 @@
 // 畫面預覽：?fx=場面&t=秒&q=high|mid|low。不給 t 就即時播放並循環；&l 顯示 draw call。
 // 用真的規則層擺場面，再把時間推到指定那一刻。
+import { rise, spite } from '../src/sim/boons.js';
 import { createGame, step, drain } from '../src/sim/index.js';
 import { createView } from '../src/view/index.js';
 import { createCinema } from '../src/view/cinema.js';
@@ -94,6 +95,10 @@ S.doorBoss = () => { const g = room('bells'); Object.assign(g.player, { x: 2, z:
 S.enter = () => { const g = room('hall'); return { g, cmd: (i) => { if (i === 2) { g.phase = 'enter'; g.phaseT = 0; g.phaseDur = 0.9; g.next = { room: 'pit', reward: 'any' }; } } }; };
 for (const [k, x, z, c] of [['bolt', 5, -3], ['dash', 5, -3], ['rain', 4, -3.5], ['raise', 4, -2.5], ['name', 0, 0], ['rain', 4, -3.5, true]]) S['aim_' + k + (c ? '_x' : '')] = () => { const g = base(); crowd(g); return { g, aim: { skill: k, x, z, cancel: !!c } }; };
 const gear = (relics, cmd, o = {}, prep) => () => { const g = base({ relics }); crowd(g, o.hp || 400); if (o.x != null) g.player.x = g.player.px = o.x; prep?.(g); return { g, cmd: cmd(g) }; };
+// 刻碑：未亡、記仇的人、縱火者
+S.revive = () => { const g = base({ boons: { hp: 0, roll: 0, pick: false, revive: 30 } }); crowd(g); return { g, cmd: (i) => { if (i === 12) rise(g); return {}; } }; };
+S.spite = () => { const g = base({ start: 'grudge' }); crowd(g); return { g, cmd: (i) => { if (i === 12) spite(g); return {}; } }; };
+S.arson = () => { const g = base({ start: 'arson' }); crowd(g); return { g, cmd: (i) => ({ roll: i === 1, mx: 0.8, mz: -0.4 }) }; };
 S.orb = gear(['orb'], () => (i) => ({ bolt: i === 1, tx: 0.4, tz: -2.6 }));
 S.beam = gear(['beam', 'fork'], () => (i) => ({ bolt: i < 40, tx: -3, tz: -4 }), { x: 2 });
 S.echo = gear(['echo', 'boots'], () => (i) => ({ dash: i === 1, tx: 5, tz: -3.4 }), { x: -4 });

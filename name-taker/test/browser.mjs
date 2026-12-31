@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'result', 'camp', 'broken'];
+const PARTS = ['menu', 'stone', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'result', 'camp', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -53,7 +53,7 @@ const layout = (page) => page.evaluate(() => {
     const s = getComputedStyle(e);
     return e.getClientRects().length && s.visibility !== 'hidden' && s.opacity !== '0';
   };
-  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .list > div, section.on .total, section.on .set > span')]
+  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .list > div, section.on .item, section.on .purse, section.on .earn p, section.on .total, section.on .set > span')]
     .filter((e) => (document.body.dataset.screen === 'play') === !!e.closest('#hud') && seen(e))
     .map((e) => ({ e, name: e.id || e.dataset.act || e.dataset.do || e.dataset.set || e.className || e.textContent.slice(0, 6) || e.tagName, round: e.matches('.slot') && document.body.dataset.mode === 'touch', r: e.getBoundingClientRect() }))
     .filter((o) => o.r.width && o.r.height);
@@ -69,7 +69,7 @@ const layout = (page) => page.evaluate(() => {
     if (hit) out.push(`${a.name}×${b.name}`);
   }));
   // 文字真正的範圍要在自己的框內、也要在畫面內
-  for (const e of document.querySelectorAll('section.on button, section.on p, section.on h2, section.on dd, .tag h4, .tag h5, .tag p, #goal p, #worn span b, section.on .trip, section.on .haul b, #lesson.on, #boss h3, #wave b, #wave span, .slot > span, #shout.on strong, #shout.on p')) {
+  for (const e of document.querySelectorAll('section.on button, section.on p, section.on .item span, section.on .side h3, section.on h2, section.on dd, .tag h4, .tag h5, .tag p, #goal p, #worn span b, section.on .trip, section.on .haul b, #lesson.on, #boss h3, #wave b, #wave span, .slot > span, #shout.on strong, #shout.on p')) {
     if (!e.textContent.trim() || !seen(e) || ((document.body.dataset.screen === 'play') !== !!e.closest('#hud'))) continue;
     const range = document.createRange();
     range.selectNodeContents(e);
@@ -484,6 +484,7 @@ async function play(mode, page, context, errors) {
       const marked = await page.evaluate((s) => [...document.querySelectorAll(`${s} .haul u`)].map((u) => u.parentElement.querySelector('b').textContent), el);
       check('第一次拿到的有標', marked.includes(end === 'win' ? '灰燼冠' : '縫屍線') && !marked.includes('引雷釘'), marked);
       check('走過的房間', new RegExp(end === 'win' ? '斷橋.*守燈.*懸鐘.*棺列.*沉鐘' : '前廊.*斷橋.*守燈').test(await page.textContent(`${el} .trip`)), await page.textContent(`${el} .trip`));
+      check('寫這場賺的殘字與下一個還差多少', /殘字 \+\d+/.test(await page.textContent(`${el} .earn`)) && /離〈.+〉還差 \d+|夠刻〈.+〉了|刻滿/.test(await page.textContent(`${el} .next`)) && await page.isVisible(`${el} [data-do=stone]`), await page.textContent(`${el} .earn`));
       check('寫還有多少沒拿過', /還有 \d+ 件裝備沒拿過、\d+ 種共鳴沒湊過/.test(await page.textContent(`${el} .more`)), await page.textContent(`${el} .more`));
       await page.waitForTimeout(300);
       await tidy(`結算（${end}）`);
@@ -528,6 +529,168 @@ async function play(mode, page, context, errors) {
   const s = await page.evaluate(() => __nt.save.data.settings);
   check('設定重開後還在', s.music === 0.3 && s.numbers === false && s.quality === 'low', s);
 
+  }
+
+  /* ---------- 刻碑：賺、買、帶、開場生效、返回、重整後還在 ---------- */
+  if (part('stone')) {
+    const meta = () => page.evaluate(() => JSON.parse(localStorage['name-taker-v1']).meta);
+    const list = await page.evaluate(() => __nt.meta.ITEMS); // 價格與名稱都從 meta.js 讀，調數值不用改測試
+    const cost = (id) => list[id].costs?.[0] ?? list[id].cost;
+    const setMeta = (m) => page.evaluate((o) => { Object.assign(__nt.save.data.meta, { coins: 0, owned: {}, start: null }, o); __nt.save.write(); }, m);
+    const row = (id) => `[data-item=${id}]`;
+    const btn = (id) => `[data-stele=${id}]`;
+    const cheap = Object.keys(list).reduce((a, b) => (cost(b) < cost(a) ? b : a));
+
+    // 第一次玩：死在第一間，也買得起一樣
+    await setMeta({});
+    await page.evaluate(() => { __nt.start({ names: [] }); __nt.g.player.hp = 0.01; for (let i = 0; i < 200 && __nt.state === 'play'; i++) __nt.step(15, {}); });
+    check('第一次倒下，殘字補到買得起最便宜的', (await meta()).coins >= cost(cheap) && /墓裡的字借你 \+\d+/.test(await page.textContent('section.on .earn')), await page.textContent('section.on .earn'));
+    check('結算寫夠刻哪一個', (await page.textContent('section.on .next span')) === `夠刻〈${list[cheap].name}〉了`, await page.textContent('section.on .next'));
+    await tidy('第一次倒下的結算');
+    await shot('90-first-dead');
+    await page.waitForTimeout(400);
+    await press('section.on [data-do=stone]');
+    await tidy('刻碑（從結算）');
+    await press(`section.on ${btn(cheap)}`);
+    check('買得成，格子亮起', (await meta()).owned[cheap] === 1 && await page.locator(`${row(cheap)}.own`).count() === 1);
+    await press('section.on [data-do=back]');
+    check('返回回到結算，內容還在', await page.evaluate(() => document.body.dataset.screen) === 'dead' && /殘字 \+\d+/.test(await page.textContent('section.on .earn')) && (await page.textContent('section.on h2')).length > 2);
+    check('進度換成下一個', /離〈.+〉還差 \d+|夠刻/.test(await page.textContent('section.on .next')), await page.textContent('section.on .next'));
+    await press('section.on [data-do=restart]');
+    check('從結算再來一場照常', await state() === 'play');
+
+    // 賺：擊殺、清房
+    await setMeta({});
+    const earned = await page.evaluate(() => {
+      const { EARN } = __nt.meta;
+      __nt.start({ names: [] });
+      const { g } = __nt;
+      for (let i = 0; i < 3; i++) g.events.push({ type: 'die', id: i, kind: 'crawler', source: 'bolt', x: 0, z: 0 });
+      __nt.step(1, {});
+      const before = __nt.save.data.meta.coins;
+      g.events.push({ type: 'clear', n: 1, x: 0, z: 0 });
+      __nt.step(1, {});
+      const cleared = __nt.save.data.meta.coins;
+      g.events.push({ type: 'die', id: 9, kind: 'crawler', source: 'bolt', x: 0, z: 0 });
+      __nt.step(1, {});
+      dispatchEvent(new Event('pagehide'));
+      return { before, cleared, left: JSON.parse(localStorage['name-taker-v1']).meta.coins, want: [EARN.kill * 3 + EARN.clear, EARN.kill * 4 + EARN.clear] };
+    });
+    check('清完一間就入帳，關網頁也不丟', earned.before === 0 && earned.cleared === earned.want[0] && earned.left === earned.want[1], earned);
+
+    // 標題：買得起才有金點
+    const toTitle = async () => { if (await state() === 'play') { if (touch) await press('#pause'); else await page.keyboard.press('Escape'); } await press('section.on [data-do=title]'); };
+    await setMeta({ coins: 0 });
+    await page.evaluate(() => __nt.start({ names: [] }));
+    await toTitle();
+    check('買不起時沒有金點', await page.locator('[data-screen=title] .dot').count() === 0);
+    await setMeta({ coins: 9999 });
+    await press('[data-screen=title] [data-do=stone]');
+    await press('section.on [data-do=back]');
+    check('買得起時按鈕有金點', await page.locator('[data-screen=title] [data-do=stone].dot').count() === 1);
+    await tidy('標題（金點）');
+    await press('[data-screen=title] [data-do=stone]');
+    if (touch) check('刻碑的按鈕夠大', !(await small(page, 'section.on button', 48)).length, await small(page, 'section.on button', 48));
+    const starts = Object.keys(list).filter((id) => !list[id].costs);
+    const ups = Object.keys(list).filter((id) => list[id].costs);
+    check('八項都在，效果與代價照資料寫', await page.evaluate((o) => Object.values(o).every((v) => { const t = document.querySelector(`[data-item=${v.id}]`)?.textContent ?? ''; return t.includes(v.name) && t.includes(v.desc) && t.includes(v.cost2 ?? ''); }), list));
+
+    // 買起手：直接帶上；再按放下；焦點不跑掉
+    if (touch) for (const id of [starts[0], starts[1]]) await press(btn(id));
+    else for (const id of [starts[0], starts[1]]) { await page.focus(btn(id)); await page.keyboard.press('Enter'); check(`買完焦點還在 ${list[id].name}`, await page.evaluate(() => document.activeElement.dataset.stele) === id); }
+    check('買了就帶上，一次一種', (await meta()).start === starts[1] && await page.locator('.item.worn').count() === 1 && (await page.textContent(btn(starts[0]))) === '帶上' && (await page.textContent(btn(starts[1]))) === '帶著');
+    await press(btn(starts[1]));
+    check('再按就放下', (await meta()).start === null);
+    await press(btn(starts[1]));
+    for (const id of ups) for (let i = 0; i < list[id].costs.length; i++) await press(btn(id));
+    check('強化刻滿寫「已刻」', await page.evaluate((o) => o.every((id) => document.querySelector(`[data-stele=${id}]`).textContent === '已刻'), ups) && await page.locator('.item .pips i.on').count() === ups.reduce((n, id) => n + (list[id].costs.length > 1 ? list[id].costs.length : 0), 0));
+    const full = await meta();
+    await press(btn(ups[0]));
+    check('刻滿再按不扣錢', (await meta()).coins === full.coins);
+    await tidy('刻碑（刻滿）');
+    await page.waitForTimeout(1200);
+    await shot('92-stone-full');
+
+    // 買不起：抖一下並說還差多少
+    await setMeta({ coins: 3, owned: {}, start: null });
+    await press('section.on [data-do=back]');
+    await press('[data-screen=title] [data-do=stone]');
+    await press(btn(starts[2]));
+    check('買不起說還差多少、不扣錢', (await page.textContent(btn(starts[2]))) === `還差 ${cost(starts[2]) - 3}` && (await meta()).coins === 3 && !(await meta()).owned[starts[2]], await page.textContent(btn(starts[2])));
+    await tidy('刻碑（還差多少）');
+    await setMeta({ coins: cost(starts[2]) - 1 + cost(starts[0]), owned: { [starts[0]]: 1, [ups[0]]: 1 }, start: starts[0] });
+    await press('section.on [data-do=back]');
+    await tidy('標題（帶著起手）');
+    check('標題看得到帶著哪個起手', (await page.textContent('[data-screen=title] .record')).includes(list[starts[0]].name));
+    await page.waitForTimeout(1800);
+    await shot('93-title-start');
+    await press('[data-screen=title] [data-do=stone]');
+    await tidy('刻碑');
+    await shot('91-stone');
+    if (!touch) { // 方向鍵走得到每一顆
+      const seenKeys = await page.evaluate(async () => {
+        const got = new Set();
+        const go = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })); const d = document.activeElement.dataset; got.add(d.stele ?? d.do); };
+        for (let i = 0; i < 6; i++) go('ArrowUp');
+        go('ArrowLeft');
+        for (let i = 0; i < 4; i++) { go('ArrowRight'); go('ArrowLeft'); go('ArrowDown'); }
+        return [...got];
+      });
+      check('方向鍵走得到八項與返回', Object.keys(list).every((id) => seenKeys.includes(id)) && seenKeys.includes('back'), seenKeys);
+    }
+
+    // 開場生效
+    await setMeta({ coins: 0, owned: Object.fromEntries(Object.keys(list).map((id) => [id, list[id].costs?.length ?? 1])), start: 'headsman' });
+    await page.reload();
+    await ready();
+    await take();
+    check('重整後還在', (await meta()).start === 'headsman' && Object.keys((await meta()).owned).length === Object.keys(list).length);
+    await press('[data-screen=title] [data-do=start]');
+    await page.evaluate(() => { __nt.save.data.lessons = []; __nt.step(30, {}); });
+    await noShout();
+    await frames(4);
+    const got = await page.evaluate(() => { const { g } = __nt; return { hp: g.player.hpMax, start: g.player.start, opening: g.opening, drops: g.drops.length, foes: g.enemies.length, lesson: __nt.lesson, revive: g.player.revive }; });
+    check('開場帶著強化與起手，先挑三件陪葬品', got.hp > 100 && got.start === 'headsman' && got.opening && got.drops === 3 && !got.foes && got.revive > 0, got);
+    check('上方提示挑一件，教學句不搶', /挑一件陪葬品，拿了就開打/.test(await page.textContent('#goal')) && await page.locator('#goal').isVisible() && got.lesson === null, got.lesson);
+    check('翻滾格數照上限畫', await page.locator('[data-act=roll] .pips i').count() === await page.evaluate(() => __nt.g.player.cd.roll.max));
+    await tidy('挑陪葬品');
+    await shot('94-opening');
+    await page.evaluate(() => { const { g } = __nt; Object.assign(g.player, { x: g.drops[0].x, z: g.drops[0].z }); for (let i = 0; i < 400 && g.opening; i++) __nt.step(1, {}); __nt.step(3, {}); });
+    await frames(4);
+    check('拿了就開打，提示收掉', await page.evaluate(() => !__nt.g.opening && __nt.g.phase === 'wave') && !(await page.locator('#goal').isVisible()));
+    await dummy(1.6, 0);
+    await page.evaluate(() => { const { g } = __nt; const e = g.enemies[0]; g.player.cd.bolt.n = 0; __nt.step(1, { dash: true, tx: e.x, tz: e.z }); __nt.step(20, {}); g.player.cd.bolt.n = 0; });
+    await noShout();
+    await frames(4);
+    check('執刑人：鏈雷格標出這發免費', await page.evaluate(() => __nt.g.player.free > 0) && await page.locator('[data-act=bolt].free.ready').count() === 1 && await page.locator(touch ? '[data-act=bolt] > span' : '[data-act=bolt] .pips b').textContent() === '免費');
+    await tidy('免費鏈雷');
+    await shot('95-free-bolt');
+    // 未亡：致命那一下站起來
+    await page.evaluate(() => { const { g } = __nt; seen.length = 0; g.enemies[0].stun = 0; g.queue = []; Object.assign(g.player, { hp: 1, inv: 0, hpMax: 115 }); for (let i = 0; i < 2400 && !seen.some((e) => e.type === 'revive'); i++) { const e = g.enemies[0]; Object.assign(e, { act: e.act === 'stun' ? 'walk' : e.act, stun: 0 }); if (g.player.hp > 1) g.player.hp = 1; __nt.step(1, {}); } });
+    await holdShout();
+    check('未亡：沒有死，畫面字寫未亡', await count('revive') === 1 && await state() === 'play' && (await page.textContent('#shout strong')) === '未亡', await page.textContent('#shout'));
+    await tidy('未亡');
+    await shot('96-revive');
+    await noShout();
+    if (touch) await press('#pause'); else await page.keyboard.press('Escape');
+    await press('[data-screen=pause] [data-do=bag]');
+    const first = await page.evaluate(() => [...document.querySelectorAll('section.on .list > div')].slice(0, 2).map((e) => e.textContent));
+    check('身上的裝備先列起手與未亡用掉了沒', first[0].includes(list.headsman.name) && /未亡.*用掉了/.test(first[1]), first);
+    await tidy('身上的裝備（起手）');
+    await shot('97-bag-start');
+    // 記仇的人：挨打放雷
+    await setMeta({ start: 'grudge', owned: { grudge: 1 } });
+    await page.evaluate(() => { __nt.start({ names: [], seed: 5 }); });
+    await dummy(0.9, -0.6);
+    await page.evaluate(() => { const { g } = __nt; seen.length = 0; for (let i = 0; i < 2400 && !seen.some((e) => e.type === 'spite'); i++) { const e = g.enemies[0]; Object.assign(e, { act: e.act === 'stun' ? 'walk' : e.act, stun: 0 }); __nt.step(1, {}); } __nt.step(3, {}); });
+    await noShout();
+    check('記仇的人：挨打放雷', await count('spite') >= 1);
+    await shot('98-spite');
+    await setMeta({});
+    await page.evaluate(() => { __nt.save.data.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; __nt.save.data.lessons = []; __nt.save.data.last = []; __nt.save.data.seen = { relics: {}, combos: {}, kinds: {}, rooms: {} }; __nt.save.write(); }); // 後面的段落從乾淨的存檔開始
+    await page.reload();
+    await ready();
+    await take();
   }
 
   /* ---------- 圖錄、標題選名 ---------- */

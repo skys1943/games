@@ -1,6 +1,6 @@
 // 〈奪名者〉規則入口：固定 1/60 秒，同種子同輸入結果一致
 import { STEP, MAX_ALIVE, RULES, KINDS, SKILLS, isBoss } from './data.js'
-import { ROOMS, ROOM_MAX, ROOM_MAX2, ROOM_MAX3, isBossRoom, tombDoor, HEAL, DOOR, LAMP, BATCHES, MORE, HOLD, CRYPT, LETTER, ELITES, isElite, makeArena, makeDoors, pickLoot, lootSpots, clearSpot } from './rooms.js'
+import { ROOMS, ROOM_MAX, ROOM_MAX2, ROOM_MAX3, isBossRoom, tombDoor, HEAL, DOOR, LAMP, BATCHES, MORE, MORE_BOON, HOLD, CRYPT, LETTER, ELITES, isElite, makeArena, makeDoors, pickLoot, lootSpots, clearSpot } from './rooms.js'
 import { rnd, id, dist, emit, freeze, kill, damage, multi, clamp, hyp, angTo, confine } from './core.js'
 import { makePlayer, readInput, ageBuffer, stepPlayer, stepFields, stepThralls, gainRelic } from './player.js'
 import { spawn, stepEnemies, stepHazards, lampOf } from './foes.js'
@@ -28,7 +28,7 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
     tiles: [], blades: [], shades: [], mirror: null, taken: [],
-    opening: false, batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
+    opening: false, boon: !!start || Object.values(boons || {}).some(Boolean), batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
   }
   const n = clamp(Math.floor(+at) || 1, 1, ROOM_MAX3), final = !!ENDS[at], T = ENDS[at] || tombOf(n), boss = T === 1 ? 'boss' : 'boss' + T
   const first = ROOMS[room] && !isBossRoom(room) ? room : { 6: 'flood', 7: 'shelves', 8: 'crypt', 9: 'mirror', 10: 'crumble', 11: 'pit' }[n] || 'hall'
@@ -56,7 +56,7 @@ function setRoom(g, room, n) {
   g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.pall = 0; p.cd.name.again = p.cd.name2.again = 0
   reset3(g, room)
   g.wave = n; g.arena = makeArena(g, room); g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 }); g.path.push(room); g.lootAt = null
-  g.room = { id: room, elite: !isBossRoom(room) && isElite(n), t: 0, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.length : null, dark: false, sent: false }
+  g.room = { id: room, elite: !isBossRoom(room) && isElite(n), t: 0, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.length : null, dark: false, sent: false, tail: 0 }
   p.x = p.px = 0; p.z = p.pz = 8.6; p.kx = p.kz = 0; p.home = p.far = null; p.cd.dash.again = 0
 }
 /** 這間開打 */
@@ -181,13 +181,13 @@ function stepRoom(g) {
     }
     return !live.length
   }
-  const L = BATCHES[i], prev = L[g.batch - 1], M = MORE[i]
+  const L = BATCHES[i], prev = L[g.batch - 1], M = !i && g.boon ? MORE_BOON : MORE[i]
   if (g.batch < L.length) {
-    if ((!prev || (n <= prev.next && g.batchT > 1.2) || g.batchT > prev.wait) && n < MAX_ALIVE - 15) { sendBatch(g, L[g.batch++].at); g.batchT = 0; if (due && g.batch === L.length) sendElite(g) }
+    if ((!prev || (n <= prev.next && g.batchT > 1.2) || g.batchT > prev.wait) && n < MAX_ALIVE - 15) { sendBatch(g, L[g.batch++].at); g.batchT = 0; if (g.batch === L.length) R.tail = R.t; if (due && g.batch === L.length) sendElite(g) }
     return false
   }
   // 收尾：菁英（第一間是盾屍）還站著，墓裡就一直爬出來
-  if (M && g.batchT > M.every && n < MAX_ALIVE - 20 && g.enemies.some((e) => (R.elite ? e.elite : e.kind === 'shield'))) { sendBatch(g, M.at); g.batchT = 0 }
+  if (M && g.batchT > M.every && n < MAX_ALIVE - 20 && g.enemies.some((e) => (R.elite ? e.elite : e.kind === 'shield'))) { sendBatch(g, M.late && R.t - R.tail > M.late ? M.lateAt : M.at); g.batchT = 0 }
   return true
 }
 function director(g) {

@@ -134,6 +134,29 @@ const SIGN = {
   full: l('M7 17V7h10M31 7h10v10M41 31v10H31M17 41H7V31'),
 };
 
+// 刻碑：四種起手、四種強化，加上殘字
+const foot = (x, y, r) => `<g transform="translate(${x} ${y}) rotate(${r})">${f('M-1-12c5-1 7 4 6 9l-1 6h-7c-3-6-3-14 2-15zM-3 6h7v4c-2 3-5 3-7 0z')}</g>`;
+const STELE = {
+  // 厚棺：棺蓋上釘著一道血紅的十字
+  hp: f('M16 2h16l9 12-6 32H13L7 14z') + '<path class="cut" d="M18 6h12l6 9-4 27H16l-4-27z"/>' + c('M22 13h4v6h6v4h-6v13h-4V23h-6v-4h6z'),
+  // 碎步：三個腳印，越踩越往前
+  roll: foot(12, 35, 24) + foot(25, 25, 8) + foot(38, 14, 24) + cl('M3 20h9M1 12h15M27 42h15'),
+  // 陪葬品：打開的匣，裡面三件東西
+  pick: c('M24 2l7 9-7 11-7-11z') + '<path class="cut" d="M17 11h14"/>' + f('M10 5l3 5-1 12H8L7 10z') + '<circle class="l" cx="39" cy="15" r="5"/>' + f('M2 25h44l-2 6H4zM6 34h36l-3 12H9z') + '<path class="cut" d="M20 38h8"/>',
+  // 未亡：碑從中裂開，火從裂縫裡站起來
+  revive: f('M20 45H5V21C5 11 11 5 19 4l-3 11 5 8-5 10z') + f('M28 45h15V21C43 11 37 5 29 4l3 11-5 8 5 10z') + c('M24 45c-5-3-6-9-3-14 1 2 2 3 3 2-1-7-1-12 1-18 3 6 5 10 4 16 2-1 2-2 2-3 2 7 0 14-7 17z'),
+  // 掘墓人：鏟子插進土堆，土裡伸出一隻手
+  digger: l('M39 4L22 24M33 3l9 7') + f('M17 17l13 11-6 9C16 45 8 45 6 42S5 31 11 24z') + '<path class="cut" d="M20 26l-9 11"/>' + c('M26 46c1-3 3-5 5-6l-1-8 3 0 1 5 0-8h3l0 8 2-6 3 1-2 8c3 1 5 3 6 6z'),
+  // 執刑人：斬首斧，斧刃旁掛著一道雷
+  headsman: f('M25 3h5v43h-5zM32 7c5 0 10-2 13-5 3 9 2 19-3 26-2-5-6-7-10-7zM23 10l-6 4 6 4z') + c('M14 17L3 34h6L6 46l13-17h-7l5-12z'),
+  // 縱火者：火把往後拖，火星落了一地
+  arson: f('M4 42l15-17 6 5L9 46z') + '<path class="cut" d="M11 34l6 6"/>' + c('M22 28c-7-6-4-13 1-18 0 4 2 5 4 5 0-5 3-9 8-13-1 7 7 10 7 18 0 9-11 14-20 8z') + '<path class="hole" d="M28 26c-2-3 0-5 2-8 3 3 4 7 1 9z"/>' + cl('M26 41h5M35 36l5 4M36 45h8'),
+  // 記仇的人：握緊的拳，雷往四面炸
+  grudge: f('M14 17h20v13l-4 6v7H18v-7l-4-6z') + '<path class="cut" d="M19 16v9M24 16v9M29 16v9M14 27h13"/>' + c('M4 4l9 5-3 2 4 4-9-5 3-2zM44 4l-9 5 3 2-4 4 9-5-3-2zM1 27l9-2-2 4 4 1-10 3 3-4zM47 27l-9-2 2 4-4 1 10 3-3-4zM22 1h5l-1 5h3l-6 8 1-6h-3z'),
+  // 殘字：從碑上崩下來的一塊，字只剩半個
+  coin: f('M8 8l14-5 6 4 13-1-2 17 4 9-12 12-9-3-13 4 2-17-5-9z') + '<path class="cut" d="M16 15h17M25 9l-1 25M18 23l-2 10M31 21l4 9"/>',
+};
+
 export const skillIcon = (id) => svg(SKILL[id] ?? SKILL.empty, `s-${id}`);
 export const nameIcon = (name) => skillIcon(name && SKILL[name] ? name : name ? 'toll' : 'empty');
 export const relicIcon = (id) => svg(RELIC[id] ?? RELIC.mask, `r-${id}`);
@@ -143,6 +166,8 @@ export const comboIcon = (id) => {
   const half = (r, at) => `<g class="r-${r}" transform="${at} scale(.6)">${RELIC[r] ?? RELIC.mask}</g>`;
   return `<svg class="ico duo" viewBox="0 0 48 48" aria-hidden="true"><path class="link" d="M34 6h8v8M14 42H6v-8"/>${half(a, 'translate(-1 -1)')}${half(b, 'translate(20 20)')}</svg>`;
 };
+/** 起手、強化，與 'coin'（殘字）。 */
+export const steleIcon = (id) => svg(STELE[id] ?? STELE.coin, `b-${id}`);
 export const kindIcon = (id) => svg(KIND[id] ?? KIND.crawler, `k-${id}`);
 export const roomIcon = (id) => svg(ROOM[id] ?? ROOM.hall, `m-${id}`);
 /** 獎賞：改哪一招就用那一招的圖示。 */
