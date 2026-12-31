@@ -27,7 +27,7 @@
 
   作者在本機做：主角、喪鐘王的新模型、標題畫面。清單全部打勾後，才回到 `name-taker/docs/roadmap.md` 的下一步
 
-- **（2026-12-29，長期有效直到移除）主角、喪鐘王的造型與標題畫面由作者在有顯示卡的電腦上做，雲端不要動。** 標題畫面與主角 2026-12-30 已完成（見「已處理」），做好的部分也不要改；喪鐘王的新模型製作中。範圍：`name-taker/assets/hero*`、`assets/bellking.glb`、`tools/hero.py`、`tools/hero_bake.py`、`tools/models.py` 的 `hero()` 與 `bellking()`、`src/view/fx-blade.js`、`actors.js`／`actor-moves.js` 裡 hero 的設定、標題畫面（構圖、背景、按鈕配色）。
+- **（2026-12-29，長期有效直到移除）主角、喪鐘王的造型與標題畫面由作者在有顯示卡的電腦上做，雲端不要動。** 標題畫面與主角 2026-12-30 已完成（見「已處理」），做好的部分也不要改；喪鐘王的新模型 2026-12-31 下午起在本機綁骨與接入（會改 `actors.js` 的 bellking、`actor-material.js`、`assets/bellking*`），做第 5 項護甲剝落時先不要改這些檔。範圍：`name-taker/assets/hero*`、`assets/bellking.glb`、`tools/hero.py`、`tools/hero_bake.py`、`tools/models.py` 的 `hero()` 與 `bellking()`、`src/view/fx-blade.js`、`actors.js`／`actor-moves.js` 裡 hero 的設定、標題畫面（構圖、背景、按鈕配色）。
   - 新主角方向已定：黑髮金眼的墮落王子，頭上浮著碎裂王冠，黑金長大衣、單邊尖刺肩甲、暗紅破披風、大劍；配色黑、暗金、暗紅。主視覺圖已在 `name-taker/src/ui/title.webp`
   - 下一項第 4 點的「標題」因此不用做；第一間前廊、石像、遮擋淡化、敵人輪廓、戰鬥看不清楚都照常做
 
