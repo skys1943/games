@@ -6,17 +6,17 @@ export const EARN = { kill: 1, killCap: 40, clear: 15, king: { toll: 80, edict: 
 
 /** 強化：輔助，有上限。costs 有幾格就能刻幾次。 */
 export const UPGRADES = {
-  hp: { id: 'hp', name: '厚棺', costs: [20, 60, 120], step: 5, desc: '血量上限加 5。' },
-  roll: { id: 'roll', name: '碎步', costs: [150], desc: '翻滾多存一次。' },
-  pick: { id: 'pick', name: '陪葬品', costs: [200], desc: '開場先從三件裝備裡選一件。' },
-  revive: { id: 'revive', name: '未亡', costs: [280], hp: 30, desc: '每場一次，倒下時留 30 點血站起來，震開身邊的敵人。' },
+  hp: { id: 'hp', name: '厚棺', costs: [20, 150, 400], step: 3, desc: '血量上限加 3。' },
+  roll: { id: 'roll', name: '碎步', costs: [450], desc: '翻滾多存一次。' },
+  pick: { id: 'pick', name: '陪葬品', costs: [650], desc: '開場先從三件裝備裡選一件。' },
+  revive: { id: 'revive', name: '未亡', costs: [800], hp: 20, desc: '每場一次，倒下時留 20 點血站起來，震開身邊的敵人。' },
 };
 /** 起手：改變開場打法，一次帶一種，有得有失。不帶就是原本的樣子。 */
 export const STARTS = {
-  digger: { id: 'digger', name: '掘墓人', cost: 50, desc: '每進一間，腳邊先爬出兩具亡僕。', cost2: '翻滾少存一次。' },
-  headsman: { id: 'headsman', name: '執刑人', cost: 100, desc: '斬行穿過敵人後，下一發鏈雷不耗次數。', cost2: '鏈雷少存一發。' },
-  arson: { id: 'arson', name: '縱火者', cost: 160, desc: '翻滾停下的地方燒起一小片火。', cost2: '血量上限少 20。' },
-  grudge: { id: 'grudge', name: '記仇的人', cost: 220, desc: '挨打時放出一圈雷，三秒最多一次。', cost2: '起屍少爬出一具。' },
+  digger: { id: 'digger', name: '掘墓人', cost: 80, desc: '每進一間，腳邊先爬出兩具亡僕。', cost2: '翻滾少存一次。' },
+  headsman: { id: 'headsman', name: '執刑人', cost: 200, desc: '斬行穿過敵人後，下一發鏈雷不耗次數。', cost2: '鏈雷少存一發。' },
+  arson: { id: 'arson', name: '縱火者', cost: 350, desc: '翻滾停下的地方燒起一小片火。', cost2: '血量上限少 20。' },
+  grudge: { id: 'grudge', name: '記仇的人', cost: 500, desc: '挨打時放出一圈雷，三秒最多一次。', cost2: '起屍少爬出一具。' },
 };
 export const ITEMS = { ...UPGRADES, ...STARTS };
 

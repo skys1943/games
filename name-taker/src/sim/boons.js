@@ -7,7 +7,7 @@ import { addRain, addThrall } from './player.js'
 export const START = {
   digger: { n: 2, roll: -1 },
   headsman: { bolt: -1 },
-  arson: { r: 1.6, dur: 2.5, hp: -20 },
+  arson: { r: 1.6, dur: 1.4, hp: -20 },
   grudge: { r: 3.2, dmg: 24, cd: 3, raise: -1 },
 }
 export const REVIVE = { inv: 1.6, r: 5, stun: 0.8, push: 15 }

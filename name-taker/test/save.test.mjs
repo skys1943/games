@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAD_KEY, KEY, VERSION, createSave, defaults, normalize } from '../src/save.js';
+import { ITEMS, emptyMeta, nextGoal, priceOf } from '../src/meta.js';
 import { createLessons } from '../src/ui/lessons.js';
 
 const box = (init = {}) => {
@@ -75,7 +76,7 @@ test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；�
   const s = box({ [KEY]: JSON.stringify(old) });
   const a = createSave(s);
   assert.equal(a.recovered, false);
-  assert.deepEqual(a.data, { ...old, v: VERSION, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, camp: null, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 } } });
+  assert.deepEqual(a.data, { ...old, v: VERSION, meta: { ...emptyMeta(), coins: 200, total: 200 }, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, camp: null, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 } } });
   a.carry(['orb', 'beam', 'orb', 3]);
   assert.deepEqual(createSave(s).recent(), ['orb', 'beam']);
   assert.deepEqual(normalize({ last: 'fork' }).last, []);
@@ -406,4 +407,67 @@ test('存點：打過王就記，更深的不被蓋掉，壞資料丟掉，獲�
   assert.equal(a.data.best.wins, 1);
   assert.equal(a.data.best.time, 0);
   for (const camp of [{ tomb: 9 }, 'x', [], { relics: [] }]) assert.equal(normalize({ camp }).camp, null);
+});
+
+test('v3 轉到 v4：名、紀錄、存點都在，老玩家送一筆殘字而且只送一次', () => {
+  const camp = { tomb: 3, relics: ['fork'], names: ['toll', 'edict'], taken: ['toll', 'edict'], t: 500, kills: 300 };
+  const old = { ...defaults(), v: 3, names: ['toll', 'edict'], carry: ['edict', 'toll'], best: { runs: 25, wins: 0, wave: 8, kills: 300, time: 0, bell: 210, two: 505 }, camp, last: [['fork']] };
+  delete old.meta;
+  const s = box({ [KEY]: JSON.stringify(old) });
+  const a = createSave(s);
+  assert.equal(a.recovered, false);
+  assert.deepEqual(a.data, { ...old, v: 4, meta: { ...emptyMeta(), coins: 460, total: 460 } }); // 30×10＋80×2
+  a.lesson('move');
+  assert.equal(createSave(s).data.meta.coins, 460);
+  assert.equal(normalize({ ...defaults(), v: 3 }).meta.coins, 0); // 沒玩過就沒有
+});
+
+test('殘字：入帳、刻、帶上都立刻寫檔', () => {
+  const s = box();
+  const a = createSave(s);
+  assert.equal(a.earn(-5), 0);
+  assert.equal(a.earn(NaN), 0);
+  assert.equal(a.buy('digger'), false);
+  const cost = priceOf(emptyMeta(), 'digger');
+  assert.equal(a.earn(cost + 7), cost + 7);
+  assert.equal(createSave(s).data.meta.coins, cost + 7);
+  assert.equal(a.buy('digger'), true);
+  assert.equal(a.buy('digger'), false);
+  for (const id of ['nothing', 'toString', '__proto__']) assert.equal(a.buy(id), false);
+  assert.deepEqual(createSave(s).data.meta, { coins: 7, total: cost + 7, owned: { digger: 1 }, start: 'digger' });
+  assert.equal(a.wear('digger'), null);
+  assert.equal(a.wear('arson'), null); // 沒買
+  assert.equal(a.wear('toString'), null);
+  assert.equal(a.wear('digger'), 'digger');
+  assert.equal(createSave(s).data.meta.start, 'digger');
+  a.setting('music', 0.1);
+  assert.equal(a.data.meta.coins, 7);
+});
+
+test('mercy：第一次什麼都買不起才補，剛好補到買得起', () => {
+  const a = createSave(box());
+  const low = nextGoal(emptyMeta());
+  a.earn(low.cost - 3);
+  assert.equal(a.mercy(), 3);
+  assert.equal(a.mercy(), 0);
+  assert.equal(a.buy(low.id), true);
+  assert.equal(a.mercy(), 0); // 刻過就不補
+});
+
+test('壞掉的養成資料擋得住', () => {
+  const m = normalize({ v: 4, meta: { coins: -5, total: 'x', owned: { hp: 99, roll: -1, pick: 0.5, digger: 1, hack: 3, revive: '1' }, start: 'arson' } }).meta;
+  assert.deepEqual(m, { coins: 0, total: 0, owned: { hp: ITEMS.hp.costs.length, digger: 1 }, start: null });
+  for (const meta of [null, 3, [], 'x', { owned: [], start: {} }]) assert.deepEqual(normalize({ v: 4, meta }).meta, emptyMeta());
+  assert.equal(normalize({ v: 4, meta: { coins: 12.7 } }).meta.total, 12);
+});
+
+test('存點記得起手與未亡用掉了沒', () => {
+  const s = box();
+  const a = createSave(s);
+  const camp = { tomb: 2, relics: [], names: ['toll'], taken: ['toll'], t: 1, kills: 1 };
+  a.pitch({ ...camp, start: 'grudge', revive: true });
+  assert.deepEqual(createSave(s).data.camp, { ...camp, start: 'grudge', revive: true });
+  a.pitch({ ...camp, start: null, revive: false });
+  assert.deepEqual(createSave(s).data.camp, camp);
+  assert.equal(normalize({ camp: { ...camp, start: 'hp' } }).camp.start, undefined);
 });
