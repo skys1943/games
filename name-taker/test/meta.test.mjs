@@ -51,7 +51,7 @@ test('陪葬品：先選一件才開打，不開門，敵人在撿之前不出�
     assert.equal(g.enemies.length + of(ev, 'spawn').length + of(ev, 'doors').length, 0); assert.equal(g.phase, 'relic')
     const d = g.drops[1]; g.player.x = d.x; g.player.z = d.z
     const got = go(g, 60)
-    assert.deepEqual(g.player.relics, [d.relic]); assert.equal(g.opening, false); assert.equal(g.phase, 'wave')
+    assert.deepEqual(g.player.relics, [d.relic]); assert.equal(g.opening, false); assert.equal(g.phase, 'wave'); assert.ok(g.t < 1) // 挑選不計時
     assert.equal(of(got, 'wave').length, 1); assert.equal(of(got, 'doors').length, 0)
     assert.ok(of(go(g, 120), 'spawn').length > 0)
   }

@@ -123,7 +123,7 @@ function stepDrops(g) {
   }
   if (!take && p.buf.use > 0) { const c = g.drops.filter((d) => dist(p, d) < 2).sort((a, b) => dist(p, a) - dist(p, b))[0]; if (c) { take = c; p.buf.use = 0 } }
   if (!take) return
-  g.drops = []; gainRelic(g, take.relic); if (g.opening) { g.opening = false; startWave(g, 0.7); return }
+  g.drops = []; gainRelic(g, take.relic); if (g.opening) { g.opening = false; g.t = 0 /* 挑選不計時 */; startWave(g, 0.7); return }
   p.hp = Math.min(p.hpMax, p.hp + RULES.relicHeal[g.wave - 1]); g.phaseT = 0
 }
 

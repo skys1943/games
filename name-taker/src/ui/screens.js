@@ -1,6 +1,6 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
 import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
-import { ITEMS, STARTS, UPGRADES, canBuy, levelOf, maxOf, nextGoal, priceOf } from '../meta.js';
+import { EARN, ITEMS, STARTS, UPGRADES, canBuy, levelOf, maxOf, nextGoal, priceOf } from '../meta.js';
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
@@ -181,14 +181,14 @@ export function createScreens(root, api) {
       fillStone();
       b.textContent = `還差 ${priceOf(save.data.meta, id) - save.data.meta.coins}`;
       replay(b, 'no');
-      shortOf = setTimeout(fillStone, 1600);
+      shortOf = setTimeout(fillStone, 2600);
     }
   }
   /** 結算：這場賺的殘字，離下一個還差多少。 */
-  function fillEarn(el, { sum, gift }) {
+  function fillEarn(el, { sum, gift }, kills) {
     const { meta } = api.save.data;
     const goal = nextGoal(meta);
-    const parts = [['擊殺', sum.kills], ['清房', sum.clears], ['撕名', sum.kings]].filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join('・');
+    const parts = [[sum.kills < kills ? `擊殺（一間最多算 ${EARN.killCap}）` : '擊殺', sum.kills], ['清房', sum.clears], ['撕名', sum.kings]].filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join('・');
     el.querySelector('.earn').innerHTML = `<p>${steleIcon('coin')}<b>殘字 +${sum.total}</b>${parts ? `<small>${parts}</small>` : ''}</p>${gift ? `<p class="gift">第一次倒下，墓裡的字借你 +${gift}</p>` : ''}
       <p class="next"><i><s style="width:${goal ? Math.min(1, meta.coins / goal.cost) * 100 : 100}%"></s></i><span>${!goal ? '碑上刻滿了' : goal.left ? `離〈${goal.name}〉還差 ${goal.left}` : `夠刻〈${goal.name}〉了`}</span></p>`;
   }
@@ -331,7 +331,7 @@ export function createScreens(root, api) {
     }
     if (name === 'dead' || name === 'win') {
       const { g, by, broke, trip } = data;
-      fillEarn(el, data.earn);
+      fillEarn(el, data.earn, g.kills - (trip.before ?? 0));
       dot(el);
       const p = g.player;
       if (name === 'dead') {
