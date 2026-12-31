@@ -42,19 +42,26 @@ export function bake(geo, mat, { m, tint = 1, uv = null, jitter = 0, seed = 1, c
   return o;
 }
 
+/** 低畫質時場邊碎物畫多少：開 thin 的批次把一半排在後面，低畫質只畫前半，不多花繪製次數 */
+export const DETAIL = { low: false };
+export const setDetail = (mesh) => { const u = mesh.userData; if (u.coarse != null) mesh.geometry.setDrawRange(0, DETAIL.low ? u.coarse : Infinity); };
+const THIN = new Set(['slab', 'stone', 'book', 'page', 'marble', 'bone', 'cloth']); // 鐵鍊、燭、炭不拆，斷一截會浮在半空
+const spare = (m) => { const e = m.elements, v = Math.sin(Math.floor(e[12] * 1.6) * 12.9898 + Math.floor(e[14] * 1.6) * 78.233) * 43758.5453; return v - Math.floor(v) < 0.55; }; // 看位置決定，同一本書的封皮與紙多半一起留或一起拿掉
+
 export class Batch {
-  constructor() { this.b = {}; this.n = 1; }
-  add(mat, geo, m, o = {}) { (this.b[mat] ||= []).push(bake(geo, mat, { m, seed: this.n++, ...o })); return this; }
+  constructor(thin = false) { this.b = {}; this.f = {}; this.n = 1; this.thin = thin; }
+  add(mat, geo, m, o = {}) { const to = this.thin && m && THIN.has(mat) && spare(m) ? this.f : this.b; (to[mat] ||= []).push(bake(geo, mat, { m, seed: this.n++, ...o })); return this; }
   box(mat, x, y, z, w, h, d, o = {}) { return this.add(mat, chamfer(w, h, d, o.bev ?? 0.05), M(x, y + h / 2, z, o.ry || 0, o.rx || 0, o.rz || 0), o); }
   meshes(mats, parent, { cast = true } = {}) {
     const out = [];
-    for (const k in this.b) {
-      const mesh = new THREE.Mesh(mergeGeometries(this.b[k]), mats[k]);
+    for (const k of new Set([...Object.keys(this.b), ...Object.keys(this.f)])) {
+      const main = this.b[k] || [], fine = this.f[k] || [], mesh = new THREE.Mesh(mergeGeometries([...main, ...fine]), mats[k]);
+      if (fine.length) { mesh.userData.coarse = main.reduce((n, g) => n + g.attributes.position.count, 0); setDetail(mesh); }
       mesh.castShadow = cast && k !== 'wax' && k !== 'spore'; mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       parent.add(mesh); out.push(mesh);
     }
-    this.b = {};
+    this.b = {}; this.f = {};
     return out;
   }
 }

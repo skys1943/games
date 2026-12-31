@@ -35,10 +35,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
   scene.environmentIntensity = 1.25; // 給人物；場景材質另設較低的反射量，人物才會比地面亮
   const camera = createCamera(), post = new Post(renderer), veil = createVeil();
   const actors = createActors(scene, { quality });
+  let still = 1, sig = ''; // 低畫質的影子：畫面有變動時重畫 still 秒，其餘時間沿用
   let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0;
   const hero = { x: 0, z: 0 };
 
   const apply = () => {
+    still = 1;
     const cap = q === 'high' ? 2 : q === 'mid' ? 1.35 : 1, most = q === 'high' ? 3.7e6 : q === 'mid' ? 2.1e6 : 1.3e6; // 總像素上限：4K 或高縮放螢幕不照原尺寸畫
     const r = Math.min(D, cap, Math.sqrt(most / (W * H)));
     renderer.setPixelRatio(r); renderer.setSize(W, H, false);
@@ -52,7 +54,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       if (stage.moon.shadow.mapSize.x !== s) { stage.moon.shadow.mapSize.set(s, s); stage.moon.shadow.map?.dispose(); stage.moon.shadow.map = null; }
       stage.hearth.castShadow = v === 'high';
       stage.fires.forEach((l, i) => { l.visible = v !== 'low' || i < 4; });
-      fx.setQuality(v); stage.water.low(v === 'low');
+      fx.setQuality(v); stage.water.low(v === 'low'); stage.low(v === 'low');
     }
     actors.setQuality?.(v);
     apply();
@@ -116,7 +118,14 @@ export function createView(canvas, { quality = 'high' } = {}) {
       { const k = g.phase === 'enter' ? g.phaseT / (g.phaseDur || 0.9) : -1; u.fade.value = menu || k < 0 ? 0 : k < 0.5 ? Math.min(1, k / 0.36) ** 1.5 : k < 0.56 ? 1 : Math.max(0, 1 - (k - 0.56) / 0.44) ** 1.5; }
       u.hurt.value = Math.max(hurt, lowHp); u.flash.value = flashOn ? flash : flash * 0.12; u.quiet.value = quiet; u.ca.value = flashOn ? ca : 0; u.left.value = menu && camera.cam.aspect > 0.8 ? 1 : 0;
       if (cine) { u.fade.value = cine.fade || 0; cine.before?.(); }
-      if (!skip) post.render(scene, camera.cam, dt);
+      if (skip) return;
+      const low = q === 'low'; renderer.shadowMap.autoUpdate = !low;
+      if (low) {
+        const now = stage.key + (g.arena.props || []).map((p) => (p.dead ? 1 : 0)).join('');
+        if (now !== sig) { sig = now; still = 1; }
+        if (still > 0) { still -= dt; renderer.shadowMap.needsUpdate = true; }
+      }
+      post.render(scene, camera.cam, dt);
     },
     project(x, y, z) { v.set(x, y, z).project(camera.cam); return { x: (v.x * 0.5 + 0.5) * W, y: (0.5 - v.y * 0.5) * H, visible: v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 }; },
     pick(x, y) { ray.setFromCamera(nd.set(x / W * 2 - 1, 1 - y / H * 2), camera.cam); const h = ray.ray.intersectPlane(ground, v); return h ? { x: h.x, z: h.z } : { x: hero.x, z: hero.z }; },

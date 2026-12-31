@@ -457,7 +457,9 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   const rainT = new Map();
   return {
     event, update, lights, light,
-    setQuality(v) { q = v; lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
+    setQuality(v) { q = v;
+      const keep = new Set([M_.shelfW, M_.shelfB, M_.shelfP, M_.bell]); scene.traverse((o) => { if (!o.isInstancedMesh) return; o.userData.cast ??= o.castShadow; o.castShadow = o.userData.cast && (v !== 'low' || keep.has(o.material)); }); // 低畫質影子不是每格重畫，飛的碎塊不投影，才不會留下殘影
+      lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
     clear() { ghosts.clear(); blade.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
     size(h, tan) { scrH = h; ash.u.s.value = h / (2 * tan) * 0.012; },
   };

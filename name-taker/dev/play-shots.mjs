@@ -16,6 +16,7 @@ await Promise.all(queries.map(async (q, k) => {
   await page.waitForFunction(() => window.__nt && document.querySelector('#boot').classList.contains('gone'));
   await page.evaluate(bot);
   await page.evaluate((s) => { __nt.manual = true; __nt.still = true; if (__nt.state !== 'play') __nt.start({ seed: 5 }); window.play = __makeBot('mix', s); }, k + 1);
+  if (process.env.Q) await page.evaluate((v) => __nt.view.setQuality(v), process.env.Q); // Q=low 看低畫質
   let t = 0;
   for (const s of secs.split(',').map(Number)) {
     const info = await page.evaluate(async (n) => {

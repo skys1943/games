@@ -1,7 +1,7 @@
 // 沉鐘墓：地面、牆拱、鐘、棺槨、鐵鍊、火盆與固定燈光。
 import * as THREE from 'three';
 import { createMaterials, rng, TILE } from './stage-mats.js';
-import { Batch, M, chamfer, rock, bellGeo, chain, bake } from './stage-build.js';
+import { Batch, DETAIL, setDetail, M, chamfer, rock, bellGeo, chain, bake } from './stage-build.js';
 import { LOOK, roomId, dress, portals, pitRects, REWARD_COLOR } from './stage-rooms.js';
 import { makeArena } from '../sim/rooms.js';
 import { ruin } from './stage-ruin.js';
@@ -109,7 +109,7 @@ export async function createStage(scene, quality) {
   floor.receiveShadow = true;
   root.add(floor);
 
-  const b = new Batch(), sb = new Batch(); // sb：碎石、燭、骨、鐵鍊，不投影
+  const b = new Batch(), sb = new Batch(true); // sb：碎石、燭、骨、鐵鍊，不投影
   const BZ = -12.6, SX = 16.6;
   wall(b, 36, 6.6, 1.1, [[0, 3.3, 2.7, 5, true], [-7.4, 1.25, 1.9], [7.4, 1.25, 1.9], [-12.2, 1.25, 1.9], [12.2, 1.25, 1.9]], M(0, 0, BZ), 3);
   wall(b, 30, 6.2, 1.1, [[-7, 1.4, 1.8], [0, 1.4, 1.8], [7, 1.4, 1.8]], M(-SX, 0, 1.5, Math.PI / 2), 4);
@@ -179,12 +179,12 @@ export async function createStage(scene, quality) {
   let second = null, third = null;
   const tomb2 = () => {
     if (second) return second;
-    const G2 = new THREE.Group(), fl = [], q = new Batch(), sq = new Batch(); shell2(q, sq, fl, { wall, buttress, rubble, candles, portals }); q.meshes(mats, G2); sq.meshes(mats, G2, { cast: false }); root.add(G2);
+    const G2 = new THREE.Group(), fl = [], q = new Batch(), sq = new Batch(true); shell2(q, sq, fl, { wall, buttress, rubble, candles, portals }); q.meshes(mats, G2); sq.meshes(mats, G2, { cast: false }); root.add(G2);
     return (second = { group: G2, flames: fl });
   };
   const tomb3 = () => {
     if (third) return third;
-    const G3 = new THREE.Group(), fl = [], q = new Batch(), sq = new Batch(); shell3(q, sq, fl, { wall, buttress, rubble, candles, portals }); q.meshes(mats, G3); sq.meshes(mats, G3, { cast: false }); root.add(G3);
+    const G3 = new THREE.Group(), fl = [], q = new Batch(), sq = new Batch(true); shell3(q, sq, fl, { wall, buttress, rubble, candles, portals }); q.meshes(mats, G3); sq.meshes(mats, G3, { cast: false }); root.add(G3);
     return (third = { group: G3, flames: fl });
   };
   const black = createTomb3(scene, mats, T, [hero, ...fires], scene.environment);
@@ -196,7 +196,7 @@ export async function createStage(scene, quality) {
   const layout = (room, arena, tomb = 1) => {
     if (room === 'crumble') arena = { ...arena, pits: [] }; // 崩階的洞由地板塊自己畫
     const local = new THREE.Group(), flames = [], braziers = [];
-    const q = new Batch(), sq = new Batch(), pq = new Batch(), tall = []; // pq：擋到人會變淡的柱子
+    const q = new Batch(), sq = new Batch(true), pq = new Batch(), tall = []; // pq：擋到人會變淡的柱子
     arena.pillars.forEach((p, i) => {
       const rr = rng(500 + i);
       const back = p.z < 0;
@@ -245,6 +245,11 @@ export async function createStage(scene, quality) {
   };
   return {
     root, mats, T, shared, hero,
+    /** 低畫質只畫一半的場邊碎物，隨時可切 */
+    low(v) {
+      DETAIL.low = v; root.traverse(setDetail);
+      for (const k in mats) { const m = mats[k]; if (!m.userData.u?.uVeil?.value || m.alphaToCoverage === !v) continue; m.alphaToCoverage = !v; if (v) delete m.defines.VEIL_MS; else m.defines.VEIL_MS = 1; m.needsUpdate = true; } // 低畫質沒有 MSAA，變淡改用網點；遊戲中途降畫質也要換
+    },
     get flames() { return all; }, get look() { return look; }, get pits() { return cur?.pits || []; }, get tall() { return cur?.tall || []; }, get bright() { return bright * (1 - 0.8 * dark); }, get dark() { return dark; }, get lampK() { return lampK; }, doorSrc, fires, hearth, moon, hemi, back,
     get braziers() { return braziers; },
     get key() { return key; }, water, black, get tomb() { return tomb; },
