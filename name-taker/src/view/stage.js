@@ -196,18 +196,18 @@ export async function createStage(scene, quality) {
   const layout = (room, arena, tomb = 1) => {
     if (room === 'crumble') arena = { ...arena, pits: [] }; // 崩階的洞由地板塊自己畫
     const local = new THREE.Group(), flames = [], braziers = [];
-    const q = new Batch(), sq = new Batch();
+    const q = new Batch(), sq = new Batch(), pq = new Batch(), tall = []; // pq：擋到人會變淡的柱子
     arena.pillars.forEach((p, i) => {
       const rr = rng(500 + i);
       const back = p.z < 0;
       const h = back ? 3.4 + rr() * 0.8 : 1.35 + rr() * 0.5;
-      const R = p.r;
-      q.add('slab', chamfer(R * 2.25, 0.26, R * 2.25, 0.07), M(p.x, 0.13, p.z, 0.02), { tint: 0.95 });
-      q.add('slab', cyl(R * 0.98, R * 1.08, 0.2, 18), M(p.x, 0.36, p.z), { tint: 1.1 });
+      const R = p.r; tall.push({ x: p.x, z: p.z, r: R * 1.05, h: h + 0.4, span: R * 1.65 });
+      pq.add('slab', chamfer(R * 2.25, 0.26, R * 2.25, 0.07), M(p.x, 0.13, p.z, 0.02), { tint: 0.95 });
+      pq.add('slab', cyl(R * 0.98, R * 1.08, 0.2, 18), M(p.x, 0.36, p.z), { tint: 1.1 });
       let y = 0.46;
-      while (y < h) { const s = 0.7 + rr() * 0.3; const last = y + s >= h; q.add('slab', drum(R * 0.86, s - 0.015, i + y, last), M(p.x + (rr() - 0.5) * 0.05, y + s / 2, p.z + (rr() - 0.5) * 0.05), { tint: 0.95 + rr() * 0.4, uv: 15 }); y += s; }
-      q.add('bronze', new THREE.TorusGeometry(R * 0.93, 0.06, 6, 28), M(p.x, 0.52, p.z, 0, Math.PI / 2));
-      for (let k = 0; k < 3; k++) q.add('iron', new THREE.TorusGeometry(R * 0.87, 0.035, 5, 20), M(p.x, 0.9 + k * 0.17, p.z, 0, Math.PI / 2 + 0.08 * (k - 1), 0.1 * k));
+      while (y < h) { const s = 0.7 + rr() * 0.3; const last = y + s >= h; pq.add('slab', drum(R * 0.86, s - 0.015, i + y, last), M(p.x + (rr() - 0.5) * 0.05, y + s / 2, p.z + (rr() - 0.5) * 0.05), { tint: 0.95 + rr() * 0.4, uv: 15 }); y += s; }
+      pq.add('bronze', new THREE.TorusGeometry(R * 0.93, 0.06, 6, 28), M(p.x, 0.52, p.z, 0, Math.PI / 2));
+      for (let k = 0; k < 3; k++) pq.add('iron', new THREE.TorusGeometry(R * 0.87, 0.035, 5, 20), M(p.x, 0.9 + k * 0.17, p.z, 0, Math.PI / 2 + 0.08 * (k - 1), 0.1 * k));
       const a = rr() * 6;
       // 斷下來的一截
       q.add('slab', cyl(R * 0.7, R * 0.74, 0.62, 13), M(p.x + Math.cos(a) * (R + 0.42), R * 0.34, p.z + Math.sin(a) * (R + 0.42) * 0.8, a, 1.45, 0, 0.55), { jitter: 0.1 });
@@ -222,12 +222,12 @@ export async function createStage(scene, quality) {
       q.add('iron', new THREE.TorusGeometry(0.4, 0.025, 5, 16), M(p.x, 0.4, p.z, 0, Math.PI / 2));
       for (let k = 0; k < 9; k++) q.add('coal', rock, M(p.x + Math.cos(k * 2.4) * 0.05 * k, 1.13 + Math.sin(k) * 0.03, p.z + Math.sin(k * 2.4) * 0.05 * k, k, k, 0, 0.11), { jitter: 0.3 });
     });
-    dress(room, arena, q, sq, flames, { candles, rubble }); if (tomb === 1) ruin(arena, q, sq, flames); if (tomb === 2) dress2(room, arena, q, sq, flames, { rubble }); else if (tomb === 3) dress3(room, arena, q, sq, flames, { rubble });
-    q.meshes(mats, local);
+    dress(room, arena, q, sq, flames, { candles, rubble }); if (tomb === 1) ruin(arena, q, sq, flames); if (tomb === 2) dress2(room, arena, q, sq, flames, { rubble, pq }); else if (tomb === 3) dress3(room, arena, q, sq, flames, { rubble, pq });
+    q.meshes(mats, local); pq.meshes({ slab: mats.slabV, iron: mats.ironV, bronze: mats.bronzeV, page: mats.pageV, cloth: mats.clothV }, local);
     sq.meshes(mats, local, { cast: false });
     root.add(local); local.visible = false;
     const PR = pitRects(arena), lamp = (arena.props || []).find((p) => p.kind === 'lamp');
-    const set = { local, flames, braziers, pits: PR, lamp: lamp && { x: lamp.x, z: lamp.z } };
+    const set = { local, tall, flames, braziers, pits: PR, lamp: lamp && { x: lamp.x, z: lamp.z } };
     sets.set(keyOf(room, arena, tomb), set);
     return set;
   };
@@ -243,7 +243,7 @@ export async function createStage(scene, quality) {
   };
   return {
     root, mats, T, shared, hero,
-    get flames() { return all; }, get look() { return look; }, get pits() { return cur?.pits || []; }, get bright() { return bright * (1 - 0.8 * dark); }, get dark() { return dark; }, get lampK() { return lampK; }, doorSrc, fires, hearth, moon, hemi, back,
+    get flames() { return all; }, get look() { return look; }, get pits() { return cur?.pits || []; }, get tall() { return cur?.tall || []; }, get bright() { return bright * (1 - 0.8 * dark); }, get dark() { return dark; }, get lampK() { return lampK; }, doorSrc, fires, hearth, moon, hemi, back,
     get braziers() { return braziers; },
     get key() { return key; }, water, black, get tomb() { return tomb; },
     // 站得上去的地方有多高：書堆與墨潮的紙頁

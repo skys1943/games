@@ -272,7 +272,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     let x = c.x, z = c.z, y = 0
     if (!boss) { const d = pw * 1.1 * (1 - Math.exp(-4.5 * t)); x += (c.dx || 0) * d; z += (c.dz || 0) * d; const f = clamp(t / (D * 0.72), 0, 1); y = 4 * f * (1 - f) * (0.12 + pw * 0.16) + A.y0 * (1 - f); A.yaw += wrap(A.to + A.spin * f - A.yaw) * (1 - Math.exp(-14 * sd)) }
     const sink = c.dur ? clamp((t - (c.dur - 1.3)) / 1.3, 0, 1) : 0; y -= sink * sink * (boss ? 2.4 : 0.8); A.sp = 0
-    A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-1.2 * dt); if (!boss) A.u.uDead.value = 0.85 * clamp((t - 0.35) / 0.7, 0, 1); /* 倒地就沉進地面，跟活的分開 */ A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
+    A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-(boss ? 1.2 : 4) * dt); if (!boss) { A.u.uDead.value = 0.7 * clamp((t - 0.15) / 0.35, 0, 1) + 0.3 * clamp((t - 0.7) / 1.6, 0, 1); const f = clamp((t - 1.1) / 1.8, 0, 1); y -= 0.12 * f * f * (3 - 2 * f) } /* 倒地就沉進地面，跟活的分開 */ A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
     if (c.kind === 'bellking' && sd > 0) bell(A, { act: 'die' }, sd)
     finish(A, x, y, z, A.yaw, c, dt, sd)
   }

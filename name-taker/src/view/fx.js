@@ -18,7 +18,7 @@ const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const V1 = new THREE.Vector3();
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
-const FIRE = [2.3, 0.68, 0.13], FIRE0 = FIRE, GOLD0 = [1.9, 1.02, 0.3], FOEF = [1.15, 0.05, 0.05], BOLT = [0.32, 0.85, 1.55], BOLT0 = BOLT, VIO = [0.85, 0.5, 1.6], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
+const FIRE = [2.3, 0.68, 0.13], FIRE0 = FIRE, GOLD0 = [1.9, 1.02, 0.3], FOEF = [1.15, 0.05, 0.05], BOLT = [0.32, 0.85, 1.55], BOLT0 = BOLT, VIO = [0.85, 0.5, 1.6], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], FOE2 = [1.5, 0.05, 0.13] /* 浸書墓：偏緋紅，跟火雨的橘分開 */, RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
 const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT, seize: RIP, blade: RIP };
 
 const INKY = { inkling: [0.006, 0.026, 0.026], scribe: [0.006, 0.022, 0.022], statue: [0.16, 0.16, 0.19], nameless: [0.05, 0.03, 0.09] }; // 墨做的東西流的是墨
@@ -261,7 +261,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       if (dt > 0 && R() < dt * 5) parts.emit(f.x + rr(-0.2, 0.2), 1.6, f.z, rr(-0.4, 0.4), rr(1, 2.6), rr(-0.4, 0.4), rr(0.9, 1.8), 0.07, 0.02, CELL.GLOW, F0 * 2.3, F1 * 2.3, F2 * 2.3, 1, 1, -0.4, 0.4);
     }
     if (opt.menu) { cards.put(C.WISP, 0, 0.5, -20.4, 9, 6.5, 0.5, 0.15, 0.03, 1, 0, 3); for (let i = 0; i < 17; i++) cards.put(C.FLAME, (i - 8) * 0.5 + Math.sin(i * 5) * 0.2, 0.55, -18.4 + Math.cos(i * 3) * 0.5, 0.85, 1.0 + Math.sin(i * 7) * 0.4, 1.9, 0.6, 0.1, 0.9, 0.8, i * 1.3); };
-    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.95, 0.36, 0.10, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.3 : 0.42);
+    gnd.put(G.GLOW, px, pz, 0, 2.3, 2.3, 0, 0, 0.95, 0.36, 0.10, opt.menu || opt.cine ? 0.08 : g.tomb === 3 ? 0.3 : g.tomb === 2 ? 0.16 : 0.42);
     if (!opt.menu && !opt.cine) { // 腳下一圈細的骨白：看得出自己在哪，又不把黑衣照成剪影。不用金色，那是菁英怪的圈
       const y = stage.ground(px, pz) + Math.max(0.05, stage.water.y + 0.03), k = 0.8 + 0.12 * Math.sin(t * 3);
       gnd.put(G.RING, px, pz, 0, 1.0, 1.0, 0, 0.05, 1.35, 1.2, 0.98, k * 0.75, y);
@@ -270,15 +270,15 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     }
 
     // 血跡
-    for (const b of gore) { b.t += dt; const a = 0.85 * (1 - sm(9, 13, b.t)); if (a > 0) gnd.put(G.BLOOD, b.x, b.z, b.rot, b.s * sm(0, 0.25, b.t + 0.08), b.s * sm(0, 0.25, b.t + 0.08), 0, 0, 0.038, 0.003, 0.004, a, 0.02, 0, b.seed); }
+    for (const b of gore) { b.t += dt; const a = (g.tomb === 2 ? 0.45 : 0.85) * (1 - sm(5, 8, b.t)); if (a > 0) gnd.put(G.BLOOD, b.x, b.z, b.rot, b.s * sm(0, 0.25, b.t + 0.08), b.s * sm(0, 0.25, b.t + 0.08), 0, 0, 0.038, 0.003, 0.004, a, 0.02, 0, b.seed); }
 
     // 預警
     for (const w of g.warns) {
       if (w.glyph) continue; // 字的預警在 fx-tomb2.js
-      const c = FOE, k = clamp(w.t / w.dur), a = Math.min(1, w.t * 9);
-      if (w.shape === 'circle') gnd.put(G.WARN, w.x, w.z, 0, w.r, w.r, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1);
-      else if (w.shape === 'cone') gnd.put(G.CONE, w.x, w.z, w.a, w.r, w.r, k, w.arc, c[0], c[1], c[2], a, 0.045, 0, 1);
-      else gnd.put(G.LINE, w.x + Math.sin(w.a) * w.len / 2, w.z + Math.cos(w.a) * w.len / 2, w.a, w.w / 2, w.len / 2, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1);
+      const two = g.tomb === 2, c = two ? FOE2 : FOE, k = clamp(w.t / w.dur), a = Math.min(1, w.t * 9), fill = two ? 0.3 : 1; // fill：圈內花紋的份量，框線與進度不減
+      if (w.shape === 'circle') gnd.put(G.WARN, w.x, w.z, 0, w.r, w.r, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
+      else if (w.shape === 'cone') gnd.put(G.CONE, w.x, w.z, w.a, w.r, w.r, k, w.arc, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
+      else gnd.put(G.LINE, w.x + Math.sin(w.a) * w.len / 2, w.z + Math.cos(w.a) * w.len / 2, w.a, w.w / 2, w.len / 2, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
     }
 
     // 火雨
@@ -434,7 +434,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     for (let i = decals.length - 1; i >= 0; i--) {
       const d = decals[i]; d.t += dt; const k = d.t / d.dur; if (k >= 1) { decals.splice(i, 1); continue; }
       const u = 1 - Math.pow(1 - k, 2.4), s = d.sx * (d.grow ? 0.15 + 0.85 * u : 1), sz = (d.sz ?? d.sx) * (d.grow ? 0.15 + 0.85 * u : 1);
-      const slow = d.kind === G.CRACK || d.kind === G.SCORCH || d.kind === G.BLOOD || d.kind === G.CUT, a = d.a * (slow ? 1 - sm(0.55, 1, k) : 1 - k * k);
+      const slow = d.kind === G.CRACK || d.kind === G.SCORCH || d.kind === G.BLOOD || d.kind === G.CUT, a = d.a * (slow ? 1 - sm(0.55, 1, k) : 1 - k * k) * (d.kind === G.CRACK ? 0.3 + 0.7 * Math.exp(-d.t * 2) : 1); // 裂縫的黑很快退掉，不跟敵人搶
       const pt = d.kind === G.CRACK ? clamp(d.t / 0.14) * 1.02 + 0.001 : d.lin ? 0.15 + k * 1.3 : d.fillT ? k : k;
       gnd.put(d.kind, d.x, d.z, d.rot, s, sz, pt, d.kind === G.SCORCH ? d.p * Math.exp(-d.t * 1.6) : d.p, d.c[0], d.c[1], d.c[2], a, d.y, d.tilt, d.seed, d.ember ? Math.exp(-d.t * 3.2) * 1.5 : d.k);
     }

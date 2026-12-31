@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 const [dir, size, secs, ...queries] = process.argv.slice(2), [w, h] = size.split('x').map(Number);
 mkdirSync(dir, { recursive: true });
 const bot = (await build({ stdin: { contents: "import { makeBot } from './test/bot.mjs'; window.__makeBot = makeBot;", resolveDir: '.' }, bundle: true, format: 'iife', write: false })).outputFiles[0].text;
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find((p) => existsSync(p)), args: ['--no-sandbox', '--mute-audio', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find((p) => existsSync(p)), args: process.env.GPU ? ['--mute-audio'] : ['--no-sandbox', '--mute-audio', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 await Promise.all(queries.map(async (q, k) => {
   const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: w < 1000, isMobile: w < 1000 });
   page.setDefaultTimeout(180000);

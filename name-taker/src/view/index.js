@@ -5,6 +5,7 @@ import { createActors } from './actors.js';
 import { createFx } from './fx.js';
 import { createCamera } from './camera.js';
 import { Post } from './post.js';
+import { createVeil } from './stage-veil.js';
 
 const SHAKE = { toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
 
@@ -32,7 +33,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const scene = new THREE.Scene();
   scene.environment = environment(renderer);
   scene.environmentIntensity = 1.25; // 給人物；場景材質另設較低的反射量，人物才會比地面亮
-  const camera = createCamera(), post = new Post(renderer);
+  const camera = createCamera(), post = new Post(renderer), veil = createVeil();
   const actors = createActors(scene, { quality });
   let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0;
   const hero = { x: 0, z: 0 };
@@ -108,6 +109,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
         C.position.set(...cine.pos); C.lookAt(v.set(...cine.look)); if (k > 0) { C.position.lerp(P0, k); C.quaternion.slerp(Q0, k); }
         const f = Math.atan(Math.tan(cine.fov * Math.PI / 360) * Math.max(1, Math.min(2, 1.35 / C.aspect))) * 360 / Math.PI; C.fov = k > 0 ? f + (F - f) * k : f; C.updateProjectionMatrix(); C.updateMatrixWorld(); C.fov = F;
       }
+      veil.update(g, camera.cam.position, dt, stage.tall, menu || !!cine);
       actors.update(g, dt, alpha, { menu, ground: stage.ground, black: g.tomb === 3 });
       fx.update(g, fdt, alpha, camera.cam, opt);
       const u = post.fx;

@@ -88,7 +88,7 @@ export function shell3(b, s, flames, { wall, buttress, rubble, candles, portals 
   for (const [x, z, n] of [[-7.4, -10.9, 4], [7.4, -10.9, 4], [-14.2, -7.2, 4], [14.2, 4.4, 4], [-14, 5.4, 3]]) candles(s, x, z, n, 560 + x * 5 + z | 0, flames);
 }
 /** 場中：柱腳邊的碎字 */
-export function dress3(room, arena, b, s, flames, { rubble }) { arena.pillars.forEach((p, i) => { rubble(s, p.x, p.z, 7, p.r + 0.8, 620 + i, 0.05, 0.16); if (p.z < 0) banner(b, M(p.x, 3.4, p.z + p.r + 0.12), 0.9, 2.2, 640 + i); }); }
+export function dress3(room, arena, b, s, flames, { rubble, pq }) { arena.pillars.forEach((p, i) => { rubble(s, p.x, p.z, 7, p.r + 0.8, 620 + i, 0.05, 0.16); if (p.z < 0) banner(pq, M(p.x, 3.4, p.z + p.r + 0.12), 0.9, 2.2, 640 + i); }); }
 
 const FLOOR = `
 uniform float uT, uDim, uMid, uLow; uniform vec4 uSh[6], uLp3[5]; uniform vec3 uLc3[5];

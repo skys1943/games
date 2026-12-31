@@ -19,6 +19,7 @@ import leatherC from '../../../studio/cc0-textures/leather-color.webp';
 import leatherN from '../../../studio/cc0-textures/leather-normal.webp';
 import { paperCanvas } from './paper.js';
 import { HERO } from './fx-hero.js';
+import { OCC, SPOTS } from './stage-veil.js';
 
 export function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -152,6 +153,9 @@ export const PITS = Array.from({ length: 4 }, () => new THREE.Vector4(1e4, 1e4, 
 export const HOLES = new Float32Array(24);
 const COMMON = `
 uniform vec3 uTint; uniform float uSat; uniform float uGain; uniform sampler2D uGrime; uniform float uMode; uniform sampler2D uMarks; uniform float uGlow; uniform vec3 uGlowC; uniform float uMark; uniform vec3 uEmber; uniform float uTime; float gEmber; uniform vec4 uPit[4]; uniform float uVeil; uniform vec4 uHeroS;
+#ifdef VEIL
+uniform vec4 uOcc[${SPOTS}];
+#endif
 varying vec3 vWp; float gWet; float gCut; float gHeat; float gSoil;`;
 
 export async function createMaterials(quality) {
@@ -173,10 +177,10 @@ export async function createMaterials(quality) {
   T.marks.wrapS = T.marks.wrapT = THREE.ClampToEdgeWrapping;
   const shared = { uGrime: { value: T.grime }, uMarks: { value: T.marks }, uGlow: { value: 0 }, uGlowC: { value: new THREE.Color(1, 0.62, 0.2) }, uMark: { value: 1 }, uEmber: { value: new THREE.Color(0, 0, 0) }, uTime: { value: 0 }, uPit: { value: PITS } };
   // mode 0 一般、1 地面、2 金屬（不去色）
-  const mk = (o, { tint = 0xffffff, sat = 0.3, gain = 1, mode = 0, veil = 0 } = {}) => {
+  const mk = (o, { tint = 0xffffff, sat = 0.3, gain = 1, mode = 0, veil = 0 /* 1 主角周圍開洞＋整件變淡、2 只整件變淡 */ } = {}, like = null) => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: mode !== 1, ...o });
-    const u = { ...shared, uTint: { value: new THREE.Color(tint) }, uSat: { value: sat }, uGain: { value: gain }, uMode: { value: mode }, uVeil: { value: veil }, uHeroS: HERO };
-    m.userData.u = u; if (veil && quality !== 'low') { m.alphaToCoverage = true; m.defines = { ...m.defines, VEIL_MS: 1 }; } // 靠 MSAA 變淡，不會有條紋
+    const u = { ...shared, uTint: { value: new THREE.Color(tint) }, uSat: { value: sat }, uGain: { value: gain }, uMode: { value: mode }, uVeil: { value: veil }, uHeroS: HERO, uOcc: OCC, ...(like && { uTint: like.userData.u.uTint, uGain: like.userData.u.uGain }) };
+    m.userData.u = u; if (veil) m.defines = { ...m.defines, VEIL: 1 }; if (veil && quality !== 'low') { m.alphaToCoverage = true; m.defines = { ...m.defines, VEIL_MS: 1 }; } // 靠 MSAA 變淡，不會有條紋
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
@@ -188,13 +192,18 @@ wp0 = instanceMatrix * wp0;
 vWp = (modelMatrix * wp0).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + COMMON)
         .replace('#include <map_fragment>', `#include <map_fragment>
-if (uVeil > 0.5 && gl_FragCoord.z < uHeroS.w) { float hd = length((gl_FragCoord.xy - uHeroS.xy) / vec2(uHeroS.z * 0.85, uHeroS.z * 1.1)); float ig = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); float va = smoothstep(0.75, 1.3, hd);
+#ifdef VEIL
+{ float ig = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), va = 1.0;
+if (uVeil < 1.5 && gl_FragCoord.z < uHeroS.w) { float hd = length((gl_FragCoord.xy - uHeroS.xy) / vec2(uHeroS.z * 0.85, uHeroS.z * 1.1)); va = smoothstep(0.75, 1.3, hd); }
+float oc = 0.0; for (int i = 0; i < ${SPOTS}; i++) if (uOcc[i].w > 0.0 && distance(vWp.xz, uOcc[i].xy) < uOcc[i].z) oc = max(oc, uOcc[i].w);
+va = min(va, 1.0 - 0.7 * oc * smoothstep(0.35, 0.9, vWp.y));
 #ifdef VEIL_MS
  diffuseColor.a = clamp(va + (ig - 0.5) * 0.25 * step(0.01, va) * step(va, 0.99), 0.0, 1.0); if (diffuseColor.a < 0.03) discard;
 #else
  if (va < ig * 0.94 + 0.03) discard;
 #endif
 }
+#endif
 float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
 diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, uSat) * uTint * uGain;
 vec2 gp = uMode > 0.5 && uMode < 1.5 ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
@@ -256,5 +265,12 @@ totalEmissiveRadiance += uGlowC * gHeat * (uGlow + 0.035) + uEmber * gEmber * 0.
     bone: mk({ map: T.slabC, roughness: 0.8 }, { tint: 0xe6dcc6, sat: 0.4, gain: 0.8 }),
     wax: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x5c5140, emissive: 0xff7a28, emissiveIntensity: 0.04, roughness: 0.6 }),
   };
+  // 柱子專用：顏色跟原材質連動，擋到人時整根變淡
+  const map = (c, n2, a) => ({ map: T[c], normalMap: T[n2], ...(a && { roughnessMap: T[a] }) }), P2 = { veil: 2 };
+  mats.slabV = mk({ ...map('slabC', 'slabN', 'slabA'), normalScale: n(1.1), roughness: 1 }, { sat: 0.3, ...P2 }, mats.slab);
+  mats.ironV = mk({ ...map('metalC', 'metalN', 'metalA'), metalness: 0.75, roughness: 0.85 }, { sat: 0.35, mode: 2, ...P2 }, mats.iron);
+  mats.bronzeV = mk({ ...map('metalC', 'metalN', 'metalA'), metalness: 0.85, roughness: 0.62, normalScale: n(1.4), side: THREE.DoubleSide }, { sat: 0.22, mode: 2, ...P2 }, mats.bronze);
+  mats.pageV = mk({ ...map('page', 'clothN'), roughness: 0.72, normalScale: n(0.35), side: THREE.DoubleSide }, { sat: 0.7, ...P2 }, mats.page);
+  mats.clothV = mk({ ...map('clothC', 'clothN'), roughness: 1, side: THREE.DoubleSide }, { sat: 0.4, ...P2 }, mats.cloth);
   return { mats, T, shared };
 }
