@@ -56,3 +56,10 @@
 - A 組：`src/sim/**`、`src/save.js`、`src/meta.js` 的數值、`test/*.test.mjs`（不含 audio、hit、armor）、`test/bot.mjs`、`dev/income.mjs`、`dev/tomb1.mjs`
 - B 組：`src/main.js`、`src/ui/**`、`src/view/**`（不含 `stage*`、`fx-blade.js`）、`src/audio/**`、`test/browser.mjs`、`test/audio.test.mjs`、`tools/font-chars.txt`、`dev/view.js`
 - 兩組都不改：`assets/**`、`src/view/stage*.js`、`src/index.html`。`index.html`（建置成品）由老闆最後產生，測試時建到別的檔名
+
+## 定案數值與偏離規格的地方（2026-12-31 量測後，以 `src/meta.js`、`src/sim/boons.js`、`src/sim/rooms.js` 為準）
+- 價格：厚棺 20／120／300（每格 +4 血，血量池合計 1.32 倍）、碎步 450、陪葬品 650、未亡 800（留 20 血）；掘墓人 80、執刑人 200、縱火者 350、記仇的人 500。收入照 `EARN`
+- 陪葬品不會出現 boots、echo、crown、wave、frost、decoy（`NOT_OPENING`）：實測帶焦痕長靴時，只按斬行有九成過第一間
+- 陪葬品與未亡都刻了之後，第一間收尾湧得更快、拖久了多來盾屍（`MORE_BOON`），用來擋單招
+- 縱火者的小火 1.4 秒；縫屍線配記仇的人時巨屍小一號；吞雷管的雷柱不用掉免費雷；鏈雷打光時免費那發仍放得出來；掘墓人在頭目房等開場演完才出亡僕
+- **已知沒達標**：五招亂按（mash）刻滿後，清完第三間的比例明顯變高（一般人 0% → 約 12～24%）；快手只用火雨仍有幾組超過 2%，但不高於沒強化時

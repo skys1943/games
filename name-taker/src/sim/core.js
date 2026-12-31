@@ -3,6 +3,7 @@ import { KINDS, RULES, STEP, SHIELD_BACK, SHIELD_DASH, MOVES, isBoss } from './d
 import { FIRE, burnInks, touchShelf, wet, conduct, linkOf, LOS } from './tomb2.js'
 import { hit3, mirrorCast, popShades, stealBack, steerTiles, nearSolid } from './tomb3.js'
 import { ringAgain, breakPall, dropCoal } from './gear2.js'
+import { rise, spite } from './boons.js'
 export { isBoss, LOS }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
@@ -162,7 +163,8 @@ export function hurtPlayer(g, dmg, by, x, z, dot) {
     p.kx = ((p.x - x) / d) * 5; p.kz = ((p.z - z) / d) * 5
   }
   emit(g, 'hurt', p.x, p.z, { dmg, hp: p.hp }); if (!dot) freeze(g, 0.06)
-  if (p.hp <= 0) {
+  if (p.hp > 0) { if (dmg > 0) spite(g) }
+  else if (!rise(g)) {
     g.phase = 'dead'; g.phaseT = 0; g.phaseDur = 3; p.act = 'dead'; p.actT = 0; p.actDur = 1.4; g.deadBy = by
     p.vx = p.vz = 0
     emit(g, 'dead', p.x, p.z, { by })

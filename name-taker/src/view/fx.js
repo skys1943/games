@@ -20,7 +20,7 @@ const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 
 const V1 = new THREE.Vector3();
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 const FIRE = [2.3, 0.68, 0.13], FIRE0 = FIRE, GOLD0 = [1.9, 1.02, 0.3], FOEF = [1.15, 0.05, 0.05], BOLT = [0.32, 0.85, 1.55], BOLT0 = BOLT, VIO = [0.85, 0.5, 1.6], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], FOE2 = [1.5, 0.05, 0.13] /* 浸書墓：偏緋紅，跟火雨的橘分開 */, RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
-const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT, seize: RIP, blade: RIP };
+const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, spite: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT, seize: RIP, blade: RIP };
 
 const INKY = { inkling: [0.006, 0.026, 0.026], scribe: [0.006, 0.022, 0.022], statue: [0.16, 0.16, 0.19], nameless: [0.05, 0.03, 0.09] }; // 墨做的東西流的是墨
 
@@ -222,6 +222,23 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       }
       case 'finale': wave(p.x, p.z, 1, 18, 1.1, GOLD, 0.8, 0.6); break;
       case 'dead': decal(G.BLOOD, x, z, { sx: 1.7, c: [0.2, 0.008, 0.01], dur: 99, a: 0.9 }); break;
+      case 'revive': { // 未亡：碑裂開，熔金從腳下衝出來。亮面都在地上與外圈，不蓋住主角和預警
+        for (let i = 0; i < 3; i++) wave(x, z, 1.7, 5.4 + i * 1.4, 0.45 + i * 0.12, GOLD, 1.9 - i * 0.45, 0.85, i * 0.08);
+        decal(G.CRACK, x, z, { sx: 5, c: GOLD, dur: 3.2, p: 15, ember: 1 }); decal(G.RUNE, x, z, { sx: 3, c: GOLD, dur: 1.6, y: 0.05 });
+        decal(G.RING, x, z, { sx: 6, c: GOLD, dur: 0.5, p: 0.26, grow: 1 }); decal(G.GLOW, x, z, { sx: 5, c: FIRE, dur: 0.3, a: 0.22 });
+        card(C.PILLAR, x, 0, z - 0.9, { w: 2.2, h: 6, c: GOLD, dur: 0.9, a: 0.75, hot: 0.4 });
+        for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.4; card(C.FLAME, x + Math.cos(a) * 1.7, 0, z + Math.sin(a) * 1.4, { w: 0.9, h: 1.7, c: FIRE, dur: 0.6 + i * 0.05, grow: 0.4, a: 0.8, hot: 0.6 }); }
+        debris('stone', x, 0.2, z, 14, 7, 0.24, 1.1, 2); sparks(x, 0.5, z, GOLD, 70, 11, 0.13, 1, 7); dust(x, z, 1, 16, 7, [0.26, 0.2, 0.13], 0.45, 1.4); light(x, 2.4, z, GOLD, 120, 0.9, 18);
+        break;
+      }
+      case 'spite': { // 記仇的人：一圈雷繞著身體炸開，跟鏈雷同一種光
+        const r = e.r || 3.2, ring = (k, y, n, w, dur) => { const o = R() * TAU; bolts.push({ pts: Array.from({ length: n + 1 }, (_, i) => ({ x: x + Math.cos(o + i * TAU / n) * r * k, y, z: z + Math.sin(o + i * TAU / n) * r * k })), t: 0, dur, w, s: R() * 99, sky: false, c: BOLT, k: 1 }); };
+        ring(0.96, 0.35, 14, 0.17, 0.42); ring(0.62, 0.7, 9, 0.11, 0.24);
+        for (let i = 0; i < 4; i++) { const a = R() * 0.6 + i * TAU / 4; bolts.push({ pts: [{ x, y: 1, z }, { x: x + Math.cos(a) * r, y: 0.15, z: z + Math.sin(a) * r }], t: 0, dur: 0.26, w: 0.12, s: R() * 99, sky: false, c: BOLT, k: 0.9 }); }
+        cap(bolts, 26);
+        decal(G.RING, x, z, { sx: r * 1.15, c: BOLT, dur: 0.4, p: 0.24, grow: 1 }); decal(G.SCORCH, x, z, { sx: r * 0.7, c: BOLT, p: 0.8, dur: 1.4, a: 0.6 }); sparks(x, 0.6, z, BOLT, 26, 9, 0.09, 0.35, 8); light(x, 1.8, z, BOLT, 60, 0.35, 11);
+        break;
+      }
       default:
     }
   }

@@ -83,6 +83,8 @@ export const BATCHES = [
 ]
 /** 收尾還沒清完時，每隔幾秒再爬出來的一小批（第一間靠它擋住只用一招的人：預告加長後單招斬行、火雨會過關，所以要湧得夠快） */
 export const MORE = [{ every: 3, at: { crawler: 9, ghoul: 4 } }, null, { every: 6.5, at: { crawler: 7, ghoul: 2 } }, null, { every: 6.5, at: { crawler: 8, ghoul: 2, caster: 1 } }, null, null, { every: 6.5, at: { inkling: 7, ghoul: 2 } }, null, null, { every: 6.5, at: { crawler: 8, ghoul: 2 } }]
+/** 陪葬品與未亡都刻了之後，第一間收尾湧得更快：不然單招斬行、火雨撐得過去。會撞盾收盾的人碰不太到。改之前先跑 dev/income.mjs solo */
+export const MORE_BOON = { every: 2.5, at: { crawler: 5, ghoul: 7 }, late: 24, lateAt: { crawler: 9, ghoul: 4, shield: 2 } }
 export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, caster: 1 }, { crawler: 8, ghoul: 2, shield: 3, caster: 2 }, { crawler: 11, ghoul: 3, shield: 1, caster: 1 }, { crawler: 12, ghoul: 3, shield: 2, caster: 1 }, null, { inkling: 11, ghoul: 4, shield: 3, caster: 1, binder: 1 }, { inkling: 12, ghoul: 5, shield: 3, caster: 2, binder: 1 }, ...[1, 1, 2].map((s, i) => ({ crawler: 11 + i, ghoul: 4, shield: 3, caster: 2, statue: s, thief: i % 2 }))] }
 /** 棺列：每具棺 every 秒爬出一組；過了 rush 秒還沒拆的棺爬得快一倍多 */
 export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk'], ['ccccc', 'ggc', 'ssm', 'sk'], ['ccccc', 'ggcc', 'ssm', 'skt'], ['ccccc', 'gggc', 'ssm', 'skkt']] }
@@ -98,9 +100,11 @@ function draw(g, list, weight) {
   let s = 0; for (const o of list) s += weight(o)
   let r = rnd(g) * s; for (const o of list) { r -= weight(o); if (r < 0) return o } return list[list.length - 1]
 }
+/** 陪葬品（開場那三件）不給的：帶著這幾件，只按斬行或只按火雨就清得完第一間。後面照常會掉 */
+export const NOT_OPENING = ['boots', 'echo', 'crown', 'wave', 'frost', 'decoy']
 /** 還沒在這場出現過的；全看過了才回頭拿沒撿的 */
 const owned = (g, r) => { const s = skillOf(r); return (RELICS[r].tomb || 1) <= g.tomb && ((s !== 'toll' && s !== 'edict' && s !== 'seize') || g.player.names.includes(s)) } // 每座墓有自己的裝備，往下走才掉；改名字的裝備，有那個名才掉
-const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.relics.includes(r) && owned(g, r)), fresh = all.filter((r) => !g.shown.includes(r)); return fresh.length ? fresh : all }
+const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.relics.includes(r) && owned(g, r) && !(g.opening && NOT_OPENING.includes(r))), fresh = all.filter((r) => !g.shown.includes(r)); return fresh.length ? fresh : all }
 /** last 可以帶最近幾場（同一件可重複），每出現一次權重再減半 */
 /** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */
 export function pickLoot(g, reward = null) {

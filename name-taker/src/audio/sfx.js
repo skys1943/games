@@ -9,7 +9,7 @@ const DOT = new Set(['rain', 'wall', 'web', 'burn']); // 持續傷害：小聲�
 // 傷害來源 → 招式材質；沒列到的（鐘、落款、奪、環境）用素的骨肉聲，招式本身已經夠響
 const FAMILY = {};
 for (const [fam, list] of Object.entries({
-  volt: 'bolt rod storm wallbolt beam tree orb nail shock web',
+  volt: 'bolt rod storm wallbolt beam tree orb nail shock web spite',
   steel: 'dash moon echo blade',
   fire: 'rain wall burn wave implode fireball inferno',
   bone: 'thrall giant leash blast bind',
@@ -32,7 +32,7 @@ const TRIM = {
   bossPhase: 0.68, domeBreak: 0.48, domeBurst: 0.87, bossKneel: 0.71, take: 0.87, taken: 0.85,
   'warn:quill': 0.7, 'warn:inscribe': 0.6, 'warn:copy': 0.6, 'warn:mine': 0.65, 'warn:scrolls': 0.6, 'warn:tide': 0.58, 'warn:erase': 0.6,
   tomb: 0.6, tomb3: 0.26, boss3: 0.36, stone: 0.7, fallHurt: 0.85, copied: 0.7, copyBreak: 0.85, stealBack: 0.68, seized: 0.78, takeBack: 0.75, seizeCast: 0.85, bladeFly: 0.9, crackStone: 0.9, blank: 0.75, 'warn:lunge': 0.75, 'warn:flurry': 0.7, 'warn:seize': 0.65, 'warn:held': 0.52, 'warn:banner': 0.45, 'warn:blank': 0.65, 'cast:seize': 0.8, loopBoom: 0.85, water: 0.7,
-  finale: 0.46, win: 0.61, dead: 0.95, click: 1.23,
+  finale: 0.46, win: 0.61, dead: 0.95, click: 1.23, revive: 0.85, spite: 0.85, carve: 0.9,
 };
 
 export function createSfx(mix, seed = 1) {
@@ -893,6 +893,41 @@ export function createSfx(mix, seed = 1) {
       play('bones', out, { t: t + 0.25, gain: 0.6, rate: 0.8 });
       play('heart', out, { t: t + 0.7, gain: 0.8, rate: 0.8 });
       play('great', out, { t: t + 1.1, gain: 0.4, rate: 0.667 });
+    },
+    // ---- 刻碑 ----
+    revive() { // 未亡：心跳停一拍，碑裂開，低鐘往上翻成人聲
+      const t = ctx.currentTime;
+      const out = front({ big: true });
+      mix.duckMusic(0.04, 1.3, 0.9);
+      mix.duckCrowd(0.3, 0.8, 0.5);
+      play('heart', out, { t, gain: 0.9, rate: 0.8 });
+      const h = t + 0.12;
+      play('stone', out, { t: h, gain: 0.9, rate: 0.6 });
+      play('boom', out, { t: h, gain: 0.85, rate: 0.9 });
+      play('fireburst', out, { t: h + 0.03, gain: 0.7, rate: 0.7 });
+      play('great', out, { t: h, gain: 0.5, rate: 0.75, dur: 1.8, release: 1 });
+      [0, 7, 12, 16].forEach((s, i) => play('choir', out, { t: h + 0.08 + i * 0.05, gain: 0.3, rate: semi(s - 5), dur: 1.2, attack: 0.08, release: 0.9 }));
+      play('bell', out, { t: h + 0.3, gain: 0.35, rate: semi(7), dur: 1.2, release: 0.9 });
+    },
+    spite(e) { // 記仇的人：電從身上往外甩
+      const t = ctx.currentTime;
+      const out = at(e, { wet: 0.4 });
+      play('zap3', out, { t, gain: 0.8, rate: 0.7 * jit(0.05) });
+      play('zap1', out, { t: t + 0.04, gain: 0.5, rate: 1.2 * jit(0.08) });
+      play('thunder', out, { t: t + 0.02, gain: 0.55, rate: 1.25 });
+      play('sub', out, { t, gain: 0.45, rate: 1.1 });
+    },
+    carve() { // 鑿兩下，碎屑落地，字亮起來
+      const t = ctx.currentTime;
+      const out = front({ wet: 0.3 });
+      [0, 0.15].forEach((d, i) => {
+        play('clang', out, { t: t + d, gain: 0.4 + i * 0.12, rate: 1.7 - i * 0.2, dur: 0.12 });
+        play('stone', out, { t: t + d + 0.004, gain: 0.75 + i * 0.2, rate: 1.35 - i * 0.3, dur: 0.25 });
+      });
+      play('sub', out, { t: t + 0.15, gain: 0.5, rate: 1.1 });
+      play('dirt', out, { t: t + 0.22, gain: 0.35, rate: 1.8, dur: 0.35 });
+      play('bell', out, { t: t + 0.24, gain: 0.3, rate: 1, dur: 1, release: 0.7 });
+      play('glint', out, { t: t + 0.3, gain: 0.35, rate: 0.9 });
     },
     // ---- 介面 ----
     click() {

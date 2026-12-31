@@ -1,8 +1,11 @@
 // 存檔：設定、教學進度、奪到的名、紀錄、見過的裝備與共鳴。不碰 DOM，storage 由外面給，Node 可直接測。
+import { ITEMS, STARTS, buy, emptyMeta, maxOf, nextGoal, wear } from './meta.js';
+
 // 鍵名不跟著版本走，換了等於清空玩家的進度
 export const KEY = 'name-taker-v1';
 export const BAD_KEY = 'name-taker-v1-bad';
-export const VERSION = 3; // 2：獲勝改成破兩座墓，舊的最快紀錄搬到 best.bell。3：改成破三座墓，搬到 best.two；多了 carry、seen.kinds、seen.rooms
+export const VERSION = 4; // 2：獲勝改成破兩座墓，舊的最快紀錄搬到 best.bell。3：改成破三座墓，搬到 best.two；多了 carry、seen.kinds、seen.rooms。4：多了 meta（場外養成）
+const GIFT = { run: 30, runs: 10, name: 80 }; // 第 4 版之前的老玩家轉檔時送的殘字：每場、最多算幾場、每個名
 const RUNS = 4; // 記最近幾場的裝備
 export const QUALITIES = ['auto', 'high', 'mid', 'low'];
 
@@ -15,7 +18,8 @@ export function defaults() {
     carry: [], // 下一場帶哪兩個名，順序＝R、F 兩格
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }, // time＝破三座墓最快秒數、two＝破兩座墓最快秒數、bell＝打倒喪鐘王最快秒數，0＝還沒有
     seen: { relics: {}, combos: {}, kinds: {}, rooms: {} }, // id → 撿過幾次
-    camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打
+    camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 start（起手）、revive（true＝未亡用掉了）
+    meta: emptyMeta(), // 場外養成：殘字、刻了什麼、帶著哪個起手
     last: [], // 最近四場各拿過哪些裝備，舊的在前：[[id, …], …]；下一場少掉這些
   };
 }
@@ -32,6 +36,20 @@ const loadouts = (v) => {
   return runs.map(ids).filter((o) => o.length).slice(-RUNS);
 };
 
+/** 場外養成：不認得的 id、超過的格數、沒買卻帶著的起手都不要。 */
+function metaOf(raw) {
+  const out = emptyMeta();
+  if (!isObject(raw)) return out;
+  out.coins = Math.floor(number(raw.coins, 0));
+  out.total = Math.max(out.coins, Math.floor(number(raw.total, 0)));
+  if (isObject(raw.owned)) for (const id of Object.keys(ITEMS)) {
+    const n = Object.hasOwn(raw.owned, id) ? Math.floor(number(raw.owned[id], 0, 0, maxOf(id))) : 0;
+    if (n) out.owned[id] = n;
+  }
+  if (typeof raw.start === 'string' && Object.hasOwn(STARTS, raw.start) && out.owned[raw.start]) out.start = raw.start;
+  return out;
+}
+
 /** 把任何來源整理成目前版本的格式；看不懂的欄位用預設值，看得懂的都留下。 */
 const HOME = { toll: ['bellking', 'boss'], edict: ['scribe', 'boss2'] }; // 名 → 主人與他的房間
 export function normalize(raw) {
@@ -47,10 +65,16 @@ export function normalize(raw) {
   out.carry = (Array.isArray(raw.carry) ? ids(raw.carry) : out.names).filter((id) => out.names.includes(id)).slice(0, 2);
   out.last = loadouts(raw.last);
   const c = raw.camp;
-  if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)) };
+  if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)), ...(typeof c.start === 'string' && Object.hasOwn(STARTS, c.start) ? { start: c.start } : null), ...(c.revive === true ? { revive: true } : null) };
   const b = isObject(raw.best) ? raw.best : {};
   for (const k in out.best) out.best[k] = number(b[k], 0);
   const v = number(raw.v, 1);
+  out.meta = metaOf(raw.meta);
+  if (v < 4) {
+    const gift = Math.floor(Math.min(GIFT.runs, out.best.runs) * GIFT.run + out.names.length * GIFT.name);
+    out.meta.coins += gift;
+    out.meta.total += gift;
+  }
   if (v === 2) {
     out.best.two = out.best.time;
     out.best.time = 0;
@@ -143,6 +167,33 @@ export function createSave(storage) {
       if (data.camp && data.camp.tomb > camp.tomb) return;
       data = normalize({ ...data, camp });
       write();
+    },
+    /** 殘字入帳並寫檔；回傳入了多少。 */
+    earn(n) {
+      const got = Math.floor(number(n, 0));
+      if (!got) return 0;
+      data.meta = { ...data.meta, coins: data.meta.coins + got, total: data.meta.total + got };
+      write();
+      return got;
+    },
+    /** 刻下一格；回傳有沒有買成。 */
+    buy(id) {
+      const next = Object.hasOwn(ITEMS, id) ? buy(data.meta, id) : null;
+      if (!next) return false;
+      data.meta = next;
+      write();
+      return true;
+    },
+    /** 帶上或放下起手；回傳現在帶著哪個。 */
+    wear(id) {
+      if (Object.hasOwn(STARTS, id)) data.meta = wear(data.meta, id);
+      write();
+      return data.meta.start;
+    },
+    /** 什麼都沒刻過、連最便宜的都買不起時，補到剛好買得起；回傳補了多少。 */
+    mercy() {
+      if (Object.keys(data.meta.owned).length) return 0;
+      return this.earn(nextGoal(data.meta).left);
     },
     /** 破完第二座墓的最快秒數。 */
     passTwo(time) {

@@ -8,6 +8,7 @@ import bossTheme from '../assets/boss.mp3';
 import { createInput } from './input.js';
 import { createSave } from './save.js';
 import { createUI } from './ui/index.js';
+import * as META from './meta.js';
 import { createLessons } from './ui/lessons.js';
 import { TOMB_COUNT } from './ui/names.js';
 
@@ -88,6 +89,9 @@ async function main() {
   let lessons = null;
   let trip = { rooms: [], names: [], relics: new Set(), combos: new Set() }; // 這一場走過的房間、第一次拿到的東西
   let jumped = false; // 測試跳段開場，不記分段紀錄
+  let tally = META.createTally(); // 這一場賺的殘字
+  /** 還沒入帳的殘字寫進存檔；中途離開也不會丟。 */
+  const bank = () => { const n = tally.take(); if (n) save.earn(n); };
   let campAt = 0; // 從存點接著打時是第幾座墓，0＝從頭打
   let pending = []; // 還沒交給畫面的事件
 
@@ -216,7 +220,8 @@ async function main() {
   function fromCamp() {
     const c = save.data.camp;
     if (!c) return begin();
-    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names });
+    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, start: c.start ?? null, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
+    g.player.revived = !!c.revive;
     Object.assign(g, { t: c.t, kills: c.kills, taken: [...c.taken], reward: 'any' });
     jumped = false;
     campAt = c.tomb;
@@ -228,7 +233,10 @@ async function main() {
     }
     queued = null;
     audio.unlock();
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), ...opts });
+    bank(); // 按重新開始時，上一場的先入帳
+    tally = META.createTally();
+    const { meta } = save.data;
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, ...opts });
     save.begin();
     trip = { rooms: [], names: [], relics: new Set(), combos: new Set() };
     jumped = !!opts.at;
@@ -244,6 +252,7 @@ async function main() {
     audio.scene(g.boss ? 'boss' : 'battle', g);
   }
   function toTitle() {
+    bank();
     save.write();
     g = idleGame();
     pending = [];
@@ -274,11 +283,13 @@ async function main() {
   }
   function finish(name) {
     const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win', tombs: TOMB_COUNT, timed: !campAt });
+    bank();
+    const gift = name === 'dead' ? save.mercy() : 0;
     setState(name);
-    ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip });
+    ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip, earn: { sum: { ...tally.sum }, gift } });
     audio.scene(name);
   }
-  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25 };
+  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25, revive: 120, spite: 30 };
   function buzz(e) {
     const power = save.data.settings.shake;
     if (BUZZ[e.type] && power && input.mode === 'touch' && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(BUZZ[e.type] * power);
@@ -291,6 +302,8 @@ async function main() {
     for (const e of events) {
       audio.event(e, g);
       buzz(e);
+      tally.event(e);
+      if (e.type === 'clear' || e.type === 'taken') bank();
       if (e.type === 'boss') audio.scene('boss', g);
       if (e.type === 'tomb') {
         audio.scene('battle', g);
@@ -312,7 +325,7 @@ async function main() {
         save.take(e.id, g.t);
         trip.names.push(e.id);
       }
-      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills });
+      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, start: g.player.start, revive: g.player.revived });
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
     }
@@ -321,7 +334,7 @@ async function main() {
       ui.hud.events(events, g);
     }
     const end = END_WAIT[g.phase];
-    if (end === undefined) lessons.update(g, events, STEP);
+    if (g.opening) { /* 開場挑陪葬品：上方自己有提示，教學句先不出來 */ } else if (end === undefined) lessons.update(g, events, STEP);
     else {
       endT += STEP;
       if (endT >= end) {
@@ -394,7 +407,7 @@ async function main() {
   input.on('again', () => ui.screens.again());
   input.on('blur', pause);
   addEventListener('resize', resize);
-  addEventListener('pagehide', () => save.write());
+  addEventListener('pagehide', () => { bank(); save.write(); });
   document.addEventListener('visibilitychange', () => audio.mute(document.hidden));
   addEventListener('pointerdown', () => audio.unlock(), { passive: true });
   addEventListener('keydown', () => audio.unlock());
@@ -411,7 +424,7 @@ async function main() {
     set still(v) { still = v; },
     tombs: TOMB_COUNT,
     get lesson() { return lessons?.current ?? null; },
-    view, audio, save, input, cinema,
+    view, audio, save, input, cinema, meta: META,
     step: run,
     start,
   };

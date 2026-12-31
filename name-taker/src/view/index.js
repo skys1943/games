@@ -8,7 +8,7 @@ import { createPlanner, styleOf } from './hit-plan.js';
 import { Post } from './post.js';
 import { createVeil } from './stage-veil.js';
 
-const SHAKE = { toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
+const SHAKE = { revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
 
 function environment(renderer) {
   // 給金屬與濕石板反射：上方冷光、後方暖光、其餘近黑
@@ -87,7 +87,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const opt = { numbers, menu, cine: !!cine, dim: false, aim: menu ? null : aim, flash: flashOn };
       const plan = planner.plan(events, p, t); if (events.length) calm = plan.calm ? 0.12 : plan.hits.length ? 0 : calm; calm = Math.max(0, calm - dt);
       for (const e of events) {
-        if (/^(glyphBoom|loopBoom|copyBreak|shock)$/.test(e.type) || (e.type === 'taken' && e.id === 'edict')) post.fx.flashC.value.setRGB(0.45, 1, 0.9); else if (e.type === 'takeBack' || e.type === 'taken' && e.id === 'seize') post.fx.flashC.value.setRGB(0.85, 0.75, 1); else if (e.type === 'toll' || e.type === 'taken' || e.type.startsWith('dome')) post.fx.flashC.value.setRGB(1, 0.85, 0.6);
+        if (/^(glyphBoom|loopBoom|copyBreak|shock)$/.test(e.type) || (e.type === 'taken' && e.id === 'edict')) post.fx.flashC.value.setRGB(0.45, 1, 0.9); else if (e.type === 'takeBack' || e.type === 'taken' && e.id === 'seize') post.fx.flashC.value.setRGB(0.85, 0.75, 1); else if (e.type === 'toll' || e.type === 'taken' || e.type === 'revive' || e.type.startsWith('dome')) post.fx.flashC.value.setRGB(1, 0.85, 0.6);
         fx.event(e, g, opt); actors.event?.(e, g);
         let k = SHAKE[e.type] || 0;
         if (e.type === 'toll') k = e.hostile ? 0.3 : 0.6 + e.n * 0.13;
@@ -96,6 +96,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
         if (e.type === 'multi' && !styleOf(e.source).heavy) k = 0; // 鏈雷與火雨打很多人也不動鏡頭
         if (k) camera.kick(k);
         if (e.type === 'hurt') hurt = 1;
+        if (e.type === 'revive') { hurt = 0; ca = 1; flash = Math.max(flash, 0.55); camera.punch(1); } // 同一格先有 hurt：紅邊讓給金光
         if (e.type === 'toll' && !e.hostile) { ca = 1; flash = Math.max(flash, e.n === 1 ? 0.5 : 0.22); camera.punch(1); }
         if (e.type === 'taken') { ca = 1; flash = 1; quiet = 0; camera.punch(1); }
         if (e.type === 'copyBreak' || e.type === 'loopBoom' || e.type === 'takeBack') { ca = 0.8; flash = Math.max(flash, 0.3); camera.punch(1); }
@@ -106,7 +107,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const want = g.phase === 'taking' ? 1 : g.phase === 'take' ? 0.45 : g.phase === 'dead' ? 0.8 : 0;
       quiet += (want - quiet) * (1 - Math.exp(-dt * (want > quiet ? 4 : 9)));
       hurt = Math.max(0, hurt - dt * 2.4); flash = Math.max(0, flash - dt * 4.5); ca = Math.max(0, ca - dt * 2.2);
-      const lowHp = !menu && p.hpMax && p.hp > 0 && p.hp / p.hpMax < 0.3 ? 0.4 + 0.15 * Math.sin(t * 5) : 0;
+      const lowHp = !menu && p.hpMax && p.hp > 0 && p.hp / p.hpMax < 0.3 && !(p.revived && p.inv > 0.5) ? 0.4 + 0.15 * Math.sin(t * 5) : 0;
       opt.dim = quiet > 0.55;
       stage.update(g, t, quiet * 0.85, hero, menu);
       camera.update(g, dt, alpha, { menu, shake, calm: calm > 0 });
