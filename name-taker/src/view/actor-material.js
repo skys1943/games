@@ -89,7 +89,7 @@ export async function loadBakedTextures(kind, size, aniso = 4) {
 }
 
 /** 每個人一份，程式共用。u：flash 受擊白、burn 燒、rim 邊光色、fill 只打在這個人身上的補光（不影響地面、不佔燈）、glow 發光色、rep 貼圖密度。 */
-export function actorMaterial(tx, { rep = 1, rim = 0x000000, fill = 0x000000, glow = 0xffffff, glowK = 2, baked = null } = {}) {
+export function actorMaterial(tx, { rep = 1, rim = 0x000000, fill = 0x000000, glow = 0xffffff, glowK = 2, baked = null, plug = null /* 某個角色專用的著色器：{ key, u, patch(s) }，見 bell-armor.js */ } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 1 })
   const u = {
     uCol: { value: tx.col }, uNrm: { value: tx.nrm }, uArm: { value: tx.arm }, uMean: { value: tx.mean }, uRep: { value: rep },
@@ -97,6 +97,7 @@ export function actorMaterial(tx, { rep = 1, rim = 0x000000, fill = 0x000000, gl
     uRim: { value: new THREE.Color(rim) }, uFill: { value: new THREE.Color(fill) }, uGlow: { value: new THREE.Color(glow) }, uGlowK: { value: glowK }, uFlash: { value: 0 }, uFlashC: { value: new THREE.Color(0xfff1da) }, uBurn: { value: 0 }, uCap: { value: 99 }, uDead: { value: 0 }, uEdge: { value: new THREE.Color(0) }, uTime: { value: 0 },
   }
   if (baked) { m.defines.BAKED = 1; Object.assign(u, { uBC: { value: baked.color }, uBN: { value: baked.normal }, uBA: { value: baked.arm }, uBK: { value: 1.6 } }) }
+  if (plug) Object.assign(u, plug.u)
   m.userData.u = u
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u)
@@ -131,7 +132,8 @@ totalEmissiveRadiance+=uGlow*(vGlowA*uGlowK*pow(max(vColor.rgb,0.),vec3(1.6)))+u
 if(uBurn>0.){vec2 q=vT*9.;float n=aV(q+aV(q*2.3)*1.4),r=1.-abs(n*2.-1.),k=smoothstep(.86,1.,r),b=.65+.35*sin(uTime*6.+n*19.);
 diffuseColor.rgb*=1.-uBurn*.5*smoothstep(.35,.8,r);totalEmissiveRadiance+=uBurn*(vec3(1.9,.4,.04)*k*b+vec3(1.5,.34,.04)*aF*aF*aF*aF);}`)
       .replace('#include <opaque_fragment>', 'float aP=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(aP>uCap)outgoingLight*=(uCap+(aP-uCap)*.12)/aP;outgoingLight*=1.-uDead*.45;outgoingLight+=uEdge*(1.-uDead)*(aF*aF*(.35+.65*smoothstep(-.4,.6,normal.y))*.85+.012);outgoingLight+=uFlashC*uFlash*(.10+.95*aF*aF)+outgoingLight*uFlash*.8;\n#include <opaque_fragment>')
+    plug?.patch(s)
   }
-  m.customProgramCacheKey = () => (baked ? 'nt-actor-baked' : 'nt-actor')
+  m.customProgramCacheKey = () => (baked ? 'nt-actor-baked' : 'nt-actor') + (plug?.key || '')
   return m
 }

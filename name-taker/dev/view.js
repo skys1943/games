@@ -38,6 +38,11 @@ const S = {
   bells: () => { const g = boss(); return { g, cmd: (i) => { if (i === 1) move(g, 'bells'); } }; },
   dome: () => { const g = boss(); return { g, cmd: (i) => { if (i === 1) move(g, 'dome'); if (i === 148) { g.player.z = g.boss.z + 4.2; } return { dash: i === 150, tx: g.boss.x, tz: g.boss.z }; } }; },
   take: () => { const g = boss(); g.boss.hp = 1; return { g, cmd: (i) => { if (g.phase === 'take' && g.phaseT < 0.3) Object.assign(g.player, { x: g.boss.x - 0.3, z: g.boss.z + 3, px: g.boss.x - 0.3, pz: g.boss.z + 3 }); return { bolt: i % 20 === 1 && g.phase === 'boss', tx: g.boss?.x, tz: g.boss?.z, use: g.phase === 'take' && i % 10 === 0 }; } }; },
+  // 護甲剝落：第 30 格把血降到剛過門檻；armorBoth 一口氣掉到底，兩批一起炸
+  armor1: () => { const g = boss(); return { g, cmd: (i) => { if (i === 30) g.boss.hp = Math.floor(g.boss.hpMax * 0.66); } }; },
+  armor2: () => { const g = boss(); g.boss.hp = Math.floor(g.boss.hpMax * 0.6); run(g, 2); return { g, cmd: (i) => { if (i === 30) g.boss.hp = Math.floor(g.boss.hpMax * 0.33); } }; },
+  armorBoth: () => { const g = boss(); return { g, cmd: (i) => { if (i === 30) g.boss.hp = Math.floor(g.boss.hpMax * 0.33); } }; },
+  armorDie: () => { const g = boss(); g.boss.hp = 40; run(g, 2); return { g, cmd: (i) => { if (i === 40) g.boss.hp = 1; if (g.phase === 'take' && g.phaseT < 0.3) stand(g, g.boss.x - 0.3, g.boss.z + 3); return { bolt: i > 40 && i % 20 === 1 && g.phase === 'boss', tx: g.boss?.x, tz: g.boss?.z, use: g.phase === 'take' && i % 10 === 0 }; } }; },
   drops: () => { const g = base(); ['fork', 'cloak', 'boots', 'rod', 'hilt', 'mask'].forEach((r, i) => g.drops.push({ id: uid++, relic: r, x: (i - 2.5) * 2.5, z: -2 + (i % 2) * 0.8, t: 0, near: i === 2 ? 0.6 : 0 })); return { g, freeze: true, tickDrops: true }; },
   curse: () => { const g = base(); foe(g, 'caster', -4, -5, { cool: 0, side: 1 }); foe(g, 'caster', 4, -5, { cool: 0.4 }); foe(g, 'ghoul', 2.6, -1.6, { cool: 0 }); foe(g, 'shield', -1.4, -1, { cool: 0 }); foe(g, 'ghoul', -5, 2, { elite: true, scale: 1.45, name: '啃名者', cool: 1 }); g.player.inv = 99; return { g }; },
 };

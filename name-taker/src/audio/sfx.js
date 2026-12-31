@@ -41,6 +41,7 @@ export function createSfx(mix, seed = 1) {
   const jit = (amount) => 1 + (r() * 2 - 1) * amount;
   const pick = (...a) => a[Math.floor(r() * a.length)];
   let hits = [];
+  let king = ''; // 正在打的是哪位王：bossPhase 事件沒帶種類，從命中認
   let deaths = [];
   let trim = 1;
   let ear = { x: 0, z: 0 };
@@ -390,7 +391,7 @@ export function createSfx(mix, seed = 1) {
       }
     },
     // ---- 命中 ----
-    hit(e) { hits.push(e); },
+    hit(e) { hits.push(e); if (e.kind === 'bellking' || e.kind === 'scribe' || e.kind === 'nameless') king = e.kind; },
     multi(e) {
       if (!gate('multi', 0.1)) return;
       const n = clamp(e.n || 4, 4, 24);
@@ -830,6 +831,10 @@ export function createSfx(mix, seed = 1) {
       play('boom', out, { t, gain: 0.7, rate: 0.85 });
       play('roar', out, { t: t + 0.12, gain: 1, rate: e.n > 2 ? 0.8 : 1 });
       play('great', out, { t: t + 0.12, gain: 0.35, rate: e.n > 2 ? 1.19 : 1 });
+      if (king !== 'bellking') return;
+      const last = e.n > 2; // 護甲剝落；第二次更低更重，碎片更多
+      play('platecrack', out, { t: t + 0.02, gain: last ? 1.25 : 0.95, rate: last ? 0.78 : 1 });
+      if (last) play('platecrack', out, { t: t + 0.16, gain: 0.6, rate: 1.12 });
     },
     bossKneel() { // 世界安靜下來，只剩膝蓋砸地與鐘的餘音
       const t = ctx.currentTime;
