@@ -20,6 +20,10 @@ import { paperCanvas } from './paper.js'
 import heroC from '../../assets/hero-color.webp'
 import heroN from '../../assets/hero-normal.webp'
 import heroA from '../../assets/hero-arm.webp'
+import bellC from '../../assets/bellking-color.webp'
+import bellN from '../../assets/bellking-normal.webp'
+import bellA from '../../assets/bellking-arm.webp'
+const BAKED = { hero: [heroC, heroN, heroA], bellking: [bellC, bellN, bellA] }
 
 // 層：0 布 1 皮革 2 金屬 3 骨 4 鎖甲 5 木 6 皮膚 7 平滑 8 經紙。rep＝每公尺重複、str＝貼圖顏色強度、nrm＝凹凸、rough 加值、metal
 const LAYERS = [
@@ -75,10 +79,10 @@ export async function loadActorTextures(size, aniso = 4) {
   return { col: tex[0], nrm: tex[1], arm: tex[2], mean, dispose: () => tex.forEach((t) => t.dispose()) }
 }
 
-/** 主角專屬貼圖（材質層 9）：顏色、凹凸、R 發光／G 粗糙／B 金屬。小貼圖用在手機。 */
-export async function loadHeroTextures(size, aniso = 4) {
-  const [color, normal, arm] = await Promise.all([[heroC, size], [heroN, size / 2], [heroA, size / 2]].map(async ([url, n], k) => {
-    const im = await load(url), cv = document.createElement('canvas'); n = Math.min(n, im.width); cv.width = cv.height = n; cv.getContext('2d').drawImage(im, 0, 0, n, n)
+/** 主角與喪鐘王的專屬貼圖（材質層 9）：顏色、凹凸、R 發光／G 粗糙／B 金屬。小貼圖用在手機。 */
+export async function loadBakedTextures(kind, size, aniso = 4) {
+  const [color, normal, arm] = await Promise.all(BAKED[kind].map(async (url, k) => {
+    const im = await load(url), cv = document.createElement('canvas'), n = Math.min(k ? size / 2 : size, im.width), h = Math.round(n * im.height / im.width); cv.width = n; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, n, h)
     const t = new THREE.CanvasTexture(cv); t.flipY = false; if (!k) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t
   }))
   return { color, normal, arm, dispose: () => [color, normal, arm].forEach((t) => t.dispose()) }
@@ -97,7 +101,7 @@ export function actorMaterial(tx, { rep = 1, rim = 0x000000, fill = 0x000000, gl
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _misc;flat varying int vLay;varying float vGlowA,vClean;varying vec2 vT;varying float vH;uniform float uRep;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLay=int(_misc.x+.5);vGlowA=_misc.y/255.;vClean=_misc.z/255.;vT=uv*uRep;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLay=int(_misc.x+.5);vGlowA=_misc.y/255.;vClean=_misc.z/255.;vT=vLay==9?uv:uv*uRep;')
       .replace('#include <project_vertex>', 'vH=(modelMatrix*vec4(transformed,1.)).y;\n#include <project_vertex>')
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 precision highp sampler2DArray;

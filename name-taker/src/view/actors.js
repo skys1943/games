@@ -10,7 +10,7 @@ import bellB from '../../assets/bellking.glb'
 import scribeB from '../../assets/scribe.glb'
 import inklingB from '../../assets/inkling.glb'
 import binderB from '../../assets/binder.glb'
-import { loadActorTextures, loadHeroTextures, actorMaterial } from './actor-material.js'
+import { loadActorTextures, loadBakedTextures, actorMaterial } from './actor-material.js'
 import { parseGlb, makeActor, applyPose, commit, cloth, F, PN } from './actor-rig.js'
 import { CLIPS, basePose, sample } from './actor-moves.js'
 import { BYTES3, BOSS3, K3, setup3, clip3, gait3, live3 } from './actors-tomb3.js'
@@ -26,7 +26,7 @@ const K = {
   ghoul: { D: 2.5, st: 0.4, lift: 0.22, lean: 0.12, bob: 0.07, arm: 0.26, ref: 5, size: 1, rim: 0x2b383c, glow: 0xffb040, glowK: 2.6, warm: 5 },
   shield: { D: 1.35, st: 0.6, lift: 0.1, lean: 0.08, bob: 0.035, arm: 0.04, ref: 2.6, size: 1.06, rim: 0x263438, glow: 0xff8a40, glowK: 3, warm: 3 },
   caster: { D: 9, st: 1, lift: 0, lean: 0.2, bob: 0, arm: 0, ref: 3, size: 1.05, rim: 0x3a2848, glow: 0xc27bff, glowK: 3.2, warm: 3 },
-  bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0x7dffd0, glowK: 2.2, warm: 0 },
+  bellking: { D: 1.55, st: 0.62, lift: 0.13, lean: 0.06, bob: 0.04, arm: 0.1, ref: 1, size: 1, rim: 0xa87a4c, fill: 0xcfe0e8, fillK: 0.75, glow: 0xff8a34, glowK: 2.2, warm: 0 },
   scribe: { D: 1.5, st: 0.62, lift: 0.1, lean: 0.1, bob: 0.03, arm: 0.03, ref: 1.2, size: 1.0, rim: 0xffe2b0, rimK: 1.5, fill: 0xf4ecd8, fillK: 1.7, glow: 0x4dffd8, glowK: 2.6, warm: 0, rep: 1.25 },
   inkling: { D: 1.6, st: 0.46, lift: 0.16, lean: 0.2, bob: 0.05, arm: 0.22, ref: 4, size: 1, rim: 0x5fe8d0, fill: 0xa0e8e0, fillK: 1.5, glow: 0x5dffdc, glowK: 3, warm: 10 },
   binder: { D: 1.3, st: 0.62, lift: 0.07, lean: 0.08, bob: 0.02, arm: 0.03, ref: 2.4, size: 1.08, rim: 0x3a6868, fill: 0xd8dcd0, fillK: 0.8, glow: 0xff4a30, glowK: 2.4, warm: 2 },
@@ -113,16 +113,16 @@ export function createActors(scene, { quality = 'high' } = {}) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const c = cv.getContext('2d'), d = c.createRadialGradient(32, 32, 2, 32, 32, 31); d.addColorStop(0, '#fff'); d.addColorStop(0.45, '#888'); d.addColorStop(1, '#000'); c.fillStyle = d; c.fillRect(0, 0, 64, 64) }
   const blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 90), bm = new THREE.Matrix4(); blob.frustumCulled = false; blob.renderOrder = 2; blob.count = 0; root.add(blob)
   const foot = (x, z, r) => { if (blob.count < 90) blob.setMatrixAt(blob.count++, bm.makeScale(r, 1, r * 0.85).setPosition(x, 0.018, z)) }
-  let ground = () => 0, tx = null, heroTx = null, H = null, lastT = 0, time = 0, q = quality, seen = 0, dead = false
+  let ground = () => 0, tx = null, baked = {}, H = null, lastT = 0, time = 0, q = quality, seen = 0, dead = false
   const ready = loadActorTextures(quality === 'low' ? 256 : 512, quality === 'high' ? 4 : 1).then(async (t) => {
-    if (dead) return t.dispose(); tx = t; heroTx = await loadHeroTextures(quality === 'high' ? 2048 : quality === 'mid' ? 1024 : 512, quality === 'high' ? 4 : 1)
+    if (dead) return t.dispose(); tx = t; { const n = quality === 'high' ? 2048 : quality === 'mid' ? 1024 : 512, an = quality === 'high' ? 4 : 1; [baked.hero, baked.bellking] = await Promise.all([loadBakedTextures('hero', n, an), loadBakedTextures('bellking', n, an)]) }
     for (const k in BYTES) { models[k] = parseGlb(BYTES[k]); if (k === 'bellking') models[k].wpnBig = 1.4; pool[k] = []; await new Promise((r) => setTimeout(r)) }
     H = make('hero'); hero.add(H.root); H.root.visible = true
     for (const k in K) for (let i = 0; i < K[k].warm; i++) if (k !== 'hero') put(make(k))
     put(make('hero')) // 蛻下的皮用的假人
   })
   function make(kind) {
-    const c = K[kind], mat = actorMaterial(tx, { baked: kind === 'hero' ? heroTx : null, rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat)
+    const c = K[kind], mat = actorMaterial(tx, { baked: baked[kind] || null, rim: c.rim, fill: c.fill || 0, glow: c.glow, glowK: c.glowK, rep: c.rep || (kind === 'bellking' ? 2.1 : 1) }), A = makeActor(models[kind], mat)
     A.u.uFill.value.multiplyScalar(c.fillK || 0); A.u.uRim.value.multiplyScalar(c.rimK || 1); Object.assign(A, { kind, cfg: c, pose: basePose[kind].slice(), from: new Float32Array(PN), out: new Float32Array(PN), ph: 0, sp: 0, dx: 0, dz: 1, fade: 0, fadeD: 1, clip: null, ct: 0, act: '', actT: 0, bv: 0, yaw: 0, stamp: 0 })
     A.mesh.castShadow = q !== 'low'; A.root.visible = false
     if (kind === 'crawler') { A.elbowOut = 1.1; A.kneeOut = 1.6; A.kneeUp = 0.5 } if (kind === 'ghoul') { A.kneeOut = 0.5; A.elbowOut = 1 } if (kind === 'inkling') A.elbowOut = 1; if (kind === 'scribe') { A.kneeOut = 0.35; A.elbowOut = 1.3 } if (kind === 'bellking') { A.kneeOut = 0.45; A.elbowOut = 1 }
@@ -308,6 +308,6 @@ export function createActors(scene, { quality = 'high' } = {}) {
     },
     event(e, g) { if (H && e.type === 'fall') drop(e, g); if (H && e.type === 'dashEnd') H.back = !!e.back; if (H && e.type === 'hit') { const A = live.get(e.id); if (A) A.u.uFlashC.value.setHex(HIT[e.source] || 0xfff1da); if (A && A.kind === 'bellking') A.clapV += (e.dmg || 10) * 0.05 } },
     setQuality(n) { q = n; const s = n !== 'low'; if (H) H.mesh.castShadow = s; for (const A of live.values()) A.mesh.castShadow = s; for (const k in pool) for (const A of pool[k]) A.mesh.castShadow = s; for (const A of [...live.values(), ...(pool.thrall || [])]) if (A.sew) A.sew.castShadow = s },
-    dispose() { dead = true; scene.remove(root); for (const k in models) models[k].geo.dispose(); tx?.dispose(); heroTx?.dispose() },
+    dispose() { dead = true; scene.remove(root); for (const k in models) models[k].geo.dispose(); tx?.dispose(); for (const k in baked) baked[k].dispose() },
   }
 }

@@ -1,7 +1,7 @@
-"""圖生 3D 的高模 → 低模＋烘焙貼圖。用法：python hero_bake.py <高模 glb> <輸出資料夾> [三角形數] [貼圖邊長]"""
+"""圖生 3D 的高模 → 低模＋烘焙貼圖。用法：python hero_bake.py <高模 glb> <輸出資料夾> [三角形數] [貼圖邊長] [高度，公尺]"""
 import sys, time, bpy, numpy as np
 src, out = sys.argv[1:3]; TRIS = int(sys.argv[3]) if len(sys.argv) > 3 else 24000; RES = int(sys.argv[4]) if len(sys.argv) > 4 else 2048
-HEIGHT = 1.90; t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:.0f}s]', *a, flush=True)
+HEIGHT = float(sys.argv[5]) if len(sys.argv) > 5 else 1.90; t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:.0f}s]', *a, flush=True)
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=src)
 hi = [o for o in bpy.data.objects if o.type == 'MESH'][0]; bpy.context.view_layer.objects.active = hi; hi.select_set(True)
 if hi.parent: hi.matrix_world = hi.matrix_world.copy(); mw = hi.matrix_world.copy(); hi.parent = None; hi.matrix_world = mw
@@ -21,7 +21,31 @@ def parts(me):
         m = np.minimum(L[E[:, 0]], L[E[:, 1]]); N = L.copy(); np.minimum.at(N, E[:, 0], m); np.minimum.at(N, E[:, 1], m); N = N[N]
         if (N == L).all(): return L
         L = N
-md = lo.modifiers.new('r', 'REMESH'); md.mode = 'VOXEL'; md.voxel_size = .005; bpy.ops.object.modifier_apply(modifier='r'); log('重建', len(lo.data.polygons))
+def closed(me, h=.005, r=2.2):
+    """原模型布滿小破洞，直接重建會生出上千個小隧道、減不下去。改成：表面撐厚 → 從外面灌滿 → 取外殼 → 縮回來。"""
+    from scipy import ndimage as nd
+    me.calc_loop_triangles(); V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3); T = np.array([t.vertices[:] for t in me.loop_triangles]); A, B, C = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    ar = np.linalg.norm(np.cross(B - A, C - A), axis=1) / 2; n = np.ceil(ar / (h * h) * 6).astype(int) + 2; i = np.repeat(np.arange(len(T)), n); u = np.random.default_rng(1).random((len(i), 2)); u = np.where((u.sum(1) > 1)[:, None], 1 - u, u)
+    pts = np.vstack([V, A[i] + u[:, :1] * (B - A)[i] + u[:, 1:] * (C - A)[i]]); o = V.min(0) - h * 8; dim = np.ceil((np.ptp(V, 0) + h * 16) / h).astype(int); occ = np.zeros(dim, bool); occ[tuple(np.round((pts - o) / h).astype(int).T)] = True
+    out = nd.distance_transform_edt(~occ) > r; lab, _ = nd.label(out); solid = lab != lab[0, 0, 0]; sd = nd.distance_transform_edt(~solid) - nd.distance_transform_edt(solid); sd = nd.gaussian_filter(sd.astype('f4'), .7) + r - .5
+    # surface nets：每個跨越表面的格子放一點，每條跨越的格邊接一片四邊形
+    ins = sd < 0; cor = [np.array(c_) for c_ in np.ndindex(2, 2, 2)]; at_ = lambda A_, c_: A_[c_[0]:dim[0] - 1 + c_[0], c_[1]:dim[1] - 1 + c_[1], c_[2]:dim[2] - 1 + c_[2]]
+    cnt = sum(at_(ins, c_).astype('i1') for c_ in cor); cell = (cnt > 0) & (cnt < 8); idx = -np.ones(cell.shape, int); I = np.argwhere(cell); idx[cell] = np.arange(len(I)); acc = np.zeros((len(I), 3)); num = np.zeros(len(I))
+    for c0 in cor:
+        for ax in range(3):
+            if c0[ax]: continue
+            c1 = c0.copy(); c1[ax] = 1; s0 = at_(sd, c0)[cell]; s1 = at_(sd, c1)[cell]; x = (s0 < 0) != (s1 < 0); t = np.where(x, s0 / np.where(x, s0 - s1, 1), 0); acc += x[:, None] * (c0 + (c1 - c0) * t[:, None]); num += x
+    p = I + acc / num[:, None]; Q_ = []
+    for ax in range(3):
+        b1, b2 = (ax + 1) % 3, (ax + 2) % 3; lo_ = np.moveaxis(ins, ax, 0)[:-1]; hi_ = np.moveaxis(ins, ax, 0)[1:]
+        for flip, hit in ((False, lo_ & ~hi_), (True, ~lo_ & hi_)):
+            J = np.argwhere(np.moveaxis(hit, 0, ax)); e1, e2 = np.eye(3, dtype=int)[[b1, b2]]; q = np.stack([idx[tuple((J - d_).T)] for d_ in (e1 + e2, e2, 0 * e1, e1)], 1); Q_.append(q[:, ::-1] if flip else q)
+    m = bpy.data.meshes.new('closed'); m.from_pydata((p * h + o).tolist(), [], np.vstack(Q_).tolist()); m.update(); return m
+lo.data = closed(lo.data); bm = bmesh.new(); bm.from_mesh(lo.data); log('封閉外殼', len(lo.data.polygons), '體積', round(bm.calc_volume(signed=True), 4), 'Euler', len(bm.verts) - len(bm.edges) + len(bm.faces)); bm.free()
+# 原模型有縫時重建會冒出一堆小碎殼，減面會卡在碎殼上：先清掉
+def sweep(least):
+    L = parts(lo.data); u, c = np.unique(L, return_counts=True); bad = np.isin(L, u[c < least]); bm = bmesh.new(); bm.from_mesh(lo.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.where(bad)[0]], context='VERTS'); bm.to_mesh(lo.data); bm.free(); log('殼', len(u), '最大', np.sort(c)[::-1][:8], '刪碎片點', bad.sum())
+sweep(600)
 sm_ = lo.modifiers.new('s', 'SMOOTH'); sm_.iterations = 2; sm_.factor = .5; bpy.ops.object.modifier_apply(modifier='s')
 for _ in range(3):
     n = len(lo.data.polygons)

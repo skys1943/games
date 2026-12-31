@@ -79,6 +79,20 @@ def weapon(m, rig, bone='wpn', hand='R'):
     """武器建模座標：Y＝往尖端、X＝刃口、Z＝劍身面；原點＝握把中心。擺到拳頭裡。"""
     Y = rig.grip[hand]; f = norm(rig.pos['palm' + hand] - rig.pos['farm' + hand]); X = norm(f - Y * (f @ Y)); Z = np.cross(X, Y); m.basis(X, Y, Z, rig.pos['palm' + hand]); return m.rigid(bone)
 
+def heat(V, F, rig):
+    """Blender 的熱擴散自動權重。"""
+    ob = to_bpy(Mesh(V, F)); ar = bpy.data.armatures.new('a'); ao_ = bpy.data.objects.new('a', ar); bpy.context.collection.objects.link(ao_); bpy.context.view_layer.objects.active = ao_; bpy.ops.object.mode_set(mode='EDIT'); P = rig.pos
+    tail = dict(hips=P['spine'], spine=P['chest'], chest=P['neck'], neck=P['head'], head=P['head'] + [0, .2, 0])
+    for s in 'LR': tail |= {'clav' + s: P['uarm' + s], 'uarm' + s: P['farm' + s], 'farm' + s: P['hand' + s], 'hand' + s: P['palm' + s] + (P['palm' + s] - P['hand' + s]) * .8, 'thigh' + s: P['shin' + s], 'shin' + s: P['foot' + s], 'foot' + s: P['toe' + s], 'toe' + s: P['toe' + s] + [0, 0, .06]}
+    for n in rig.names: b = ar.edit_bones.new(n); b.head = P[n]; b.tail = tail[n]
+    bpy.ops.object.mode_set(mode='OBJECT'); bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); ao_.select_set(True); bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    W = np.zeros((len(V), len(rig.names))); gi = {g.index: rig.names.index(g.name) for g in ob.vertex_groups}
+    for v in ob.data.vertices:
+        for g in v.groups: W[v.index, gi[g.group]] = g.weight
+    ok = W.sum(1) > .01; print('自動權重沒涵蓋的點', (~ok).sum(), '/', len(V)); kd = KDTree(ok.sum()); I = np.where(ok)[0]; [kd.insert(V[i], int(i)) for i in I]; kd.balance()
+    for i in np.where(~ok)[0]: W[i] = W[kd.find(V[i])[1]]
+    return W / W.sum(1, keepdims=True)
+
 def belt(y, rx, rf, rb, zc, h=.045, color=HIDE, n=28, bone=None, tilt=0., layer=LEATHER):
     m = wrap([(y + h / 2, rx, rf, rb, zc), (y + h / 2 - .004, rx + .008, rf + .008, rb + .008, zc), (y - h / 2 + .004, rx + .008, rf + .008, rb + .008, zc), (y - h / 2, rx, rf, rb, zc)], n, layer=layer, color=color, smooth=40)
     m.V[:, 1] += tilt * m.V[:, 0]; return m.weights(bone or {'hips': .6, 'spine': .4})
@@ -369,6 +383,16 @@ def caster():
     m = mottle(join(parts), .1, 8); m.C[(m.G > .5)] = (.85, .5, 1); finish(m, rig, 'caster', dist=.3)
 
 # ================= 喪鐘王 =================
+def bell_hammer(rune=(.6, 1, .85)):
+    """鐘槌：木柄纏鐵、兩端鐘形槌頭。"""
+    HM = [tube([(0, y, 0) for y in np.linspace(-.62, 1.08, 9)], [.030, .034, .031, .034, .031, .034, .032, .036, .036], 10, layer=WOOD, color=(.30, .20, .13))]
+    HM += [tube([(0, y - .018, 0), (0, y + .018, 0)], .043, 10, layer=METAL, color=(.40, .33, .24)) for y in (-.6, -.3, .32, .62, .78)]; hd = lathe([(.03, .36), (.165, .355), (.195, .33), (.20, .27), (.175, .235), (.165, .12), (.150, 0), (.165, -.12), (.175, -.235), (.20, -.27), (.195, -.33), (.165, -.355), (.03, -.36)], 18, (True, True), layer=METAL, color=(.29, .27, .26), smooth=30); fixout(hd); hd.rot('z', 90).move((0, 1.0, 0)); mottle(hd, .15, 9, 3, (.17, .16, .15)); HM.append(hd)
+    HM += [box(.10, .40, .40, .12, layer=METAL, color=(.32, .28, .23)).move((0, 1.0, 0)), tube([(0, 1.18, 0), (0, 1.27, 0), (0, 1.42, 0)], [.05, .04, .002], 8, layer=METAL, color=(.40, .33, .24))]
+    for x in (-.29, .29):
+        for q in np.linspace(0, 6.28, 9)[:-1]: HM.append(ball((.018, .018, .018), 6, 4, layer=METAL, color=GOLD).move((x, 1.0 + .2 * math.cos(q), .2 * math.sin(q))))
+    for z in (.203, -.203):   # 槌身名紋
+        for i in range(5): HM.append(box(.012, .20 - .03 * abs(i - 2), .006, .1, layer=SMOOTH, color=rune).move((-.032 + i * .016, 1.0, z)).glow(.9))
+    return join(HM)
 def bellking():
     b, rig = body(.95, .75, tris=0, height=1.85, curl=55, extra={'torso/torso-vshape-incr': .9}); V = b.V; P = rig.pos
     W_ = b.W; tor = W_['chest'] + W_['clavL'] + W_['clavR']; 
@@ -438,14 +462,8 @@ def bellking():
     # 前垂布
     chain(rig, 'tabF', 'hips', [(0, .92 + Y0, .30), (0, .62 + Y0, .34), (0, .38 + Y0, .36)]); P_ = [[(x * (.13 + .03 * t), .98 + Y0 - .72 * t, .275 + .08 * t - .05 * x * x + .012 * math.sin(x * 6) * t) for x in np.linspace(-1, 1, 11)] for t in np.linspace(0, 1, 13)]; tb = grid(P_, layer=CLOTH, color=(.30, .085, .07)); tb.t = np.repeat(np.linspace(0, 1, 13), 11); tb.a = np.tile(np.linspace(-1, 1, 11), 13); tb = tatter(tb, .74, 6, 5); Mesh_flip_out(tb, np.array([0, .6, 0])); fray(tb); chain_w(tb, rig, [('tabF', 0)], 'hips'); parts.append(tb)
     # 鐘槌：木柄纏鐵、兩端鐘形槌頭
-    rig.add('wpn', 'handR', P['palmR']); HM = [tube([(0, y, 0) for y in np.linspace(-.62, 1.08, 9)], [.030, .034, .031, .034, .031, .034, .032, .036, .036], 10, layer=WOOD, color=(.30, .20, .13))]
-    HM += [tube([(0, y - .018, 0), (0, y + .018, 0)], .043, 10, layer=METAL, color=BR) for y in (-.6, -.3, .32, .62, .78)]; hd = lathe([(.03, .36), (.165, .355), (.195, .33), (.20, .27), (.175, .235), (.165, .12), (.150, 0), (.165, -.12), (.175, -.235), (.20, -.27), (.195, -.33), (.165, -.355), (.03, -.36)], 18, (True, True), layer=METAL, color=(.29, .27, .26), smooth=30); fixout(hd); hd.rot('z', 90).move((0, 1.0, 0)); mottle(hd, .15, 9, 3, (.17, .16, .15)); HM.append(hd)
-    HM += [box(.10, .40, .40, .12, layer=METAL, color=(.32, .28, .23)).move((0, 1.0, 0)), tube([(0, 1.18, 0), (0, 1.27, 0), (0, 1.42, 0)], [.05, .04, .002], 8, layer=METAL, color=BR)]
-    for x in (-.29, .29):
-        for q in np.linspace(0, 6.28, 9)[:-1]: HM.append(ball((.018, .018, .018), 6, 4, layer=METAL, color=GOLD).move((x, 1.0 + .2 * math.cos(q), .2 * math.sin(q))))
-    for z in (.203, -.203):   # 槌身名紋
-        for i in range(5): HM.append(box(.012, .20 - .03 * abs(i - 2), .006, .1, layer=SMOOTH, color=(.6, 1, .85)).move((-.032 + i * .016, 1.0, z)).glow(.9))
-    parts.append(weapon(join(HM), rig)); m = join(parts); g = m.G > .6; m.C[g] = (.62, 1, .85); m = dirt(mottle(m, .07, 6), 0, .5, k=.5); finish(m, rig, 'bellking', 1, 24, .4, .8, .35)
+    rig.add('wpn', 'handR', P['palmR']); parts.append(weapon(bell_hammer(), rig))
+    m = join(parts); g = m.G > .6; m.C[g] = (.62, 1, .85); m = dirt(mottle(m, .07, 6), 0, .5, k=.5); finish(m, rig, 'bellking', 1, 24, .4, .8, .35)
 
 # ================= 浸書墓：抄經王、墨童、裝訂僧 =================
 WETP = (.56, .53, .41); INK = (.035, .045, .048); CIN = (.56, .085, .05); TEAL = (.35, 1., .82)
@@ -807,5 +825,5 @@ def thief():
 
 if __name__ == '__main__':
     A = dict(hero=hero, thrall=thrall, crawler=crawler, ghoul=ghoul, shield=shield, caster=caster, bellking=bellking, scribe=scribe, inkling=inkling, binder=binder, nameless=nameless, statue=statue, thief=thief)
-    # 現在的主角由 tools/hero.py 產生；這裡的 hero 是舊的無名劍客，要指名才會跑，免得蓋掉
-    for n in sys.argv[1:] or [k for k in A if k != 'hero']: A[n]()
+    # 現在的主角由 tools/hero.py 產生；喪鐘王由 tools/bellking.py 產生；這裡的 hero、bellking 是舊版，要指名才會跑，免得蓋掉
+    for n in sys.argv[1:] or [k for k in A if k not in ('hero', 'bellking')]: A[n]()

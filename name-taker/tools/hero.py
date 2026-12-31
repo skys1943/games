@@ -16,20 +16,6 @@ def make_rig():
         r.grip[s] = norm(np.array([-x * .25, .25, .93])); P['palm' + s] = (x * .448, .935, .160)
     r.pos = {k: np.array(v, float) for k, v in P.items()}; return r
 
-def heat(V, F, rig):
-    """Blender 的熱擴散自動權重。"""
-    ob = to_bpy(Mesh(V, F)); ar = bpy.data.armatures.new('a'); ao_ = bpy.data.objects.new('a', ar); bpy.context.collection.objects.link(ao_); bpy.context.view_layer.objects.active = ao_; bpy.ops.object.mode_set(mode='EDIT'); P = rig.pos
-    tail = dict(hips=P['spine'], spine=P['chest'], chest=P['neck'], neck=P['head'], head=P['head'] + [0, .2, 0])
-    for s in 'LR': tail |= {'clav' + s: P['uarm' + s], 'uarm' + s: P['farm' + s], 'farm' + s: P['hand' + s], 'hand' + s: P['palm' + s] + (P['palm' + s] - P['hand' + s]) * .8, 'thigh' + s: P['shin' + s], 'shin' + s: P['foot' + s], 'foot' + s: P['toe' + s], 'toe' + s: P['toe' + s] + [0, 0, .06]}
-    for n in rig.names: b = ar.edit_bones.new(n); b.head = P[n]; b.tail = tail[n]
-    bpy.ops.object.mode_set(mode='OBJECT'); bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); ao_.select_set(True); bpy.ops.object.parent_set(type='ARMATURE_AUTO')
-    W = np.zeros((len(V), len(rig.names))); gi = {g.index: rig.names.index(g.name) for g in ob.vertex_groups}
-    for v in ob.data.vertices:
-        for g in v.groups: W[v.index, gi[g.group]] = g.weight
-    ok = W.sum(1) > .01; print('自動權重沒涵蓋的點', (~ok).sum(), '/', len(V)); kd = KDTree(ok.sum()); I = np.where(ok)[0]; [kd.insert(V[i], int(i)) for i in I]; kd.balance()
-    for i in np.where(~ok)[0]: W[i] = W[kd.find(V[i])[1]]
-    return W / W.sum(1, keepdims=True)
-
 def flood(V, F, seeds):
     """沿著表面走，每個點離哪一組種子最近。"""
     adj = [[] for _ in V]
