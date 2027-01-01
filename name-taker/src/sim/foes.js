@@ -10,6 +10,7 @@ import { init3, step3 } from './tomb3.js'
 import { stepNameless } from './nameless.js'
 import { COUNTER } from './gear3.js'
 import { stopShot, stepAround, rubbleSlow } from './stele.js'
+import { bounce, burst } from './oath.js'
 
 export function spawn(g, kind, x, z, o = {}) {
   const K = KINDS[kind], hp = o.elite ? ELITE_HP[kind] : o.hp ?? K.hp
@@ -17,7 +18,7 @@ export function spawn(g, kind, x, z, o = {}) {
     move: null, stun: 0, burn: 0, frozen: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: isBoss({ kind }) ? K.scale || 2.6 : o.elite ? 1.45 : o.child ? 0.8 : 1, child: !!o.child, link: 0,
     kx: 0, kz: 0, cool: 0.3 + rnd(g) * 0.8, side: rnd(g) < 0.5 ? -1 : 1, sp: 0.9 + rnd(g) * 0.2, blockT: 0, bt: 0, dead: false, fall: false, downT: 0, n: 0, w: null, leap: null, aim: null, winT: 0,
     phase: 0, dome: 0, gap: 0, last: null, since: 0, q: null, ringN: 0 }
-  if (K.t3) init3(e); if (o.veiled) e.veiled = true
+  if (K.t3) init3(e); if (o.veiled) e.veiled = true; if (o.hunter) e.hunter = true // hunter：墓誌的蒙面追兵
   confine(g, e, e.r); e.px = e.x; e.pz = e.z; g.enemies.push(e); emit(g, 'spawn', e.x, e.z, { id: e.id, kind }); return e
 }
 const FAR = { caster: 1, binder: 1 } // 站遠的
@@ -30,7 +31,7 @@ export function targetOf(g, e, R = 6) {
   bd = R
   for (const t of g.thralls) if (!t.dead) { const d = dist(t, e); if (d < bd) { bd = d; best = t } }
   if (best) return best
-  if (!FAR[e.kind] && dist(e, g.player) > 3.2) { const L = lampOf(g); if (L) return L }
+  if (!FAR[e.kind] && !e.hunter && dist(e, g.player) > 3.2) { const L = lampOf(g); if (L) return L }
   return g.player
 }
 /** 敵人打到燈 */
@@ -171,12 +172,13 @@ export function stepHazards(g) {
   for (const w of g.warns) {
     if (w.gone) continue
     w.t += dt
-    if (w.t >= w.dur) { if (w.boom) { strike(g, w, w.boom.dmg, w.boom.by); if (w.glyph) emit(g, 'glyphBoom', w.x, w.z, { r: w.r, hostile: true, n: w.n }); else emit(g, 'land', w.x, w.z, { move: w.boom.move, r: w.r }); w.gone = true } else if (w.t > w.dur + 0.1) w.gone = true }
+    if (w.t >= w.dur) { if (w.boom) { if (w.grave) burst(g, w); else strike(g, w, w.boom.dmg, w.boom.by); if (w.glyph) emit(g, 'glyphBoom', w.x, w.z, { r: w.r, hostile: true, n: w.n }); else emit(g, 'land', w.x, w.z, { move: w.boom.move, r: w.r }); w.gone = true } else if (w.t > w.dur + 0.1) w.gone = true }
   }
   if (g.warns.length) g.warns = g.warns.filter((w) => !w.gone)
   for (const s of g.shots) {
     s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt
-    if (s.t > 6 || Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r) || g.arena.props.some((q) => q.kind === 'shelf' && !q.dead && dist(q, s) < q.r) || (g.steles.length && stopShot(g, s))) { s.gone = true; continue }
+    if (s.t <= 6 && (Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r) || g.arena.props.some((q) => q.kind === 'shelf' && !q.dead && dist(q, s) < q.r))) { if (!bounce(g, s)) s.gone = true; continue }
+    if (s.t > 6 || (g.steles.length && stopShot(g, s))) { s.gone = true; continue }
     const t = g.thralls.find((o) => !o.dead && dist(o, s) < 0.6); if (t) { t.hp -= s.dmg; s.gone = true; continue }
     if (dist(p, s) < 0.6 && hurtPlayer(g, s.dmg, s.by || 'caster', s.x - s.vx, s.z - s.vz)) s.gone = true
   }
@@ -187,7 +189,11 @@ export function stepHazards(g) {
       const d = dist(p, r)
       if (!r.done && Math.abs(d - r.r) < r.w / 2 + 0.15) { if (hurtPlayer(g, r.dmg, r.by || 'rings', r.x, r.z)) r.done = true }
       for (const t of g.thralls) if (!r.hit.has(t.id) && Math.abs(dist(t, r) - r.r) < 0.5) { r.hit.add(t.id); t.hp -= 12 }
-    } else for (const e of g.enemies) if (alive(e) && !r.hit.has(e.id) && dist(e, r) <= r.r + e.r) { r.hit.add(e.id); if (damage(g, e, r.mirror ? 24 : 40, { source: 'toll', sx: r.x, sz: r.z, push: 9, power: 3, mirror: r.mirror }) > 0) r.c++ }
+    } else for (const e of g.enemies) if (alive(e) && !r.hit.has(e.id) && dist(e, r) <= r.r + e.r) {
+      const held = g.freeze; r.hit.add(e.id)
+      if (damage(g, e, r.mirror ? 24 : 40, { source: 'toll', sx: r.x, sz: r.z, push: 9, power: 3, mirror: r.mirror }) > 0) r.c++
+      if (!isBoss(e)) g.freeze = held // 音波掃到誰都不再另外頓，只在敲下去的那一下頓
+    }
     if (r.r >= r.rMax) { r.gone = true; if (!r.hostile) multi(g, r.c, 'toll', r.x, r.z) }
   }
   if (g.rings.length) g.rings = g.rings.filter((r) => !r.gone)

@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'stone', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'result', 'camp', 'broken'];
+const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'result', 'camp', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -53,7 +53,7 @@ const layout = (page) => page.evaluate(() => {
     const s = getComputedStyle(e);
     return e.getClientRects().length && s.visibility !== 'hidden' && s.opacity !== '0';
   };
-  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .list > div, section.on .item, section.on .tabs, section.on .purse, section.on .earn p, section.on .total, section.on .set > span')]
+  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .list > div, section.on .item, section.on .tabs, section.on .purse, section.on .earn p, section.on .vow, section.on .leaf h3, section.on .total, section.on .set > span')]
     .filter((e) => (document.body.dataset.screen === 'play') === !!e.closest('#hud') && seen(e))
     .map((e) => ({ e, name: e.id || e.dataset.act || e.dataset.do || e.dataset.set || e.className || e.textContent.slice(0, 6) || e.tagName, round: e.matches('.slot') && document.body.dataset.mode === 'touch', r: e.getBoundingClientRect() }))
     .filter((o) => o.r.width && o.r.height);
@@ -771,6 +771,192 @@ async function play(mode, page, context, errors) {
     await take();
   }
 
+  /* ---------- 墓誌：第三頁、標題、開場、八條規則、結算 ---------- */
+  if (part('oath')) {
+    const OATHS = await page.evaluate(() => __nt.oath.OATHS);
+    const setOath = (o) => page.evaluate((v) => { __nt.save.data.oath = { free: false, done: 0, on: 0, best: {}, ...v }; __nt.save.write(); }, o);
+    const kept = () => page.evaluate(() => JSON.parse(localStorage['name-taker-v1']).oath);
+    const btn = (n) => `[data-oath="${n}"]`;
+    const texts = () => page.evaluate(() => [...document.querySelectorAll('[data-oath]')].map((b) => b.textContent));
+    const rows = (cls) => page.locator(`.oath.${cls}`).count();
+    const openPage = async () => { await press('[data-screen=title] [data-do=stone]'); if (!(await page.isVisible('.vows'))) await press('section.on [data-side="2"]'); };
+    const home = () => press('section.on [data-do=back]');
+
+    // 還沒破三座墓：看得到、按不動
+    await setOath({});
+    await page.evaluate(() => { __nt.save.data.lessons = __nt.save.data.lessons.filter((l) => l !== 'oath'); Object.assign(__nt.save.data.meta, { coins: 0 }); __nt.save.write(); });
+    await openPage();
+    check('沒破關：八條都看得到，都鎖著', await rows('locked') === 8 && (await page.textContent('.vows h3')).includes('破了三座墓，才有資格刻墓誌') && await page.evaluate((l) => l.every((o, i) => { const t = document.querySelector(`[data-layer="${i + 1}"]`).textContent; return t.includes(o.name) && t.includes(o.desc); }), OATHS));
+    check('沒破關：分頁沒有金點', await page.locator('.stone .tabs [data-side="2"].dot').count() === 0);
+    await press(btn(1));
+    check('沒破關：按了沒用', (await kept()).on === 0);
+    await tidy('墓誌（鎖著）');
+    await shot('120-oath-locked');
+    await home();
+
+    // 剛開放：只有第一層，分頁有金點，選過就不再有
+    await setOath({ free: true });
+    await openPage();
+    check('剛開放：分頁有金點、只開第一層', await page.locator('.stone .tabs [data-side="2"].dot').count() === 1 && await rows('locked') === 7 && (await texts()).join() === ['刻上', ...'一二三四五六七'].map((t, i) => (i ? `先破第${t}層` : t)).join(), await texts());
+    await press(btn(3));
+    check('沒開的層按了不動', (await kept()).on === 0);
+    await press(btn(1));
+    check('刻上第一層，金點收掉', (await kept()).on === 1 && (await texts())[0] === '放下' && await page.locator('.stone .tabs [data-side="2"].dot').count() === 0, await texts());
+    await home();
+
+    // 破過四層：選第五層，一到五都亮；再按退一層
+    await setOath({ free: true, done: 4, on: 2, best: { 1: 905, 3: 1312 } });
+    await openPage();
+    check('破過的寫碑上那一句與最快時間', await rows('own') === 4 && await page.evaluate((l) => l.every((o, i) => (document.querySelector(`[data-layer="${i + 1}"] .line`).textContent === (i < 4 ? o.line : ''))), OATHS) && /最快 15:05/.test(await page.textContent('[data-layer="1"]')));
+    await press(btn(5));
+    check('選第五層，一到五都亮', await rows('worn') === 5 && await rows('now') === 1 && (await texts()).join() === '帶著,帶著,帶著,帶著,放下,先破第五層,先破第六層,先破第七層', await texts());
+    check('標頭寫第幾層與多多少殘字', /墓誌・第五層.*殘字 \+75%/.test(await page.textContent('.vows h3')), await page.textContent('.vows h3'));
+    await press(btn(5));
+    check('再按一次退一層', (await kept()).on === 4 && await rows('worn') === 4);
+    await press(btn(2));
+    check('選得回低的層', (await kept()).on === 2 && await rows('worn') === 2);
+    await page.waitForTimeout(1200);
+    await tidy('墓誌（四種狀態）');
+    if (touch) check('墓誌的按鈕夠大', !(await small(page, 'section.on button', 48)).length, await small(page, 'section.on button', 48));
+    await shot('121-oath-states');
+    if (!touch) {
+      const keys = await page.evaluate(() => {
+        const got = new Set();
+        const go = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })); const d = document.activeElement.dataset; got.add(d.oath ?? d.do ?? `side${d.side}`); };
+        document.querySelector('[data-oath="1"]').focus();
+        for (let i = 0; i < 5; i++) { go('ArrowRight'); go('ArrowLeft'); go('ArrowDown'); }
+        go('ArrowUp');
+        go('ArrowRight');
+        for (let i = 0; i < 4; i++) go('ArrowUp');
+        go('KeyQ');
+        const one = document.querySelector('section.on .tabs [aria-pressed=true]').textContent;
+        go('KeyE');
+        return { got: [...got], one, back: document.querySelector('section.on .tabs [aria-pressed=true]').textContent };
+      });
+      check('方向鍵走得到八層與返回，Q／E 換頁', [1, 2, 3, 4, 5, 6, 7, 8].every((n) => keys.got.includes(`${n}`)) && keys.got.includes('back') && keys.one === '招與裝備' && keys.back === '墓誌', keys);
+    }
+    await setOath({ free: true, done: 8, on: 8, best: Object.fromEntries(OATHS.map((_, i) => [i + 1, 3661 + i])) });
+    await home();
+    await openPage();
+    await tidy('墓誌（八層全破）');
+    await shot('122-oath-full');
+    await home();
+    await setOath({ free: true, done: 4, on: 3 });
+    await page.evaluate(() => { __nt.save.data.meta.owned.headsman = 1; __nt.save.data.meta.start = 'headsman'; __nt.save.data.best.time = 1234; __nt.save.data.best.wins = 5; __nt.save.write(); });
+    await page.reload();
+    await ready();
+    await take();
+    check('重整後還在，標題寫在最前面', /^墓誌・第三層起手・執刑人/.test(await page.textContent('.record')), await page.textContent('.record'));
+    await page.waitForTimeout(1800);
+    await tidy('標題（墓誌）');
+    await shot('123-title-oath');
+
+    // 開場大字、暫停查得到
+    await page.evaluate(() => { __nt.save.data.meta.start = null; __nt.start({ names: [], seed: 5 }); __nt.step(6, {}); });
+    await holdShout();
+    check('開場大字第一行寫第幾層', await page.evaluate(() => __nt.g.oath) === 3 && (await page.textContent('#shout small')) === '墓誌・第三層' && /第一間/.test(await page.textContent('#shout p')), await page.textContent('#shout'));
+    await tidy('開場大字（墓誌）');
+    await shot('124-shout-oath');
+    if (touch) await press('#pause'); else await page.keyboard.press('Escape');
+    await press('[data-screen=pause] [data-do=bag]');
+    check('身上的裝備列出這場有哪三條', await page.evaluate((l) => { const t = document.querySelector('section.on .list').textContent; return l.every((o, i) => t.includes(o.desc) === i < 3); }, OATHS));
+    await tidy('身上的裝備（墓誌）');
+    await shot('125-bag-oath');
+
+    // 第八層：八條規則都真的發生，畫面與聲音不出錯
+    const before = errors.length;
+    const arena = (opts) => page.evaluate((o) => { __nt.start({ seed: 5, names: [], oath: 8, ...o }); const { g } = __nt; g.player.hp = g.player.hpMax = 1e6; seen.length = 0; for (let i = 0; i < 60 && !g.enemies.length && g.phase === 'wave'; i++) __nt.step(5, {}); }, opts);
+    const paint = async (name) => { await noShout(); await frames(3); await shot(name); };
+    /** 主角前面站一圈靶子：不會動、一打就死。 */
+    const ring = (kinds, hp = 1) => page.evaluate(([k, life]) => { const { g } = __nt; const e0 = g.enemies[0]; g.enemies = k.map((kind, i) => ({ ...e0, id: 7000 + i, kind, elite: false, shieldUp: false, veiled: false, hunter: false, x: g.player.x - 2.6 + i * 2.6, z: g.player.z - 3.2, px: g.player.x - 2.6 + i * 2.6, pz: g.player.z - 3.2, hp: life, hpMax: 90, stun: 1e6, act: 'stun', actT: 0, actDur: 1e6 })); g.queue = []; g.batchIn = 1e6; }, [kinds, hp]);
+
+    await arena({ at: 1 });
+    check('除名：開打就封一招，鈕上蓋著', await page.evaluate(() => !!__nt.g.player.sealed) && (await frames(3), await page.locator('.slot.sealed').count() === 1) && (await page.evaluate(() => { const { g } = __nt; __nt.step(1, {}); return __nt.lesson; })) === 'strike', await page.evaluate(() => __nt.lesson));
+    await tidy('除名');
+    await paint('130-strike');
+    check('守門：第一間就有菁英要來', await page.evaluate(() => __nt.g.room.elite));
+    await page.evaluate(() => { Object.assign(__nt.g.player, { x: 0, z: 2, px: 0, pz: 2, sealed: null }); });
+    await ring(['ghoul', 'shield', 'ghoul']);
+    await page.evaluate(() => { const { g } = __nt; for (let i = 0; i < 200 && g.warns.filter((w) => w.grave).length < 3; i++) { g.player.cd.bolt.n = 3; const e = g.enemies[0]; __nt.step(1, { bolt: true, tx: e?.x ?? 0, tz: e?.z ?? 0 }); } __nt.step(22, {}); });
+    check('不瞑：大隻的死後屍體上亮圈', await page.evaluate(() => __nt.g.warns.filter((w) => w.grave).length) >= 2);
+    await paint('131-grave-warn');
+    await page.evaluate(() => { const { g } = __nt; g.warns.push({ ...g.warns[0], id: 1, grave: false, x: g.player.x + 4.2, z: g.player.z, r: 2, t: 0, dur: 1.2, boom: null }); g.player.cd.raise.t = 0; __nt.step(28, {}); });
+    await paint('132-grave-beside-red');
+    await page.evaluate(() => { for (let i = 0; i < 90 && !seen.some((e) => e.type === 'land' && e.move === 'grave'); i++) __nt.step(1, {}); __nt.step(3, {}); });
+    check('不瞑：真的炸了', await page.evaluate(() => seen.some((e) => e.type === 'land' && e.move === 'grave')));
+    await paint('133-grave-boom');
+    await arena({ at: 1 });
+    await page.evaluate(() => { Object.assign(__nt.g.player, { x: 0, z: 2, px: 0, pz: 2, sealed: null }); });
+    await ring(['ghoul', 'ghoul', 'ghoul']);
+    await page.evaluate(() => { const { g } = __nt; for (let i = 0; i < 200 && !g.warns.some((w) => w.grave); i++) { g.player.cd.bolt.n = 3; const e = g.enemies[0]; __nt.step(1, { bolt: true, tx: e?.x ?? 0, tz: e?.z ?? 0 }); } const w = g.warns.find((o) => o.grave); g.player.sealed = null; g.player.cd.raise.t = 0; __nt.step(1, { raise: true, tx: w.x, tz: w.z }); __nt.step(12, {}); });
+    check('不瞑：起屍把他叫走，圈就消失', await count('graveCalm') >= 1, await page.evaluate(() => seen.map((e) => e.type).slice(-20)));
+    await paint('134-grave-calm');
+    await page.evaluate(() => { const { g } = __nt; const z = g.player.z; g.shots = []; for (let k = 0; k < 3; k++) g.shots.push({ id: 9100 + k, x: g.arena.hw - 1, z: z - 2 + k, px: g.arena.hw - 1, pz: z - 2 + k, vx: 9, vz: 0, t: 0.1, dur: 3, r: 0.3, dmg: 9, y: 1.1 }); g.player.x = g.player.px = g.arena.hw - 4; for (let i = 0; i < 40 && !seen.some((e) => e.type === 'shotBounce'); i++) __nt.step(1, {}); __nt.step(3, {}); });
+    check('回彈：魂彈撞牆折回來', await count('shotBounce') >= 1 && await page.evaluate(() => __nt.g.shots.some((s) => s.bounced && s.vx < 0)));
+    await paint('135-bounce');
+    await arena({ at: 1 });
+    await ring(['crawler'], 1e6);
+    await page.evaluate(() => { const { g } = __nt; g.batchIn = 1e6; for (let i = 0; i < 900 && !seen.some((e) => e.type === 'tollDrop' && e.by === 'knell'); i++) __nt.step(1, {}); __nt.step(56, {}); });
+    check('落鐘：落在腳下', await page.evaluate(() => seen.some((e) => e.type === 'tollDrop' && e.by === 'knell')));
+    await paint('136-knell');
+    await page.evaluate(() => { const { g } = __nt; g.player.hp = 1e6; for (let i = 0; i < 1200 && !g.enemies.some((e) => e.veiled && e.act !== 'spawn' && Math.hypot(e.x - g.player.x, e.z - g.player.z) < 4); i++) __nt.step(1, {}); });
+    await frames(3);
+    check('蒙面：第一座墓也會來，目標條與教學寫清光其他人', /他打不傷，清光其他人/.test(await page.textContent('#goal')) && await page.evaluate(() => __nt.g.enemies.some((e) => e.veiled) && __nt.lesson) === 'veiled' && /清光其他人/.test(await page.textContent('#lesson')), [await page.textContent('#goal'), await page.evaluate(() => __nt.lesson)]);
+    await tidy('蒙面人');
+    await paint('137-veil');
+    await page.evaluate(() => { const { g } = __nt; const e = g.enemies.find((o) => o.veiled); g.player.sealed = null; for (let i = 0; i < 60 && !seen.some((o) => o.type === 'veilBlock'); i++) { g.player.cd.bolt.n = 3; __nt.step(1, { bolt: true, tx: e.x, tz: e.z }); } });
+    check('蒙面：打不傷', await count('veilBlock') >= 1 && await page.evaluate(() => { const e = __nt.g.enemies.find((o) => o.veiled); return e.hp === e.hpMax; }));
+    // 頭目：餘響
+    await arena({ at: 'boss', seed: 3 });
+    await page.evaluate(() => { const { g } = __nt; for (let i = 0; i < 4000 && !g.oathS.echo; i++) { g.player.hp = 1e6; __nt.step(1, {}); } const o = g.oathS.echo; if (o) Object.assign(g.player, { x: o.x * 0.5, z: o.z ? Math.sign(o.z) * (Math.abs(o.z) - 4.5) : 0 }); g.player.px = g.player.x; g.player.pz = g.player.z; for (let i = 0; i < 20; i++) { __nt.view.render(g, [], 0.05, { skip: true }); } __nt.step(34, {}); });
+    check('餘響：牆邊先亮', await count('oathEcho') >= 1 && await page.evaluate(() => !!__nt.g.oathS.echo));
+    await paint('138-echo-warn');
+    await page.evaluate(() => { for (let i = 0; i < 400 && !__nt.g.rings.some((r) => r.by === 'echo'); i++) { __nt.g.player.hp = 1e6; __nt.step(1, {}); } __nt.step(20, {}); });
+    check('餘響：音波從牆邊來', await page.evaluate(() => __nt.g.rings.some((r) => r.by === 'echo')));
+    await paint('139-echo-ring');
+    // 無赦：屍潮會死人，照樣算撕到名
+    await page.evaluate(() => { __nt.start({ at: 'finale', seed: 3, oath: 8 }); const { g } = __nt; g.player.hp = 1; g.player.hpMax = 100; for (let i = 0; i < 4000 && __nt.state === 'play'; i++) __nt.step(1, {}); });
+    check('無赦：屍潮會死人', await state() === 'dead');
+    check('倒下的結算寫第幾層', (await page.textContent('section.on .vow')) === '墓誌・第八層');
+    check('八條規則跑過，沒有程式錯誤', errors.length === before && await page.evaluate(() => __nt.audio.status().error === null), errors.slice(before));
+    await tidy('倒下（墓誌）');
+    await shot('140-dead-oath');
+    for (const [by, want] of [['grave', /炸開的屍體/], ['knell', /落下的鐘/], ['echo', /餘響/]]) {
+      await page.evaluate((b) => { __nt.start({ at: 1, oath: 8, relics: ['rod', 'mask', 'fork', 'cloak'] }); const { g } = __nt; g.events.push({ type: 'dead', by: b, x: 0, z: 0 }); g.phase = 'dead'; for (let i = 0; i < 200 && __nt.state === 'play'; i++) __nt.step(1, {}); }, by);
+      check(`死在${by}寫得清楚，而且有提示`, want.test(await page.textContent('section.on h2')) && !/^翻滾時/.test(await page.textContent('section.on .hint')), await page.textContent('section.on h2'));
+      await tidy(`死在 ${by}`);
+    }
+
+    // 破關：第一次開放、新破一層、破過的不再刻
+    const win = (oath, o) => page.evaluate(([n, v]) => { __nt.save.data.oath = { free: false, done: 0, on: 0, best: {}, ...v }; __nt.start({ at: 4, seed: 9, oath: n, relics: ['rod', 'mask', 'fork', 'cloak'], names: ['toll'] }); const { g } = __nt; __nt.step(1, {}); for (const room of ['pit', 'hold', 'bells', 'crypt', 'boss']) { g.events.push({ type: 'room', x: 0, z: 0, room }); __nt.step(1, {}); } for (let i = 0; i < 9; i++) g.events.push({ type: 'die', id: i, kind: 'crawler', source: 'bolt', x: 0, z: 0 }); g.events.push({ type: 'clear', n: 1, x: 0, z: 0 }); g.enemies = []; g.queue = []; g.phase = 'win'; for (let i = 0; i < 300 && __nt.state === 'play'; i++) __nt.step(1, {}); }, [oath, o]);
+    await win(0, {});
+    check('第一次破三座墓，寫可以刻墓誌了', await state() === 'win' && /碑上可以刻墓誌了/.test(await page.textContent('section.on .hint')) && !(await page.isVisible('section.on .vow')), await page.textContent('section.on .hint'));
+    await tidy('第一次破關');
+    await shot('141-win-first');
+    await win(2, { free: true, done: 1, on: 2 });
+    await page.waitForTimeout(2000);
+    check('新破一層：刻出碑上那一句與下一層', (await page.textContent('section.on h2')) === OATHS[1].line && (await page.textContent('section.on .hint')).includes(`下一層：〈${OATHS[2].name}〉`) && /墓誌・第二層/.test(await page.textContent('section.on .vow')) && await count('oathLine') >= 1 && (await kept()).done === 2, await page.textContent('section.on h2'));
+    check('殘字多三成，明細寫墓誌', /墓誌 \d+/.test(await page.textContent('section.on .earn')), await page.textContent('section.on .earn'));
+    await tidy('新破一層');
+    await shot('142-win-new');
+    await win(8, { free: true, done: 7, on: 8 });
+    await page.waitForTimeout(2200);
+    check('最長那一句也放得下', (await page.textContent('section.on h2')) === OATHS[7].line && /刻滿/.test(await page.textContent('section.on .hint')));
+    await tidy('八層全破');
+    await shot('143-win-last');
+    await win(2, { free: true, done: 4, on: 2 });
+    check('破過的層不再刻，照樣寫第幾層', (await page.textContent('section.on h2')) !== OATHS[1].line && (await page.textContent('section.on .vow')) === '墓誌・第二層' && await page.locator('section.on.broke').count() === 0);
+    await tidy('破過的層');
+    await shot('144-win-again');
+    await page.evaluate(() => { const d = __nt.save.data; d.oath = { free: false, done: 0, on: 0, best: {} }; Object.assign(d.meta, { coins: 0, owned: {}, start: null }); d.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; Object.assign(d, { names: [], carry: [], lessons: [], last: [], camp: null, seen: { relics: {}, combos: {}, kinds: {}, rooms: {} } }); __nt.save.write(); });
+    await page.goto(`${url}?at=2&oath=5`);
+    await ready();
+    check('?oath=5 直接帶第五層', await page.evaluate(() => __nt.g.oath) === 5);
+    await page.goto(url);
+    await ready();
+    await take();
+  }
+
   /* ---------- 圖錄、標題選名 ---------- */
   if (part('codex')) {
   const names = ['裝備', '共鳴', '名', '敵人', '房間'];
@@ -1122,6 +1308,9 @@ async function play(mode, page, context, errors) {
   if (touch) await press('[data-act=name]'); else await page.keyboard.press('KeyR');
   await step(4);
   check('屍潮中敲得響喪鐘', await count('cast', 'name') === 1);
+  await page.evaluate(() => { const P = WebGL2RenderingContext.prototype, o = P.linkProgram; window.__links = 0; P.linkProgram = function (x) { __links += 1; return o.call(this, x); }; });
+  for (let i = 0; i < 20; i++) { await step(6, {}); await frames(1); }
+  check('喪鐘落下到三響，不臨時編著色器', await page.evaluate(() => __links) === 0, await page.evaluate(() => __links));
   await step(45, {});
   await frames(3);
   await shot('16-toll');

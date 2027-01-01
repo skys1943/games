@@ -24,7 +24,9 @@ const LESSONS = [
   { id: 'shades', when: (g) => !!g.shades?.length, done: saw('shadeBreak') },
   { id: 'copy', when: (g) => (g.boss?.copying ?? 0) > 0, done: saw('copyBreak') },
   { id: 'tide', when: (g) => !!g.tide, done: (events, g, me) => { const over = !!me.on && !g.tide; me.on = !!g.tide?.on; return over; } },
-  { id: 'erase', when: (g) => !!g.player.sealed, done: saw('unseal') },
+  { id: 'erase', when: (g) => !!g.player.sealed && !!g.boss, done: (events, g) => !!g.boss && saw('unseal')(events) },
+  { id: 'strike', when: (g) => !!g.player.sealed && !g.boss, done: (events, g) => !g.boss && saw('unseal')(events) }, // 墓誌〈除名〉：只能等
+  { id: 'veiled', when: (g) => !inRoom('mirror')(g) && g.enemies.some((e) => e.veiled && e.act !== 'spawn'), done: (events, g, me, dt) => (me.t = (me.t ?? 0) + (!inRoom('mirror')(g) && g.enemies.some((e) => e.veiled && e.act !== 'spawn') ? dt : 0)) > 7 }, // 墓誌〈蒙面〉：沒有倒影可用，看過就好
   { id: 'ghoul', when: (g, me) => me.left > 0, done: (events, g, me, dt) => {
     me.left = pouncing(g) ? READ : Math.max(0, (me.left ?? 0) - dt);
     return me.left > 0 && events.some((e) => e.type === 'roll' || e.type === 'dashStart');
@@ -46,8 +48,8 @@ const LESSONS = [
   { id: 'flood', when: (g) => inRoom('flood')(g) && !!(g.water?.deep || g.water?.rising), // 水淺時這句是錯的
     done: saw('shock') },
   { id: 'shelves', when: inRoom('shelves'), done: saw('shelfFall') },
-  { id: 'veil', when: (g) => g.enemies.some((e) => e.veiled), done: (events, g, me) => {
-    const n = g.enemies.filter((e) => e.veiled).length;
+  { id: 'veil', when: (g) => inRoom('mirror')(g) && g.enemies.some((e) => e.veiled), done: (events, g, me) => {
+    const n = inRoom('mirror')(g) ? g.enemies.filter((e) => e.veiled).length : 0;
     const less = n < (me.n ?? 0);
     me.n = n;
     return less;

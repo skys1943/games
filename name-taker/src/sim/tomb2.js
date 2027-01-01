@@ -101,7 +101,7 @@ export function bindTwo(g, m) {
   m.linkAt = g.t + LINK.every
   let a = null, b = null
   for (const e of g.enemies) {
-    if (e === m || e.link || e.kind === 'binder' || isBoss(e) || !alive(e) || e.act === 'spawn' || dist(e, m) > LINK.r) continue
+    if (e === m || e.link || e.kind === 'binder' || e.hunter || isBoss(e) || !alive(e) || e.act === 'spawn' || dist(e, m) > LINK.r) continue
     if (!a || e.hp > a.hp) { b = a; a = e } else if (!b || e.hp > b.hp) b = e
   }
   if (!b) { m.linkAt = g.t + 1; return }
@@ -159,7 +159,7 @@ export function unseal(g) { const p = g.player, s = p.sealed; if (!s) return; p.
 function stepSeal(g) {
   const p = g.player, s = p.sealed, b = g.boss; if (!s) return
   s.t += STEP; if (b) b.seal = clamp(1 - (s.hp0 - b.hp) / s.need, 0, 1)
-  if (s.t >= s.dur || !b || b.seal <= 0) unseal(g)
+  if (s.t >= s.dur || (!s.oath && (!b || b.seal <= 0))) unseal(g) // oath：墓誌的除名，只看時間
 }
 /** 頭目倒下：他留在場上的東西一起收掉 */
 export function clearScribe(g) {

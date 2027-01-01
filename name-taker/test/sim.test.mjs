@@ -153,6 +153,11 @@ test('喪鐘：響三圈、一圈比一圈大、震碎所有盾；沒名字放�
   const ev = go(g, 110, { name: true }); assert.deepEqual(of(ev, 'toll').map((e) => e.n), [1, 2, 3])
   assert.equal(of(ev, 'shieldBreak').length, 3); assert.equal(far.hp, 9999)
   const n = S.map((e) => of(ev, 'hit').filter((h) => h.id === e.id && h.source === 'toll').length); assert.deepEqual(n, [3, 2, 1]); assert.equal(of(ev, 'tollDrop')[0].hostile, false)
+  { // 頓格只有敲下去的三下：音波掃到多少人、破幾面盾都不再另外停
+    const q = room({ names: ['toll'] }); for (let i = 0; i < 8; i++) dummy(q, i % 2 ? 'shield' : 'ghoul', Math.sin(i) * 2, Math.cos(i) * 2)
+    let stops = 0, was = 0; const all = go(q, 110, (_, i) => { if (q.freeze > was) stops++; was = q.freeze; return i ? {} : { name: true } })
+    assert.equal(stops, 3); assert.ok(of(all, 'multi').length && of(all, 'shieldBreak').length)
+  }
   const h = room(), v = go(h, 60, { name: true }); assert.equal(of(v, 'toll').length, 0); assert.equal(of(v, 'noCd')[0].skill, 'name')
 })
 

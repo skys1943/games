@@ -1,5 +1,6 @@
 // 存檔：設定、教學進度、奪到的名、紀錄、見過的裝備與共鳴。不碰 DOM，storage 由外面給，Node 可直接測。
 import { ARTS, ITEMS, STARTS, artsOf, buy, emptyMeta, gearOf, maxOf, nextGoal, wear } from './meta.js';
+import { OATH_MAX, clampOath, emptyOath, openOf, pickOath, winOath } from './oath.js';
 
 // 鍵名不跟著版本走，換了等於清空玩家的進度
 export const KEY = 'name-taker-v1';
@@ -18,8 +19,9 @@ export function defaults() {
     carry: [], // 下一場帶哪兩個（奪來的名，或刻碑買到的招），順序＝R、F 兩格
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }, // time＝破三座墓最快秒數、two＝破兩座墓最快秒數、bell＝打倒喪鐘王最快秒數，0＝還沒有
     seen: { relics: {}, combos: {}, kinds: {}, rooms: {} }, // id → 撿過幾次
-    camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 start（起手）、revive（true＝未亡用掉了）
+    camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 start（起手）、revive（true＝未亡用掉了）、oath（墓誌第幾層）
     meta: emptyMeta(), // 場外養成：殘字、刻了什麼、帶著哪個起手
+    oath: emptyOath(), // 墓誌：開了沒、破到第幾層、下一場帶第幾層、每層最快秒數
     last: [], // 最近四場各拿過哪些裝備，舊的在前：[[id, …], …]；下一場少掉這些
   };
 }
@@ -53,6 +55,17 @@ function metaOf(raw) {
   return out;
 }
 
+/** 墓誌：done 0～8，on 不可超過選得到的，best 只收 1～8 層的正數。沒有這塊（舊存檔）就看他是不是破過三座墓。 */
+function oathOf(raw, won) {
+  const out = emptyOath();
+  if (!isObject(raw)) return { ...out, free: won };
+  out.done = clampOath(number(raw.done, 0));
+  out.free = raw.free === true || out.done > 0;
+  out.on = Math.min(openOf(out), clampOath(number(raw.on, 0)));
+  if (isObject(raw.best)) for (let n = 1; n <= OATH_MAX; n++) if (number(raw.best[n], 0) > 0) out.best[n] = raw.best[n];
+  return out;
+}
+
 /** 把任何來源整理成目前版本的格式；看不懂的欄位用預設值，看得懂的都留下。 */
 const HOME = { toll: ['bellking', 'boss'], edict: ['scribe', 'boss2'] }; // 名 → 主人與他的房間
 export function normalize(raw) {
@@ -66,7 +79,7 @@ export function normalize(raw) {
   out.names = ids(raw.names).filter((id) => !isArt(id)); // 刻來的招不算奪來的名
   out.last = loadouts(raw.last);
   const c = raw.camp;
-  if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)), ...(typeof c.start === 'string' && Object.hasOwn(STARTS, c.start) ? { start: c.start } : null), ...(c.revive === true ? { revive: true } : null) };
+  if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)), ...(typeof c.start === 'string' && Object.hasOwn(STARTS, c.start) ? { start: c.start } : null), ...(c.revive === true ? { revive: true } : null), ...(clampOath(number(c.oath, 0)) ? { oath: clampOath(number(c.oath, 0)) } : null) };
   const b = isObject(raw.best) ? raw.best : {};
   for (const k in out.best) out.best[k] = number(b[k], 0);
   const v = number(raw.v, 1);
@@ -87,6 +100,7 @@ export function normalize(raw) {
     out.best.bell = out.best.time;
     out.best.time = 0;
   }
+  out.oath = oathOf(raw.oath, out.best.time > 0 || out.names.includes('seize'));
   const seen = isObject(raw.seen) ? raw.seen : {};
   for (const group in out.seen) {
     if (!isObject(seen[group])) continue;
@@ -107,6 +121,8 @@ export function createSave(storage) {
   let writable = true;
   let carrying = false; // 這一場已經佔了 last 的最後一格
   let recovered = false; // 讀到壞檔，已另存一份
+
+  let carved = 0; // 上一次 finish 新破了墓誌第幾層
 
   let text = null;
   try { text = storage?.getItem(KEY) ?? null; } catch { writable = false; }
@@ -136,6 +152,8 @@ export function createSave(storage) {
     get data() { return data; },
     get writable() { return writable; },
     get recovered() { return recovered; },
+    /** 剛結束的這場新破了墓誌第幾層，0＝沒有。 */
+    get carved() { return carved; },
     write,
     setting(name, value) {
       data = normalize({ ...data, settings: { ...data.settings, [name]: value } });
@@ -199,6 +217,12 @@ export function createSave(storage) {
       write();
       return data.meta.start;
     },
+    /** 墓誌點第 n 層：選到那一層，點現在這層就退一層；回傳現在第幾層。 */
+    swear(n) {
+      data.oath = pickOath(data.oath, n);
+      write();
+      return data.oath.on;
+    },
     /** 什麼都沒刻過、連最便宜的都買不起時，補到剛好買得起；回傳補了多少。 */
     mercy() {
       if (Object.keys(data.meta.owned).length) return 0;
@@ -227,16 +251,22 @@ export function createSave(storage) {
       carrying = true;
       write();
     },
-    /** 一場結束，回傳破了哪些紀錄（第一場不算）。tombs＝這個版本破幾座墓算獲勝，紀錄分開記。timed＝false 是從存點接著打的，不算最快紀錄。獲勝後存點作廢。 */
-    finish({ wave = 0, kills = 0, time = 0, win = false, tombs = 3, timed = true }) {
+    /** 一場結束，回傳破了哪些紀錄（第一場不算）。tombs＝這個版本破幾座墓算獲勝，紀錄分開記。timed＝false 是從存點接著打的，不算最快紀錄。獲勝後存點作廢。oath＝這場帶的墓誌層數，破了就記下來，新破的層看 save.carved。 */
+    finish({ wave = 0, kills = 0, time = 0, win = false, tombs = 3, timed = true, oath = 0 }) {
       const clock = tombs > 2 ? 'time' : 'two';
       const b = data.best;
       const first = b.runs === 0;
       const broke = [];
       b.runs += 1;
+      carved = 0;
       if (win) {
         b.wins += 1;
         data.camp = null;
+        if (tombs > 2) {
+          const won = winOath(data.oath, clampOath(oath), timed ? time : 0);
+          data.oath = won.oath;
+          carved = won.first;
+        }
         if (timed && (!b[clock] || time < b[clock])) {
           b[clock] = time;
           broke.push('time');
