@@ -43,6 +43,8 @@ const EVENTS = [
   { type: 'seized', id: 'toll' }, { type: 'takeBack', id: 'toll' }, { type: 'held', id: 'toll' }, { type: 'blank', on: true }, { type: 'blank', on: false },
   // 刻碑
   { type: 'revive', hp: 30 }, { type: 'spite', r: 3.2 }, { type: 'carve' }, { type: 'hit', id: 1, kind: 'ghoul', dmg: 24, source: 'spite' },
+  // 墓誌
+  { type: 'oathLine' }, { type: 'graveCalm', id: 1 }, { type: 'shotBounce' }, { type: 'oathEcho', dur: 1.2 }, { type: 'land', move: 'grave', r: 1.5 }, { type: 'toll', n: 1, hostile: true, by: 'echo' }, { type: 'tollDrop', hostile: true, by: 'knell' },
   // 立碑與第三批裝備
   { type: 'steleRise', id: 1, r: 2 }, { type: 'steleRise', id: 1, r: 2, hostile: true }, { type: 'steleBlock', id: 1 }, { type: 'steleFall', id: 1, a: 0, len: 7, w: 1.3 }, { type: 'steleSlam', id: 1, x0: 0, z0: 0, x1: 7, z1: 0, w: 1.3, n: 0 }, { type: 'steleSlam', id: 1, x0: 0, z0: 0, x1: 7, z1: 0, w: 1.3, n: 9 }, { type: 'steleEnd', id: 1 },
   { type: 'shotBurst', src: 'bolt', n: 1 }, { type: 'shotBurst', src: 'rain', n: 1 }, { type: 'scrollBurn', id: 1, z: 0, w: 6 }, ...['tideDry', 'wardUp', 'flash'].map((type) => ({ type })), { type: 'wardBreak', r: 3.2 }, { type: 'shellBreak', r: 4 }, { type: 'sigil', id: 1 }, { type: 'sigilBoom', id: 1, r: 2.4 }, { type: 'hungerGrow', r: 3.4 }, { type: 'chant', n: 4 }, { type: 'mawPull', n: 5 }, { type: 'bladeBack', n: 6 },

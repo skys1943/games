@@ -9,6 +9,7 @@ import { createInput } from './input.js';
 import { createSave } from './save.js';
 import { createUI } from './ui/index.js';
 import * as META from './meta.js';
+import * as OATH from './oath.js';
 import { createLessons } from './ui/lessons.js';
 import { TOMB_COUNT } from './ui/names.js';
 
@@ -64,6 +65,7 @@ function fromQuery() {
   const opts = { at: /^\d+$/.test(at) ? Number(at) : at, relics: list('relics') };
   if (query.has('room')) opts.room = query.get('room');
   if (query.has('names')) opts.names = list('names');
+  if (query.has('oath')) opts.oath = Number(query.get('oath')) || 0;
   if (query.has('seed')) opts.seed = Number(query.get('seed')) || 1;
   return opts;
 }
@@ -222,7 +224,7 @@ async function main() {
   function fromCamp() {
     const c = save.data.camp;
     if (!c) return begin();
-    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, start: c.start ?? null, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
+    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, start: c.start ?? null, oath: c.oath ?? 0, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
     g.player.revived = !!c.revive;
     Object.assign(g, { t: c.t, kills: c.kills, taken: [...c.taken], reward: 'any' });
     trip.before = c.kills; // 存點之前的擊殺，那時已經入帳
@@ -237,9 +239,9 @@ async function main() {
     queued = null;
     audio.unlock();
     bank(); // 按重新開始時，上一場的先入帳
-    tally = META.createTally();
-    const { meta } = save.data;
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, ...carved(), ...opts });
+    const { meta, oath } = save.data;
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, oath: oath.on, ...carved(), ...opts });
+    tally = META.createTally(OATH.oathRate(g.oath));
     save.begin();
     trip = { rooms: [], names: [], relics: new Set(), combos: new Set() };
     jumped = !!opts.at;
@@ -285,14 +287,17 @@ async function main() {
     else alert('這個瀏覽器不支援全螢幕。iPhone 可以用「加入主畫面」。');
   }
   function finish(name) {
-    const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win', tombs: TOMB_COUNT, timed: !campAt });
+    const locked = !save.data.oath.free;
+    const broke = save.finish({ kills: g.kills, wave: g.wave, time: g.t, win: name === 'win', tombs: TOMB_COUNT, timed: !campAt, oath: g.oath });
+    const vow = name === 'win' ? { first: save.carved, opened: locked && save.data.oath.free } : {}; // first：這次新破第幾層；opened：第一次能刻墓誌
     bank();
     const gift = name === 'dead' ? save.mercy() : 0;
     setState(name);
-    ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip, earn: { sum: { ...tally.sum }, gift } });
+    ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip, vow, earn: { sum: { ...tally.sum }, gift } });
     audio.scene(name);
+    if (vow.first) audio.event({ type: 'oathLine' }, g);
   }
-  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25, revive: 120, spite: 30, steleRise: 35, steleSlam: 110, wardBreak: 40, shellBreak: 60, sigilBoom: 30, flash: 20 };
+  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25, revive: 120, spite: 30, steleRise: 35, steleSlam: 110, wardBreak: 40, shellBreak: 60, sigilBoom: 30, flash: 20, oathEcho: 30 };
   function buzz(e) {
     const power = save.data.settings.shake;
     if (BUZZ[e.type] && power && input.mode === 'touch' && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(BUZZ[e.type] * power);
@@ -328,7 +333,7 @@ async function main() {
         save.take(e.id, g.t);
         trip.names.push(e.id);
       }
-      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, start: g.player.start, revive: g.player.revived });
+      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, start: g.player.start, revive: g.player.revived, oath: g.oath });
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
     }
@@ -428,7 +433,7 @@ async function main() {
     set still(v) { still = v; },
     tombs: TOMB_COUNT,
     get lesson() { return lessons?.current ?? null; },
-    view, audio, save, input, cinema, meta: META,
+    view, audio, save, input, cinema, meta: META, oath: OATH,
     step: run,
     start,
   };

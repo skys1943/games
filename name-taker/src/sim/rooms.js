@@ -1,6 +1,7 @@
 // 房間：房型、場地、波次、門與獎賞、掉落。規則資料與純函式，不碰畫面
 import { RELICS, COMBOS } from './data.js'
 import { rnd, id, dist, hyp, inPit } from './core.js'
+import { sworn } from '../oath.js'
 
 /** 第一座到第 5 間、第二座到第 8 間；之後各有一位王 */
 export const ROOM_MAX = 5, ROOM_MAX2 = 8, ROOM_MAX3 = 11
@@ -90,7 +91,8 @@ export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, 
 export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk'], ['ccccc', 'ggc', 'ssm', 'sk'], ['ccccc', 'ggcc', 'ssm', 'skt'], ['ccccc', 'gggc', 'ssm', 'skkt']] }
 export const LETTER = { c: 'crawler', g: 'ghoul', s: 'shield', k: 'caster', i: 'inkling', b: 'binder', m: 'statue', t: 'thief' }
 export const ELITES = { ghoul: '啃名者 莫葛', shield: '不退的 赫敦', caster: '念名人 奧榭' }
-export const isElite = (n) => n === 3 || n === 5 || n === 8 || n === 11
+/** 給 g 就連墓誌的〈守門〉一起算：每一間都有 */
+export const isElite = (n, g) => n === 3 || n === 5 || n === 8 || n === 11 || (!!g && sworn(g, 'gate'))
 
 // ── 裝備掉落 ──
 const SKILL0 = { fork: 'bolt', rod: 'bolt', boots: 'dash', hilt: 'dash', cloak: 'rain', mask: 'raise' }
@@ -125,7 +127,7 @@ export function pickLoot(g, reward = null) {
 }
 /** 門：兩扇的房型與獎賞都不同；沒去過的房型優先；獎賞只提供還有貨的 */
 export function makeDoors(g) {
-  const n = g.wave + 1, door = (x, room, reward) => ({ id: id(g), x, z: DOOR.z, room, reward, elite: !isBossRoom(room) && isElite(n), near: 0 })
+  const n = g.wave + 1, door = (x, room, reward) => ({ id: id(g), x, z: DOOR.z, room, reward, elite: !isBossRoom(room) && isElite(n, g), near: 0 })
   if (g.wave === ROOM_MAX) return [door(DOOR.x, 'boss', null)]
   if (g.wave === ROOM_MAX2) return [door(DOOR.x, 'boss2', null)]
   if (g.wave >= ROOM_MAX3) return [door(DOOR.x, 'boss3', null)]
@@ -143,7 +145,7 @@ export function makeDoors(g) {
 }
 
 /** 一座打完，北牆開一扇通往下一座墓的門 */
-export const tombDoor = (g) => [{ id: id(g), x: DOOR.x, z: DOOR.z, room: g.tomb === 1 ? 'flood' : 'mirror', tomb: g.tomb + 1, reward: 'any', elite: false, near: 0 }]
+export const tombDoor = (g) => [{ id: id(g), x: DOOR.x, z: DOOR.z, room: g.tomb === 1 ? 'flood' : 'mirror', tomb: g.tomb + 1, reward: 'any', elite: isElite(g.wave + 1, g), near: 0 }]
 
 /** 站得住的地方（不在谷、柱、機關上，也不貼牆） */
 export function clearSpot(g, x, z, m = 0.9) {

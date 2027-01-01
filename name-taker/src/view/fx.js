@@ -11,6 +11,7 @@ import { createRoomFx } from './fx-rooms.js';
 import { createGearFx, ECHO, ICE } from './fx-gear.js';
 import { createTomb3Fx, RIP } from './fx-tomb3.js';
 import { createSteleFx } from './fx-stele.js';
+import { createOathFx } from './fx-oath.js';
 import { createTomb2Fx, JADE, CINN, isBoss } from './fx-tomb2.js';
 
 const R = Math.random, TAU = Math.PI * 2;
@@ -115,10 +116,11 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, fk: () => fk, low: () => q === 'low', fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
   const rooms = createRoomFx(X), gear = createGearFx(X), tomb = createTomb2Fx(X), tomb3 = createTomb3Fx(X), strike = createHitFx(X, { HUE, INKY, nums });
   const stele = createSteleFx(X, (c) => ghosts.capture(c, 0.42)); X.marks = stele.glyphs;
+  const oath = createOathFx(X, bellGhost);
 
   function event(e, g, opt) {
     const { x, z } = e, p = g.player; fk = opt.flash === false ? 0.18 : 1;
-    rooms.event(e, g); gear.event(e, g); tomb.event(e, g, opt); tomb3.event(e, g); stele.event(e, g);
+    rooms.event(e, g); gear.event(e, g); tomb.event(e, g, opt); tomb3.event(e, g); stele.event(e, g); oath.event(e, g);
     switch (e.type) {
       case 'cast': {
         const hx = p.x + Math.sin(p.a) * 0.55, hz = p.z + Math.cos(p.a) * 0.55;
@@ -198,7 +200,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
       case 'shoot': flare(x, 1.3, z, SOUL, 1.2, 0.16); light(x, 1.5, z, SOUL, 16, 0.3, 8); break;
       case 'land': {
         const r = e.r || 2;
-        if (e.move === 'quill' || e.move === 'hookline' || e.move === 'lunge' || e.move === 'flurry' || e.move === 'seize') break;
+        if (e.move === 'quill' || e.move === 'hookline' || e.move === 'lunge' || e.move === 'flurry' || e.move === 'seize' || e.move === 'grave' /* fx-oath.js */) break;
         if (e.move === 'leap') { dust(x, z, 0.4, 6, 3); break; }
         if (e.move === 'curse') { explode(x, z, r, SOUL, 0.7); for (let i = 0; i < 4; i++) card(C.FLAME, x + rr(-1, 1), 0, z + rr(-1, 1), { w: 1.1, h: 1.9, c: SOUL, dur: 0.45 }); break; }
         if (e.move === 'sweep') { const b = g.boss || p; decal(G.SLASH, x, z, { rot: b.a, sx: r, c: FOE.map((v) => v * 1.5), dur: 0.34, p: 2.6, y: 1, tilt: 0, lin: 1 }); dust(x + Math.sin(b.a) * r * 0.6, z + Math.cos(b.a) * r * 0.6, 1.5, 14, 4); light(x + Math.sin(b.a) * 3, 1.5, z + Math.cos(b.a) * 3, FOE, 36, 0.3); break; }
@@ -259,7 +261,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     rib.begin(camera, 1.1 / (scrH * 0.5 * camera.projectionMatrix.elements[5])); gnd.begin(); cards.begin(); waves.begin(); digits.begin(); bells.begin(); bellGhost.begin(); hands.begin(); shards.begin(); chunks.begin();
 
     const FL = stage.look.flame, lit = stage.bright < 0.45 ? Math.max(0, (stage.bright - 0.12) / 0.33) : 1, mu = mist.material.uniforms; mu.ca.value.setRGB(...stage.look.mist);
-    rooms.update(g, dt, opt); stele.update(g, dt, alpha, opt, px, pz); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); tomb3.update(g, dt, alpha, opt, px, pz); ash.u.ember.value.setRGB(...(stage.look.ember || (stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]))); ash.u.rise.value = (g.tomb === 3 ? 1 : 0);
+    rooms.update(g, dt, opt); stele.update(g, dt, alpha, opt, px, pz); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); tomb3.update(g, dt, alpha, opt, px, pz); oath.update(g, dt, opt); ash.u.ember.value.setRGB(...(stage.look.ember || (stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]))); ash.u.rise.value = (g.tomb === 3 ? 1 : 0);
     // 固定火：燭火與火盆
     for (const f of stage.flames) cards.put(C.FLAME, f.x, f.y - 0.03, f.z, f.w, f.h, (f.c || FL)[0], (f.c || FL)[1], (f.c || FL)[2], (opt.dim ? 0.35 : 0.95) * lit, 1, f.s);
     if (!opt.menu) for (const f of stage.flames) if (f.g) { const c = f.c || FL, k = 0.34 * lit * (0.9 + 0.1 * Math.sin(t * 9 + f.s)); gnd.put(G.GLOW, f.x, f.z, 0, f.g, f.g, 0, 0, c[0], c[1], c[2], k); if (dt > 0 && R() < dt * 2.5) parts.emit(f.x + rr(-0.2, 0.2), 0.8, f.z, rr(-0.4, 0.4), rr(1, 2.2), rr(-0.4, 0.4), rr(0.8, 1.6), 0.06, 0.02, CELL.GLOW, c[0] * 2, c[1] * 2, c[2] * 2, 1, 1, -0.4, 0.4); }
@@ -283,7 +285,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
 
     // 預警
     for (const w of g.warns) {
-      if (w.glyph) continue; // 字的預警在 fx-tomb2.js
+      if (w.glyph || w.grave) continue; // 字的預警在 fx-tomb2.js，屍體的在 fx-oath.js
       const two = g.tomb === 2, c = two ? FOE2 : FOE, k = clamp(w.t / w.dur), a = Math.min(1, w.t * 9), fill = two ? 0.3 : 1; // fill：圈內花紋的份量，框線與進度不減
       if (w.shape === 'circle') gnd.put(G.WARN, w.x, w.z, 0, w.r, w.r, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
       else if (w.shape === 'cone') gnd.put(G.CONE, w.x, w.z, w.a, w.r, w.r, k, w.arc, c[0], c[1], c[2], a, 0.045, 0, 1, fill);

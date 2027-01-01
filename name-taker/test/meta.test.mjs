@@ -172,5 +172,5 @@ test('一場的收入：同一間擊殺有上限，領過的不再領', () => {
   assert.equal(t.take(), EARN.killCap); assert.equal(t.take(), 0)
   ev('clear'); ev('room'); ev('die'); ev('taken', { id: 'toll' })
   assert.equal(t.take(), EARN.clear + 1 + EARN.king.toll)
-  assert.deepEqual(t.sum, { kills: EARN.killCap + 1, clears: EARN.clear, kings: EARN.king.toll, total: EARN.killCap + 1 + EARN.clear + EARN.king.toll })
+  assert.deepEqual(t.sum, { kills: EARN.killCap + 1, clears: EARN.clear, kings: EARN.king.toll, total: EARN.killCap + 1 + EARN.clear + EARN.king.toll, bonus: 0 })
 })

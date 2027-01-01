@@ -32,7 +32,7 @@ const TRIM = {
   bossPhase: 0.68, domeBreak: 0.48, domeBurst: 0.87, bossKneel: 0.71, take: 0.87, taken: 0.85,
   'warn:quill': 0.7, 'warn:inscribe': 0.6, 'warn:copy': 0.6, 'warn:mine': 0.65, 'warn:scrolls': 0.6, 'warn:tide': 0.58, 'warn:erase': 0.6,
   tomb: 0.6, tomb3: 0.26, boss3: 0.36, stone: 0.7, fallHurt: 0.85, copied: 0.7, copyBreak: 0.85, stealBack: 0.68, seized: 0.78, takeBack: 0.75, seizeCast: 0.85, bladeFly: 0.9, crackStone: 0.9, blank: 0.75, 'warn:lunge': 0.75, 'warn:flurry': 0.7, 'warn:seize': 0.65, 'warn:held': 0.52, 'warn:banner': 0.45, 'warn:blank': 0.65, 'cast:seize': 0.8, loopBoom: 0.85, water: 0.7,
-  finale: 0.46, win: 0.61, dead: 0.95, click: 1.23, revive: 0.85, spite: 0.85, carve: 0.9,
+  finale: 0.46, win: 0.61, dead: 0.95, click: 1.23, revive: 0.85, spite: 0.85, carve: 0.9, oathLine: 0.9, graveCalm: 0.6, shotBounce: 0.6, oathEcho: 0.8, 'land:grave': 0.85,
   steleRise: 0.9, steleBlock: 0.8, steleFall: 0.8, steleSlam: 1, steleEnd: 0.7, shotBurst: 0.7, scrollBurn: 0.8, tideDry: 0.7, wardUp: 0.7, wardBreak: 0.9, shellBreak: 0.9, sigil: 0.6, sigilBoom: 0.8, hungerGrow: 0.55, chant: 0.55, flash: 0.85, mawPull: 0.8, bladeBack: 0.75,
 };
 
@@ -239,6 +239,8 @@ export function createSfx(mix, seed = 1) {
     statue(out, t) { play('stone', out, { t, gain: 0.8 }); play('sub', out, { t, gain: 0.8, rate: 0.9 }); },
   });
   LANDS.held = LANDS.seize;
+  // 不瞑：屍體悶著爆開，骨頭與灰撒一地
+  LANDS.grave = (out, t) => { if (!gate('graveland', 0.09, 2)) return; play('boom', out, { t, gain: 0.6, rate: 1.45 * jit(0.06), prio: 0.9 }); play('boneburst', out, { t: t + 0.01, gain: 0.7, rate: 0.85 * jit(0.08), prio: 0.85 }); play('ash', out, { t: t + 0.06, gain: 0.6, rate: 0.8, prio: 0.7 }); };
 
   // 喪鐘三響：一響比一響低、長、大聲；其他聲音全部讓路
   const TOLL = [{ g: 0.36, rate: 1.06 }, { g: 0.62, rate: 0.94 }, { g: 1.3, rate: 0.75 }];
@@ -929,6 +931,24 @@ export function createSfx(mix, seed = 1) {
       play('dirt', out, { t: t + 0.22, gain: 0.35, rate: 1.8, dur: 0.35 });
       play('bell', out, { t: t + 0.24, gain: 0.3, rate: 1, dur: 1, release: 0.7 });
       play('glint', out, { t: t + 0.3, gain: 0.35, rate: 0.9 });
+    },
+    // ---- 墓誌 ----
+    oathLine() { // 新破一層：一字一鑿，越鑿越低，最後整塊碑跟著響
+      const t = ctx.currentTime, out = front({ big: true });
+      mix.duckMusic(0.1, 1.6, 0.9);
+      for (let i = 0; i < 6; i++) { const d = 0.25 + i * 0.12; play('clang', out, { t: t + d, gain: 0.34, rate: 1.75 - i * 0.1, dur: 0.1 }); play('stone', out, { t: t + d + 0.004, gain: 0.6 + i * 0.06, rate: 1.4 - i * 0.1, dur: 0.22 }); }
+      play('dirt', out, { t: t + 1, gain: 0.45, rate: 1.4, dur: 0.5 });
+      play('great', out, { t: t + 1.02, gain: 0.5, rate: 0.75, dur: 2, release: 1.1 });
+      [0, 7, 12].forEach((s, i) => play('choir', out, { t: t + 1.06 + i * 0.06, gain: 0.26, rate: semi(s - 5), dur: 1.3, attack: 0.1, release: 1 }));
+    },
+    graveCalm(e) { if (!gate('graveCalm', 0.12, 2)) return; const out = at(e); play('soul', out, { gain: 0.5, rate: 1.5 * jit(0.06), prio: 0.6 }); play('ash', out, { gain: 0.5, rate: 1.3, prio: 0.5 }); },
+    shotBounce(e) { if (!gate('shotBounce', 0.06, 2)) return; const out = at(e); play('glint', out, { gain: 0.45, rate: 1.25 * jit(0.08), prio: 0.75 }); play('soul', out, { gain: 0.4, rate: 2.2 * jit(0.08), dur: 0.14, release: 0.08, prio: 0.7 }); },
+    oathEcho(e) { // 牆後面有人敲鐘：先倒吸一口，悶悶兩下，音波才出來
+      const t = ctx.currentTime, out = at(e, { wet: 0.6 });
+      mix.duckMusic(0.5, 0.9, 0.4);
+      play('revbell', out, { t, gain: 0.9, rate: 1.1 });
+      [0, 0.5].forEach((d, i) => play('great', out, { t: t + d, gain: 0.34 + i * 0.1, rate: 1.19, dur: 0.6, release: 0.5 }));
+      play('scrape', out, { t, gain: 0.45, rate: 0.55, dur: 0.5 });
     },
     // ---- 立碑 ----
     steleRise(e) { // 石頭從地底頂上來：地先悶響，石磨石往上拖，到頂扣住

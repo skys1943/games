@@ -4,6 +4,8 @@ import { FIRE, burnInks, touchShelf, wet, conduct, linkOf, LOS } from './tomb2.j
 import { hit3, mirrorCast, popShades, stealBack, steerTiles, nearSolid } from './tomb3.js'
 import { ringAgain, breakPall, dropCoal } from './gear2.js'
 import { rise, spite } from './boons.js'
+import { sworn } from '../oath.js'
+import { markGrave } from './oath.js'
 import { dodged, guarded, popSigil, feed } from './gear3.js'
 export { isBoss, LOS }
 
@@ -157,7 +159,7 @@ export function hurtPlayer(g, dmg, by, x, z, dot) {
   if (p.inv > 0 || !fighting(g)) return false
   if (p.pall > 0) { breakPall(g); return false } // 蒙喪布擋下
   if (guarded(g)) return false // 灰燼殼、雷甲擋下
-  if (g.phase === 'finale') dmg = Math.min(dmg * 0.3, Math.max(0, p.hp - 1))
+  if (g.phase === 'finale' && !sworn(g, 'tide')) dmg = Math.min(dmg * 0.3, Math.max(0, p.hp - 1))
   dmg = Math.round(dmg)
   p.hp = Math.max(0, p.hp - dmg)
   if (!dot) {
@@ -239,7 +241,7 @@ function wound(g, e, dmg, dx, dz, src, o, dot, crit) {
 export function kill(g, e, dx, dz, power, source) {
   if (e.dead) return
   e.dead = true; dropWarns(g, e.id)
-  g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: isBoss(e) ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite })
+  g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: isBoss(e) ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite }); if (g.oath) markGrave(g, e)
   if (e.kind === 'inkling' && !e.child) { g.inks.push({ id: id(g), x: e.x, z: e.z, r: 1.1, t: 0, dur: 8 }); if (g.inks.length > 30) g.inks.shift() }
   dropCoal(g, e, source); feed(g, e); g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })

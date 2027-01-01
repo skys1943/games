@@ -202,7 +202,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
   m.miss = 0.1; m.brk = !solo && kind !== 'mono' && kind !== 'stubborn' // mono 只用鏈雷；stubborn 什麼都會，就是不打斷抄錄
   return (g) => {
     const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }
-    const E = ups(g).filter((e) => !e.veiled || kind === 'plain' || solo), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null
+    const E = ups(g).filter((e) => !e.hunter && (!e.veiled || kind === 'plain' || solo)), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null // hunter：墓誌的蒙面追兵，打不傷，誰都不打他
     const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : boss ? 5 : 4.8
     const mv = move(g, m, react, keep); cmd.mx = mv.mx; cmd.mz = mv.mz; cmd.roll = mv.roll
     if (g.phase === 'take' || g.phase === 'door' || g.phase === 'enter') return cmd

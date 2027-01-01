@@ -175,6 +175,26 @@ const STELE = {
   coin: f('M8 8l14-5 6 4 13-1-2 17 4 9-12 12-9-3-13 4 2-17-5-9z') + '<path class="cut" d="M16 15h17M25 9l-1 25M18 23l-2 10M31 21l4 9"/>',
 };
 
+// 墓誌：八條規則，照層數
+const OATH = {
+  // 不瞑：躺著的屍骨，胸口噴出墓火
+  grave: HEAD(1, 24, 0.7) + f('M19 33h20l7 4v6H19z') + '<path class="cut" d="M24 33v10M30 33v10M36 34v9"/>' + c('M31 30c-9-1-12-9-6-16 0 4 2 5 4 5-1-7 1-12 6-17 0 7 7 10 7 18 0 6-5 11-11 10z') + cl('M14 20l-4-5M17 13l-1-6M3 46h42'),
+  // 守門：石門關著，門上掛一顆菁英的骷髏
+  gate: f('M5 46V17C8 7 16 2 24 2s16 5 19 15v29h-7V21c-2-7-7-11-12-11S14 14 12 21v25z') + l('M24 31v15M16 41v5M32 41v5') + c('M24 15c6 0 9 4 9 8 0 3-1 5-3 6v4H18v-4c-2-1-3-3-3-6 0-4 3-8 9-8z') + '<path class="hole" d="M18 22l5 2-2 3-3-1zM30 22l-5 2 2 3 3-1z"/>',
+  // 回彈：魂彈撞上牆，折了回來
+  bounce: f('M36 2h9v44h-9z') + '<path class="cut" d="M36 15h9M36 31h9M41 2v13M40 31v15"/>' + l('M4 6l29 17') + '<path class="l dash" d="M33 24L15 35"/>' + c('M10 29c5 0 9 4 9 8s-4 8-9 8-8-4-8-8 3-8 8-8z') + cl('M28 15l5 8-8 3'),
+  // 落鐘：鐘砸在腳印上
+  knell: c('M24 8c-2 0-3 1-3 3-6 2-8 7-8 12v6l-4 5h30l-4-5v-6c0-5-2-10-8-12 0-2-1-3-3-3z') + '<path class="cut" d="M14 28h20"/>' + l('M14 2v7M34 2v7M24 1v5') + cl('M4 41c5 6 35 6 40 0') + l('M17 40h5M27 40h5'),
+  // 蒙面：一張沒有五官的臉，布從額頭垂下來
+  veil: f('M24 2c10 0 15 7 15 17l3 20c-4 3-6 0-8 3-3 5-6 1-10 4-4-3-7 1-10-4-2-3-4 0-8-3l3-20C9 9 14 2 24 2z') + '<path class="cut" d="M17 8l-4 29M24 6v36M31 8l4 29"/>' + c('M10 17h28l1 8H9z') + '<path class="cl dash" d="M3 46h42"/>',
+  // 除名：名牌被兩刀劃掉
+  strike: f('M11 3h26v31L24 45 11 34z') + '<path class="cut" d="M18 11h12M24 11v19M18 20h12"/>' + c('M4 9l5-4 35 31-4 5zM40 5l4 5L9 41l-5-4z'),
+  // 餘響：牆後面的鐘，聲音一圈一圈過來
+  echo: f('M2 2h8v44H2z') + '<path class="cut" d="M2 14h8M2 29h8"/>' + c('M17 15c-5 2-6 6-6 10v6h13v-3l-2-3c0-5-1-9-5-10z') + cl('M25 13c6 6 6 16 0 22M32 8c9 9 9 23 0 32M39 3c12 12 12 30 0 42'),
+  // 無赦：屍潮的浪，浪頭是手
+  tide: f('M2 46V33c6-9 13-9 17-3 4 7 12 7 16 0 3-5 7-5 11-2v18z') + l('M9 25L7 14M13 23l1-13M17 25l5-10M30 26l-2-12M35 23l1-14M39 25l5-10') + c('M24 1l5 6-5 8-5-8z') + '<path class="cut" d="M7 39c6-4 10-4 15 0M27 41c5-4 9-4 14 0"/>',
+};
+
 export const skillIcon = (id) => svg(SKILL[id] ?? SKILL.empty, `s-${id}`);
 export const nameIcon = (name) => skillIcon(name && SKILL[name] ? name : name ? 'toll' : 'empty');
 export const relicIcon = (id) => svg(RELIC[id] ?? RELIC.mask, `r-${id}`);
@@ -186,6 +206,7 @@ export const comboIcon = (id) => {
 };
 /** 起手、強化，與 'coin'（殘字）。 */
 export const steleIcon = (id) => svg(STELE[id] ?? STELE.coin, `b-${id}`);
+export const oathIcon = (id) => svg(OATH[id] ?? OATH.grave, `o-${id}`);
 export const kindIcon = (id) => svg(KIND[id] ?? KIND.crawler, `k-${id}`);
 export const roomIcon = (id) => svg(ROOM[id] ?? ROOM.hall, `m-${id}`);
 /** 獎賞：改哪一招就用那一招的圖示。 */

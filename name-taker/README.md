@@ -23,6 +23,8 @@
 
 撕到的名字會存起來，下一場開始就能用。打過喪鐘王或抄經王、門打開時會記下存點：死掉或關掉網頁後，可以帶著當時的裝備從下一座墓繼續，也可以從頭開始；破關後存點作廢。從存點接著打的不算最快紀錄。存檔在瀏覽器的 `name-taker-v1`。
 
+破了三座墓之後，可以在「刻碑」第三頁刻墓誌：共八層，每往上一層多一條新規則（敵人血量不變），殘字多賺一成半；破一層，碑上多一句話。
+
 ## 開發
 ```
 npm ci
@@ -31,7 +33,7 @@ npm run build            # 產生單一 index.html
 node test/browser.mjs    # 真瀏覽器檢查，pc、phone、portrait 三個瀏覽器同時跑
 node test/browser.mjs phone --only=rooms,gear # 只跑一種模式、某幾段；PAGE=檔案 指定頁面，SHOTS=資料夾 指定截圖位置
 ```
-網址參數（測試用）：`?at=boss`、`?at=finale`、`?at=2`（第幾間，1～11；`boss2`、`boss3`、`finale3` 也可以）、`?at=3&room=pit`（指定房型：hall、pit、bells、hold、crypt），可加 `&relics=boots,fork&names=toll&seed=5`。
+網址參數（測試用）：`?at=boss`、`?at=finale`、`?at=2`（第幾間，1～11；`boss2`、`boss3`、`finale3` 也可以）、`?at=3&room=pit`（指定房型：hall、pit、bells、hold、crypt），可加 `&relics=boots,fork&names=toll&seed=5&oath=5`。
 主控台有 `__nt`：`__nt.manual = true` 後時間只由 `__nt.step(步數, 指令)` 推進。
 
 企劃 `docs/spec.md`、模組介面 `docs/contract.md`、素材來源 `docs/credits.md`。

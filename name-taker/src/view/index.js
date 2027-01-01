@@ -102,7 +102,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
         fx.event(e, g, opt); actors.event?.(e, g);
         let k = SHAKE[e.type] || 0;
         if (e.type === 'toll') k = e.hostile ? 0.3 : 0.6 + e.n * 0.13;
-        if (e.type === 'land' && (e.move === 'leap' || e.move === 'curse')) k = 0.12;
+        if (e.type === 'land' && (e.move === 'leap' || e.move === 'curse' || e.move === 'grave')) k = e.move === 'grave' ? 0.22 : 0.12;
         if (e.type === 'glyphBoom') k = e.hostile ? 0.25 : Math.min(0.75, 0.3 + (e.n || 1) * 0.02);
         if (e.type === 'multi' && !styleOf(e.source).heavy) k = 0; // 鏈雷與火雨打很多人也不動鏡頭
         if (k) camera.kick(k);

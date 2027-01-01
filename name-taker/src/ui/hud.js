@@ -1,6 +1,6 @@
 // 戰鬥介面：招式鈕（鍵鼠是底部一排，觸控是右下扇形，同一組元件）、血、第幾間、目標條、身上的裝備、頭目、掉落與門的牌子、教學句、大字。
-import { NAIL, comboIcon, nameIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
-import { isFresh, dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
+import { NAIL, comboIcon, nameIcon, oathIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
+import { isFresh, dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf, vowOf } from './names.js';
 
 const SLOTS = [
   ['bolt', '鏈雷', '左鍵', 'RT'], ['dash', '斬行', '右鍵', 'RB'], ['rain', '火雨', 'Q', 'X'], ['raise', '起屍', 'E', 'Y'],
@@ -33,6 +33,8 @@ const LESSON = {
   blank: { mouse: ['看著名', '燈暗了，只有他身上的名會亮。他會繞到你背後'], touch: ['看著名', '燈暗了，只有他身上的名會亮。他會繞到你背後'], pad: ['看著名', '燈暗了，只有他身上的名會亮。他會繞到你背後'] },
   shades: { mouse: ['認影子', '影子深的是真的，假的碰到招就散'], touch: ['認影子', '影子深的是真的，假的碰到招就散'], pad: ['認影子', '影子深的是真的，假的碰到招就散'] },
   veil: { mouse: ['用倒影打', '蒙著的人你打不傷。站到他的對面，讓倒影打他'], touch: ['用倒影打', '蒙著的人你打不傷。站到他的對面，讓倒影打他'], pad: ['用倒影打', '蒙著的人你打不傷。站到他的對面，讓倒影打他'] },
+  veiled: { mouse: ['別理他', '蒙面的人你打不傷。躲開他，清光其他人，他就會倒'], touch: ['別理他', '蒙面的人你打不傷。躲開他，清光其他人，他就會倒'], pad: ['別理他', '蒙面的人你打不傷。躲開他，清光其他人，他就會倒'] },
+  strike: { mouse: ['換招', '有一招被封住十秒，先用別的招'], touch: ['換招', '有一招被封住十秒，先用別的招'], pad: ['換招', '有一招被封住十秒，先用別的招'] },
   statue: { mouse: ['看著他', '石像被看著就不會動。右鍵斬過去，直接打裂'], touch: ['看著他', '石像被看著就不會動。用斬行穿過去，直接打裂'], pad: ['看著他', '石像被看著就不會動。用斬行穿過去，直接打裂'] },
   mirror: { mouse: ['看對面', '你出什麼招，光的另一邊就有倒影出同一招'], touch: ['看對面', '你出什麼招，光的另一邊就有倒影出同一招'], pad: ['看對面', '你出什麼招，光的另一邊就有倒影出同一招'] },
   crumble: { mouse: ['看腳下', '地板裂了就快走，塌下去會受傷'], touch: ['看腳下', '地板裂了就快走，塌下去會受傷'], pad: ['看腳下', '地板裂了就快走，塌下去會受傷'] },
@@ -96,6 +98,7 @@ export function createHud(root, api) {
   let goalWas = null; // 上一格的剩餘秒數或棺數
   let goalMax = 1;
   let lampWarned = false;
+  let sworn = false; // 這一場的開場大字寫過墓誌了沒
   const wayEl = $('#way');
   const tags = new Map();
   let shoutQueue = [];
@@ -338,11 +341,11 @@ export function createHud(root, api) {
     const fighting = g.phase === 'wave';
     const lamp = room?.id === 'hold' ? g.arena.props?.find((o) => o.kind === 'lamp') : null;
     const coffins = room?.id === 'crypt' ? (g.arena.props ?? []).filter((o) => o.kind === 'coffin') : [];
-    const kind = g.opening ? 'opening' : !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : g.water && room?.id === 'flood' ? 'flood' : room?.id === 'mirror' ? 'mirror' : room?.id === 'crumble' ? 'crumble' : '';
+    const kind = g.opening ? 'opening' : !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : g.water && room?.id === 'flood' ? 'flood' : room?.id === 'mirror' ? 'mirror' : room?.id === 'crumble' ? 'crumble' : g.enemies.some((e) => e.veiled && e.act !== 'spawn') ? 'veiled' : ''; // 墓誌〈蒙面〉：鏡廊以外的蒙面人
     put('goal', kind, () => {
       goalEl.hidden = !kind;
       goalEl.className = kind;
-      if (kind) goalEl.innerHTML = kind === 'opening' ? `${steleIcon('pick')}<div><p><b></b><em></em></p></div>` : `${roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'mirror' ? '' : kind === 'crumble' ? `<div class="floor">${'<i></i>'.repeat(24)}</div>` : kind === 'flood' ? '<i class="time"><s></s></i>' : kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
+      if (kind) goalEl.innerHTML = kind === 'opening' ? `${steleIcon('pick')}<div><p><b></b><em></em></p></div>` : `${kind === 'veiled' ? oathIcon('veil') : roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'mirror' || kind === 'veiled' ? '' : kind === 'crumble' ? `<div class="floor">${'<i></i>'.repeat(24)}</div>` : kind === 'flood' ? '<i class="time"><s></s></i>' : kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
       for (const k of ['goal.b', 'goal.n', 'goal.t', 'goal.hp', 'goal.out', 'goal.c', 'goal.f']) last.delete(k);
     });
     if (!kind) {
@@ -355,6 +358,11 @@ export function createHud(root, api) {
     };
     if (kind === 'opening') {
       text('走上去拿一件，拿了就開打', '');
+      return;
+    }
+    if (kind === 'veiled') {
+      const n = g.enemies.filter((e) => !e.veiled).length;
+      text('他打不傷，清光其他人', n ? `剩 ${n} 個` : '');
       return;
     }
     if (kind === 'mirror') {
@@ -527,15 +535,23 @@ export function createHud(root, api) {
     });
   }
 
+  /** 帶著墓誌時，這一場第一次的大字上面寫第幾層。 */
+  const vow = (g) => {
+    if (sworn || !g.oath) return '';
+    sworn = true;
+    return vowOf(g.oath);
+  };
   const EVENT = {
     room: (e, g) => {
       if (isBossRoom(e.room) || !e.room) return;
       if ((g.tomb === 2 && g.wave === 6) || (g.tomb === 3 && g.wave === 9)) return; // 剛下到新的墓，大字讓給墓名 // 頭目有自己的登場大字
-      shout(`第${CN[g.wave] ?? g.wave}間${g.room?.elite ? '　菁英' : ''}`, roomOf(e.room).name, '', { cls: 'room', time: 2 });
+      const first = vow(g);
+      const nth = `第${CN[g.wave] ?? g.wave}間${g.room?.elite ? '　菁英' : ''}`;
+      shout(first || nth, roomOf(e.room).name, first && nth, { cls: 'room', time: first ? 2.6 : 2 });
       goalMax = 1;
       lampWarned = false;
     },
-    tomb: (e, g) => shout(`第${CN[e.n ?? g.tomb]}座墓`, TOMBS[e.n ?? g.tomb], TOMB_LINE[e.n ?? g.tomb], { cls: 'boss', time: 3 }),
+    tomb: (e, g) => shout(vow(g) || `第${CN[e.n ?? g.tomb]}座墓`, TOMBS[e.n ?? g.tomb], TOMB_LINE[e.n ?? g.tomb], { cls: 'boss', time: 3 }),
     lampOut: () => shout('', '燈滅了', '黑暗裡的東西變快了，清光他們', { cls: 'dark', time: 2.6 }),
     heal: (e) => { if (e.n > 0) shout('', '', `回復 ${Math.round(e.n)} 點血`, { cls: 'note', time: 1.8 }); },
     relic: (e, g) => {
@@ -560,7 +576,7 @@ export function createHud(root, api) {
     },
     copied: (e, g) => shout('他抄走了', skillName(g, e.skill), '他會用這招打你，換招用', { cls: 'warn', time: 2 }),
     copyBreak: () => shout('', '抄錄斷', '', { cls: 'low', time: 1.4 }),
-    erase: (e, g) => shout('除名', skillName(g, e.skill), '這招被封住了，打痛他就會解開', { cls: 'warn', time: 2 }),
+    erase: (e, g) => shout('除名', skillName(g, e.skill), g.boss ? '這招被封住了，打痛他就會解開' : '這招封住十秒，先用別招', { cls: 'warn', time: 2 }),
     unseal: (e) => {
       const el = slots[e.skill]?.el;
       if (!el) return;
@@ -646,7 +662,7 @@ export function createHud(root, api) {
       shoutLeft = moveLeft = 0;
       life.shown = bossGhost = goalMax = 1;
       goalWas = null;
-      lampWarned = false;
+      lampWarned = sworn = false;
       goalEl.hidden = chargeEl.hidden = wayEl.hidden = true;
       shoutEl.className = '';
       bossMove.className = '';

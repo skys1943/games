@@ -1,6 +1,7 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
 import * as SIM from '../sim/index.js';
 import { ARTS, LOTS } from '../meta.js';
+import { OATHS } from '../oath.js';
 
 const { COMBOS, KINDS, MOVES, RELICS, REWARDS, ROOMS, SKILLS } = SIM;
 /** 這個版本破幾座墓算獲勝。規則還沒寫就是兩座。 */
@@ -63,6 +64,13 @@ export function pairsOf(id, worn) {
   });
 }
 
+const COUNT = '零一二三四五六七八';
+/** 「第三層」。 */
+export const layerOf = (n) => `第${COUNT[n]}層`;
+export const vowOf = (n) => `墓誌・${layerOf(n)}`;
+/** 破完一層，結算寫下一層是什麼。 */
+export const nextVow = (n) => (OATHS[n] ? `下一層：〈${OATHS[n].name}〉${OATHS[n].desc}` : '八層都破了，碑上刻滿了。');
+
 export function clock(t) {
   const s = Math.floor(t);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -76,6 +84,9 @@ export function killerOf(by) {
   if (id === 'fall' || id === 'crumble' || id === 'tile') return { who: '', what: '塌掉的地板' };
   if (id === 'blade' || id === 'blades') return { who: '無名王', what: '名刃' };
   if (id === 'stele') return { who: '無名王', what: nameOf('stele') };
+  if (id === 'grave') return { who: '', what: '炸開的屍體' };
+  if (id === 'knell') return { who: '', what: '落下的鐘' };
+  if (id === 'echo') return { who: '', what: '牆邊傳來的餘響' };
   if (id === 'hookline') return { who: '裝訂僧', what: '' };
   if (MOVES[id]) return { who: NAMELESS.has(id) ? '無名王' : SCRIBE.has(id) ? '抄經王' : '喪鐘王', what: moveName(id) };
   if (KINDS[id]) return { who: word(KINDS[id]), what: '' };
@@ -86,6 +97,7 @@ const NAMELESS = new Set(['lunge', 'flurry', 'seize', 'held', 'banner', 'blank']
 const FELL = '地板先裂再塌，裂了就走。真的來不及，斬行飛得過去。';
 const BLADE = '名刃是扇形飛來的，貼近他身邊或斬行穿過去。';
 const HINT = {
+  grave: '大一點的敵人倒下就走開，火圈縮到屍體上才炸。起屍叫得走他。', knell: '鐘落在你站的地方。影子一出現就往旁邊走。', echo: '牆邊先亮起鐘影，音波才從那裡過來。迎著它翻滾穿過去。',
   stele: '碑會朝你倒下來，往長條的旁邊走。斬行穿過他，就搶得回來。',
   lunge: '地上亮出長條就往旁邊滾，別往後退。他後面會連斬，一次一次躲。', flurry: '他貼身會砍三下，第三下慢半拍，別急著滾。',
   seize: '他伸手前有一秒多。繞到背後，或滾出七步外，名字就不會被撕走。', held: '他用的是從你身上撕走的名。斬行穿過他就搶得回來。',

@@ -449,3 +449,25 @@ body[data-mode="touch"] .slot .pips b { display: none; } body[data-mode="touch"]
 #life .ward { flex: none; position: relative; width: 34px; height: 34px; padding: 5px; font-style: normal; background: radial-gradient(circle, var(--iron) 58%, transparent 60%), conic-gradient(#9fe8f5 var(--ward, 0deg), var(--copper2) 0); border-radius: 50%; } #life .ward[hidden] { display: none; } #life .ward:not(.on) .ico { opacity: .45; }
 #life .ward.on { box-shadow: 0 0 14px 2px #6fd8ff; } #life.warded > i { background: #9fe8f5; }
 .tag h4 b small { display: inline-block; margin-left: 7px; padding: 1px 6px; font: 700 14px/1.3 var(--serif); color: var(--iron); background: var(--gold); vertical-align: 2px; }
+
+/* ---------- 墓誌（刻碑第三頁、標題、結算） ---------- */
+/* 四種狀態：帶著＝亮金底；破過＝字金、有碑上那一句；選得到＝紅按鈕；沒開＝虛線變暗 */
+.leaf.vows { grid-template: auto repeat(4, auto) / 1fr 1fr; grid-auto-flow: column; gap: 8px 22px; } .vows[hidden] { display: none; }
+#ui .vows h3 { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 16px; font: 27px/1.2 Brush, var(--serif); color: var(--gold); } .vows h3 b { font-weight: 400; } .vows h3 small { font: 15px/1.3 var(--serif); color: var(--bone); }
+.item.oath { min-height: 104px; } .oath .nth { position: relative; height: 46px; } .oath .nth b { position: absolute; right: -7px; bottom: -9px; width: 23px; height: 23px; display: grid; place-items: center; font: 700 14px/1 var(--serif); color: var(--bone); background: var(--iron); border: 1px solid var(--copper2); }
+.oath p b { flex-wrap: wrap; gap: 0 12px; } .oath .line { font: 19px/1.3 Brush, var(--serif); color: var(--bone); } .oath .line:empty { display: none; }
+.oath .act { display: grid; justify-items: center; gap: 3px; } .oath .act small { font-size: 14px; line-height: 1.15; color: var(--gold); white-space: nowrap; } .oath .act small:empty { display: none; }
+.oath:not(.own) > .nth .ico { opacity: .62; } .oath.worn > .nth .ico { opacity: 1; } .oath.worn .nth b { color: var(--iron); background: var(--gold); border-color: var(--gold); } .oath.now { box-shadow: inset 0 0 0 2px var(--gold), 0 0 16px rgba(224,176,96,.35); }
+.oath.locked p, .oath.locked .nth { opacity: .6; } #ui .item .kept { background: var(--pick2); color: var(--gold); } #ui .item .kept::before { background: #1c140b; }
+.o-grave { --c: #b9d6c0; } .o-gate { --c: #e0503f; } .o-bounce { --c: #e0557f; } .o-knell, .o-echo { --c: var(--gold); } .o-veil { --c: #b9a3e0; } .o-strike { --c: #e0503f; } .o-tide { --c: #8fae9a; } .o-grave, .o-gate, .o-bounce, .o-knell, .o-veil, .o-strike, .o-echo, .o-tide { color: #cdbb97; }
+#ui .result .vow { font: 24px/1.25 Brush, var(--serif); color: var(--gold); letter-spacing: .06em; text-shadow: var(--out); } .result .vow:empty { display: none; }
+.broke .seal { display: none; } .broke .hint { text-wrap: balance; } #screens [data-screen="win"].broke h2 { font-size: min(96px, calc(min(100vw - 48px, 760px) / var(--n) * .98)); line-height: 1.25; color: #ffe3a6; white-space: nowrap; text-shadow: 0 0 26px #e0702a, var(--out); }
+.broke h2 i { display: inline-block; font-style: normal; animation: engrave .5s calc(.25s + var(--i) * .11s) both; } @keyframes engrave { 0% { opacity: 0; transform: translateY(-5px) scale(1.25); filter: brightness(4); } 35% { opacity: 1; transform: none; filter: brightness(2.6); } 100% { opacity: 1; } }
+body[data-calm] .broke h2 i { animation: none; } @media (prefers-reduced-motion: reduce) { .broke h2 i { animation: none; } }
+@media (max-height: 480px) {
+  .leaf.vows { gap: 3px 12px; } #ui .vows h3 { font-size: 20px; line-height: 1.1; } .vows h3 small { font-size: 14px; } .item.oath { min-height: 64px; padding: 0 7px; } .oath .act small { line-height: 1; } .oath .nth { height: 34px; } .oath .line { font-size: 17px; line-height: 1.15; } .oath p b { gap: 0 9px; } .oath .act { gap: 0; }
+  #ui .result .vow { font-size: 18px; line-height: 1.15; } #screens [data-screen="win"].broke h2 { font-size: 50px; line-height: 1; }
+}
+@media (max-width: 600px) {
+  .leaf.vows { grid-template: none / minmax(0, 1fr); grid-auto-flow: row; gap: 3px; } #ui .vows h3 { font-size: 21px; flex-wrap: wrap; gap: 0 12px; } .vows h3 small { font-size: 14px; } .item.oath { grid-template-columns: 31px minmax(0, 1fr) 78px; gap: 8px; min-height: 67px; padding: 0 7px; } #ui .item.oath .key { width: 78px; } .oath .nth { height: 31px; } .oath .nth b { right: -5px; width: 20px; height: 20px; } .oath .line { font-size: 15px; line-height: 1.25; } .oath p b { gap: 0 6px; } .oath .act { gap: 0; } .oath .act small { line-height: 1; } .oath p span { line-height: 1.27; }
+}
