@@ -1,6 +1,6 @@
 // 戰鬥介面：招式鈕（鍵鼠是底部一排，觸控是右下扇形，同一組元件）、血、第幾間、目標條、身上的裝備、頭目、掉落與門的牌子、教學句、大字。
 import { CAP } from '../sim/data.js';
-import { coreLv } from '../sim/cores.js';
+import { CORE, coreLv } from '../sim/cores.js';
 import { NAIL, coreIcon, nameIcon, oathIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
 import { isFresh, dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, coreOf, isBossRoom, levelName, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf, vowOf } from './names.js';
 
@@ -53,7 +53,7 @@ const LESSON = {
   coffin: { mouse: ['雷打不動', '石棺要用斬行或火雨'], touch: ['雷打不動', '石棺要用斬行或火雨'], pad: ['雷打不動', '石棺要用斬行或火雨'] },
   crypt: { mouse: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], touch: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], pad: ['打破石棺', '用斬行或火雨，不破就一直爬出來'] },
 };
-const STREAK = 1.8, EMBERS = 5; // 連斬：幾秒沒斬中就歸零、斬死幾個得一次火雨
+const STREAK = CORE.chain.win, EMBERS = CORE.chain.embers; // 連斬：幾秒沒斬中就歸零、斬死幾個得一次火雨
 const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一'];
 const BIG = new Set(['revive', 'core', 'grow', 'combo', 'boss', 'taken', 'dark', 'warn']);
 const LIVE = new Set(['wave', 'door', 'enter', 'relic', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
