@@ -4,11 +4,12 @@ import { hyp, dist, clamp, angTo, emit, id, segDist, damage, alive, multi, hitPr
 import { spawn } from './foes.js'
 import { DOOR } from './rooms.js'
 import { closeLoop, stepped } from './gear2.js'
+import { burnScroll, inHole, dry } from './gear3.js'
 
 export const WATER = { low: 7, rise: 1.5, deep: 5, shock: 18, self: 12, r: 7, cd: 0.6 }
 export const SHELF = { burn: 0.6, len: 4, w: 2.2, dmg: 80, stun: 1.5, self: 12 }
 export const LINK = { every: 5, r: 7, dur: 12, stun: 1.5 }
-export const FIRE = { rain: 1, wall: 1, wave: 1, fireball: 1, inferno: 1, implode: 1 }
+export const FIRE = { rain: 1, wall: 1, wave: 1, fireball: 1, inferno: 1, implode: 1, shell: 1 }
 const CHILD_HP = 14
 
 // ── 漲水 ──
@@ -46,10 +47,10 @@ export function LOS(g, x0, z0, x1, z1) {
   for (const p of g.arena.props) if (standing(p)) { const f = ((p.x - x0) * dx + (p.z - z0) * dz) / l; if (f > 0 && f - p.r * 0.5 < best && segDist(p.x, p.z, x0, z0, x1, z1) < p.r * 0.85) best = Math.max(0.1, f - p.r * 0.5) }
   return { x: x0 + (dx / l) * best, z: z0 + (dz / l) * best }
 }
-/** 招式碰到書架（hitProps 呼叫）：火會點著，斬行直接推倒 */
+/** 招式碰到書架（hitProps 呼叫）：火會點著，斬行與倒下的碑直接推倒 */
 export function touchShelf(g, p, s, source) {
   if (FIRE[source]) { if (p.burn > 0) return false; p.burn = STEP; return true }
-  if (source !== 'dash' || s.x0 == null || hyp(s.x1 - s.x0, s.z1 - s.z0) < 1e-4 || segDist(p.x, p.z, s.x0, s.z0, s.x1, s.z1) > p.r + 0.3) return false
+  if ((source !== 'dash' && source !== 'stele') || s.x0 == null || hyp(s.x1 - s.x0, s.z1 - s.z0) < 1e-4 || segDist(p.x, p.z, s.x0, s.z0, s.x1, s.z1) > p.r + 0.3) return false
   topple(g, p, Math.atan2(s.x1 - s.x0, s.z1 - s.z0), false); return true
 }
 function topple(g, p, a, fire) {
@@ -140,8 +141,8 @@ function stepScrolls(g) {
   const p = g.player
   for (const s of g.scrolls) {
     s.t += STEP; s.px = s.x; if (s.t < s.wait) continue
-    s.x += s.dir * s.v * STEP
-    if (!s.done && Math.abs(p.x - s.x) < 0.55 && Math.abs(p.z - s.gapZ) > s.gapW / 2 - 0.15 && hurtPlayer(g, MOVES.scrolls.dmg, 'scrolls', s.x - s.dir, p.z)) s.done = true
+    s.x += s.dir * s.v * STEP; burnScroll(g, s)
+    if (!s.done && Math.abs(p.x - s.x) < 0.55 && Math.abs(p.z - s.gapZ) > s.gapW / 2 - 0.15 && !inHole(s, p.z) && hurtPlayer(g, MOVES.scrolls.dmg, 'scrolls', s.x - s.dir, p.z)) s.done = true
   }
   g.scrolls = g.scrolls.filter((s) => s.t < s.dur)
 }
@@ -151,7 +152,8 @@ function stepTide(g) {
   if (!T.on && T.t >= M.warn) { T.on = true; T.tk = 0; emit(g, 'tide', p.x, p.z, { on: true }) }
   if (T.t >= T.dur) { g.tide = null; return }
   if (!T.on || (T.tk -= STEP) > 0) return
-  T.tk += M.tick; if (!airborne(g, p) && !T.pages.some((q) => dist(q, p) < q.r + 0.1)) hurtPlayer(g, M.dmg, 'tide', p.x, p.z - 1, true)
+  T.tk += M.tick; if (airborne(g, p) || T.pages.some((q) => dist(q, p) < q.r + 0.1)) return
+  if (dry(g, p)) { if (!T.dry) { T.dry = true; emit(g, 'tideDry', p.x, p.z) } } else hurtPlayer(g, M.dmg, 'tide', p.x, p.z - 1, true)
 }
 export function unseal(g) { const p = g.player, s = p.sealed; if (!s) return; p.sealed = null; if (g.boss) g.boss.seal = 0; emit(g, 'unseal', p.x, p.z, { skill: s.skill }) }
 function stepSeal(g) {

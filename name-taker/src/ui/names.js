@@ -1,5 +1,6 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
 import * as SIM from '../sim/index.js';
+import { ARTS, LOTS } from '../meta.js';
 
 const { COMBOS, KINDS, MOVES, RELICS, REWARDS, ROOMS, SKILLS } = SIM;
 /** 這個版本破幾座墓算獲勝。規則還沒寫就是兩座。 */
@@ -18,11 +19,19 @@ export const skillOf = (relic) => {
 export const roomOf = (id) => ({ name: ROOMS?.[id]?.name ?? id ?? '', desc: ROOMS?.[id]?.desc ?? '' });
 /** 門上的獎賞：icon 是招式 id，或 'heal'、'any'。 */
 export const rewardOf = (id) => (id ? { icon: id, name: { heal: '回血', any: '三選一' }[id] ?? `改${SKILLS[id]?.name ?? NAMES[id]?.name ?? '翻滾'}`, desc: REWARDS?.[id]?.desc ?? '' } : null);
-/** 還沒拿過幾件裝備、沒湊過幾種共鳴。 */
-export const unseen = (seen) => ({
-  relics: Object.keys(RELICS).filter((id) => playable(id) && !seen.relics[id]).length,
-  combos: Object.keys(COMBOS).filter((id) => playable(id) && !seen.combos[id]).length,
-});
+/** 這件裝備、或這種共鳴的哪一半，還沒在刻碑裡刻開（刻開了才會掉）。gear＝刻開的裝備 id。 */
+export const sealedOff = (id, gear) => String(id).split('+').some((k) => RELICS[k]?.lock && !gear.includes(k));
+/** 還沒拿過幾件裝備、沒湊過幾種共鳴；carve＝還有幾件要先刻開，不算在前兩個裡。 */
+export const unseen = (seen, gear = []) => {
+  const open = (id) => playable(id) && !sealedOff(id, gear);
+  return {
+    relics: Object.keys(RELICS).filter((id) => open(id) && !seen.relics[id]).length,
+    combos: Object.keys(COMBOS).filter((id) => open(id) && !seen.combos[id]).length,
+    carve: Object.keys(RELICS).filter((id) => playable(id) && sealedOff(id, gear)).length,
+  };
+};
+/** 撿得到、但這個存檔還沒撿過的新刻裝備。 */
+export const isFresh = (id, seen) => !!RELICS[id]?.lock && !seen.relics[id];
 export const comboOf = (id) => ({ name: COMBOS[id]?.name ?? id, desc: COMBOS[id]?.desc ?? '' });
 export const moveName = (id) => word(MOVES[id]) ?? '';
 /** 奪來的名：id 是招，owner 是原本的主人。 */
@@ -39,7 +48,10 @@ export const TOMB_NAME = { 1: 'toll', 2: 'edict', 3: 'seize' };
 const THIRD = new Set(['boss3', 'nameless', 3]);
 const SECOND = new Set(['boss2', 'scribe', 2]);
 export const bossOf = (id) => (THIRD.has(id) ? '無名王' : SECOND.has(id) ? '抄經王' : '喪鐘王');
-export const nameOf = (id) => NAMES[id]?.name ?? id;
+/** 「名」那兩格裡的招：奪來的名，或刻碑刻出來的招。 */
+export const nameOf = (id) => NAMES[id]?.name ?? ARTS[id]?.name ?? id;
+/** 刻碑裡的一樣東西怎麼稱呼：裝備與招只寫名字看不懂是什麼。 */
+export const goalName = ({ id, name }) => `${LOTS[id] ? '新裝備' : ARTS[id] ? '新招' : ''}〈${name}〉`;
 
 /** 撿了這件，會跟身上哪幾件湊成什麼。 */
 export function pairsOf(id, worn) {
@@ -63,6 +75,7 @@ export function killerOf(by) {
   if (id === 'shelf') return { who: '', what: '倒下的書架' };
   if (id === 'fall' || id === 'crumble' || id === 'tile') return { who: '', what: '塌掉的地板' };
   if (id === 'blade' || id === 'blades') return { who: '無名王', what: '名刃' };
+  if (id === 'stele') return { who: '無名王', what: nameOf('stele') };
   if (id === 'hookline') return { who: '裝訂僧', what: '' };
   if (MOVES[id]) return { who: NAMELESS.has(id) ? '無名王' : SCRIBE.has(id) ? '抄經王' : '喪鐘王', what: moveName(id) };
   if (KINDS[id]) return { who: word(KINDS[id]), what: '' };
@@ -73,6 +86,7 @@ const NAMELESS = new Set(['lunge', 'flurry', 'seize', 'held', 'banner', 'blank']
 const FELL = '地板先裂再塌，裂了就走。真的來不及，斬行飛得過去。';
 const BLADE = '名刃是扇形飛來的，貼近他身邊或斬行穿過去。';
 const HINT = {
+  stele: '碑會朝你倒下來，往長條的旁邊走。斬行穿過他，就搶得回來。',
   lunge: '地上亮出長條就往旁邊滾，別往後退。他後面會連斬，一次一次躲。', flurry: '他貼身會砍三下，第三下慢半拍，別急著滾。',
   seize: '他伸手前有一秒多。繞到背後，或滾出七步外，名字就不會被撕走。', held: '他用的是從你身上撕走的名。斬行穿過他就搶得回來。',
   banner: '三個裡面只有一個是真的，影子最深的那個。假的一碰就散。', blank: '燈暗的時候看他身上發光的名，他會繞到你背後。',

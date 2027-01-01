@@ -33,6 +33,17 @@ export function autoAim(g, skill, move) {
   const front = (r) => ({ x: p.x + ahead.x * r, z: p.z + ahead.z * r });
   // 奪來的名刃還在繞：甩向最密的一群，看得遠一點
   if ((skill === 'name' || skill === 'name2') && p.cd?.[skill]?.id === 'seize' && p.cd[skill].again > 0) return autoAim({ ...g, player: { ...p, cd: null } }, 'leash', move);
+  // 立碑：第一下立在自己和敵人中間，擋得住也砸得到；第二下朝碑旁邊最密的一群倒
+  const stele = (skill === 'name' || skill === 'name2') && p.cd?.[skill]?.id === 'stele';
+  if (stele && p.cd[skill].again > 0) {
+    const s = (g.steles ?? []).find((o) => !o.hostile && o.act !== 'fall');
+    return autoAim({ ...g, player: { ...p, ...(s ? { x: s.x, z: s.z } : null), cd: null } }, 'leash', move);
+  }
+  if (stele && inside.length) {
+    const { e, d } = inside[0];
+    const k = Math.min(0.7, Math.max(1.8, Math.min(3.4, d * 0.6)) / Math.max(d, 0.1));
+    return { x: p.x + (e.x - p.x) * k, z: p.z + (e.z - p.z) * k };
+  }
   if (!inside.length) return skill === 'bolt' && near.length ? { x: near[0].e.x, z: near[0].e.z } : front(skill === 'dash' ? 6.5 : 4);
 
   if (skill in SPREAD) {

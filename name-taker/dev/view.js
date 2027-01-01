@@ -2,6 +2,7 @@
 // 用真的規則層擺場面，再把時間推到指定那一刻。
 import { rise, spite } from '../src/sim/boons.js';
 import { createGame, step, drain } from '../src/sim/index.js';
+import { hurtPlayer as hurt } from '../src/sim/core.js';
 import { createView } from '../src/view/index.js';
 import { createCinema } from '../src/view/cinema.js';
 
@@ -195,3 +196,25 @@ for (const k of ['tenDash', 'tenBolt', 'tenToll', 'killDash', 'hitBolt', 'killBl
 
 // 站在預警裡：看腳下的圈還找不找得到
 for (const [k, mk] of [['inWarn', () => room('crypt')], ['inWarn2', () => room2('flood')]]) S[k] = () => { const g = mk(); Object.assign(g.player, { x: 0, z: 1, px: 0, pz: 1 }); (k === 'inWarn' ? crowd : crowd2)(g); for (const [i, w] of [{ shape: 'circle', x: 0.4, z: 0.6, r: 1.9 }, { shape: 'line', x: -3, z: -2.4, a: 0.75, len: 6, w: 1.1 }, { shape: 'circle', x: 1.8, z: 1.6, r: 1.6 }].entries()) g.warns.push({ id: 9900 + i, a: 0, arc: 0, len: 0, w: 0, r: 0, owner: 0, t: 0, dur: 2, ...w }); return { g }; };
+
+// ── 立碑與第三批裝備（規則 stele.js、gear3.js）──
+{
+const sg = (relics = [], o = {}) => { const g = base({ relics, names: ['stele', ...(o.names ?? [])], ...o.opt }); stand(g, -2.2, 1.6); return g; };
+const line = (g, hp = 400) => put(g, [['crawler', 2.4, -0.6], ['ghoul', 3.5, -1.2], ['shield', 4.4, -0.3], ['crawler', 5.1, -1.5], ['crawler', 3.1, 0.3], ['ghoul', 6, -0.6], ['caster', 6.5, -2.4]], hp);
+S.stele = () => { const g = sg(); line(g, 110); return { g, cmd: (i) => ({ name: i === 2 || i === 90, tx: i < 60 ? 0.6 : 7, tz: i < 60 ? 0.2 : -1.2 }) }; };
+S.steleLeft = () => { const g = sg(); stand(g, 3, 1.6); put(g, [['crawler', -2.4, -2.6], ['ghoul', -3.5, -3.2], ['shield', -4.4, -3.3], ['crawler', -1, -1.5]], 110); return { g, cmd: (i) => ({ name: i === 2 || i === 90, tx: i < 60 ? 1 : -6, tz: i < 60 ? 0.2 : -3.8 }) }; };
+S.steleBlock = () => { const g = sg(); line(g, 400); return { g, cmd: (i) => { if (i > 40 && i % 12 === 0) g.shots.push({ id: 9000 + i, x: 6, z: -1, px: 6, pz: -1, vx: -9, vz: 2, t: 0, dur: 3, r: 0.3, dmg: 1, y: 1.1 }); return { name: i === 2, tx: 0.6, tz: 0.2 }; } }; };
+S.steleBolt = () => { const g = sg(); line(g, 400); return { g, cmd: (i) => ({ name: i === 2, bolt: i === 50, tx: 0.6, tz: 0.2 }) }; };
+S.steleFoe = () => { const g = boss3({ names: ['stele'] }); return { g, cmd: (i) => { if (i === 1) { Object.assign(g.player, { x: 1, z: 3, px: 1, pz: 3 }); g.player.robbed = { slot: 'name', id: 'stele' }; g.boss.held = 'stele'; g.boss.heldT = 9; move(g, 'held'); } } }; };
+S.ward = () => { const g = sg(['ward']); line(g, 900); g.player.ward = 1; return { g, cmd: (i) => { if (i === 50) { g.player.inv = 0; hurt(g, 10, 'bite', 0, 0); } } }; };
+S.shell = () => { const g = sg(['shell', 'cloak']); stand(g, 1, 0.6); line(g, 900); return { g, cmd: (i) => { if (i === 90) { g.player.inv = 0; hurt(g, 10, 'bite', 0, 0); } return { rain: i === 2, tx: 1.2, tz: 0.4 }; } }; };
+S.sigil = () => { const g = sg(['sigil', 'fork']); line(g, 900); return { g, cmd: (i) => ({ dash: i === 2, bolt: i === 70, tx: 6, tz: -0.8 }) }; };
+S.hunger = () => { const g = sg(['hunger']); line(g, 30); return { g, cmd: (i) => ({ rain: i === 2, tx: 4, tz: -0.6 }) }; };
+S.choir = () => { const g = sg(['choir', 'rod']); line(g, 900); return { g, cmd: (i) => ({ raise: i === 2, bolt: i === 130, tx: i < 30 ? -0.5 : 5, tz: i < 30 ? 0.5 : -0.8 }) }; };
+S.flash = () => { const g = sg(['flash', 'ward']); line(g, 900); return { g, cmd: (i) => { if (i === 14) hurt(g, 10, 'bite', 0, 0); return { roll: i === 8, mx: i < 30 ? 1 : 0, tx: 5, tz: -1 }; } }; };
+S.maw = () => { const g = base({ relics: ['maw', 'return'], names: ['seize'] }); stand(g, 0, 0); put(g, Array.from({ length: 13 }, (_, i) => [i % 3 ? 'crawler' : 'ghoul', Math.cos(i * 0.9) * (2.5 + i * 0.3), Math.sin(i * 0.9) * (2.5 + i * 0.25)]), 90); return { g, cmd: (i) => ({ name: i === 2 || i === 60, tx: 6, tz: -2 }) }; };
+S.popShots = () => { const g = sg(); line(g, 900); return { g, cmd: (i) => { if (i === 30) for (let k = 0; k < 4; k++) g.shots.push({ id: 9100 + k, x: 0.4 + k, z: 0.9 - k * 0.5, px: 0.4 + k, pz: 0.9 - k * 0.5, vx: -2, vz: 1, t: 0.1, dur: 3, r: 0.3, dmg: 1, y: 1.1 }); return { bolt: i === 36, tx: 3.4, tz: -1.1 }; } }; };
+S.relics3 = () => { const g = base(); ['ward', 'shell', 'sigil', 'hunger', 'choir', 'flash', 'maw', 'return'].forEach((r, i) => g.drops.push({ id: uid++, relic: r, x: (i % 4 - 1.5) * 2.5, z: -2.4 + Math.floor(i / 4) * 2.8, t: 0, near: 0 })); stand(g, 0, 4); return { g, freeze: true, tickDrops: true }; };
+S.scrollBurn = () => { const g = boss2({}); return { g, cmd: (i) => { if (i === 1) move(g, 'scrolls'); const p = g.player; return { rain: i === 2, tx: p.x - 2, tz: p.z }; } }; };
+S.tideDry = () => { const g = boss2({}); return { g, cmd: (i) => { if (i === 1) move(g, 'tide'); const p = g.player; return { rain: i % 80 === 2, tx: p.x, tz: p.z }; } }; };
+}

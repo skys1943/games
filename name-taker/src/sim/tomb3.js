@@ -1,8 +1,10 @@
 // 無面墓的規則：崩階、鏡廊倒影、無面像、拾名鬼，以及奪來的「奪」。不碰畫面。無名王在 nameless.js
 import { SKILLS, MOVES, STEP, isBoss, SHIELD_BACK } from './data.js'
-import { hyp, dist, clamp, angTo, wrap, turn, emit, id, rnd, segDist, damage, alive, multi, hitProps, hurtPlayer, airborne, dropWarns, areaHit, inPit, kill, addWarn, freeze, steer } from './core.js'
+import { hyp, dist, clamp, angTo, wrap, turn, emit, id, rnd, segDist, damage, alive, multi, hitProps, hurtPlayer, airborne, dropWarns, areaHit, inPit, kill, addWarn, freeze, steer, has, combo } from './core.js'
 import { strike } from './foes.js'
 import { addThrall } from './player.js'
+import { GEAR3 } from './gear3.js'
+import { rubbleSlow } from './stele.js'
 
 export const CRUMBLE = { nx: 6, nz: 4, every: 5, first: 3, crack: 1.4, down: 7, rise: 0.8, fall: 15, inv: 0.8 }
 export const MIRROR = 0.6
@@ -163,7 +165,7 @@ export function watched(g, e) {
   const p = g.player, a = hyp(p.tx - p.x, p.tz - p.z) > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a
   return dist(p, e) <= STATUE.look && Math.abs(wrap(angTo(p, e) - a)) <= STATUE.cone
 }
-const go = (g, e, to, v) => { const w = steer(g, e, to, e.r), a = angTo(e, w); e.x += Math.sin(a) * v * STEP; e.z += Math.cos(a) * v * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) }
+const go = (g, e, to, v) => { const w = steer(g, e, to, e.r), a = angTo(e, w); if (g.rubble.length) v *= rubbleSlow(g, e); e.x += Math.sin(a) * v * STEP; e.z += Math.cos(a) * v * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) }
 export function step3(g, e, K, T, free) {
   if (e.act === 'spawn') { if (e.actT >= e.actDur) setAct(e, 'walk', 0); return }
   if (e.kind === 'statue') stepStatue(g, e, K, T, free); else stepThief(g, e, K)
@@ -245,18 +247,23 @@ export function castSeize(g, slot) {
   if (g.mirror) addBlades(g, Math.max(S.min, grab(g, -p.x, p.z, -a, true)), -p.x, p.z, -a, true)
 }
 function grab(g, x, z, a, mirror) {
-  const S = SKILLS.seize, at = { x, z }, L = g.enemies.filter((e) => alive(e) && dist(e, at) <= S.r + e.r && (dist(e, at) < 1 || Math.abs(wrap(angTo(at, e) - a)) <= S.arc / 2 + 0.05)).sort((p, q) => dist(p, at) - dist(q, at)); let n = 0
+  const S = SKILLS.seize, maw = has(g, 'maw'), pulled = [], at = { x, z }, L = g.enemies.filter((e) => alive(e) && dist(e, at) <= S.r + e.r && (maw || dist(e, at) < 1 || Math.abs(wrap(angTo(at, e) - a)) <= S.arc / 2 + 0.05)).sort((p, q) => dist(p, at) - dist(q, at)); let n = 0
   for (const e of L) {
-    if (n >= S.max) break
+    if (n >= S.max) { if (!maw) break; pulled.push(e); continue }
     if (e.veiled && !mirror) { damage(g, e, 1, { source: 'seize' }); continue }
     n++
-    if (e.elite || isBoss(e) || e.kind === 'shield') damage(g, e, S.dmg * (mirror ? MIRROR : 1), { source: 'seize', sx: x, sz: z, push: 3, power: 2, mirror })
+    if (e.elite || isBoss(e) || e.kind === 'shield') damage(g, e, S.dmg * (mirror ? MIRROR : 1), { source: 'seize', sx: x, sz: z, push: maw ? 0 : 3, power: 2, mirror }), pulled.push(e)
     else { const d = dist(e, at) || 1; kill(g, e, (x - e.x) / d, (z - e.z) / d, 1.4, 'seize') }
   }
-  hitProps(g, { x: x + Math.sin(a) * 3.5, z: z + Math.cos(a) * 3.5, r: 3 }, 'seize', S.dmg); multi(g, n, 'seize', x, z); return n
+  if (maw) { // 掌中口：沒死的全扯到面前
+    let k = 0; const M = GEAR3.maw.at, cx = x + Math.sin(a) * M, cz = z + Math.cos(a) * M
+    for (const e of pulled) if (alive(e) && !isBoss(e)) { const q = k * 2.4, r = k ? 0.35 + 0.2 * Math.sqrt(k) : 0; k++; e.leap = null; e.kx = e.kz = 0; g.drags = g.drags.filter((d) => d.e !== e); g.drags.push({ e, x: cx + Math.sin(q) * r, z: cz + Math.cos(q) * r, t: 0 }) }
+    emit(g, 'mawPull', x, z, { n: k })
+  }
+  hitProps(g, maw ? { x, z, r: S.r - 0.5 } : { x: x + Math.sin(a) * 3.5, z: z + Math.cos(a) * 3.5, r: 3 }, 'seize', S.dmg); multi(g, n, 'seize', x, z); return n
 }
-function addBlades(g, n, x, z, a, mirror) {
-  const S = SKILLS.seize; for (let i = 0; i < n; i++) { const q = a + (i / n) * 6.283; g.blades.push({ id: id(g), x: x + Math.sin(q) * BLADE_R, z: z + Math.cos(q) * BLADE_R, a: q, t: 0, dur: S.dur, state: 'orbit', vx: 0, vz: 0, mirror, hit: new Map() }) }
+function addBlades(g, n, x, z, a, mirror, dur = SKILLS.seize.dur) {
+  for (let i = 0; i < n; i++) { const q = a + (i / n) * 6.283; g.blades.push({ id: id(g), x: x + Math.sin(q) * BLADE_R, z: z + Math.cos(q) * BLADE_R, a: q, t: 0, dur, state: 'orbit', vx: 0, vz: 0, mirror, hit: new Map() }) }
 }
 /** 再按一次：全部朝準心射出 */
 export function throwBlades(g) {
@@ -268,23 +275,30 @@ export function throwBlades(g) {
   }
   emit(g, 'bladeFly', p.x, p.z, { n, a })
 }
-export function dropBlades(g) { g.blades = g.blades.filter((k) => k.state === 'fly'); const b = g.player.blade; if (b) { g.player.cd[b.slot].again = 0; g.player.blade = null } }
+export function dropBlades(g) { g.blades = g.blades.filter((k) => k.state !== 'orbit'); const b = g.player.blade; if (b) { g.player.cd[b.slot].again = 0; g.player.blade = null } }
 function stepBlades(g) {
   const p = g.player, S = SKILLS.seize, b = p.blade
   if (b) { b.t += STEP; p.cd[b.slot].again = Math.max(0, S.dur - b.t); if (b.t >= S.dur - 1e-6) throwBlades(g) }
   if (!g.blades.length) return
-  for (const k of g.blades) {
-    k.t += STEP; const fly = k.state === 'fly', ox = k.x, oz = k.z
-    if (fly) { k.x += k.vx * STEP; k.z += k.vz * STEP; if (k.t >= k.dur || Math.abs(k.x) > g.arena.hw || Math.abs(k.z) > g.arena.hh) k.gone = true }
-    else { k.a = wrap(k.a + 5.5 * STEP); k.x = (k.mirror ? -p.x : p.x) + Math.sin(k.a) * BLADE_R; k.z = p.z + Math.cos(k.a) * BLADE_R }
+  const loop = has(g, 'return'), R = GEAR3.return; let turned = 0
+  const leave = (k) => { if (!loop || k.state === 'back') { k.gone = true; return } k.state = 'back'; k.t = 0; k.hit = new Map(); if (!k.mirror) turned++ } // 歸刃索：飛到底就折回來
+  for (const k of [...g.blades]) {
+    k.t += STEP; const back = k.state === 'back', fly = back || k.state === 'fly', ox = k.x, oz = k.z
+    if (back) {
+      const to = { x: k.mirror ? -p.x : p.x, z: p.z }, q = angTo(k, to); k.a = q; k.vx = Math.sin(q) * S.v; k.vz = Math.cos(q) * S.v; k.x += k.vx * STEP; k.z += k.vz * STEP
+      if (dist(k, to) < BLADE_R || k.t > 3) { k.state = 'orbit'; k.stay = R.orbit; k.a = angTo(to, k); k.hit = new Map(); continue }
+    } else if (fly) { k.x += k.vx * STEP; k.z += k.vz * STEP; if (k.t >= k.dur || Math.abs(k.x) > g.arena.hw || Math.abs(k.z) > g.arena.hh) leave(k) }
+    else { if (k.stay != null && (k.stay -= STEP) <= 0) { k.gone = true; continue } k.a = wrap(k.a + 5.5 * STEP); k.x = (k.mirror ? -p.x : p.x) + Math.sin(k.a) * BLADE_R; k.z = p.z + Math.cos(k.a) * BLADE_R }
     if (g.shades.length) hitProps(g, { x0: ox, z0: oz, x1: k.x, z1: k.z, w: 0.4 }, 'blade', 1)
     for (const e of g.enemies) {
       if (!alive(e) || k.hit.get(e.id) > g.t || (fly ? segDist(e.x, e.z, ox, oz, k.x, k.z) : dist(e, k)) > e.r + 0.45) continue
       k.hit.set(e.id, fly ? 1e9 : g.t + 0.5); const r = damage(g, e, (fly ? S.blade : S.orbit) * (k.mirror ? MIRROR : 1), { source: 'blade', sx: ox, sz: oz, push: fly ? 4 : 1, power: fly ? 2 : 1, mirror: k.mirror }); if (r > 0) emit(g, 'bladeHit', k.x, k.z, { id: e.id })
-      if (fly && (e.elite || isBoss(e) || e.shieldUp)) { k.gone = true; break }
+      if (back && r > 0 && combo(g, 'maw+return') && g.blades.length < R.max) { addBlades(g, 1, k.mirror ? -p.x : p.x, p.z, k.a, k.mirror); g.blades.at(-1).stay = R.orbit } // 收割
+      if (fly && !back && (e.elite || isBoss(e) || e.shieldUp)) { leave(k); break }
     }
     if (fly && g.arena.props.length) hitProps(g, { x0: ox, z0: oz, x1: k.x, z1: k.z, w: 0.3 }, 'blade', S.blade)
   }
+  if (turned) emit(g, 'bladeBack', p.x, p.z, { n: turned })
   g.blades = g.blades.filter((k) => !k.gone)
 }
 

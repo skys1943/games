@@ -1,10 +1,10 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
 import { NAIL, comboIcon, nameIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
-import { EARN, ITEMS, STARTS, UPGRADES, canBuy, levelOf, maxOf, nextGoal, priceOf } from '../meta.js';
+import { ARTS, EARN, ITEMS, LOTS, STARTS, UPGRADES, artsOf, canBuy, gearOf, levelOf, maxOf, needOf, nextGoal, priceOf } from '../meta.js';
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
-import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, hintOf, killerOf, nameOf, relicOf, roomOf, skillOf, unseen } from './names.js';
+import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, goalName, hintOf, killerOf, nameOf, relicOf, roomOf, skillOf, unseen } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
@@ -21,6 +21,8 @@ const SETTINGS = [
   ['flash', '閃光', 'toggle'], ['numbers', '傷害數字', 'toggle'],
   ['quality', '畫質', 'choice', [['auto', '自動'], ['high', '高'], ['mid', '中'], ['low', '低']]],
 ];
+/** 刻碑的兩頁，各放哪些東西。 */
+const STONE = [['起手與強化', { ...STARTS, ...UPGRADES }], ['招與裝備', { ...ARTS, ...LOTS }]];
 const GUARD = { dead: 350, win: 900 }; // 剛跳出來時擋一下連按，避免誤觸
 
 /** 從別的畫面打開、按返回要回到原處的。 */
@@ -37,8 +39,10 @@ export function createScreens(root, api) {
   const steleRow = (id) => {
     const o = ITEMS[id];
     const pips = maxOf(id) > 1 ? `<i class="pips">${'<i></i>'.repeat(maxOf(id))}</i>` : '';
-    return `<div class="item" data-item="${id}">${steleIcon(id)}<p><b>${o.name}${pips}</b><span>${o.desc}${o.cost2 ? `<em>${o.cost2}</em>` : ''}</span></p><button data-stele="${id}"></button></div>`;
+    return `<div class="item" data-item="${id}">${ARTS[id] ? skillIcon(id) : steleIcon(id)}<p><b>${o.name}${pips}${ARTS[id] ? '<small class="at"></small>' : ''}</b><span>${o.desc}${o.cost2 ? `<em>${o.cost2}</em>` : ''}</span></p><button data-stele="${id}"></button></div>`;
   };
+  /** 裝備兩件一組，一次刻開。 */
+  const lotRow = (id) => `<div class="item lot" data-item="${id}"><b class="lotname">${LOTS[id].name}</b><button data-stele="${id}"></button>${LOTS[id].gear.map((r) => `<div class="piece">${relicIcon(r)}<p><b>${relicOf(r).name}</b><span>${relicOf(r).desc}</span></p></div>`).join('')}</div>`;
   const back = '<nav class="row"><button class="key main" data-do="back" data-first>返回</button></nav>';
   box.innerHTML = `
     <section data-screen="title">
@@ -67,9 +71,11 @@ export function createScreens(root, api) {
       <nav class="row"><button class="key" data-turn hidden></button><button class="key main" data-do="back">返回</button></nav>
     </div></section>
     <section data-screen="stone" class="dim"><div class="plate wide stone">
-      <header><h2>刻碑</h2><p class="purse">${steleIcon('coin')}<span>殘字</span><b></b></p></header>
-      <div class="side"><h3>起手<small>一次帶一種，再按一下放下</small></h3>${Object.keys(STARTS).map(steleRow).join('')}</div>
-      <div class="side"><h3>強化<small>刻了就一直有</small></h3>${Object.keys(UPGRADES).map(steleRow).join('')}</div>
+      <header><h2>刻碑</h2><nav class="tabs">${STONE.map(([name], i) => `<button data-side="${i}">${name}</button>`).join('')}</nav><p class="purse">${steleIcon('coin')}<span>殘字</span><b></b></p></header>
+      <div class="leaf"><div class="side"><h3>起手<small>一次帶一種，再按一下放下</small></h3>${Object.keys(STARTS).map(steleRow).join('')}</div>
+      <div class="side"><h3>強化<small>刻了就一直有</small></h3>${Object.keys(UPGRADES).map(steleRow).join('')}</div></div>
+      <div class="leaf second"><div class="side newart"><h3>新招<small>佔一格「名」，能帶出門</small></h3>${Object.keys(ARTS).map(steleRow).join('')}</div>
+      <div class="side lots"><h3>裝備<small>刻了之後，打的時候才會掉</small></h3>${Object.keys(LOTS).map(lotRow).join('')}</div></div>
       <nav class="row"><button class="key" data-do="back">返回</button></nav>
     </div></section>
     <section data-screen="how" class="dim"><div class="plate wide">
@@ -134,27 +140,42 @@ export function createScreens(root, api) {
 
   /* ---------- 刻碑 ---------- */
   let shortOf = 0; // 「還差多少」顯示完要改回價錢
+  let side = 0; // 刻碑翻到哪一頁
+  const names = () => api.save.data.names;
+  const affordable = (i) => Object.keys(STONE[i][1]).some((id) => canBuy(api.save.data.meta, id, names()));
+  const slotOf = (id) => api.save.data.carry.indexOf(id); // 帶在哪一格「名」，-1＝沒帶
+  const SLOT = { mouse: ['R', 'F'], pad: ['B', 'LB'], touch: ['一', '二'] };
   function fillStone() {
     const el = section('stone');
     const { meta } = api.save.data;
     clearTimeout(shortOf);
     document.body.toggleAttribute('data-calm', !api.save.data.settings.flash); // 關掉閃光：刻下去只換顏色
     el.querySelector('.purse b').textContent = meta.coins;
+    el.querySelectorAll('.leaf').forEach((o, i) => { o.hidden = i !== side; });
+    el.querySelectorAll('.tabs button').forEach((o, i) => {
+      o.setAttribute('aria-pressed', i === side);
+      o.classList.toggle('dot', affordable(i));
+    });
     for (const row of el.querySelectorAll('.item')) {
       const id = row.dataset.item;
       const n = levelOf(meta, id);
       const price = priceOf(meta, id);
       const own = price === null;
-      const worn = meta.start === id;
+      const art = !!ARTS[id];
+      const wearable = art || !!STARTS[id];
+      const worn = art ? slotOf(id) >= 0 : meta.start === id;
+      const need = own ? null : needOf(id, names());
       row.classList.toggle('own', n > 0);
       row.classList.toggle('worn', worn);
       row.querySelectorAll('.pips i').forEach((i, k) => i.classList.toggle('on', k < n));
       const b = row.querySelector('button');
-      b.className = !own ? `key ${canBuy(meta, id) ? 'main' : 'poor'}` : STARTS[id] ? `key${worn ? ' worn' : ''}` : 'key full';
-      b.innerHTML = !own ? `${steleIcon('coin')}<span>${price}</span>` : STARTS[id] ? (worn ? '帶著' : '帶上') : '已刻';
-      b.setAttribute('aria-label', own ? `${ITEMS[id].name}，${b.textContent}` : `刻${ITEMS[id].name}，${price} 枚殘字`);
+      row.classList.toggle('locked', !!need);
+      if (art) row.querySelector('.at').textContent = worn ? api.input.mode === 'touch' ? `放在第${SLOT.touch[slotOf(id)]}格名` : `在 ${SLOT[api.input.mode][slotOf(id)]} 格` : '';
+      b.className = need ? 'key poor need' : !own ? `key ${canBuy(meta, id, names()) ? 'main' : 'poor'}` : wearable ? `key${worn ? ' worn' : ''}` : 'key full';
+      b.innerHTML = need ? `<span>先撕下<br>${NAMES[need].owner}的名</span>` : !own ? `${steleIcon('coin')}<span>${price}</span>` : wearable ? (worn ? '帶著' : '帶上') : '已刻';
+      b.setAttribute('aria-label', own ? `${ITEMS[id].name}，${b.textContent}` : need ? `${ITEMS[id].name}，${b.textContent}` : `刻${ITEMS[id].name}，${price} 枚殘字`);
       b.toggleAttribute('aria-pressed', false);
-      if (own && STARTS[id]) b.setAttribute('aria-pressed', worn);
+      if (own && wearable) b.setAttribute('aria-pressed', worn);
     }
   }
   function carve(b) {
@@ -167,8 +188,9 @@ export function createScreens(root, api) {
       el.classList.add(cls);
     };
     if (priceOf(save.data.meta, id) === null) {
-      if (!STARTS[id]) return; // 刻滿的強化沒有下一步
-      save.wear(id);
+      if (!STARTS[id] && !ARTS[id]) return; // 刻滿的強化、刻開的裝備沒有下一步
+      if (ARTS[id]) save.bring(id);
+      else save.wear(id);
       api.sound('click');
       fillStone();
     } else if (save.buy(id)) {
@@ -176,6 +198,9 @@ export function createScreens(root, api) {
       fillStone();
       replay(row, 'struck');
       replay(section('stone').querySelector('.purse'), 'struck');
+    } else if (needOf(id, names())) {
+      api.sound('noCd');
+      replay(b, 'no');
     } else {
       api.sound('noCd');
       fillStone();
@@ -184,16 +209,20 @@ export function createScreens(root, api) {
       shortOf = setTimeout(fillStone, 2600);
     }
   }
+  function openSide(i) {
+    side = i;
+    fillStone();
+  }
   /** 結算：這場賺的殘字，離下一個還差多少。 */
   function fillEarn(el, { sum, gift }, kills) {
     const { meta } = api.save.data;
-    const goal = nextGoal(meta);
+    const goal = nextGoal(meta, names());
     const parts = [[sum.kills < kills ? `擊殺（一間最多算 ${EARN.killCap}）` : '擊殺', sum.kills], ['清房', sum.clears], ['撕名', sum.kings]].filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join('・');
     el.querySelector('.earn').innerHTML = `<p>${steleIcon('coin')}<b>殘字 +${sum.total}</b>${parts ? `<small>${parts}</small>` : ''}</p>${gift ? `<p class="gift">第一次倒下，墓裡的字借你 +${gift}</p>` : ''}
-      <p class="next"><i><s style="width:${goal ? Math.min(1, meta.coins / goal.cost) * 100 : 100}%"></s></i><span>${!goal ? '碑上刻滿了' : goal.left ? `離〈${goal.name}〉還差 ${goal.left}` : `夠刻〈${goal.name}〉了`}</span></p>`;
+      <p class="next"><i><s style="width:${goal ? Math.min(1, meta.coins / goal.cost) * 100 : 100}%"></s></i><span>${!goal ? '碑上刻滿了' : goal.left ? `離${goalName(goal)}還差 ${goal.left}` : `夠刻${goalName(goal)}了`}</span></p>`;
   }
   /** 買得起東西時，刻碑按鈕右上一個小金點。 */
-  const dot = (el) => el.querySelector('[data-do=stone]').classList.toggle('dot', nextGoal(api.save.data.meta)?.left === 0);
+  const dot = (el) => el.querySelector('[data-do=stone]').classList.toggle('dot', nextGoal(api.save.data.meta, names())?.left === 0);
 
   /* ---------- 圖錄 ---------- */
   const PER = 28; // 一頁放得下的格數（七乘四；直向手機五乘六）
@@ -227,7 +256,7 @@ export function createScreens(root, api) {
   }
   function fillCodex() {
     const el = section('codex');
-    book.pages = codexPages(api.save.data.seen, api.save.data.names);
+    book.pages = codexPages(api.save.data.seen, api.save.data.names, api.save.data.meta);
     const got = book.pages.reduce((s, p) => s + p.got, 0);
     const all = book.pages.reduce((s, p) => s + p.items.length, 0);
     el.querySelector('.total').innerHTML = `<span>收集 <b>${got}</b>／${all}</span><i><s style="width:${(got / all) * 100}%"></s></i>`;
@@ -264,6 +293,11 @@ export function createScreens(root, api) {
       api.sound('click');
       fillBag(bag.turn + d);
     }
+    if (current === 'stone') {
+      api.sound('click');
+      openSide((side + d + STONE.length) % STONE.length);
+      section('stone').querySelectorAll('.tabs button')[side].focus({ preventScroll: true });
+    }
     if (current !== 'codex') return;
     api.sound('click');
     openTab((book.tab + d + book.pages.length) % book.pages.length);
@@ -290,22 +324,22 @@ export function createScreens(root, api) {
     if (name === 'codex') fillCodex();
     if (name === 'stone') {
       for (const o of el.querySelectorAll('.struck')) o.classList.remove('struck'); // 上次的亮光不重播
-      fillStone();
+      openSide(!affordable(0) && affordable(1) ? 1 : 0); // 買得起的只在第二頁，就直接翻過去
     }
     if (name === 'bag') fillBag();
     if (name === 'title') {
-      const id = save.data.names.at(-1);
+      const all = (save.pool?.() ?? [...save.data.names, ...artsOf(save.data.meta)]).filter((n) => NAMES[n] || ARTS[n]);
+      const id = all.at(-1);
       el.querySelector('.brand').classList.toggle('has', !!id);
-      const all = save.data.names.filter((n) => NAMES[n]);
       const carry = save.data.carry;
       const choose = all.length > 2; // 名比格子多，才要選
-      const slotName = { mouse: ['R', 'F'], pad: ['B', 'LB'], touch: ['一', '二'] }[input.mode];
+      const slotName = SLOT[input.mode];
       el.querySelector('.brand').classList.toggle('pick', choose);
       el.querySelector('.notch').innerHTML = choose
         ? all.map((n) => `<button data-bring="${n}" aria-pressed="${carry.includes(n)}" aria-label="${nameOf(n)}">${nameIcon(n)}${carry.includes(n) ? `<small>${slotName[carry.indexOf(n)]}</small>` : ''}</button>`).join('')
         : all.length ? carry.map(nameIcon).join('') : nameIcon(id);
       el.querySelector('.brand b').textContent = all.length ? (choose ? carry : all).map(nameOf).join('・') : '還沒有名字';
-      el.querySelector('.brand span').textContent = choose ? '點名牌選這場帶哪兩個，再點一次對調' : all.length > 1 ? '兩位王的招，開場就能用' : id ? `從${NAMES[id]?.owner ?? '王'}身上奪來，開場就能用` : '打倒王，這裡會刻上他的名';
+      el.querySelector('.brand span').textContent = choose ? '點名牌選這場帶哪兩個，再點一次對調' : all.length > 1 ? (all.some((n) => ARTS[n]) ? '兩招都帶著，開場就能用' : '兩位王的招，開場就能用') : ARTS[id] ? '刻在自己碑上的招，開場就能用' : id ? `從${NAMES[id]?.owner ?? '王'}身上奪來，開場就能用` : '打倒王，這裡會刻上他的名';
       dot(el);
       const b = save.data.best;
       const three = TOMB_COUNT > 2;
@@ -350,9 +384,9 @@ export function createScreens(root, api) {
       el.querySelector('.haul').innerHTML = p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
       el.querySelector('.combos').innerHTML = p.combos.map((c) => `<div class="pair">${comboIcon(c)}<b>${comboOf(c).name}</b>${fresh(trip.combos.has(c))}</div>`).join('');
       el.querySelector('.trip').innerHTML = trip.rooms.map((r) => `<span${r.elite ? ' class="elite"' : ''}>${roomIcon(r.id)}${roomOf(r.id).name}${r.elite ? sign('elite') : ''}</span>`).join('');
-      const left = unseen(save.data.seen);
+      const left = unseen(save.data.seen, gearOf(save.data.meta));
       const rest = [left.relics && `${left.relics} 件裝備沒拿過`, left.combos && `${left.combos} 種共鳴沒湊過`].filter(Boolean).join('、');
-      el.querySelector('.more').textContent = rest ? `還有 ${rest}` : '每件裝備、每種共鳴都到手過了';
+      el.querySelector('.more').textContent = rest ? `還有 ${rest}` : left.carve ? `刻碑裡還有 ${left.carve} 件新裝備沒刻開` : '每件裝備、每種共鳴都到手過了';
       const cell = (label, value, key) => `<div${broke.includes(key) ? ' class="new"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`;
       el.querySelector('dl').innerHTML = cell('時間', clock(g.t), name === 'win' ? 'time' : '') + cell('擊殺', g.kills, 'kills')
         + (name === 'dead' ? cell('走到', data.finale ? '屍潮' : g.boss ? bossOf(g.boss.kind) : `第 ${g.wave} 間`, 'wave') : '');
@@ -380,7 +414,7 @@ export function createScreens(root, api) {
     el.classList.add('on');
     el.scrollTop = 0;
     // 鍵盤與手把才需要看得到目前選到哪
-    const first = name === 'stone' ? el.querySelector('.item .main') ?? el.querySelector('[data-stele]') : again ? el.querySelector('[data-do=stone]') : el.querySelector('[data-first]');
+    const first = name === 'stone' ? [...el.querySelectorAll('.item .main')].find((o) => o.offsetParent) ?? [...el.querySelectorAll('[data-stele]')].find((o) => o.offsetParent) : again ? el.querySelector('[data-do=stone]') : el.querySelector('[data-first]');
     if (api.input.mode !== 'touch') first?.focus({ preventScroll: true });
   }
   const ready = () => !openedAt || performance.now() - openedAt >= (GUARD[current] ?? 0);
@@ -404,7 +438,10 @@ export function createScreens(root, api) {
     api.gesture();
     if (b.dataset.do) act(b.dataset.do);
     else if (b.dataset.stele) carve(b);
-    else if (b.dataset.tab) {
+    else if (b.dataset.side) {
+      api.sound('click');
+      openSide(Number(b.dataset.side));
+    } else if (b.dataset.tab) {
       api.sound('click');
       openTab(Number(b.dataset.tab));
     } else if (b.dataset.cell) {

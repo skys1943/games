@@ -2,15 +2,17 @@
 export const STEP = 1 / 60
 
 export const SKILLS = {
-  bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '瞬發的雷，跳三個敵人。打在盾牌正面會彈回來。', charges: 3, cd: 2.1, gap: 0.28, range: 12, dmg: 42, jumps: 3, jumpR: 4.5, act: 0.22 },
+  bolt: { id: 'bolt', name: '鏈雷', key: '左鍵', desc: '跳三個敵人，沿路打散魂彈。打在盾牌正面會彈回來。', charges: 3, cd: 2.1, gap: 0.28, range: 12, dmg: 42, jumps: 3, jumpR: 4.5, act: 0.22 },
   dash: { id: 'dash', name: '斬行', key: '右鍵', desc: '朝準心衝過去，穿過敵人、破盾，殺人退冷卻。', cd: 3, len: 6.5, dmg: 30, act: 0.2, refund: 0.5, refundMax: 1, w: 1.15, backDmg: 16 },
-  rain: { id: 'rain', name: '火雨', key: 'Q', desc: '指定地點落火四秒，盾牌擋不住。', cd: 4.2, r: 3, dur: 4, delay: 0.5, dmg: 7, tick: 0.4, range: 12, act: 0.32 },
+  rain: { id: 'rain', name: '火雨', key: 'Q', desc: '落火四秒，盾牌擋不住；燒掉魂彈、捲軸和墨水。', cd: 4.2, r: 3, dur: 4, delay: 0.5, dmg: 7, tick: 0.4, range: 12, act: 0.32 },
   raise: { id: 'raise', name: '起屍', key: 'E', desc: '地裡爬出亡僕替你挨打，旁邊屍體越多爬出越多。', cd: 8, life: 10, taunt: 6, range: 10, act: 0.36, n: 2, max: 4, hp: 32, dmg: 8 },
   name: { id: 'name', name: '奪來的名', key: 'R', desc: '王的招。撕下他的名字才有。', cd: 16, act: 0.7 },
   toll: { id: 'toll', name: '喪鐘', key: 'R', desc: '巨鐘砸下，連響三圈，震碎所有盾。', cd: 13, act: 0.7, delay: 0.35, gap: 0.35, r: [2.5, 4.5, 6.5], dmg: 40 },
   name2: { id: 'name2', name: '第二個名', key: 'F', desc: '從另一位王身上撕下來的招。', cd: 16, act: 0.3 },
   edict: { id: 'edict', name: '落款', key: 'F', desc: '走過的路留下字，再按一次從頭炸到尾，會破盾。', cd: 13, act: 0.3, dur: 5, step: 0.9, max: 28, gap: 0.04, r: 1.9, dmg: 45, each: 4 },
   seize: { id: 'seize', name: '奪', key: 'R', desc: '扯下前方敵人的名，變成刀刃繞著你轉，再按一次全部射出。', cd: 12, act: 0.3, r: 7, arc: 1.571, max: 8, min: 3, dmg: 120, orbit: 12, blade: 65, dur: 6, v: 24, fly: 0.75 },
+  // 刻碑買來的招，走「名」那兩格。rise＝升起秒數、stand＝站幾秒、fall＝倒下到砸中；r＝碑的半徑、push＝升起震開的半徑
+  stele: { id: 'stele', name: '立碑', key: 'R', desc: '立起石碑擋彈擋路，再按一次，碑朝準心倒下砸扁一排。', cd: 13, act: 0.3, range: 9, rise: 0.3, stand: 6, fall: 0.25, r: 0.9, push: 2, riseDmg: 20, len: 7, w: 1.3, dmg: 130, stun: 0.8, rubble: 1.5, slow: 0.7 },
 }
 
 // skill＝改哪一招
@@ -39,6 +41,15 @@ export const RELICS = {
   moon: { id: 'moon', tomb: 2, skill: 'dash', name: '缺月刃', slot: '佩刀', desc: '斬行終點往前甩出一道寬刀氣。' },
   coal: { id: 'coal', tomb: 2, skill: 'rain', name: '火種袋', slot: '腰袋', desc: '燒死的敵人掉火種，踩到就在腳下起火雨。' },
   bind: { id: 'bind', tomb: 2, skill: 'raise', name: '同命線', slot: '手繩', desc: '亡僕綁住最近的敵人，他受的傷，敵人受三倍。' },
+  // 第三批：lock＝在刻碑裡刻開才會掉（src/meta.js 的 LOTS）
+  ward: { id: 'ward', lock: true, skill: 'bolt', name: '歸雷環', slot: '臂環', desc: '鏈雷打中五次就穿上雷甲，擋一次傷害並放一圈雷。' },
+  shell: { id: 'shell', lock: true, skill: 'rain', name: '灰燼殼', slot: '胸甲', desc: '站在自己的火雨裡挨打不受傷，那團火立刻炸開。' },
+  sigil: { id: 'sigil', lock: true, skill: 'dash', name: '刻名刀', slot: '刀鐔', desc: '斬過的敵人刻上名，下一次雷或火打到就引爆。' },
+  hunger: { id: 'hunger', lock: true, skill: 'rain', name: '餓火', slot: '灰盒', desc: '火雨裡每死一個敵人，火就燒得更大更久。' },
+  choir: { id: 'choir', lock: true, skill: 'raise', name: '啞唱班', slot: '響板', desc: '亡僕站在原地，一起朝你的準心放魂彈。' },
+  flash: { id: 'flash', lock: true, skill: 'roll', name: '閃骨', slot: '踝骨', desc: '翻滾躲過攻擊，鏈雷與斬行立刻補滿，敵人慢一秒。' },
+  maw: { id: 'maw', lock: true, skill: 'seize', name: '掌中口', slot: '手套內裡', desc: '「奪」變成整圈，沒死的敵人全被扯到面前。' },
+  return: { id: 'return', lock: true, skill: 'seize', name: '歸刃索', slot: '刀穗', desc: '射出的名刃會折回手上，回程再打一次。' },
 }
 
 const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })
@@ -71,6 +82,11 @@ export const COMBOS = {
   'rod+tongue': C('rod+tongue', '雷鐘', '鏈雷會跳過留著的鐘，鐘響時放一圈雷。'),
   'decoy+margin': C('decoy+margin', '假款', '假人腳下寫著一圈字，踩到就炸。'),
   'boots+loop': C('boots+loop', '火牢', '封口的圈燒四秒。'),
+  'cloak+shell': C('cloak+shell', '火甲', '灰燼殼炸開後，原地留下一圈小火雨。'),
+  'fork+sigil': C('fork+sigil', '連名', '刻名引爆時，周圍的敵人也被刻上。'),
+  'choir+rod': C('choir+rod', '齊誦', '鏈雷打中一個亡僕，全班同時放一輪魂彈。'),
+  'flash+ward': C('flash+ward', '迅雷', '翻滾閃過攻擊，立刻穿上雷甲。'),
+  'maw+return': C('maw+return', '收割', '折回的名刃每打中一個，就多留一片。'),
 }
 export const comboOf = (a, b) => COMBOS[a + '+' + b] || COMBOS[b + '+' + a] || null
 
@@ -109,7 +125,7 @@ export const MOVES = {
   lunge: { id: 'lunge', who: 'nameless', name: '斬行', desc: '直直衝過來，越到後面連得越多。', windup: 0.6, len: 9, w: 1.6, dmg: 24 },
   flurry: { id: 'flurry', who: 'nameless', name: '四斬', desc: '連砍三刀，第三刀會停一下。', windup: 0.4, pause: 0.35, stride: 1.9, r: 4, arc: 2.2, hits: [17, 17, 28], dmg: 26 },
   seize: { id: 'seize', who: 'nameless', name: '奪', desc: '往前一抓，撕走你一個名。斬行穿過他就搶得回來。', windup: 1.1, r: 7, arc: 1.745, dmg: 10, empty: 26 },
-  held: { id: 'held', who: 'nameless', name: '你的名', desc: '拿你的名打你。斬行穿過他，或打痛他，把名搶回來。', windup: 0.9, need: 0.07, guard: 0.08, dmg: 18, ring: 20, blades: 6, fan: 0.3, v: 9, write: 2.6, step: 1.1, fuse: 1.1, r: 1.3, glyph: 20 },
+  held: { id: 'held', who: 'nameless', name: '你的名', desc: '拿你的名打你。斬行穿過他，或打痛他，把名搶回來。', windup: 0.9, need: 0.07, guard: 0.08, dmg: 18, ring: 20, blades: 6, fan: 0.3, v: 9, write: 2.6, step: 1.1, fuse: 1.1, r: 1.3, glyph: 20, stele: 28 },
   banner: { id: 'banner', who: 'nameless', name: '倒影', desc: '分出兩個假身一起斬。真身腳下的影子比較深。', windup: 0.7, lunge: 0.8, dmg: 18 },
   blank: { id: 'blank', who: 'nameless', name: '抹面', desc: '四周全暗，他繞到你背後斬過來。', windup: 0.8, dur: 6, lunge: 0.7, dmg: 24 },
 }

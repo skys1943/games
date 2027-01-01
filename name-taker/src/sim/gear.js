@@ -3,6 +3,7 @@ import { SKILLS, STEP } from './data.js'
 import { cast, isBoss, LOS, dist, clamp, angTo, wrap, emit, id, has, combo, freeze, segDist, confine, damage, multi, areaHit, alive, rnd, dropWarns, inPit, shove, hitProps } from './core.js'
 import { slash, touchWalls, thrallZap, addRain, endThrall } from './player.js'
 import { nail, throwMoon, decoyScript, decoyScriptEnd } from './gear2.js'
+import { boltShots, wardHits, shellBlast } from './gear3.js'
 
 export const GEAR = {
   orb: { r: 2.7, dur: 2.5, durOn: 5, tick: 0.5, dmg: 8, hits: 3, max: 4 },
@@ -45,7 +46,7 @@ function blast(g, x, z, r, dmg) {
   multi(g, areaHit(g, x, z, r, dmg, { source: 'blast', push: 6, power: 2.4 }), 'blast', x, z)
   if (combo(g, 'cloak+mask')) addRain(g, x, z, 1.7, 2.6, false, true)
 }
-function implode(g, x, z, r, out, dmg, source) {
+export function implode(g, x, z, r, out, dmg, source) {
   g.implodes.push({ id: id(g), x, z, r, out, dmg, source, t: 0, dur: GEAR.crown.dur }); emit(g, 'implode', x, z, { r })
 }
 export function rainEnd(g, x, z, r = GEAR.crown.r) { // 灰燼冠
@@ -79,7 +80,7 @@ export function castBeam(g) {
     }
   }
   if (has(g, 'rod')) for (const t of [...g.thralls]) if (!t.dead && on(t, 0.5)) thrallZap(g, t)
-  hitProps(g, { x0, z0, x1, z1, w: B.w }, 'beam', B.dmg); touchWalls(g, [{ x: x0, z: z0 }, { x: x1, z: z1 }])
+  hitProps(g, { x0, z0, x1, z1, w: B.w }, 'beam', B.dmg); touchWalls(g, [{ x: x0, z: z0 }, { x: x1, z: z1 }]); boltShots(g, [{ x: x0, z: z0 }, { x: x1, z: z1 }]); wardHits(g, n)
   if (has(g, 'orb') && line.length) leaveOrb(g, line[line.length - 1])
   freeze(g, 0.05); multi(g, n, 'beam', p.x, p.z)
 }
@@ -152,6 +153,7 @@ function stepWaves(g) {
   if (g.pulses.length) g.pulses = g.pulses.filter((q) => q.t > 0)
   const zaps = combo(g, 'orb+wave') || combo(g, 'cloak+rod')
   for (const w of g.waves) {
+    if (w.gone) continue // 被灰燼殼炸掉了
     const s = Math.sin(w.a), c = Math.cos(w.a), d = Math.min(w.len, (w.t += STEP) * W.v)
     w.px = w.x; w.pz = w.z; w.x = w.x0 + s * d; w.z = w.z0 + c * d; if (w.ring) w.w = 0.8 + d * 1.155
     w.tk -= STEP; const tick = w.tk <= 0; if (tick) w.tk += W.tick
@@ -192,6 +194,7 @@ function stepImplodes(g) {
       const k = Math.min(1, STEP * 10) * (e.elite ? 0.35 : 1); shove(g, e, (m.x - e.x) * k, (m.z - e.z) * k)
     }
     if (m.t < m.dur) continue
+    if (m.source === 'shell') { shellBlast(g, m.x, m.z, m.out, m.dmg); continue }
     if (m.source === 'blast') { blast(g, m.x, m.z, m.out, m.dmg); continue }
     emit(g, 'fireball', m.x, m.z, { r: m.out }); hitProps(g, { x: m.x, z: m.z, r: m.out }, 'implode', m.dmg)
     multi(g, areaHit(g, m.x, m.z, m.out, m.dmg, { source: 'implode', push: 7, power: 3 }), 'implode', m.x, m.z)

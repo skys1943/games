@@ -18,7 +18,18 @@ export const STARTS = {
   arson: { id: 'arson', name: '縱火者', cost: 350, desc: '翻滾停下的地方燒起一小片火。', cost2: '血量上限少 20。' },
   grudge: { id: 'grudge', name: '記仇的人', cost: 500, desc: '挨打時放出一圈雷，三秒最多一次。', cost2: '起屍少爬出一具。' },
 };
-export const ITEMS = { ...UPGRADES, ...STARTS };
+/** 新招：佔一格「名」，刻了就能帶出門，跟奪來的名一樣在標題選。id 就是招式 id。 */
+export const ARTS = {
+  stele: { id: 'stele', name: '立碑', cost: 150, desc: '把自己的碑立在準心，擋彈也擋路。再按一次，碑朝準心倒下，壓扁一整排。' },
+};
+/** 裝備：刻了之後才會掉。gear 是裝備 id；need＝要先撕下哪個名才刻得到。 */
+export const LOTS = {
+  storm: { id: 'storm', name: '雷與灰', cost: 60, gear: ['ward', 'shell'] },
+  brand: { id: 'brand', name: '刻與餓', cost: 250, gear: ['sigil', 'hunger'] },
+  bones: { id: 'bones', name: '唱與閃', cost: 350, gear: ['choir', 'flash'] },
+  grasp: { id: 'grasp', name: '掌與索', cost: 450, gear: ['maw', 'return'], need: 'seize' },
+};
+export const ITEMS = { ...UPGRADES, ...STARTS, ...ARTS, ...LOTS };
 
 export const emptyMeta = () => ({ coins: 0, total: 0, owned: {}, start: null }); // owned：id → 刻到第幾格；start：帶著哪個起手
 const costsOf = (id) => ITEMS[id]?.costs ?? (ITEMS[id] ? [ITEMS[id].cost] : []);
@@ -26,18 +37,25 @@ export const maxOf = (id) => costsOf(id).length;
 export const levelOf = (meta, id) => Math.min(maxOf(id), meta.owned[id] || 0);
 /** 下一格的價錢；刻滿了是 null。 */
 export const priceOf = (meta, id) => costsOf(id)[levelOf(meta, id)] ?? null;
-export const canBuy = (meta, id) => { const c = priceOf(meta, id); return c !== null && meta.coins >= c; };
+/** 還缺哪個名才刻得到；不缺是 null。names＝奪過的名。 */
+export const needOf = (id, names = []) => (ITEMS[id]?.need && !names.includes(ITEMS[id].need) ? ITEMS[id].need : null);
+export const canBuy = (meta, id, names = []) => { const c = priceOf(meta, id); return c !== null && meta.coins >= c && !needOf(id, names); };
 /** 買下一格，回傳新的 meta；買不起或刻滿了回 null。第一次買到起手就直接帶上。 */
-export function buy(meta, id) {
-  if (!canBuy(meta, id)) return null;
+export function buy(meta, id, names = []) {
+  if (!canBuy(meta, id, names)) return null;
   return { ...meta, coins: meta.coins - priceOf(meta, id), owned: { ...meta.owned, [id]: levelOf(meta, id) + 1 }, start: STARTS[id] ? id : meta.start };
 }
 /** 帶上起手；已經帶著就放下。 */
 export const wear = (meta, id) => (STARTS[id] && levelOf(meta, id) ? { ...meta, start: meta.start === id ? null : id } : meta);
 
-/** 還沒刻的裡面最便宜的那個：{id, name, cost, left}，left＝還差多少，0＝現在就能刻；全刻滿回 null。 */
-export function nextGoal(meta) {
-  const list = Object.keys(ITEMS).map((id) => ({ id, name: ITEMS[id].name, cost: priceOf(meta, id) })).filter((o) => o.cost !== null).sort((a, b) => a.cost - b.cost);
+/** 刻開了哪些裝備，交給 createGame 的 gear。 */
+export const gearOf = (meta) => Object.values(LOTS).flatMap((o) => (levelOf(meta, o.id) ? o.gear : []));
+/** 刻到手的招，可以帶進「名」那兩格。 */
+export const artsOf = (meta) => Object.keys(ARTS).filter((id) => levelOf(meta, id));
+
+/** 還沒刻、而且刻得到的裡面最便宜的那個：{id, name, cost, left}，left＝還差多少，0＝現在就能刻；全刻滿回 null。 */
+export function nextGoal(meta, names = []) {
+  const list = Object.keys(ITEMS).filter((id) => !needOf(id, names)).map((id) => ({ id, name: ITEMS[id].name, cost: priceOf(meta, id) })).filter((o) => o.cost !== null).sort((a, b) => a.cost - b.cost);
   return list.length ? { ...list[0], left: Math.max(0, list[0].cost - meta.coins) } : null;
 }
 /** 交給 createGame 的 boons。 */
