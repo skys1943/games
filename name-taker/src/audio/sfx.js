@@ -12,7 +12,7 @@ for (const [fam, list] of Object.entries({
   volt: 'bolt brand rod storm wallbolt beam tree orb nail shock web spite ward recoil burst',
   steel: 'dash pounce moon echo blade',
   fire: 'rain wall burn wave implode fireball inferno shell sigil seam coffin ember',
-  bone: 'hound volley phalanx thrall giant leash blast bind choir vigil bone roll after',
+  bone: 'bones hound volley phalanx thrall giant leash blast bind choir vigil bone roll after',
 })) for (const src of list.split(' ')) FAMILY[src] = fam;
 // 重擊才有低頻尾音
 const WEIGHTY = new Set(['dash', 'moon', 'echo', 'fireball', 'inferno', 'blast', 'giant', 'beam', 'toll', 'edict', 'loop', 'seize', 'stele', 'shell', 'seam', 'coffin', 'ram', 'after', 'pounce', 'bulwark', 'brand', 'phalanx']);
@@ -35,7 +35,7 @@ const TRIM = {
   finale: 0.46, win: 0.61, dead: 0.95, click: 1.23, revive: 0.85, spite: 0.85, carve: 0.9, oathLine: 0.9, graveCalm: 0.6, shotBounce: 0.6, oathEcho: 0.8, 'land:grave': 0.85,
   steleRise: 0.9, steleBlock: 0.8, steleFall: 0.8, steleSlam: 1, steleEnd: 0.7, shotBurst: 0.7, scrollBurn: 0.8, tideDry: 0.7, wardUp: 0.7, wardBreak: 0.9, shellBreak: 0.9, sigil: 0.6, sigilBoom: 0.8, hungerGrow: 0.55, chant: 0.55, flash: 0.85, mawPull: 0.8, bladeBack: 0.75,
   core: 0.48, coreGrow: 0.5, coreBurst: 0.6, skyBolt: 0.72, fireRing: 0.8, ember: 0.45, rage: 0.65, risen: 0.5, streak: 0.6, rollHit: 0.75, afterBurst: 0.7, swapAsk: 0.7, dropRelic: 0.7, unpair: 0.7, salvage: 0.75,
-  plateDrop: 0.75, plateReady: 0.7, tearAsk: 0.7, torn: 0.85, dropTorn: 0.7, volleyShot: 0.5, volleyBoom: 0.5, brandMark: 0.6, brandBoom: 0.8, pounceStart: 0.75, pounceLand: 0.9, houndLeap: 0.6, houndBite: 0.55, bulwarkStart: 0.8, bulwarkPush: 0.6, bulwarkBash: 1, bulwarkBlock: 0.6, phalanx: 0.75, phalanxMarch: 0.85,
+  plateDrop: 0.75, plateReady: 0.7, tearAsk: 0.7, torn: 0.85, dropTorn: 0.7, 'torn:whole': 0.85, pounceWave: 0.8, grudgeCast: 0.7, grudgeHunger: 0.6, boneBlast: 0.6, omen: 0.55, volleyShot: 0.5, volleyBoom: 0.5, brandMark: 0.6, brandBoom: 0.8, pounceStart: 0.75, pounceLand: 0.9, houndLeap: 0.6, houndBite: 0.55, bulwarkStart: 0.8, bulwarkPush: 0.6, bulwarkBash: 1, bulwarkBlock: 0.6, phalanx: 0.75, phalanxMarch: 0.85,
   recoil: 0.8, seamCut: 0.5, seamBoom: 0.85, coffinDrop: 0.75, coffinSlam: 1, vigilBlock: 0.65, vigilBite: 0.35, ram: 0.85, ramHit: 0.8, boneBurst: 0.75, debtMark: 0.55, debtFire: 0.8, debtHit: 0.55,
 };
 
@@ -1176,7 +1176,25 @@ export function createSfx(mix, seed = 1) {
     plateDrop(e) { const t = ctx.currentTime, out = at(e, { wet: 0.4 }); play('clang', out, { t, gain: 0.5, rate: 0.55, dur: 0.5 }); play('chain', out, { t: t + 0.08, gain: 0.8, rate: 0.9 }); play('whisper', out, { t: t + 0.1, gain: 0.5, rate: 0.8 }); },
     plateReady(e) { const t = ctx.currentTime, out = at(e, { wet: 0.45 }); play('bell', out, { t, gain: 0.35, rate: semi(-3), dur: 1.1, release: 0.8 }); play('chain', out, { t, gain: 0.4, rate: 1.3 }); play('revbell', out, { t, gain: 0.3, rate: 1.4 }); },
     tearAsk() { const t = ctx.currentTime, out = front({ wet: 0.3 }); play('chain', out, { t, gain: 0.7, rate: 0.75 }); play('whisper', out, { t, gain: 0.5, rate: 0.7 }); play('sub', out, { t, gain: 0.3, rate: 0.8 }); },
-    torn() { // 皮撕開、鍊子斷、名字鑽進身體
+    /** 整張撕下：先撕一長條，中間卡住，再整張扯開；有人吸著氣慘叫，叫聲越拖越低 */
+    wholeTorn() {
+      const t = ctx.currentTime, out = front({ wet: 0.5, big: true });
+      mix.duckMusic(0.22, 1.1, 0.6);
+      play('rip', out, { t, gain: 0.8, rate: 0.72 }); play('scrape', out, { t: t + 0.1, gain: 0.45, rate: 0.6, dur: 0.4, release: 0.15 }); play('chain', out, { t: t + 0.06, gain: 0.7, rate: 0.8 });
+      [[0.14, 1.5, 0.4], [0.3, 1.18, 0.5], [0.5, 0.86, 0.5], [0.76, 0.6, 0.36]].forEach(([d, rate, gain]) => play('gasp', out, { t: t + d, gain, rate })); play('soul', out, { t: t + 0.18, gain: 0.5, rate: 0.62, dur: 0.9, release: 0.5 });
+      play('rip', out, { t: t + 0.46, gain: 1, rate: 1.1 }); play('shatter', out, { t: t + 0.5, gain: 0.35, rate: 0.7 }); play('sub', out, { t: t + 0.48, gain: 0.5, rate: 0.7 });
+      play('whisper', out, { t: t + 0.8, gain: 0.55, rate: 0.6 }); play('bell', out, { t: t + 1.05, gain: 0.32, rate: semi(-10), dur: 1.3, release: 0.9 }); play('heart', out, { t: t + 1.05, gain: 0.9, rate: 0.85 }); play('heart', out, { t: t + 1.45, gain: 0.7, rate: 0.8 });
+    },
+    /** 外圈掀起：地皮翻過去，低的先、碎石在後 */
+    pounceWave(e) { if (!gate('pounceWave', 0.09, 2)) return; const t = ctx.currentTime, out = at(e, { wet: 0.35, big: true }); play('boom', out, { t, gain: 0.6, rate: 0.85 * jit(0.04) }); play('dirt', out, { t, gain: 0.8, rate: 0.7 }); play('claw', out, { t: t + 0.01, gain: 0.55, rate: 0.55 }); play('scatter', out, { t: t + 0.1, gain: 0.5, rate: 0.7 }); },
+    /** 爆骨會連鎖：聲音短、每次音高不同，同時最多三個 */
+    boneBlast(e) { if (!gate('boneBlast', 0.11, 3)) return; const t = ctx.currentTime, out = at(e, { wet: 0.25 }); play('boneburst', out, { t, gain: 0.85, rate: 1.05 * jit(0.14) }); play('thud', out, { t, gain: 0.6, rate: 1.2 * jit(0.08) }); play('clack', out, { t: t + 0.05, gain: 0.4, rate: 1.1 * jit(0.15), prio: 0.5 }); },
+    /** 念：牆裡有人吸氣、唸出你的名字 */
+    grudgeCast(e) { const t = ctx.currentTime, out = at(e, { wet: 0.5 }); play('whisper', out, { t, gain: 0.8, rate: 0.75 }); play('chant', out, { t: t + 0.08, gain: 0.55, rate: 0.7 }); play('suck', out, { t: t + 0.35, gain: 0.5, rate: 1.1 }); },
+    grudgeHunger() { if (!gate('grudgeHunger', 2)) return; const t = ctx.currentTime, out = front({ wet: 0.3 }); play('snarl', out, { t, gain: 0.5, rate: 0.55 }); play('heart', out, { t: t + 0.15, gain: 0.8, rate: 0.9 }); },
+    /** 墓相揭曉：倒放的鐘被掐斷，底下一聲石頭 */
+    omen() { const t = ctx.currentTime, out = front({ wet: 0.5 }); play('revbell', out, { t, gain: 0.5, rate: 0.9, dur: 1 }); play('whisper', out, { t: t + 0.2, gain: 0.4, rate: 0.6 }); play('stone', out, { t: t + 0.95, gain: 0.5, rate: 0.55 }); play('sub', out, { t: t + 0.95, gain: 0.45, rate: 0.7 }); play('bell', out, { t: t + 0.95, gain: 0.28, rate: semi(-8), dur: 1.4, release: 1 }); },
+    torn(e) { if (e.whole) { on.wholeTorn(); return; } // 皮撕開、鍊子斷、名字鑽進身體
       const t = ctx.currentTime, out = front({ wet: 0.4, big: true });
       mix.duckMusic(0.3, 0.6, 0.4);
       play('rip', out, { t, gain: 1, rate: 1.05 }); play('chain', out, { t: t + 0.03, gain: 0.8, rate: 1.2 }); play('shatter', out, { t: t + 0.05, gain: 0.35, rate: 0.9 });
@@ -1230,6 +1248,7 @@ export function createSfx(mix, seed = 1) {
     event(e) {
       if (!Object.hasOwn(on, e.type)) return;
       trim = TRIM[e.type === 'toll' && e.hostile ? 'tollHostile' : e.type === 'warn' || e.type === 'land' ? `${e.type}:${e.move}` : e.type === 'cast' && e.id === 'seize' ? 'cast:seize' : e.type === 'tomb' && e.n === 3 ? 'tomb3' : e.type === 'room' && e.room === 'boss3' ? 'boss3' : e.type] ?? 1;
+      if (e.type === 'torn' && e.whole) trim = TRIM['torn:whole'];
       on[e.type](e);
       trim = 1;
     },

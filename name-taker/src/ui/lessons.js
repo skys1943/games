@@ -8,6 +8,8 @@ const alive = (g) => g.enemies.filter((e) => e.act !== 'spawn').length;
 const cast = (id) => (events) => events.some((e) => e.type === 'cast' && e.skill === id);
 const saw = (type) => (events) => events.some((e) => e.type === type);
 const inRoom = (id) => (g) => g.phase === 'wave' && g.room?.id === id;
+/** 有倒影可以用：鏡廊，或墓相〈照影〉。 */
+const mirrored = (g) => g.phase === 'wave' && (g.room?.id === 'mirror' || !!g.mirror);
 const hostileRing = (g) => g.rings.some((r) => r.hostile) || g.boss?.move === 'rings';
 
 const pouncing = (g) => g.enemies.some((e) => e.kind === 'ghoul' && e.act === 'windup' && Math.hypot(e.x - g.player.x, e.z - g.player.z) <= 7);
@@ -38,7 +40,7 @@ const LESSONS = [
   { id: 'tide', when: (g) => !!g.tide, done: (events, g, me) => { const over = !!me.on && !g.tide; me.on = !!g.tide?.on; return over; } },
   { id: 'erase', when: (g) => !!g.player.sealed && !!g.boss, done: (events, g) => !!g.boss && saw('unseal')(events) },
   { id: 'strike', when: (g) => !!g.player.sealed && !g.boss, done: (events, g) => !g.boss && saw('unseal')(events) }, // 墓誌〈除名〉：只能等
-  { id: 'veiled', when: (g) => !inRoom('mirror')(g) && g.enemies.some((e) => e.veiled && e.act !== 'spawn'), done: read(5) }, // 墓誌〈蒙面〉：沒有倒影可用，看過就好
+  { id: 'veiled', when: (g) => !mirrored(g) && g.enemies.some((e) => e.veiled && e.act !== 'spawn'), done: read(5) }, // 墓誌〈蒙面〉：沒有倒影可用，看過就好
   { id: 'grave', ...brief((g) => !!g.warns?.some((w) => w.grave && !w.gone)) },
   { id: 'knell', ...brief((g) => !!g.bells?.some((b) => b.by === 'knell')) },
   { id: 'echo', ...brief((g) => !!g.oathS?.echo) },
@@ -49,6 +51,8 @@ const LESSONS = [
   { id: 'dome', when: (g) => (g.boss?.dome ?? 0) > 0, done: saw('domeBreak') },
   { id: 'roll', when: hostileRing, done: (events, g, me) => hostileRing(g) && events.some((e) => e.type === 'roll' || e.type === 'dashStart') && (me.rolled = true) },
   ...Object.entries(USE).map(([id, type]) => ({ id: `t-${id}`, when: (g) => ['wave', 'boss', 'finale'].includes(g.phase) && !!g.player.torn?.includes(id), done: saw(type) })),
+  { id: 'whole', when: (g) => ['wave', 'boss', 'finale'].includes(g.phase) && !!g.player.whole?.length, done: read(5) },
+  { id: 'omen', when: (g) => g.phase === 'wave' && !!g.omen && !g.opening, done: read(4) },
   { id: 'plate', when: (g) => !!g.plates?.some((o) => !o.ready), done: (events, g, me) => (me.shown ?? 0) > 5 || saw('tearAsk')(events) },
   { id: 'leash', when: (g) => g.player.cd.raise?.again > 0 && !swapped(g, 'raise'), done: saw('leash') },
   { id: 'door', when: (g) => g.phase === 'door' && g.doors?.length, done: saw('enter') },
@@ -65,14 +69,14 @@ const LESSONS = [
   { id: 'flood', when: (g) => inRoom('flood')(g) && !!(g.water?.deep || g.water?.rising), // 水淺時這句是錯的
     done: saw('shock') },
   { id: 'shelves', when: inRoom('shelves'), done: saw('shelfFall') },
-  { id: 'veil', when: (g) => inRoom('mirror')(g) && g.enemies.some((e) => e.veiled), done: (events, g, me) => {
-    const n = inRoom('mirror')(g) ? g.enemies.filter((e) => e.veiled).length : 0;
+  { id: 'veil', when: (g) => mirrored(g) && g.enemies.some((e) => e.veiled), done: (events, g, me) => {
+    const n = mirrored(g) ? g.enemies.filter((e) => e.veiled).length : 0;
     const less = n < (me.n ?? 0);
     me.n = n;
     return less;
   } },
   { id: 'statue', when: (g) => seeing(g, 'statue'), done: saw('crackStone') },
-  { id: 'mirror', when: inRoom('mirror'), done: (events, g, me) => { me.n = (me.n ?? 0) + events.filter((e) => e.type === 'mirrorCast').length; return me.n >= 6; } },
+  { id: 'mirror', when: mirrored, done: (events, g, me) => { me.n = (me.n ?? 0) + events.filter((e) => e.type === 'mirrorCast').length; return me.n >= 6; } },
   { id: 'crumble', when: inRoom('crumble'), done: (events, g) => inRoom('crumble')(g) && g.room.t > 14 },
   { id: 'link', when: (g) => g.tomb === 2 && !!g.links?.length, done: saw('linkCut') },
   { id: 'inkling', when: (g) => !!g.inks?.length, done: saw('inkBurn') },

@@ -50,7 +50,7 @@ void main(){ vec3 n = normalize(vN + vec3(0.0, 0.0, 1e-5)), v = normalize(vV); f
 
 export function createTornFx(X, heroGhost) {
   const { scene, stage, time, parts, gnd, cards, rib } = X;
-  const SG = shieldGeo(), shields = pool(scene, SG, stage.mats.bell, 18, { colors: true }), glass = pool(scene, SG, goldGlass(time), 3, { cast: false, colors: true }), slabs = pool(scene, plateGeo(), stage.mats.bronze, 2);
+  const SG = shieldGeo(), shields = pool(scene, SG, stage.mats.bell, 30, { colors: true }), glass = pool(scene, SG, goldGlass(time), 3, { cast: false, colors: true }), slabs = pool(scene, plateGeo(), stage.mats.bronze, 2);
   glass.mesh.renderOrder = 14; glass.mesh.receiveShadow = false;
   const booms = [], lands = [], letters = [], bashes = [], tears = [], few = {};
   let plate = null, pushN = 0, lastTorn = 9;
@@ -70,6 +70,7 @@ export function createTornFx(X, heroGhost) {
       case 'plateReady': X.wave(x, z, 0.4, 4.5, 0.55, PLATE, 1.3, 0.85); X.decal(G.RUNE, x, z, { sx: 2.4, c: WOUND, dur: 1.2, y: 0.05 }); X.card(C.PILLAR, x, 0, z - 0.3, { w: 2.6, h: 10, c: PLATE, dur: 0.9, a: 0.9, hot: 0.6 }); X.sparks(x, 1.2, z, PLATE, 30, 7, 0.11, 0.9, 5); X.light(x, 2, z, PLATE, 70, 0.8, 13); break;
       case 'torn': {
         const P = plate || { x: p.x, z: p.z - 1.2 }, kind = P.kind; lastTorn = 0; tears.length = 0;
+        if (e.whole) { X.wave(P.x, P.z, 0.5, 8, 0.7, WOUND, 1.8, 1); X.card(C.FACE, P.x, 0.4, P.z, { w: 3, h: 3.8, c: WOUND, dur: 1, grow: 0.6, hot: 0.8 }); X.debris('bone', P.x, 1.2, P.z, 9, 6, 0.16); }
         push(tears, { x: P.x, z: P.z, t: 0, dur: 0.85, kind, c: TORN_HUE[HIT_OF[e.id]] || PLATE, s: R() * 99 }, 1);
         X.debris('bronze', P.x, 1.4, P.z, 16, 7, 0.17, 1, 1.8); X.sparks(P.x, 1.4, P.z, PLATE, 40, 9, 0.12, 0.7, 9); X.flare(P.x, 1.5, P.z, PLATE, 2.2, 0.14); X.light(P.x, 2, P.z, PLATE, 80, 0.5, 13);
         X.decal(G.CRACK, P.x, P.z, { sx: 2.8, c: WOUND, dur: 3, p: 11, ember: 1 }); X.wave(P.x, P.z, 0.4, 5, 0.45, WOUND, 1.3, 0.9); break;
@@ -106,7 +107,7 @@ export function createTornFx(X, heroGhost) {
       case 'houndLeap': { const t = (g.thralls || []).find((q) => q.id === e.id) || e; const a = t.a ?? p.a; if (full('leap', 2)) { X.dust(t.x, t.z, 0.2, 4, 2.5); X.decal(G.RING, t.x, t.z, { sx: 1.1, c: HOUND, dur: 0.24, p: 0.14, grow: 1, a: 0.7 }); X.flare(t.x + Math.sin(a) * 0.6, 0.75, t.z + Math.cos(a) * 0.6, HOUND, 0.7, 0.1); } break; }
       case 'houndBite': {
         const t = Number.isFinite(x) ? e : (g.thralls || []).find((q) => q.id === e.id); if (!t) break; const r = e.r || 1, big = full('bite', 4), a = t.a ?? R() * TAU;
-        push(lands, { x: t.x, z: t.z, r: 0.9, a, t: 0, dur: 0.24, c: HOUND, jaw: 1 }, 9); X.sparks(t.x, 0.6, t.z, HOUND, big ? 9 : 3, 6, 0.09, 0.3, 8);
+        push(lands, { x: t.x, z: t.z, r: 0.9, big: r > 1.7 ? 1.5 : 1, a, t: 0, dur: 0.24, c: HOUND, jaw: 1 }, 9); X.sparks(t.x, 0.6, t.z, HOUND, big ? 9 : 3, 6, 0.09, 0.3, 8);
         if (big) { X.decal(G.CLAW, t.x, t.z, { rot: a + Math.PI, sx: 0.6 + r * 0.25, sz: 0.8 + r * 0.25, c: HOUND, dur: 1.6, ember: 1, lin: 1, a: 0.9 }); X.debris('bone', t.x, 0.5, t.z, 2, 5, 0.11, 1, 0.8); } break;
       }
       // ── 頂盾 ──
@@ -125,12 +126,14 @@ export function createTornFx(X, heroGhost) {
   }
 
   /** 身前的大盾：三層，前面一面實的，後面兩面是拖出來的影 */
-  function bigShield(x, z, a, k, c, hit) {
+  function bigShield(x, z, a, k, c, hit, big = 1) {
     const ux = Math.sin(a), uz = Math.cos(a), y = 1.22 + hit * 0.06;
-    for (let i = 0; i < (X.low() ? 1 : 2); i++) { const d = 1.0 - i * 0.28, f = (i ? 0.25 : 1) * k, s = 1.62 + i * 0.06; glass.put(x + ux * d, y, z + uz * d, -0.34, a, 0, s * 1.22, s, s * 1.5, c[0] * f * (1 + hit * 0.8), c[1] * f * (1 + hit * 0.8), c[2] * f * (1 + hit * 0.8)); }
-    for (const s of [-1, 1]) { const ex = x + ux * 0.72 + uz * s * 1.02, ez = z + uz * 0.72 - ux * s * 1.02; rib.seg(ex, 0.15, ez, ex, 2.35, ez, 0.02, 0.045, c[0], c[1], c[2], 0.8 * k, 0.7 * k, 0.7); rib.seg(ex, 0.25, ez, ex - ux * 1.9, 0.25, ez - uz * 1.9, 0.09, 0.01, c[0], c[1], c[2], 0.6 * k, 0, 0.3); }
+    for (let i = 0; i < (X.low() ? 1 : 2); i++) { const d = 1.0 - i * 0.28, f = (i ? 0.25 : 1) * k, s = (1.62 + i * 0.06) * big; glass.put(x + ux * d, y * (0.4 + 0.6 * big), z + uz * d, -0.34, a, 0, s * 1.22, s, s * 1.5, c[0] * f * (1 + hit * 0.8), c[1] * f * (1 + hit * 0.8), c[2] * f * (1 + hit * 0.8)); }
+    for (const s of [-1, 1]) { const ex = x + ux * 0.72 + uz * s * 1.02 * big, ez = z + uz * 0.72 - ux * s * 1.02 * big; rib.seg(ex, 0.15, ez, ex, 2.35, ez, 0.02, 0.045, c[0], c[1], c[2], 0.8 * k, 0.7 * k, 0.7); rib.seg(ex, 0.25, ez, ex - ux * 1.9, 0.25, ez - uz * 1.9, 0.09, 0.01, c[0], c[1], c[2], 0.6 * k, 0, 0.3); }
   }
 
+  /** 整張撕的屍盾站兩排：照前後距離分開，綠線只牽同一排 */
+  const ranks = (row) => { if (row.length < 2) return []; const q = row[0], f = (o) => (o.x - q.x) * q.ux + (o.z - q.z) * q.uz, L = [...row].sort((a, b) => f(a) - f(b)), out = [[L[0]]]; for (let i = 1; i < L.length; i++) { if (f(L[i]) - f(L[i - 1]) > 0.7) out.push([]); out[out.length - 1].push(L[i]); } return out; };
   function update(g, dt, alpha, opt, px, pz) {
     const t = time.value, low = X.low(), p = g.player, ix = (o) => lerp(o.px ?? o.x, o.x, alpha), iz = (o) => lerp(o.pz ?? o.z, o.z, alpha), frame = Math.floor(t / 0.06);
     for (const k in few) few[k] = Math.max(0, few[k] - dt * 14); lastTorn += dt;
@@ -194,12 +197,12 @@ export function createTornFx(X, heroGhost) {
     }
     for (let i = lands.length - 1; i >= 0; i--) { // 爪子抓下去的光：五道弧；屍犬是上下兩排牙
       const o = lands[i]; o.t += dt; const k = o.t / o.dur; if (k >= 1) { lands.splice(i, 1); continue; } const f = 1 - k * k, ux = Math.sin(o.a), uz = Math.cos(o.a);
-      if (o.jaw) { const sh = 1 - sm(0, 0.35, k); for (const s of [-1, 1]) for (let j = -1; j < 2; j++) { const bx = o.x + uz * j * 0.24, bz = o.z - ux * j * 0.24 + 0.3; rib.seg(bx, 0.62 + s * (0.5 + sh * 0.45), bz, bx, 0.62 + s * (0.04 + sh * 0.4), bz, 0.11, 0.005, o.c[0], o.c[1], o.c[2], f * 1.3, f * 1.6, 1); } continue; }
+      if (o.jaw) { const sh = 1 - sm(0, 0.35, k), B = o.big || 1; for (const s of [-1, 1]) for (let j = -1; j < 2; j++) { const bx = o.x + uz * j * 0.24 * B, bz = o.z - ux * j * 0.24 * B + 0.3; rib.seg(bx, 0.62 * B + s * (0.5 + sh * 0.45) * B, bz, bx, 0.62 * B + s * (0.04 + sh * 0.4) * B, bz, 0.11 * B, 0.005, o.c[0], o.c[1], o.c[2], f * 1.3, f * 1.6, 1); } continue; }
       for (let j = -2; j < 3; j++) { const q = j * 0.34 * o.r * 0.5, w = o.r * (1 - Math.abs(j) * 0.13), ax = o.x + uz * q - ux * w * 0.9, az = o.z - ux * q - uz * w * 0.9, sweep = clamp(k * 3.2), bx = lerp(ax, o.x + uz * q * 1.3 + ux * w, sweep), bz = lerp(az, o.z - ux * q * 1.3 + uz * w, sweep); bow(ax, 0.25, az, bx, 0.12, bz, 0.5 * sweep, 0.12, o.c, f * 1.1, low ? 4 : 7); }
     }
 
     // ── 頂盾
-    if (D?.kind === 'bulwark') { const hit = clamp(pushN * 0.25), ux = Math.sin(p.a), uz = Math.cos(p.a); bigShield(px, pz, p.a, 1, AEGIS, hit); gnd.put(G.GLOW, px + ux, pz + uz, 0, 2.3, 2.3, 0, 0, AEGIS[0], AEGIS[1], AEGIS[2], 0.2);
+    if (D?.kind === 'bulwark') { const hit = clamp(pushN * 0.25), ux = Math.sin(p.a), uz = Math.cos(p.a); bigShield(px, pz, p.a, 1, AEGIS, hit, p.whole?.includes('bulwark') ? 1.4 : 1); gnd.put(G.GLOW, px + ux, pz + uz, 0, 2.3, 2.3, 0, 0, AEGIS[0], AEGIS[1], AEGIS[2], 0.2);
       if (dt > 0) { for (const s of [-1, 1]) if (R() < dt * 70) parts.emit(px + ux * 0.9 + uz * s * 0.95, 0.1, pz + uz * 0.9 - ux * s * 0.95, -ux * rr(2, 6) + uz * s * rr(0, 2), rr(1, 4), -uz * rr(2, 6) - ux * s * rr(0, 2), rr(0.2, 0.5), 0.1, 0.02, CELL.SPARK, 4.2, 2.1, 0.6, 1, 1, 9, 1.2, 0, 0.12); if (R() < dt * 30) X.dust(px, pz, 0.5, 2, 1.5, [0.2, 0.18, 0.15], 0.4, 0.8); if (R() < dt * 26) for (const s of [-0.7, 0, 0.7]) X.decal(G.CUT, px + uz * s, pz - ux * s, { rot: p.a, sx: 0.09, sz: 0.5, c: AEGIS, dur: 1.6, ember: 1, a: 0.8 }); if (pushN && R() < dt * 30) X.sparks(px + ux * 1.3 + uz * rr(-0.9, 0.9), rr(0.5, 1.6), pz + uz * 1.3 - ux * rr(-0.9, 0.9), AEGIS, 4, 7, 0.1, 0.3, 9); }
     } else pushN = 0;
     for (let i = bashes.length - 1; i >= 0; i--) { const o = bashes[i]; o.t += dt; const k = o.t / o.dur; if (k >= 1) { bashes.splice(i, 1); continue; } const f = (1 - k) ** 1.5, s = 1.62 * (1 + k * 0.35 * o.s), d = 1 + k * 0.4; glass.put(o.x + Math.sin(o.a) * d, 1.22 + k * 0.2, o.z + Math.cos(o.a) * d, -0.1 - k * 0.3, o.a, 0, s * 1.22, s, s * 1.5, o.c[0] * f, o.c[1] * f, o.c[2] * f); }
@@ -223,7 +226,7 @@ export function createTornFx(X, heroGhost) {
       }
     }
     // 一排盾之間牽著綠線：看得出哪裡擋得住、哪裡是缺口
-    if (row.length > 1) { const q = row[0]; row.sort((a, b) => (a.x - b.x) * q.uz - (a.z - b.z) * q.ux); for (let i = 1; i < row.length; i++) { const A = row[i - 1], B = row[i]; if (Math.hypot(A.x - B.x, A.z - B.z) > 2.6) continue; const k = 0.5 + 0.2 * Math.sin(t * 5 + i); for (const y of [0.35, 1.45]) rib.seg(A.x, y, A.z, B.x, y, B.z, 0.035, 0.035, RANK[0], RANK[1], RANK[2], k, k, 0.5); gnd.put(G.CUT, (A.x + B.x) / 2, (A.z + B.z) / 2, Math.atan2(B.x - A.x, B.z - A.z), 0.16, Math.hypot(A.x - B.x, A.z - B.z) / 2, 0, 0, RANK[0], RANK[1], RANK[2], 0.6, 0.044, 0, i, 0.7); } }
+    for (const R0 of ranks(row)) if (R0.length > 1) { const q = R0[0]; R0.sort((a, b) => (a.x - b.x) * q.uz - (a.z - b.z) * q.ux); for (let i = 1; i < R0.length; i++) { const A = R0[i - 1], B = R0[i]; if (Math.hypot(A.x - B.x, A.z - B.z) > 2.6) continue; const k = 0.5 + 0.2 * Math.sin(t * 5 + i); for (const y of [0.35, 1.45]) rib.seg(A.x, y, A.z, B.x, y, B.z, 0.035, 0.035, RANK[0], RANK[1], RANK[2], k, k, 0.5); gnd.put(G.CUT, (A.x + B.x) / 2, (A.z + B.z) / 2, Math.atan2(B.x - A.x, B.z - A.z), 0.16, Math.hypot(A.x - B.x, A.z - B.z) / 2, 0, 0, RANK[0], RANK[1], RANK[2], 0.6, 0.044, 0, i, 0.7); } }
     for (let i = letters.length - 1; i >= 0; i--) { const o = letters[i]; o.t += dt; if (o.t >= o.dur) { letters.splice(i, 1); continue; } if (o.face && o.t > 0) { const k = o.t / o.dur, s = o.s * (1 + k * 0.9); cards.put(C.FACE, o.x, o.y - 0.2 * s + k * 0.5, o.z + 0.1, s * 0.9, s * 1.15, o.c[0] * 1.3, o.c[1] * 1.3, o.c[2] * 1.3, (1 - k) ** 1.4, 1, o.sd); } }
     shields.end(); glass.end(); slabs.end();
   }

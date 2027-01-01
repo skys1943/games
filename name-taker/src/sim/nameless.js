@@ -4,6 +4,7 @@ import { dist, angTo, turn, emit, id, rnd, clamp, hyp, addWarn, hurtPlayer, inWa
 import { strike, spawn } from './foes.js'
 import { takeBack, dropBlades } from './tomb3.js'
 import { dropStele, foeStele, aimFoeStele, foeSlam } from './stele.js'
+import { pace } from './omen.js'
 
 const TEMPO = [1, 0.92, 0.85], GAP = [0.7, 0.55, 0.4], RUSH = 0.2, LEAD = 0.35, LOCK = 0.27
 /** 拖太久他就越打越狠：第 105 秒起每多 10 秒傷害加一倍、斬行多連一次（最多三次）、幾乎不停手 */
@@ -42,7 +43,7 @@ export function stepNameless(g, e) {
   if (e.act === 'spawn') { if (e.actT >= e.actDur && g.phase === 'boss') setAct(e, 'walk', 0); return }
   if (e.blank && (e.blankT -= STEP) <= 0 && e.act !== 'windup' && e.act !== 'attack') blankOff(g, e)
   if (e.act === 'walk' || e.act === 'idle') {
-    const T = e.blank ? behind(g, p) : p, d = dist(e, T), v = e.blank ? 11 : e.next === 'flurry' ? 7.5 : K.speed
+    const T = e.blank ? behind(g, p) : p, d = dist(e, T), v = e.blank ? 11 : e.next === 'flurry' ? 7.5 : K.speed * pace(g)
     e.a = turn(e.a, angTo(e, e.blank && d < 1 ? p : T), K.turn * STEP)
     if (d > (e.blank ? 0.4 : 2.6)) { const q = angTo(e, T); e.x += Math.sin(q) * v * STEP; e.z += Math.cos(q) * v * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) } else if (e.act !== 'idle') setAct(e, 'idle', 0)
     if (g.phase !== 'boss') return

@@ -7,6 +7,7 @@ import { GEAR3 } from './gear3.js'
 import { rubbleSlow } from './stele.js'
 import { CORE, fillDash } from './cores.js'
 import { SLASH, tornOf, mirrorTorn } from './torn.js'
+import { omen, pace } from './omen.js'
 
 export const CRUMBLE = { nx: 6, nz: 4, every: 5, first: 3, crack: 1.4, down: 7, rise: 0.8, fall: 15, inv: 0.8 }
 export const MIRROR = 0.6
@@ -19,7 +20,7 @@ const UNDEAD = { rod: 1, implode: 1, thrall: 1, blast: 1, bind: 1, giant: 1, vig
 export function reset3(g, room) {
   const p = g.player
   g.tiles = []; g.blades = []; g.shades = []; g.tileT = CRUMBLE.first; g.twins = null
-  g.mirror = room === 'mirror' ? { x: 0, z: 0, a: 0, act: 'idle', actT: 0, actDur: 0 } : null
+  g.mirror = room === 'mirror' || omen(g, 'shade') ? { x: 0, z: 0, a: 0, act: 'idle', actT: 0, actDur: 0 } : null
   p.stolen = p.robbed = null; g.stealT = 0
 }
 
@@ -36,12 +37,12 @@ function joined(bad) {
 }
 /** 挑三四塊裂開：至少留一半，剩下的連成一片，所以永遠走得到實地 */
 function crackTiles(g) {
-  const bad = new Set(g.tiles.map((t) => t.k)), want = 3 + (rnd(g) < 0.5 ? 1 : 0); let n = 0
+  const bad = new Set(g.tiles.map((t) => t.k)), held = new Set(g.arena.props.filter((q) => !q.dead).map((q) => tileAt(q.x, q.z))) /* 墓相掛的鐘與棺：腳下那塊不塌 */, want = 3 + (rnd(g) < 0.5 ? 1 : 0); let n = 0
   const here = tileAt(g.player.x, g.player.z), order = rnd(g) < 0.6 ? [here] : []
   for (let i = 0; i < 30; i++) order.push(Math.floor(rnd(g) * NT))
   for (const k of order) {
     if (n >= want || bad.size >= NT / 2) break
-    if (bad.has(k)) continue
+    if (bad.has(k) || held.has(k)) continue
     bad.add(k); if (!joined(bad)) { bad.delete(k); continue }
     const t = { id: id(g), k, ...rectOf(k), state: 'crack', t: 0, dur: CRUMBLE.crack }; g.tiles.push(t); n++; emit(g, 'tileCrack', (t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2, { id: t.id })
   }
@@ -169,7 +170,7 @@ export function watched(g, e) {
   const p = g.player, a = hyp(p.tx - p.x, p.tz - p.z) > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a
   return dist(p, e) <= STATUE.look && Math.abs(wrap(angTo(p, e) - a)) <= STATUE.cone
 }
-const go = (g, e, to, v) => { const w = steer(g, e, to, e.r), a = angTo(e, w); if (g.rubble.length) v *= rubbleSlow(g, e); e.x += Math.sin(a) * v * STEP; e.z += Math.cos(a) * v * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) }
+const go = (g, e, to, v) => { const w = steer(g, e, to, e.r), a = angTo(e, w); v *= pace(g); if (g.rubble.length) v *= rubbleSlow(g, e); e.x += Math.sin(a) * v * STEP; e.z += Math.cos(a) * v * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) }
 export function step3(g, e, K, T, free) {
   if (e.act === 'spawn') { if (e.actT >= e.actDur) setAct(e, 'walk', 0); return }
   if (e.kind === 'statue') stepStatue(g, e, K, T, free); else stepThief(g, e, K)
@@ -228,7 +229,7 @@ function stepThief(g, e, K) {
     }
     e.runA = e.nextA
   }
-  e.a = turn(e.a, e.runA, K.turn * STEP); e.x += Math.sin(e.runA) * K.speed * STEP; e.z += Math.cos(e.runA) * K.speed * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0)
+  e.a = turn(e.a, e.runA, K.turn * STEP); e.x += Math.sin(e.runA) * K.speed * pace(g) * STEP; e.z += Math.cos(e.runA) * K.speed * pace(g) * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0)
 }
 /** 拾名鬼死了（被殺或掉下去）：拿回來，全部冷卻歸零 */
 export function stealBack(g, e) {

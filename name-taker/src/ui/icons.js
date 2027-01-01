@@ -240,6 +240,30 @@ const TORN = {
   // 三面盾並排，腳下一條線
   phalanx: f('M2 12l6-4 6 4v18l-6 7-6-7zM34 12l6-4 6 4v18l-6 7-6-7z') + c('M16 9l8-6 8 6v23l-8 9-8-9z') + '<path class="cut" d="M24 9v26M18 19h12"/>' + l('M3 45h42'),
 };
+// 墓相：整座墓的規矩
+const OMEN = {
+  // 爆骨：兩根交叉的腿骨，中間炸開
+  bones: f('M5 2c3 0 5 2 5 4l8 10-5 5L5 11C2 11 1 9 1 7c2 0 3-1 3-2zM43 46c-3 0-5-2-5-4l-8-10 5-5 8 10c3 0 4 2 4 4-2 0-3 1-3 2zM43 2c-3 0-5 2-5 4l-8 10 5 5 8-10c3 0 4-2 4-4-2 0-3-1-3-2zM5 46c3 0 5-2 5-4l8-10-5-5-8 10c-3 0-4 2-4 4 2 0 3 1 3 2z') + c('M24 9l3 9 9-3-5 9 5 9-9-3-3 9-3-9-9 3 5-9-5-9 9 3z'),
+  // 喪鐘：三口鐘從上面垂下來，中間那口最低
+  knell: l('M9 1v10M39 1v10M24 1v15') + f('M9 11c5 1 6 5 6 10l2 4H1l2-4c0-5 1-9 6-10zM39 11c5 1 6 5 6 10l2 4H31l2-4c0-5 1-9 6-10z') + c('M24 16c7 1 9 7 9 15l4 6H11l4-6c0-8 2-14 9-15z') + '<path class="cut" d="M14 31h20"/>' + cl('M10 44h28M18 40h12'),
+  // 照影：一個人，光的另一邊是他的空殼
+  shade: f('M11 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM5 18h12l2 14h-4l-1 13H8L7 32H3z') + '<path class="c" d="M24 1l2 22-2 24-2-24z"/>' + '<path class="l dash" d="M37 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM31 18h12l2 14h-4l-1 13h-6l-1-13h-4z"/>',
+  // 熄燈：掐滅的燭，只剩一縷煙和兩隻眼
+  dark: f('M17 27h14v18H17z') + l('M11 46h26M24 27v-5') + '<path class="cut" d="M18 32c4 3 8-2 12 1"/>' + cl('M24 19c-6-4 5-6 0-11-3-3 0-5 1-7') + c('M3 13l11 4-4 5-6-3zM45 13l-11 4 4 5 6-3z'),
+  // 開棺：棺蓋推開一半，手攀出來
+  coffin: f('M10 14h19l6 9-4 23H8L4 23z') + '<path class="hole" d="M13 19h13l4 6-2 15H12L9 25z"/>' + f('M31 2l13 6-3 30-9-5 3-10-6-12z') + c('M17 38V24l-4-5 2-2 3 3V11h3v8l1-10h3v10l2-7 2 1-2 9 2 2-4 7v7z'),
+  // 守靈：戴盔的骷髏，兩把交叉的長戟
+  guard: l('M4 46L37 7M44 46L11 7') + c('M37 1l8 3-1 9-6-2zM11 1L3 4l1 9 6-2z') + f('M24 12c8 0 12 5 12 11 0 4-2 6-4 7v6H16v-6c-2-1-4-3-4-7 0-6 4-11 12-11z') + '<path class="hole" d="M15 22h7l-1 5h-5zM33 22h-7l1 5h5zM22 30h4v6h-4z"/><path class="cut" d="M24 12v8"/>',
+};
+// 怨：整張撕下之後，纏著你的那個人
+const GRUDGE = {
+  // 餓：張到最大的嘴，滴著血
+  ghoul: f('M3 10l8 6 4-6 5 7 4-7 4 7 5-7 4 6 8-6-4 15H7zM8 38l5-6 4 5 7-6 7 6 4-5 5 6-6 8H14z') + c('M24 22c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z'),
+  // 不退：腳踝上的鐐銬與鐵球
+  shield: f('M14 2h12v17c2 5 11 5 12 12H14z') + '<path class="cut" d="M14 10h12"/>' + c('M10 17h20v6H10z') + '<path class="l" d="M12 24l-4 4 4 5-4 3"/>' + f('M11 33a7 7 0 1 1 0 14 7 7 0 0 1 0-14z') + cl('M22 43h22'),
+  // 念：唸個不停的嘴，吐出三顆彈
+  caster: f('M4 4c12-5 24 0 25 12l4 8-5 2v8H16l-2 12H2z') + '<path class="hole" d="M15 13l9 2-4 5-5-2z"/><path class="cut" d="M19 29h10"/>' + c('M38 13a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM42 25a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM37 37a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'),
+};
 export const tornIcon = (id) => svg(TORN[id] ?? TORN.volley, `t-${id}`);
 export const skillIcon = (id) => svg(SKILL[id] ?? SKILL.empty, `s-${id}`);
 export const nameIcon = (name) => skillIcon(name && SKILL[name] ? name : name ? 'toll' : 'empty');
@@ -257,6 +281,9 @@ export const steleIcon = (id) => svg(STELE[id] ?? STELE.coin, `b-${id}`);
 export const oathIcon = (id) => svg(OATH[id] ?? OATH.grave, `o-${id}`);
 export const kindIcon = (id) => svg(KIND[id] ?? KIND.crawler, `k-${id}`);
 export const roomIcon = (id) => svg(ROOM[id] ?? ROOM.hall, `m-${id}`);
+/** 墓相、怨。 */
+export const omenIcon = (id) => svg(OMEN[id] ?? OMEN.bones, `e-${id}`);
+export const grudgeIcon = (kind) => svg(GRUDGE[kind] ?? GRUDGE.ghoul, `g-${kind}`);
 /** 獎賞：改哪一招就用那一招的圖示。 */
 export const rewardIcon = (id) => (REWARD[id] ? svg(REWARD[id], `w-${id}`) : skillIcon(id));
 export const sign = (id) => svg(SIGN[id]);

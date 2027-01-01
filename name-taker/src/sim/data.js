@@ -81,6 +81,29 @@ export const TORN = {
 }
 /** 身上最多帶幾個菁英的名（王的名另外算）；OWNERS＝菁英的短名，門與撕名畫面用 */
 export const TORN_CAP = 2, OWNERS = { ghoul: '莫葛', shield: '赫敦', caster: '奧榭' }
+/** 整張撕下：招變得更強（what），但那個菁英跟著你，直到丟掉那個名（GRUDGES）。規格 docs/omen.md */
+export const WHOLE = {
+  volley: '一口氣吐十六顆，左右兩排。',
+  brand: '炸開之後，旁邊再炸兩圈。',
+  pounce: '落地之後，再往外掀一大圈。',
+  hounds: '一次爬出七隻，撲下去咬得更大口。',
+  bulwark: '衝得更遠，砸開一大片。',
+  phalanx: '前後站成兩排。',
+}
+export const GRUDGES = {
+  ghoul: { id: 'ghoul', name: '餓', desc: '打的時候血一直掉，殺人才補得回來。' },
+  shield: { id: 'shield', name: '不退', desc: '翻滾少一次，也回得比較慢。' },
+  caster: { id: 'caster', name: '念', desc: '每隔一陣子，他從牆邊朝你吐三顆魂彈。' },
+}
+/** 墓相：破過三座墓之後，每座墓帶一條，整座墓連王的房間都算。bad＝壞處、good＝好處。規格 docs/omen.md */
+export const OMENS = {
+  bones: { id: 'bones', name: '爆骨', bad: '大一點的敵人死後會炸，炸到你會痛。', good: '也炸敵人，一個接一個。' },
+  knell: { id: 'knell', name: '喪鐘', bad: '每隔一陣子，你頭上落下一口鐘。', good: '鐘也砸敵人；每間多掛兩口能敲的鐘。' },
+  shade: { id: 'shade', name: '照影', bad: '每一批都混著蒙面人，只有倒影打得傷。', good: '你出招，對面的倒影也出招。' },
+  dark: { id: 'dark', name: '熄燈', bad: '敵人都走得比較快。', good: '每次掉落多一件可以挑。' },
+  coffin: { id: 'coffin', name: '開棺', bad: '每間多兩具石棺，一直爬出人。', good: '打破一具，爬出兩個亡僕幫你，還回一點血。' },
+  guard: { id: 'guard', name: '守靈', bad: '每間都有菁英，王的房間也會來一位。', good: '每間都有名可以撕。' },
+}
 /** 身上最多帶幾件裝備；滿了再撿就要換掉一件，或拿去換血、換殘字 */
 export const CAP = 8, SALVAGE = { heal: 12, ink: 15 }
 

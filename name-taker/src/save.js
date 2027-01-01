@@ -19,8 +19,8 @@ export function defaults() {
     names: [], // 奪到的名，例如 ['toll']
     carry: [], // 下一場帶哪兩個（奪來的名，或刻碑買到的招），順序＝R、F 兩格
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }, // time＝破三座墓最快秒數、two＝破兩座墓最快秒數、bell＝打倒喪鐘王最快秒數，0＝還沒有
-    seen: { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {}, torn: {} }, // id → 撿過幾次
-    camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 core（流派核心）、start（起手）、revive（true＝未亡用掉了）、oath（墓誌第幾層）、torn（撕來的菁英名，最多兩個）
+    seen: { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {}, torn: {}, omens: {} }, // id → 撿過幾次
+    camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 core（流派核心）、start（起手）、revive（true＝未亡用掉了）、oath（墓誌第幾層）、torn（撕來的菁英名，最多兩個）、wholes（其中整張撕下的）
     meta: emptyMeta(), // 場外養成：殘字、刻了什麼、帶著哪個起手
     oath: emptyOath(), // 墓誌：開了沒、破到第幾層、下一場帶第幾層、每層最快秒數
     last: [], // 最近四場各拿過哪些裝備與核心，舊的在前：[[id, …], …]；下一場少掉這些
@@ -37,6 +37,9 @@ const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((o) => typeof o === 
 
 /** 撕來的菁英名：只收認得的，同一招只留一個，最多兩個。 */
 const tornIds = (v) => ids(v).filter((id) => Object.hasOwn(TORN, id)).filter((id, i, L) => L.findIndex((o) => TORN[o].skill === TORN[id].skill) === i).slice(0, TORN_CAP);
+
+/** 整張撕下的：一定是身上有的名。 */
+const wholeIds = (c) => { const own = tornIds(c.torn); return ids(c.wholes).filter((id) => own.includes(id)); };
 
 /** 一場一個陣列；只記一場的舊寫法（直接放 id）當成一場。 */
 const loadouts = (v) => {
@@ -83,7 +86,7 @@ export function normalize(raw) {
   out.names = ids(raw.names).filter((id) => !isArt(id)); // 刻來的招不算奪來的名
   out.last = loadouts(raw.last);
   const c = raw.camp;
-  if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)), ...(typeof c.core === 'string' && Object.hasOwn(CORES, c.core) ? { core: c.core } : null), ...(typeof c.start === 'string' && Object.hasOwn(STARTS, c.start) ? { start: c.start } : null), ...(c.revive === true ? { revive: true } : null), ...(clampOath(number(c.oath, 0)) ? { oath: clampOath(number(c.oath, 0)) } : null), ...(tornIds(c.torn).length ? { torn: tornIds(c.torn) } : null) };
+  if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)), ...(typeof c.core === 'string' && Object.hasOwn(CORES, c.core) ? { core: c.core } : null), ...(typeof c.start === 'string' && Object.hasOwn(STARTS, c.start) ? { start: c.start } : null), ...(c.revive === true ? { revive: true } : null), ...(clampOath(number(c.oath, 0)) ? { oath: clampOath(number(c.oath, 0)) } : null), ...(tornIds(c.torn).length ? { torn: tornIds(c.torn) } : null), ...(wholeIds(c).length ? { wholes: wholeIds(c) } : null) };
   const b = isObject(raw.best) ? raw.best : {};
   for (const k in out.best) out.best[k] = number(b[k], 0);
   const v = number(raw.v, 1);

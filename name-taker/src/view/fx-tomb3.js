@@ -73,6 +73,8 @@ export function createTomb3Fx(X) {
     knives.begin(); gl.flat.begin(); gl.up.begin();
     if (g.tomb === 3 && !opt.menu) {
       if (dt > 0 && R() < dt * 9 * stage.bright) parts.emit(px + rr(-10, 10), 0.1, pz + rr(-7, 6), rr(-0.2, 0.2), rr(0.4, 1.1), rr(-0.1, 0.1), rr(2.5, 4), rr(0.05, 0.12), 0.03, CELL.SHARD, 0.2, 0.19, 0.25, 0.9, 0, -0.08, 0.1, rr(-2, 2));
+    }
+    if (!opt.menu) {
       if (g.mirror) { // 中線：一排矮光幕，兩邊互為鏡像
         const m = g.mirror, x = -px, z = pz; for (let i = 0; i < 9; i++) cards.put(C.PILLAR, 0, 0, -10 + i * 2.5, 0.9, 1.1 + 0.35 * Math.sin(t * 1.3 + i * 1.9), RIP[0] * 0.5, RIP[1] * 0.5, RIP[2] * 0.5, 0.55, 0.3, i);
         gnd.put(G.RING, x, z, 0, 0.98, 0.98, 0, 0.09, SHADE[0] * 1.2, SHADE[1] * 1.2, SHADE[2] * 1.2, 0.85, 0.05); gnd.put(G.GLOW, x, z, 0, 2, 2, 0, 0, SHADE[0], SHADE[1], SHADE[2], 0.4);

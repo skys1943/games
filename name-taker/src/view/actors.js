@@ -306,6 +306,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       finish(A, lerp(f.x, f.tx, k), f.y + 3.4 * f.t - 9.5 * f.t * f.t, lerp(f.z, f.tz, k), A.yaw + f.t * f.s, A, dt, sd)
     }
   }
+  const fuse = new Map()
   function corpse(c, sd, dt) {
     let A = live.get(c.id); if (!A || A.kind !== c.kind) A = take(c.kind, c.id, c); const boss = !!BOSS[c.kind]
     if (!A.corpse) { A.corpse = { x0: A.root.position.lengthSq() ? A.root.position.x : c.x, z0: A.root.position.lengthSq() ? A.root.position.z : c.z }; A.from.set(A.out); for (let i = 0; i < 3; i++) A.from[F.r + i] = wrap(A.from[F.r + i]); A.y0 = A.root.position.y; A.to = c.dx || c.dz ? Math.atan2(-c.dx, -c.dz) : A.yaw; A.spin = (A.seed - 0.5) * 1.2; A.scale = (c.scale || A.scaleKeep || 1) * A.cfg.size; A.how = killed.get(c.id) || ''; killed.delete(c.id); A.toss = tossOf(clamp(c.power ?? 1, 0.2, 5), boss ? '' : A.how) }
@@ -317,6 +318,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     const sink = c.dur ? clamp((t - (c.dur - 1.3)) / 1.3, 0, 1) : 0; y -= sink * sink * (boss ? 2.4 : 0.8); A.sp = 0
     A.u.uFlash.value *= Math.exp(-14 * dt); A.u.uBurn.value *= Math.exp(-(boss ? 1.2 : 4) * dt); if (!boss) { A.u.uDead.value = 0.7 * clamp((t - 0.15) / 0.35, 0, 1) + 0.3 * clamp((t - 0.7) / 1.6, 0, 1); const f = clamp((t - 1.1) / 1.8, 0, 1); y -= 0.12 * f * f * (3 - 2 * f) } /* 倒地就沉進地面，跟活的分開 */ if (A.how === 'rain') { const f = clamp((t - 0.25) / 0.9, 0, 1); A.u.uDead.value = Math.max(A.u.uDead.value, clamp(t / 0.3, 0, 1)); A.u.uBurn.value = 0.9 * (1 - f); y -= 0.16 * f * f } else if (A.how === 'bolt') A.u.uDead.value = Math.max(A.u.uDead.value, 0.85 * clamp((t - 0.04) / 0.14, 0, 1)) // 燒焦 A.u.uGlowK.value = A.cfg.glowK * Math.max(0, 1 - t / 0.8); if (A.model.shd >= 0 && !(A.bones[A.model.shd].scale.x > 0.5)) A.bones[A.model.shd].scale.setScalar(0.001)
     if (c.kind === 'bellking' && sd > 0) bell(A, { act: 'die' }, sd)
+    const fz = fuse.get(c.id); if (fz !== undefined) { A.u.uDead.value = 0; A.u.uFlashC.value.setRGB(1, 0.92, 0.72); A.u.uFlash.value = 0.25 + (0.35 + 0.35 * Math.sin(time * 42)) * fz * (0.3 + 0.7 * flashK); x += Math.sin(time * 91) * 0.05 * fz; z += Math.cos(time * 77) * 0.05 * fz; y += Math.abs(Math.sin(time * 60)) * 0.06 * fz } // 骨頭發白、顫動
     finish(A, x, y, z, A.yaw, c, dt, sd); if (A.plug) armor.corpse(A, sd)
   }
 
@@ -349,6 +351,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       let MI = null; if (!menu && g.mirror) { const m = g.mirror; MI = foe({ ...m, id: -77, x: -p.x, z: p.z, px: -(p.px ?? p.x), pz: p.pz ?? p.z }, 'hero', sd, dt, alpha); MI.u.uRim.value.set(0xa884ff).multiplyScalar(1.6); MI.u.uFill.value.set(0x9a82d8).multiplyScalar(0.7); MI.u.uGlowK.value = 1; MI.u.uCap.value = 0.6 }
       rn = 0; if (black && !menu) { const k = 0.3 * (g.boss?.blank ? 0.4 : 1); reflect(H, k * 1.7); if (MI) reflect(MI, k); if (B) reflect(B, k * 2.2) } for (let i = rn; i < refl.length; i++) refl[i].visible = false
       stepFalls(sd, dt); armor.update(sd)
+      fuse.clear(); for (const w of g.warns) if (w.bones) fuse.set(w.corpse ?? w.eid, w.t / w.dur) // 墓相〈爆骨〉：要炸的屍體
       for (const c of g.corpses) if (models[c.kind]) corpse(c, sd, dt)
       blob.instanceMatrix.needsUpdate = true
       for (const [id, A] of live) if (A.stamp !== seen) { live.delete(id); put(A) }

@@ -25,7 +25,7 @@ export function makePlayer(g, names, relics, boons, start) {
       roll: { n: RULES.rollN, max: RULES.rollN, t: 0, dur: RULES.rollCd },
     },
     buf: { bolt: 0, dash: 0, rain: 0, raise: 0, name: 0, name2: 0, roll: 0, use: 0 }, held: {}, boltGap: 0, dash: null, roll: null, home: null, far: null, back: 0, charge: 0, pall: 0,
-    torn: [], mute: [], volley: null, y: 0, // 菁英的名（torn.js）
+    torn: [], whole: [], rust: null, mute: [], volley: null, y: 0, // 菁英的名（torn.js）
   }
   initBoons(g.player, boons, start); initGear(g); initGear3(g)
   for (const r of relics) gainRelic(g, r, true)

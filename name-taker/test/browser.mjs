@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'gear4', 'core', 'torn', 'result', 'camp', 'broken'];
+const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'gear4', 'core', 'torn', 'omen', 'result', 'camp', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -1803,10 +1803,9 @@ async function play(mode, page, context, errors) {
     check('這一段沒有程式錯誤', errors.length === before && await page.evaluate(() => __nt.audio.status().error === null), errors.slice(before));
   }
 
-  /* ---------- 菁英的名：名牌、撕名畫面、六種改招 ---------- */
-  if (part('torn')) {
-    const before = errors.length;
-    await page.evaluate(() => {
+  /** 撕名、改招共用的擺場工具，torn 與 omen 兩段都用。 */
+  const tornKit = () => page.evaluate(() => {
+    if (window.goT) return;
       const old = __nt.view.render;
       __nt.view.render = (g, e, dt, o) => old(g, e, window.holdT ? 0 : dt, o);
       window.goT = async (n, cmd = {}, stop) => { for (let i = 0; i < n; i += 2) { __nt.step(2, cmd); await new Promise(requestAnimationFrame); if (stop && seen.some((e) => e.type === stop)) return; } };
@@ -1826,6 +1825,11 @@ async function play(mode, page, context, errors) {
       };
       window.warnT = (g) => { for (const [i, x, z] of [[0, -4.2, 3.4], [1, 4.6, 2.6]]) g.warns.push({ id: 7900 + i, shape: 'circle', x, z, r: 1.7, t: 0.6, dur: 1.2, hostile: true }); };
     });
+
+  /* ---------- 菁英的名：名牌、撕名畫面、六種改招 ---------- */
+  if (part('torn')) {
+    const before = errors.length;
+    await tornKit();
     const text = () => page.evaluate(() => document.querySelector('section.on').textContent.replace(/\s+/g, ''));
     const wait = async () => { await frames(3); await page.waitForTimeout(600); };
     // 一、名牌
@@ -1900,6 +1904,108 @@ async function play(mode, page, context, errors) {
     await press('section.on [data-do=back]'); await page.evaluate(() => { document.querySelector('section.on [data-do=resume]').click(); });
     await page.evaluate(() => { const g = plateT('shield'); g.plates = []; g.drops = []; __nt.step(60, {}); const d = g.doors?.find((o) => o.elite) ?? g.doors?.[0]; if (d) Object.assign(d, { elite: true, boss: 'shield' }); }); await noShout(); await frames(6);
     const door = await page.evaluate(() => [...document.querySelectorAll('#tags .tag.door')].map((e) => e.textContent.replace(/\s+/g, ''))); check('門的牌子寫菁英是誰', door.some((v) => /菁英：赫敦/.test(v)), door);
+  }
+
+  /* ---------- 整張撕下、三種怨、六條墓相、兩扇墓門 ---------- */
+  if (part('omen')) {
+    const before = errors.length;
+    await tornKit();
+    const text = () => page.evaluate(() => document.querySelector('section.on').textContent.replace(/\s+/g, ''));
+    const wait = async () => { await frames(3); await page.waitForTimeout(600); };
+    const held = (fn, arg) => page.evaluate(`(async () => { window.holdT = false; await (${fn})(${JSON.stringify(arg) ?? ''}); window.holdT = true; })()`);
+    const free = () => page.evaluate(() => { window.holdT = false; });
+    // 一、撕名畫面多一種撕法
+    await page.evaluate(() => askT('caster', { whole: false })); await wait();
+    check('沒撕過名的人：撕名畫面跟以前一樣', !(await page.$$('section.on .more, section.on .curse')).length && await page.evaluate(() => document.querySelector('[data-tear=whole]').hidden));
+    await press('section.on [data-tear=back]'); await frames(2);
+    await page.evaluate(() => askT('caster', { whole: true })); await wait();
+    const card = await page.evaluate(() => [...document.querySelectorAll('section.on [data-pick]')].map((e) => [...e.querySelectorAll('.more, .curse')].map((o) => o.getClientRects().length && getComputedStyle(o).visibility === 'visible' ? o.textContent.replace(/\s+/g, '') : '').join('|')));
+    check('選著的那張多兩行：更強的內容、纏著你的怨；另一張不寫', /十六顆/.test(card[0]) && /他會纏著你：〈念〉/.test(card[0]) && card[1] === '|', card);
+    await tidy('整張撕的撕名畫面'); await shot('170-whole');
+    if (touch) check('撕名三顆按鈕夠大', !(await small(page, 'section.on button', 46)).length, await small(page, 'section.on button', 46));
+    if (!touch) {
+      await page.keyboard.press('ArrowRight'); await frames(1); await page.keyboard.press('Enter'); await frames(1); await page.keyboard.press('ArrowRight'); await frames(1);
+      check('方向鍵走得到「整張撕下」', await page.evaluate(() => document.activeElement.dataset.tear === 'whole'), await page.evaluate(() => document.activeElement.textContent));
+      await page.keyboard.press('Enter');
+    } else { await press('section.on [data-pick=brand]'); await frames(1); await press('section.on [data-tear=whole]'); }
+    await frames(3);
+    const got = await page.evaluate(() => ({ state: __nt.state, torn: __nt.g.player.torn.join(), whole: __nt.g.player.whole.join(), red: document.querySelector('.slot[data-act=bolt]').classList.contains('whole'), icon: document.querySelectorAll('#worn .grudge').length, ev: seen.some((e) => e.type === 'torn' && e.whole) }));
+    check('整張撕下來：招式鈕暗紅邊，血條旁掛著怨', got.state === 'play' && got.torn === 'brand' && got.whole === 'brand' && got.red && got.icon === 1 && got.ev, got);
+    await page.evaluate(() => goT(22)); await holdShout(); await tidy('整張撕下的大字'); await shot('171-whole-torn'); await noShout();
+    await page.evaluate(() => askT('caster', { whole: true, torn: ['pounce', 'phalanx'], wholes: ['pounce'], relics: ['cloak', 'shell'] })); await wait();
+    const full = await text(); check('滿了要丟：整張撕的那個寫丟掉他怨就走', /撲咬丟掉他，〈餓〉就走/.test(full) && /屍盾丟了就變回起屍/.test(full), full);
+    await press('section.on [data-tear=whole]'); await frames(2); check('沒選要丟的，整張撕也按不下去', await state() === 'tear');
+    await press('section.on [data-drop=pounce]'); await frames(2); await tidy('整張撕滿了'); await shot('172-whole-full');
+    if (touch) check('滿了時五顆按鈕夠大', !(await small(page, 'section.on button', 46)).length, await small(page, 'section.on button', 46));
+    await press('section.on [data-tear=go]'); await frames(3);
+    check('丟掉那個名，怨就走了；普通撕不帶怨', await page.evaluate(() => __nt.g.player.torn.join() === 'phalanx,volley' && !__nt.g.player.whole.length && !document.querySelector('#worn .grudge')), await page.evaluate(() => [__nt.g.player.torn, __nt.g.player.whole]));
+    // 二、六招整張撕：場上真的更大
+    const opt = (id, more) => ({ wholes: [id], whole: true, ...more });
+    const scene = {
+      volley: [['volleyShot'], `async (o) => { const g = crowdT('volley', o); warnT(g); __nt.step(1, { rain: true, tx: -4, tz: -4 }); for (let i = 0; i < 26; i++) await goT(2, { tx: -4 + i * 0.3, tz: -4 }); }`],
+      brand: [['brandMark', 'brandBoom'], `async (o) => { const g = crowdT('brand', o); warnT(g); __nt.step(1, { bolt: true, tx: 0, tz: -3 }); await goT(40, { tx: 0, tz: -3 }, 'brandBoom'); for (let i = 0; i < 20 && seen.filter((e) => e.type === 'brandBoom').length < 3; i++) await goT(2); await goT(2); }`],
+      pounce: [['pounceLand', 'pounceWave'], `async (o) => { const g = crowdT('pounce', { x: -4, z: 1.6, ...o }); warnT(g); __nt.step(1, { dash: true, tx: 1.2, tz: -1 }); await goT(60, { tx: 1.2, tz: -1 }, 'pounceWave'); await goT(6); }`],
+      hounds: [['houndLeap'], `async (o) => { const g = crowdT('hounds', o); __nt.step(1, { raise: true, tx: 0, tz: -1.4 }); await goT(54, { tx: 0, tz: -3 }); warnT(g); __nt.step(1, { raise: true, tx: 1, tz: -3.4 }); await goT(14, { tx: 1, tz: -3.4 }); }`],
+      bulwark: [['bulwarkPush'], `async (o) => { const g = crowdT('bulwark', { x: -5, z: 0, spots: [[-2.6, 0.3], [-1.9, -0.7], [-1, 0.5], [-0.4, -0.4], [0.5, 0.2], [1.4, -0.6], [3, -3], [-3, -3.6]], ...o }); warnT(g); __nt.step(1, { dash: true, tx: 5, tz: 0 }); await goT(18, { tx: 5, tz: 0 }); }`],
+      phalanx: [['phalanx', 'phalanxMarch'], `async (o) => { const g = crowdT('phalanx', { spots: [[-2, -3.4], [-1, -4], [0.2, -3.2], [1.2, -4], [2.2, -3.4], [0.6, -5], [-4, -2], [4.4, -2]], ...o }); __nt.step(1, { raise: true, tx: 0, tz: -1.6 }); await goT(40, { tx: 0, tz: -6 }); warnT(g); __nt.step(1, { raise: true, tx: 0, tz: -7 }); await goT(10, { tx: 0, tz: -7 }); }`],
+    };
+    let n = 173;
+    for (const id in scene) {
+      await held(scene[id][1], opt(id)); await noShout();
+      const miss = await page.evaluate((L) => L.filter((t) => !seen.some((e) => e.type === t)), scene[id][0]);
+      check(`整張撕 ${id} 真的放出來`, !miss.length, miss); await frames(3); await tidy(`整張撕 ${id}`); await shot(`${n++}-whole-${id}`); await free();
+    }
+    // 三、三種怨：血條脈動、翻滾鈕上鎖、牆邊的臉
+    await held(`async () => { const g = crowdT('', { torn: ['pounce', 'volley'], wholes: ['pounce', 'volley'], whole: true, n: 10 }); Object.assign(g.player, { hp: 70, hpMax: 100 }); for (const e of g.enemies) e.hp = 1e5; g.grudge = null; for (let i = 0; i < 450 && !seen.some((e) => e.type === 'grudgeCast'); i++) __nt.step(1, {}); const c = seen.find((e) => e.type === 'grudgeCast'); await goT(4); window.wayOn = !document.querySelector('#way').hidden && document.querySelector('#way').className; Object.assign(g.player, { x: c.x * 0.55, z: c.z * 0.55, px: c.x * 0.55, pz: c.z * 0.55 }); await goT(30); }`);
+    const two = await page.evaluate(() => ({ life: document.querySelector('#life').classList.contains('hungry'), icons: [...document.querySelectorAll('#worn .grudge')].map((e) => e.title.slice(0, 2)).join(), ev: ['grudgeHunger', 'grudgeCast'].filter((t) => seen.some((e) => e.type === t)).join(), hp: __nt.g.player.hp }));
+    check('餓與念：血條脈動、血在掉、牆邊有人唸', two.life && /餓/.test(two.icons) && /念/.test(two.icons) && two.ev === 'grudgeHunger,grudgeCast' && two.hp < 70, two);
+    check('唸的人在畫面外：邊緣指方向', await page.evaluate(() => window.wayOn === 'grudge'), await page.evaluate(() => window.wayOn)); await noShout(); await frames(4); await tidy('餓與念'); await shot('180-grudge'); await free();
+    await held(`async () => { const g = crowdT('', { torn: ['bulwark'], wholes: ['bulwark'], whole: true }); await goT(20); }`);
+    check('不退：翻滾鈕上鎖，只剩一格', await page.evaluate(() => !!document.querySelector('.slot[data-act=roll] .rust') && document.querySelectorAll('.slot[data-act=roll] .pips i').length === 1)); await frames(2); await tidy('不退'); await shot('181-grudge-roll'); await free();
+    // 四、六條墓相各進一間：先看揭曉的大字，再看場上
+    const LOOK = {
+      bones: [1, 'hall', `async (g) => { const L = g.enemies.filter((e) => !e.elite).slice(0, 5); L.forEach((e, i) => { Object.assign(e, { kind: 'ghoul', x: -3.4 + i * 1.7, z: -2.4 + (i % 2), px: -3.4 + i * 1.7, pz: -2.4 + (i % 2), hp: i < 3 ? 1 : 500, hpMax: 500 }); }); __nt.step(1, { bolt: true, tx: -3.4, tz: -2.4 }); await goT(50, { tx: 0, tz: -3 }); if (!g.warns.some((w) => w.bones)) g.enemies.slice(0, 3).forEach((e) => { e.hp = 0.1; }); await goT(10); }`],
+      knell: [6, 'flood', `async (g) => { for (let i = 0; i < 400 && !g.warns.some((w) => w.crush); i++) __nt.step(2, {}); await goT(36); }`],
+      shade: [2, 'bells', `async (g) => { for (let i = 0; i < 90 && !g.enemies.some((e) => e.veiled && e.act !== 'spawn'); i++) __nt.step(4, {}); Object.assign(g.player, { x: -3.5, px: -3.5 }); await goT(30); __nt.step(1, { rain: true, tx: -3, tz: -3 }); await goT(40); }`],
+      dark: [2, 'hall', `async (g) => { await goT(120); warnT(g); await goT(4); }`],
+      coffin: [6, 'shelves', `async (g) => { await goT(40); const q = g.arena.props.find((o) => o.kind === 'coffin'); Object.assign(g.player, { x: q.x + 2.6, z: q.z + 2, px: q.x + 2.6, pz: q.z + 2 }); g.enemies = g.enemies.slice(0, 6); q.hp = 1; __nt.step(1, { dash: true, tx: q.x, tz: q.z }); await goT(60, {}, 'coffinBreak'); await goT(26); }`],
+      guard: [1, 'hall', `async (g) => { for (let i = 0; i < 900 && !g.enemies.some((e) => e.elite && e.act !== 'spawn'); i++) __nt.step(4, {}); const e = g.enemies.find((o) => o.elite); if (e) Object.assign(g.player, { x: e.x * 0.5, z: e.z * 0.5 + 2, px: e.x * 0.5, pz: e.z * 0.5 + 2 }); await goT(20); }`],
+    };
+    n = 182;
+    for (const id in LOOK) {
+      const [at, room, go] = LOOK[id];
+      await page.evaluate(([o, a, r]) => { __nt.save.data.seen.omens = {}; seen.length = 0; __nt.start({ seed: 9, at: a, room: r, omen: o, names: [], relics: ['boots'] }); __nt.g.player.hp = __nt.g.player.hpMax = 1e5; __nt.step(3, {}); }, [id, at, room]);
+      await frames(3); await holdShout();
+      const say = await page.evaluate((o) => ({ shout: document.querySelector('#shout').textContent.replace(/\s+/g, ''), cls: document.querySelector('#shout').className, mark: !!document.querySelector(`#wave .e-${o}`), saw: !!__nt.save.data.seen.omens[o] }), id);
+      check(`墓相 ${id}：大字寫墓名、墓相、壞處、好處，右上有小標記`, /墓墓相・/.test(say.shout) && /omen/.test(say.cls) && say.shout.length > 30 && say.mark && say.saw, say);
+      await tidy(`墓相大字 ${id}`); await shot(`${n++}-omen-${id}-name`); await noShout();
+      await held(`async () => { const { g } = __nt; for (let i = 0; i < 60 && g.enemies.length < 6; i++) __nt.step(10, {}); await (${go})(g); }`); await noShout(); await frames(3); await tidy(`墓相 ${id}`); await shot(`${n++}-omen-${id}`); await free();
+    }
+    const ev = await page.evaluate(() => { const { g } = __nt; return { elite: g.enemies.some((e) => e.elite) }; }); check('守靈：第一間就有菁英', ev.elite, ev);
+    // 爆骨、開棺在每種房型與王的房間都跑得動；高低畫質都畫
+    const all = await page.evaluate(async () => {
+      const out = [], R = { 1: ['hall', 'pit', 'bells', 'hold', 'crypt'], 6: ['flood', 'shelves'], 9: ['mirror', 'crumble'] };
+      for (const q of ['low', 'high']) { __nt.view.setQuality(q);
+        for (const omen of ['bones', 'knell', 'shade', 'dark', 'coffin', 'guard']) { const L = [...Object.entries(R).flatMap(([at, rs]) => rs.map((r) => [Number(at), r])), ['boss'], ['boss2'], ['boss3']]; const [at, room] = L[(out.length * 5 + (q === 'low' ? 0 : 3)) % L.length]; __nt.start({ seed: 3 + out.length, at, room, omen, names: ['toll'], relics: ['boots'], torn: ['brand', 'pounce'], wholes: ['brand', 'pounce'] }); const { g } = __nt; g.player.hp = g.player.hpMax = 1e6; __nt.step(200, {}); for (const e of g.enemies.slice(0, 4)) if (!e.boss) e.hp = Math.min(e.hp, 5); __nt.still = false; for (const c of ['bolt', 'dash', 'rain', 'raise']) { __nt.step(1, { [c]: true, tx: 1, tz: -2 }); await goT(18, { tx: 1, tz: -2 }); } __nt.still = true; out.push(`${omen}@${room ?? at}`); } }
+      return out;
+    });
+    check('各種房型與王的房間、高低畫質都沒有程式錯誤', errors.length === before && all.length === 12 && await page.evaluate(() => __nt.audio.status().error === null), [all, errors.slice(before)]);
+    // 五、暫停頁寫全文；兩扇墓門
+    await page.evaluate(() => { __nt.start({ seed: 9, at: 2, room: 'hall', omen: 'bones', names: [] }); __nt.step(40, {}); }); await frames(2); await press('#pause'); await frames(3);
+    const rule = await text(); check('暫停頁寫這座墓的墓相', /墓相爆骨大一點的敵人死後會炸/.test(rule) && /也炸敵人/.test(rule), rule); await tidy('暫停（有墓相）'); await shot('194-omen-pause');
+    await page.evaluate(() => document.querySelector('section.on [data-do=resume]').click());
+    await page.evaluate(() => { __nt.start({ seed: 9, omen: 'roll', names: [] }); const { g } = __nt; __nt.step(1, {}); Object.assign(g, { phase: 'finale', finaleLeft: 0, enemies: [], queue: [], taken: ['toll'] }); g.player.names = ['toll']; __nt.step(120, {}); Object.assign(g.player, { x: 0, z: -4, px: 0, pz: -4 }); });
+    await noShout(); await frames(6);
+    const door = await page.evaluate(() => ({ n: __nt.g.doors.length, omens: new Set(__nt.g.doors.map((d) => d.omen)).size, tags: [...document.querySelectorAll('#tags .tag.omen')].filter((e) => e.style.visibility !== 'hidden').map((e) => e.textContent.replace(/\s+/g, '')) }));
+    check('兩扇墓門，牌子各寫墓相、壞處、好處、房型', door.n === 2 && door.omens === 2 && door.tags.length === 2 && door.tags.every((v) => /浸書墓・/.test(v) && v.length > 24), door);
+    await tidy('兩扇墓門'); await shot('195-omen-doors');
+    await page.evaluate(() => { const d = __nt.g.doors[1]; Object.assign(__nt.g.player, { x: d.x - 2.4, z: d.z + 2.6, px: d.x - 2.4, pz: d.z + 2.6 }); }); await frames(8); await tidy('走近墓門'); await shot('196-omen-door-near');
+    // 六、圖錄、結算
+    await page.evaluate(() => { __nt.save.data.seen.omens = { bones: 1, dark: 1 }; const { g } = __nt; g.omens = ['bones', 'dark', 'knell']; Object.assign(g.player, { torn: ['pounce'], whole: ['pounce'], hp: 1, revive: 0 }); g.doors = []; g.phase = 'wave'; g.player.hp = 0; g.phase = 'dead'; g.phaseT = 0; __nt.step(120, {}); });
+    await frames(4); const end = await text(); check('結算列出走過的墓相，整張撕的名標「整張」', /墓相爆骨熄燈喪鐘/.test(end) && /撲咬整張/.test(end), end); await tidy('結算有墓相'); await shot('197-omen-result');
+    await page.waitForTimeout(500); await press('section.on [data-do=title]'); await frames(3); await page.waitForTimeout(900); await press('section.on [data-do=codex]'); await frames(2); await press('section.on [data-tab="4"]'); await frames(1); await press('section.on [data-cell="12"]'); await frames(2);
+    const book = await text(); check('圖錄「房間」頁加六種墓相，沒遇過的不寫內容', /爆骨/.test(book) && /熄燈/.test(book) && !/守靈/.test(book) && /墓相・整座墓都這樣/.test(book), book); await tidy('圖錄有墓相'); await shot('198-omen-codex');
+    check('這一段沒有程式錯誤', errors.length === before, errors.slice(before));
   }
 
   if (part('result')) await result();

@@ -11,6 +11,7 @@ import { stepNameless } from './nameless.js'
 import { COUNTER } from './gear3.js'
 import { stopShot, stepAround, rubbleSlow } from './stele.js'
 import { bounce, burst } from './oath.js'
+import { burstBones, crush, pace } from './omen.js'
 
 export function spawn(g, kind, x, z, o = {}) {
   const K = KINDS[kind], hp = o.elite ? ELITE_HP[kind] : o.hp ?? K.hp
@@ -93,7 +94,7 @@ export function stepEnemies(g) {
         if (!round && e.kind === 'ghoul' && d < 6.5 && d > 2) { vx = vx * 0.45 + Math.cos(want) * e.side * 0.75; vz = vz * 0.45 - Math.sin(want) * e.side * 0.75 }
         if (!calm && e.cool <= 0 && d < reach + (T.hpMax ? 0 : 0.2) && Math.abs(wrap(want - e.a)) < 0.5 && melee < meleeMax) { melee++; begin(g, e, K, T); continue }
       }
-      const l = hyp(vx, vz); if (l > 0.01) { const s = ((g.rubble.length ? rubbleSlow(g, e) : 1) * K.speed * e.sp * (g.phase === 'finale' ? 1.15 : g.room.dark ? LAMP.dark : 1)) / Math.max(1, l); e.x += vx * s * STEP; e.z += vz * s * STEP }
+      const l = hyp(vx, vz); if (l > 0.01) { const s = ((g.rubble.length ? rubbleSlow(g, e) : 1) * K.speed * e.sp * Math.max(pace(g), g.phase === 'finale' ? 1.15 : g.room.dark ? LAMP.dark : 1)) / Math.max(1, l); e.x += vx * s * STEP; e.z += vz * s * STEP }
       const w = l > 0.1 ? 'walk' : 'idle'; if (e.act !== w) setAct(e, w, 0)
     }
     if (e.dead) continue
@@ -172,7 +173,7 @@ export function stepHazards(g) {
   for (const w of g.warns) {
     if (w.gone) continue
     w.t += dt
-    if (w.t >= w.dur) { if (w.boom) { if (w.grave) burst(g, w); else strike(g, w, w.boom.dmg, w.boom.by); if (w.glyph) emit(g, 'glyphBoom', w.x, w.z, { r: w.r, hostile: true, n: w.n }); else emit(g, 'land', w.x, w.z, { move: w.boom.move, r: w.r }); w.gone = true } else if (w.t > w.dur + 0.1) w.gone = true }
+    if (w.t >= w.dur) { if (w.bones) burstBones(g, w); else if (w.boom) { if (w.crush) crush(g, w); if (w.grave) burst(g, w); else strike(g, w, w.boom.dmg, w.boom.by); if (w.glyph) emit(g, 'glyphBoom', w.x, w.z, { r: w.r, hostile: true, n: w.n }); else emit(g, 'land', w.x, w.z, { move: w.boom.move, r: w.r }); w.gone = true } else if (w.t > w.dur + 0.1) w.gone = true }
   }
   if (g.warns.length) g.warns = g.warns.filter((w) => !w.gone)
   for (const s of g.shots) {

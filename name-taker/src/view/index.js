@@ -10,7 +10,7 @@ import { CORE_COLOR } from './fx-core.js';
 import { createVeil } from './stage-veil.js';
 import { warm } from './warm.js';
 
-const SHAKE = { plateReady: 0.2, torn: 0.7, volleyBoom: 0.07, brandBoom: 0.42, pounceLand: 0.65, houndBite: 0.06, bulwarkPush: 0.16, bulwarkBash: 0.9, phalanxMarch: 0.3, core: 1, coreGrow: 0.6, skyBolt: 0.3, fireRing: 0.4, afterBurst: 0.28, rollHit: 0.14, risen: 0.06, dropRelic: 0.15, recoil: 0.14, seamBoom: 0.32, coffinSlam: 1, ram: 0.2, ramHit: 0.28, boneBurst: 0.16, debtFire: 0.25, steleRise: 0.45, steleFall: 0.15, steleSlam: 1, steleBlock: 0.12, steleEnd: 0.15, wardBreak: 0.45, shellBreak: 0.65, sigilBoom: 0.2, flash: 0.2, mawPull: 0.35, revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
+const SHAKE = { boneBlast: 0.13, pounceWave: 0.6, grudgeCast: 0.1, plateReady: 0.2, torn: 0.7, volleyBoom: 0.07, brandBoom: 0.42, pounceLand: 0.65, houndBite: 0.06, bulwarkPush: 0.16, bulwarkBash: 0.9, phalanxMarch: 0.3, core: 1, coreGrow: 0.6, skyBolt: 0.3, fireRing: 0.4, afterBurst: 0.28, rollHit: 0.14, risen: 0.06, dropRelic: 0.15, recoil: 0.14, seamBoom: 0.32, coffinSlam: 1, ram: 0.2, ramHit: 0.28, boneBurst: 0.16, debtFire: 0.25, steleRise: 0.45, steleFall: 0.15, steleSlam: 1, steleBlock: 0.12, steleEnd: 0.15, wardBreak: 0.45, shellBreak: 0.65, sigilBoom: 0.2, flash: 0.2, mawPull: 0.35, revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
 
 function environment(renderer) {
   // 給金屬與濕石板反射：上方冷光、後方暖光、其餘近黑
@@ -40,6 +40,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const actors = createActors(scene, { quality });
   let still = 1, sig = ''; // 低畫質的影子：畫面有變動時重畫 still 秒，其餘時間沿用
   let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0, calm = 0;
+  let gloom = 0; // 墓相〈熄燈〉：只壓低場景的燈，特效與主角的補光不動
   const hero = { x: 0, z: 0 }, link = new Map();
   let booted = false, due = false, turn = 0; // due：換過畫質、背景編好了，下一格預熱
   const heat = () => { due = false; warm(renderer, scene, camera.cam, post.rts?.main ?? null); if (!post.rts) renderer.setViewport(0, 0, W, H); };
@@ -114,7 +115,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
         if (e.type === 'steleSlam') { const l = Math.hypot(e.x1 - e.x0, e.z1 - e.z0) || 1; flash = Math.max(flash, 0.28); ca = Math.max(ca, 0.6); camera.punch(1); camera.nudge((e.x1 - e.x0) / l, (e.z1 - e.z0) / l, 1.3); }
         if (e.type === 'steleRise' && !e.hostile) link.set(e.id, e.link || 1); // 骨牌：一座比一座重
         if (e.type === 'steleSlam' && link.get(e.id) > 1) { const n = link.get(e.id) - 1; camera.kick(0.35 * n); flash = Math.max(flash, 0.28 + n * 0.1); ca = Math.max(ca, 0.6 + n * 0.2); }
-        if (e.type === 'torn') { post.fx.flashC.value.setRGB(1, 0.9, 0.95); flash = Math.max(flash, 0.35); ca = Math.max(ca, 0.6); camera.punch(1); }
+        if (e.type === 'torn') { post.fx.flashC.value.setRGB(1, e.whole ? 0.45 : 0.9, e.whole ? 0.4 : 0.95); flash = Math.max(flash, e.whole ? 0.5 : 0.35); ca = Math.max(ca, e.whole ? 1 : 0.6); camera.punch(1); }
         if (e.type === 'bulwarkBash' && e.wall) { flash = Math.max(flash, 0.2); ca = Math.max(ca, 0.5); camera.punch(1); }
         if (e.type === 'coffinSlam') { flash = Math.max(flash, 0.24); ca = Math.max(ca, 0.5); camera.punch(1); }
         if (e.type === 'core' || e.type === 'coreGrow') { const c = CORE_COLOR[e.id] || [1, 1, 1], m = Math.max(...c); post.fx.flashC.value.setRGB(0.35 + 0.65 * c[0] / m, 0.35 + 0.65 * c[1] / m, 0.35 + 0.65 * c[2] / m); flash = Math.max(flash, e.type === 'core' ? 0.85 : 0.4); ca = 1; camera.punch(1); }
@@ -129,6 +130,12 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const lowHp = !menu && p.hpMax && p.hp > 0 && p.hp / p.hpMax < 0.3 && !(p.revived && p.inv > 0.5) ? 0.4 + 0.15 * Math.sin(t * 5) : 0;
       opt.dim = quiet > 0.55;
       stage.update(g, t, quiet * 0.85, hero, menu);
+      gloom += ((g.omen === 'dark' && !menu && !cine ? 1 : 0) - gloom) * (same ? 1 - Math.exp(-dt * 2) : 1);
+      if (gloom > 0.01) {
+        const k = (v) => 1 - (1 - v) * gloom;
+        stage.moon.intensity *= k(0.4); stage.hemi.intensity *= k(0.45); stage.back.intensity *= k(0.45); stage.hearth.intensity *= k(0.32); stage.hero.intensity *= k(1.5); scene.environmentIntensity *= k(0.6);
+        for (const l of stage.fires) l.intensity *= k(0.45);
+      }
       camera.update(g, dt, alpha, { menu, shake, calm: calm > 0 });
       if (cine) { // 直向畫面放寬視角，左右才裝得下
         const C = camera.cam, k = cine.mix || 0, F = C.fov; if (k > 0) { P0.copy(C.position); Q0.copy(C.quaternion); }

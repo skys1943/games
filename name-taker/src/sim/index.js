@@ -18,12 +18,15 @@ import { eliteOf, gainTorn, stepPlates, stepTear, stepTorn } from './torn.js'
 import { clampOath } from '../oath.js'
 import { OATH, newOath, sworn, stepOath, strikeOut, hunters, dropHunters } from './oath.js'
 import { newWater, stepTomb2, clearScribe } from './tomb2.js'
+import { omen, startOmen, enterOmen, newOmen, hangProps, stepOmen, shadeBatch, sendGuard } from './omen.js'
 export { RELICS, COMBOS, SKILLS, KINDS, MOVES } from './data.js'
 export { ROOMS, REWARDS } from './rooms.js'
 export { STEP, isBoss }
 export { coreLv, gainCore, previewSwap } from './cores.js'
 export { CORES, CAP, SALVAGE, TORN, TORN_CAP, OWNERS } from './data.js'
-export { tearOptions, tornOf } from './torn.js'
+export { tearOptions, tornOf, grudgeOf } from './torn.js'
+export { omen } from './omen.js'
+export { WHOLE, GRUDGES, OMENS } from './data.js'
 /** 一場有幾座墓 */
 export const TOMBS = 3
 const LAST = [0, ROOM_MAX, ROOM_MAX2, ROOM_MAX3], tombOf = (n) => (n > ROOM_MAX2 ? 3 : n > ROOM_MAX ? 2 : 1), KING = [null, 'bellking', 'scribe', 'nameless']
@@ -35,15 +38,17 @@ const ENDS = { boss: 1, finale: 1, boss2: 2, finale2: 2, boss3: 3, finale3: 3 }
  *  boons、start：場外養成帶進來的強化與起手（src/meta.js 的 boonsOf 與 meta.start），不給就跟沒有一樣；
  *  oath：墓誌第幾層（src/oath.js），0＝沒帶；
  *  torn：帶進場的菁英的名，最多兩個，不同招（src/sim/torn.js）；
+ *  whole：撕名時能不能整張撕；wholes：帶進場的 torn 裡哪幾個是整張撕的；
+ *  omen：墓相，null＝整場沒有、'roll'＝每座墓一條（用種子挑）、給 id＝這座用它，之後照挑（src/sim/omen.js）；
  *  core：流派核心 id＝開場就有、'none'＝整場不發、不給＝清完第一間三選一（src/sim/cores.js） */
-export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], unseen = {}, oath = 0, core = null, torn = [] } = {}) {
+export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], unseen = {}, oath = 0, core = null, torn = [], whole = false, wholes = [], omen: sign = null } = {}) {
   const g = {
     t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
     arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh], unseen: { relics: [...(unseen?.relics ?? [])], combos: [...(unseen?.combos ?? [])], cores: [...(unseen?.cores ?? [])] },
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
     tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], recoils: [], seams: [], coffins: [], spikes: [], debts: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [], afters: [], skies: [], noCore: core === 'none', swap: null,
-    plates: [], hexes: [], brands: [], tear: null, met: [],
+    plates: [], hexes: [], brands: [], tear: null, met: [], gales: [], whole: !!whole, grudge: null, omen: null, omens: [], omenOn: false, omenS: newOmen(),
     opening: false, boon: !!(boons?.pick && boons?.revive), batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
     oath: clampOath(oath), oathS: newOath(),
   }
@@ -51,10 +56,11 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
   const first = ROOMS[room] && !isBossRoom(room) ? room : { 6: 'flood', 7: 'shelves', 8: 'crypt', 9: 'mirror', 10: 'crumble', 11: 'pit' }[n] || 'hall'
   if (T === 3) names = names.length ? names : ['toll', 'edict']; else for (const q of at === 'finale2' ? ['toll', 'edict'] : T === 2 ? ['toll'] : []) if (!names.includes(q)) names = [...names, q]
   names = names.slice(0, 2)
-  g.arena = makeArena(g, final ? boss : first)
+  startOmen(g, sign, T); g.arena = makeArena(g, final ? boss : first)
   makePlayer(g, names, relics, boons || {}, start); g.shown = [...relics]
   if (final) { setRoom(g, boss, LAST[T]); g.player.z = g.player.pz = 3 } else { setRoom(g, first, n); emit(g, 'room', 0, 0, { room: first }); g.batchIn = 0.7 }
-  gainCore(g, core, true); for (const t of torn || []) gainTorn(g, t, true)
+  if (g.omen) emit(g, 'omen', 0, 0, { id: g.omen })
+  gainCore(g, core, true); for (const t of torn || []) gainTorn(g, t, true, wholes?.includes(t))
   if (n === 1 && !final && g.room.id === 'hall') g.player.z = g.player.pz = 3
   if (n === 1 && !final && boons?.pick) { // 陪葬品：撿了才開打，不開門
     g.phase = 'relic'; g.opening = true; g.lootAt = { x: g.player.x, z: g.player.z - 2.5 }; dropLoot(g, 'any')
@@ -65,16 +71,16 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
 }
 export function drain(g) { const e = g.events; g.events = []; return e }
 
-const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls', 'steles', 'rubble', 'chants', 'recoils', 'seams', 'coffins', 'spikes', 'debts', 'afters', 'skies', 'plates', 'hexes', 'brands']
+const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls', 'steles', 'rubble', 'chants', 'recoils', 'seams', 'coffins', 'spikes', 'debts', 'afters', 'skies', 'plates', 'hexes', 'brands', 'gales']
 /** 換場地：清掉場上的東西，主角站到南邊入口 */
 function setRoom(g, room, n) {
   const p = g.player
   for (const k of FIELDS) g[k] = []
   if (tombOf(n) > g.tomb) { g.tomb = tombOf(n); g.waveMax = LAST[g.tomb]; emit(g, 'tomb', 0, 0, { n: g.tomb }); if (p.core) { coreGrown(g); emit(g, 'coreGrow', p.x, p.z, { id: p.core, lv: coreLv(g) }) } }
   g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.pall = 0; p.cd.name.again = p.cd.name2.again = 0
-  reset3(g, room); g.oathS = newOath(g.oathS.last)
-  g.wave = n; g.arena = makeArena(g, room); g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 }); g.path.push(room); g.lootAt = null
-  g.room = { id: room, elite: !isBossRoom(room) && isElite(n, g), t: 0, who: null, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.length : null, dark: false, sent: false, tail: 0 }
+  reset3(g, room); g.oathS = newOath(g.oathS.last); g.omenS = newOmen(); g.grudge = null
+  g.wave = n; g.arena = makeArena(g, room); if (g.omen) hangProps(g, room); g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 }); g.path.push(room); g.lootAt = null
+  g.room = { id: room, elite: !isBossRoom(room) && isElite(n, g), t: 0, who: null, goal: room === 'hold' ? LAMP.time : room === 'crypt' ? g.arena.props.filter((q) => q.kind === 'coffin').length : null, dark: false, sent: false, tail: 0 }
   p.x = p.px = 0; p.z = p.pz = 8.6; p.kx = p.kz = 0; p.home = p.far = null; p.cd.dash.again = 0; p.volley = null; p.y = 0
 }
 /** 這間開打 */
@@ -116,15 +122,15 @@ function stepDoors(g) {
     if (d.near >= 1 || (p.buf.use > 0 && q < DOOR.r + 0.6)) go = go || d
   }
   if (!go) return
-  p.buf.use = 0; g.next = { room: go.room, reward: go.reward, boss: go.boss }; g.phase = 'enter'; g.phaseT = 0; g.phaseDur = 0.9
+  p.buf.use = 0; g.next = { room: go.room, reward: go.reward, boss: go.boss, ...(go.omen ? { omen: go.omen } : null) }; g.phase = 'enter'; g.phaseT = 0; g.phaseDur = 0.9
   p.dash = p.roll = null; p.act = 'run'; p.actT = 0; p.actDur = 0; p.a = Math.PI
-  emit(g, 'enter', go.x, go.z, { room: go.room, reward: go.reward })
+  emit(g, 'enter', go.x, go.z, { room: go.room, reward: go.reward, ...(go.omen ? { omen: go.omen } : null) })
 }
 function stepEnter(g) {
   const p = g.player
   if (g.next && g.phaseT >= g.phaseDur / 2) {
-    const { room, reward, boss } = g.next; g.next = null; g.reward = reward
-    setRoom(g, room, isBossRoom(room) ? g.wave : g.wave + 1); if (boss) g.room.who = boss; emit(g, 'room', 0, 0, { room })
+    const { room, reward, boss, omen: sign } = g.next; g.next = null; g.reward = reward; if (sign) enterOmen(g, sign)
+    setRoom(g, room, isBossRoom(room) ? g.wave : g.wave + 1); if (boss) g.room.who = boss; emit(g, 'room', 0, 0, { room }); if (sign) emit(g, 'omen', 0, 0, { id: sign })
   }
   if (!g.next) { p.vz = -3; p.z -= 3 * STEP } else p.vz = 0
   p.vx = 0; p.actT += STEP; confine(g, p, 0.45); ageBuffer(p)
@@ -159,9 +165,9 @@ function spot(g, side) { // 場邊，離主角至少 7 公尺
   }
   return { x: p.x > 0 ? -A.hw + 1.5 : A.hw - 1.5, z: 0 }
 }
-function sendBatch(g, at) {
-  const M = g.room.id === 'mirror'; let turnK = g.batch
-  if (M && g.batch >= 3) for (const s of [1, 2]) { const q = spot(g, s); g.queue.push({ t: 0.3, kind: (g.batch + s) % 2 ? 'shield' : 'caster', x: q.x, z: q.z, veiled: true }) } // 鏡廊第三批起，兩側各一名蒙面的
+function sendBatch(g, at, tail) { // tail：收尾湧出來的，不混蒙面的
+  const M = g.room.id === 'mirror', shade = omen(g, 'shade'); let turnK = g.batch
+  if (shade) { if (!tail) for (const k of shadeBatch(g)) { const q = spot(g, k.side); g.queue.push({ t: 0.3, kind: k.kind, x: q.x, z: q.z, veiled: true }) } } else if (M && g.batch >= 3) for (const s of [1, 2]) { const q = spot(g, s); g.queue.push({ t: 0.3, kind: (g.batch + s) % 2 ? 'shield' : 'caster', x: q.x, z: q.z, veiled: true }) } // 鏡廊第三批起，兩側各一名蒙面的
   for (const kind in at) {
     const n = at[kind]; if (!n) continue
     const pack = !!KINDS[kind].bite, groups = pack ? 2 : n
@@ -202,7 +208,7 @@ function stepRoom(g) {
   if (R.id === 'crypt') {
     if (!g.batch) { g.batch = 1; sendBatch(g, CRYPT.first) }
     if (due && R.t > 6) sendElite(g)
-    const live = g.arena.props.filter((p) => !p.dead), T = CRYPT.at[Math.max(1, i)]; R.goal = live.length
+    const live = g.arena.props.filter((p) => p.kind === 'coffin' && !p.dead), T = CRYPT.at[Math.max(1, i)]; R.goal = live.length
     for (const p of live) if (R.t > p.next && n < CRYPT.cap) {
       p.next = R.t + CRYPT.every * (R.t > CRYPT.rush ? 0.45 : 1); const s = T[Math.floor(rnd(g) * T.length)], a = Math.atan2(g.player.x - p.x, g.player.z - p.z)
       for (let k = 0; k < s.length; k++) { const q = a + (k - (s.length - 1) / 2) * 0.8; g.queue.push({ t: k * 0.12, kind: LETTER[s[k]], x: p.x + Math.sin(q) * 1.7, z: p.z + Math.cos(q) * 1.7 }) }
@@ -215,7 +221,7 @@ function stepRoom(g) {
     return false
   }
   // 收尾：菁英（第一間是盾屍；墓誌的〈守門〉讓第一間也有菁英，照樣只看盾屍，不然湧得太久，一半的人死在這裡）還站著，墓裡就一直爬出來
-  if (M && g.batchT > M.every && n < MAX_ALIVE - 20 && g.enemies.some((e) => R.elite && i ? e.elite : e.kind === 'shield')) { sendBatch(g, M.late && R.t - R.tail > M.late ? M.lateAt : M.at); g.batchT = 0 }
+  if (M && g.batchT > M.every && n < MAX_ALIVE - 20 && g.enemies.some((e) => R.elite && i ? e.elite : e.kind === 'shield')) { sendBatch(g, M.late && R.t - R.tail > M.late ? M.lateAt : M.at, true); g.batchT = 0 }
   return true
 }
 function director(g) {
@@ -235,7 +241,7 @@ function director(g) {
       const b = g.boss; b.fall = false; b.act = 'kneel'; b.actT = 0; b.actDur = 1.2; b.move = null; b.stun = 0; b.dome = 0; b.burn = 0
       for (const e of g.enemies) if (e !== b) { const d = dist(e, b) || 1; kill(g, e, (e.x - b.x) / d, (e.z - b.z) / d, 1.5, 'kneel') }
       if (b.kind === 'scribe') clearScribe(g); else if (b.kind === 'nameless') clearNameless(g)
-      g.enemies = [b]; g.warns = []; g.shots = []; g.rings = g.rings.filter((r) => !r.hostile); g.bells = g.bells.filter((q) => !q.hostile)
+      g.enemies = [b]; g.warns = []; g.shots = []; g.rings = g.rings.filter((r) => !r.hostile); g.bells = g.bells.filter((q) => !q.hostile); if (g.omen) g.queue = []
       g.phase = 'take'; g.phaseT = 0; g.takeT = 0; freeze(g, 0.12); emit(g, 'bossKneel', b.x, b.z)
     }
   } else if (g.phase === 'take') {
@@ -278,7 +284,7 @@ export function step(g, cmd = NONE) {
   if (g.phase === 'enter') stepEnter(g)
   else if (g.phase === 'taking' || g.phase === 'dead') { p.actT += STEP; ageBuffer(p); if (g.phase === 'dead') { p.vx = p.vz = 0 } }
   else stepPlayer(g, cmd)
-  stepFields(g); stepThralls(g); if (g.oath) stepOath(g)
+  stepFields(g); stepThralls(g); if (g.oath) stepOath(g); if (g.omen) { stepOmen(g); if (g.omenS.call) { g.omenS.call = false; sendGuard(g, spot(g, 0)) } }
   if (!(g.slowT > 0) || (g.slowN = !g.slowN)) stepEnemies(g) // 閃骨：隔步才動
   stepHazards(g); stepGear2(g); stepGear3(g); stepSteles(g); stepGear4(g); stepCores(g); stepTorn(g); if (g.phase !== 'dead') stepTomb2(g)
   if (g.phase !== 'dead') stepTomb3(g)

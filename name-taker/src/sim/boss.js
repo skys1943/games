@@ -2,6 +2,7 @@
 import { MOVES, STEP, KINDS } from './data.js'
 import { dist, angTo, turn, wrap, emit, id, rnd, hurtPlayer, addWarn, dropWarns, clamp } from './core.js'
 import { targetOf, strike, spawn } from './foes.js'
+import { pace } from './omen.js'
 
 const TEMPO = [1, 0.85, 0.72]
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
@@ -28,7 +29,7 @@ export function stepBoss(g, e) {
   if (e.act === 'spawn') { if (e.actT >= e.actDur && g.phase === 'boss') setAct(e, 'walk', 0); return }
   if (e.act === 'walk' || e.act === 'idle') {
     e.a = turn(e.a, angTo(e, T), KINDS.bellking.turn * STEP); const d = dist(e, T)
-    if (d > 3) { const s = KINDS.bellking.speed * (e.phase === 3 ? 1.35 : 1.1); e.x += Math.sin(e.a) * s * STEP; e.z += Math.cos(e.a) * s * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) } else if (e.act !== 'idle') setAct(e, 'idle', 0)
+    if (d > 3) { const s = KINDS.bellking.speed * (e.phase === 3 ? 1.35 : 1.1) * pace(g); e.x += Math.sin(e.a) * s * STEP; e.z += Math.cos(e.a) * s * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) } else if (e.act !== 'idle') setAct(e, 'idle', 0)
     e.gap -= STEP; if (e.gap > 0 || g.phase !== 'boss') return
     e.n++; const m = pick(g, e); begin(g, e, m, e.n % 3 ? T : g.player, tempo); return // 每三招有一招不理亡僕，直接找你
   }
