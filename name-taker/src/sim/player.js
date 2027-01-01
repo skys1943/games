@@ -5,6 +5,8 @@ import { GEAR, initGear, stepGear, rollStart, rollTrail, castBeam, leaveOrb, aft
 import { castEdict, cutLinks, stepHostileRain, blocked, wet, onInk, nearPick } from './tomb2.js'
 import { castSeize, throwBlades, stepMirrorRain } from './tomb3.js'
 import { GEAR2, nail, burstNail, tollNodes, keepBell, buryBoth } from './gear2.js'
+import { boltShots, wardHits, carve, chorus, initGear3 } from './gear3.js'
+import { castStele, pressStele, hasStele, steleNodes } from './stele.js'
 import { initBoons, fewer, slashed, rolled } from './boons.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
@@ -21,7 +23,7 @@ export function makePlayer(g, names, relics, boons, start) {
     },
     buf: { bolt: 0, dash: 0, rain: 0, raise: 0, name: 0, name2: 0, roll: 0, use: 0 }, held: {}, boltGap: 0, dash: null, roll: null, home: null, far: null, back: 0, charge: 0, pall: 0,
   }
-  initBoons(g.player, boons, start); initGear(g)
+  initBoons(g.player, boons, start); initGear(g); initGear3(g)
   for (const r of relics) gainRelic(g, r, true)
 }
 export function gainRelic(g, r, quiet) {
@@ -42,7 +44,7 @@ export function readInput(g, cmd) {
       const c = p.cd[k], fresh = !p.held[k]
       if (fresh && c && fighting(g)) {
         const empty = isSealed(p, k) || (k === 'name2' && !c.id) ? isSealed(p, k) : k === 'bolt' || k === 'roll' ? c.n <= 0 && !(k === 'bolt' && p.free) && c.t > RULES.buffer : k === 'name' || k === 'name2' ? !c.id || (c.t > RULES.buffer && !(c.again > 0)) : c.t > RULES.buffer && !((k === 'dash' || k === 'raise') && c.again > 0)
-        if (empty) emit(g, 'noCd', p.x, p.z, { skill: k })
+        if (fresh && !(c.id === 'stele' && pressStele(g, k)) && empty) emit(g, 'noCd', p.x, p.z, { skill: k })
       }
       p.buf[k] = RULES.buffer
     }
@@ -123,10 +125,11 @@ export function stepPlayer(g, cmd) {
 function tryName(g, k) {
   const p = g.player, c = p.cd[k]
   if (!(p.buf[k] > 0) || !c.id) return false
+  if (c.id === 'stele' && hasStele(g, k)) { p.buf[k] = 0; return false } // 碑還站著：這一下由 pressStele 處理
   if (c.again > 0) { p.buf[k] = 0; if (c.id === 'seize') throwBlades(g); else if (p.write) p.write.end = true; return true }
   if (c.t > 0) return false
   p.buf[k] = 0; c.t = c.dur; cast(g, k, { id: c.id })
-  if (c.id === 'edict') { setAct(p, 'name', SKILLS.edict.act); castEdict(g, k) } else if (c.id === 'seize') { setAct(p, 'name', SKILLS.seize.act); castSeize(g, k) } else castToll(g)
+  if (c.id === 'edict') { setAct(p, 'name', SKILLS.edict.act); castEdict(g, k) } else if (c.id === 'seize') { setAct(p, 'name', SKILLS.seize.act); castSeize(g, k) } else if (c.id === 'stele') { setAct(p, 'name', SKILLS.stele.act); castStele(g, k) } else castToll(g)
   return true
 }
 
@@ -146,7 +149,7 @@ export function slash(g, ax, az, bx, bz, hit, refund, noCrit, dmg) {
   for (const e of g.enemies) if (alive(e) && !hit.has(e.id) && segDist(e.x, e.z, ax, az, bx, bz) <= S.w + e.r * 0.8) {
     hit.add(e.id); const up = e.shieldUp
     if (damage(g, e, dmg ?? (noCrit ? S.backDmg : S.dmg), { source: 'dash', sx: ax, sz: az, push: 4, power: 2, noCrit }) > 0) n++; else if (!up || e.shieldUp) continue
-    met = true
+    met = true; if (has(g, 'sigil')) carve(g, e)
     if (e.dead && refund) { const D = g.player, k = Math.min(S.refund, S.refundMax - (D.back || 0)); if (k > 0) { D.back = (D.back || 0) + k; D.cd.dash.t = Math.max(0, D.cd.dash.t - k) } }
   }
   if (met) slashed(g.player)
@@ -205,7 +208,7 @@ function castBolt(g) {
   p.boltGap = S.gap; p.a = angTo(p, { x: p.tx, z: p.tz }); setAct(p, 'bolt', S.act)
   cast(g, 'bolt')
   const rod = has(g, 'rod'), fork = has(g, 'fork'), ice = combo(g, 'fork+frost'), aim = { x: p.tx, z: p.tz }
-  const cand = [...g.enemies.filter(alive), ...(rod ? g.thralls.filter((t) => !t.dead) : []), ...boltProps(g), ...tollNodes(g)], thunder = combo(g, 'rod+tongue')
+  const cand = [...g.enemies.filter(alive), ...(rod ? g.thralls.filter((t) => !t.dead) : []), ...boltProps(g), ...tollNodes(g), ...steleNodes(g)], thunder = combo(g, 'rod+tongue')
   const pinned = new Set(has(g, 'nail') ? g.enemies.filter((e) => e.nail > 0).map((e) => e.id) : []) // 上一發釘住的：必經、不算次數，還多跳一個
   const start = { x: p.x + Math.sin(p.a) * 0.6, z: p.z + Math.cos(p.a) * 0.6, y: 1.35 }
   let best = null, bs = 1e9
@@ -217,7 +220,7 @@ function castBolt(g) {
   }
   if (!best) {
     const end = { ...LOS(g, p.x, p.z, p.x + Math.sin(p.a) * S.range, p.z + Math.cos(p.a) * S.range), y: 1 }
-    emit(g, 'bolt', p.x, p.z, { pts: [start, end], source: 'player' }); touchWalls(g, [start, end]); hitProps(g, { x0: start.x, z0: start.z, x1: end.x, z1: end.z, w: 0.1 }, 'bolt', S.dmg); return
+    emit(g, 'bolt', p.x, p.z, { pts: [start, end], source: 'player' }); touchWalls(g, [start, end]); boltShots(g, [start, end]); hitProps(g, { x0: start.x, z0: start.z, x1: end.x, z1: end.z, w: 0.1 }, 'bolt', S.dmg); return
   }
   const seen = new Set(), thr = new Set(); let n = 0, last = best, first = true
   const strike = (from, e) => {
@@ -233,7 +236,7 @@ function castBolt(g) {
   if (!fork) {
     const pts = [start]; let from = p, e = best, left = S.jumps
     while (e && left > 0) { pts.push(node(e)); if (!strike(from, e) || (e.toll && !thunder)) break; if (pinned.has(e.id)) left++; else if (e.kind && !e.prop) left--; from = { x: e.x, z: e.z }; e = near(from, 1)[0] }
-    emit(g, 'bolt', best.x, best.z, { pts, source: 'player' }); touchWalls(g, pts)
+    emit(g, 'bolt', best.x, best.z, { pts, source: 'player' }); touchWalls(g, pts); boltShots(g, pts)
   } else {
     let front = [{ from: start, fp: p, e: best, left: S.jumps }]
     while (front.length) {
@@ -241,7 +244,7 @@ function castBolt(g) {
       for (const f of front) {
         if (seen.has(f.e.id) || thr.has(f.e.id)) continue
         const free = f.e.prop || pinned.has(f.e.id) || (ice && f.e.frozen > 0), left = f.left - (free ? 0 : 1) + (pinned.has(f.e.id) ? 1 : 0) // 霜導：凍住的不算跳躍次數
-        const pts = [f.from, node(f.e)]; emit(g, 'bolt', f.e.x, f.e.z, { pts, source: 'player' }); touchWalls(g, pts)
+        const pts = [f.from, node(f.e)]; emit(g, 'bolt', f.e.x, f.e.z, { pts, source: 'player' }); touchWalls(g, pts); boltShots(g, pts)
         if (!strike(f.fp, f.e) || left <= 0 || (f.e.toll && !thunder)) continue
         const at = node(f.e); for (const e of near(at, 2)) next.push({ from: at, fp: at, e, left })
       }
@@ -249,7 +252,7 @@ function castBolt(g) {
     }
   }
   if (has(g, 'orb')) leaveOrb(g, last)
-  multi(g, n, 'bolt', best.x, best.z)
+  wardHits(g, n); multi(g, n, 'bolt', best.x, best.z)
 }
 export function thrallZap(g, t) {
   const R = t.giant ? 3 + t.scale * 0.6 : 2.8; let n = 0
@@ -261,6 +264,7 @@ export function thrallZap(g, t) {
   hitProps(g, { x: t.x, z: t.z, r: R }, 'rod', 18)
   if (!n) emit(g, 'bolt', t.x, t.z, { pts: [node(t, 0.2), node(t, 2.2)], source: 'rod' })
   multi(g, n, 'rod', t.x, t.z)
+  if (combo(g, 'choir+rod')) chorus(g) // 齊誦
   if (combo(g, 'mask+rod')) { // 巨屍補回來時小一號
     const old = { x: t.x, z: t.z, t: t.t, giant: t.giant, scale: t.scale }; endThrall(g, t)
     addThrall(g, old.x, old.z, old.giant ? Math.max(GEAR.giant.scale, old.scale - GEAR.giant.grow) : 0).t = Math.min(old.t, SKILLS.raise.life - 1.5)
@@ -357,6 +361,7 @@ export function stepThralls(g) {
     if (t.hp <= 0 || t.t >= t.dur) { endThrall(g, t); continue }
     if (t.leap) { stepLeap(g, t); continue }
     if (t.act === 'spawn' && t.actT < t.actDur) continue
+    if (has(g, 'choir')) { const want = t.act === 'attack' && t.actT < t.actDur ? 'attack' : 'idle'; if (t.act !== want) { t.act = want; t.actT = 0; t.actDur = 0 } confine(g, t, 0.4); continue } // 啞唱班：站在原地，魂彈由 gear3.js 放
     let e = null, bd = 9
     for (const o of g.enemies) if (alive(o)) { const d = dist(o, t) - o.r; if (d < bd) { bd = d; e = o } }
     if (t.act === 'attack' && t.actT < t.actDur && t.giant) { if (!t.bit && t.actT > GEAR.giant.hit) { t.bit = true; giantSlam(g, t) } continue }

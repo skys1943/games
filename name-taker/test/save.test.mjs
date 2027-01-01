@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAD_KEY, KEY, VERSION, createSave, defaults, normalize } from '../src/save.js';
-import { ITEMS, emptyMeta, nextGoal, priceOf } from '../src/meta.js';
+import { ARTS, ITEMS, emptyMeta, nextGoal, priceOf } from '../src/meta.js';
 import { createLessons } from '../src/ui/lessons.js';
 
 const box = (init = {}) => {
@@ -103,10 +103,12 @@ test('記最近四場的裝備：同一場只佔一格，重複的保留，第�
 test('數得出還有幾件裝備、幾種共鳴沒拿過', async () => {
   const { unseen, skillOf } = await import('../src/ui/names.js');
   const { RELICS, COMBOS } = await import('../src/sim/index.js');
-  const all = unseen({ relics: {}, combos: {} });
-  assert.deepEqual(all, { relics: Object.keys(RELICS).length, combos: Object.keys(COMBOS).length });
-  assert.deepEqual(unseen({ relics: { fork: 1, gone: 3 }, combos: { 'boots+fork': 2 } }), { relics: all.relics - 1, combos: all.combos - 1 });
-  for (const id in RELICS) assert.match(skillOf(id).name, /^(鏈雷|斬行|火雨|起屍|翻滾|喪鐘|落款)$/);
+  const locked = Object.keys(RELICS).filter((id) => RELICS[id].lock);
+  const all = unseen({ relics: {}, combos: {} }, locked);
+  assert.deepEqual(all, { relics: Object.keys(RELICS).length, combos: Object.keys(COMBOS).length, carve: 0 });
+  assert.deepEqual(unseen({ relics: { fork: 1, gone: 3 }, combos: { 'boots+fork': 2 } }, locked), { relics: all.relics - 1, combos: all.combos - 1, carve: 0 });
+  assert.deepEqual(unseen({ relics: {}, combos: {} }), { relics: 24, combos: 28, carve: 8 }); // 沒刻開的另外算
+  for (const id in RELICS) assert.match(skillOf(id).name, /^(鏈雷|斬行|火雨|起屍|翻滾|喪鐘|落款|奪)$/);
 });
 
 test('每件裝備、每種房型都有自己的圖示', async () => {
@@ -340,8 +342,8 @@ test('圖錄：規則裡有的都在，沒見過的不透露名稱，只列這�
   const { codexPages } = await import('../src/ui/codex.js');
   const { TOMB_COUNT, playable, NAMES } = await import('../src/ui/names.js');
   const { RELICS, COMBOS, KINDS, ROOMS } = await import('../src/sim/index.js');
-  const none = codexPages({ relics: {}, combos: {}, kinds: {}, rooms: {} }, []);
-  const tables = [RELICS, COMBOS, NAMES, KINDS, ROOMS];
+  const none = codexPages({ relics: {}, combos: {}, kinds: {}, rooms: {} }, [], emptyMeta());
+  const tables = [RELICS, COMBOS, { ...NAMES, ...ARTS }, KINDS, ROOMS];
   none.forEach((p, i) => assert.deepEqual(p.items.map((o) => o.id), Object.keys(tables[i]).filter(playable), p.name));
   for (const p of none) {
     assert.equal(p.got, 0);
@@ -353,7 +355,7 @@ test('圖錄：規則裡有的都在，沒見過的不透露名稱，只列這�
     }
   }
   const all = (t) => Object.fromEntries(Object.keys(t).map((k) => [k, 1]));
-  const full = codexPages({ relics: all(RELICS), combos: all(COMBOS), kinds: all(KINDS), rooms: all(ROOMS) }, Object.keys(NAMES));
+  const full = codexPages({ relics: all(RELICS), combos: all(COMBOS), kinds: all(KINDS), rooms: all(ROOMS) }, Object.keys(NAMES), { ...emptyMeta(), owned: { stele: 1, storm: 1, brand: 1, bones: 1, grasp: 1 } });
   for (const p of full) {
     assert.equal(p.got, p.items.length);
     assert.equal(new Set(p.items.map((o) => o.icon.replace(/class="ico [^"]*"/, ''))).size, p.items.length, `${p.name} 圖示重複`);
@@ -470,4 +472,53 @@ test('存點記得起手與未亡用掉了沒', () => {
   a.pitch({ ...camp, start: null, revive: false });
   assert.deepEqual(createSave(s).data.camp, camp);
   assert.equal(normalize({ camp: { ...camp, start: 'hp' } }).camp.start, undefined);
+});
+
+test('刻到的招：有空格就直接帶上，跟名一起選，存得回來；不算奪來的名', () => {
+  const s = box();
+  const a = createSave(s);
+  a.take('toll');
+  assert.equal(a.buy('stele'), false); // 買不起
+  a.earn(1e4);
+  assert.equal(a.buy('stele'), true);
+  assert.deepEqual(a.data.carry, ['toll', 'stele']);
+  assert.deepEqual(a.data.names, ['toll']);
+  assert.equal(a.take('stele'), false); // 不可混進奪來的名
+  a.take('edict');
+  assert.deepEqual(a.pool(), ['toll', 'edict', 'stele']);
+  assert.deepEqual(a.data.carry, ['toll', 'stele']);
+  a.bring('edict');
+  assert.deepEqual(a.data.carry, ['stele', 'edict']);
+  a.setting('music', 0.3); // 設定會整份重整一次
+  const b = createSave(s);
+  assert.deepEqual(b.data.carry, ['stele', 'edict']);
+  assert.deepEqual(b.data.names, ['toll', 'edict']);
+  const full = createSave(box());
+  for (const id of ['toll', 'edict']) full.take(id);
+  full.earn(1e4);
+  full.buy('stele');
+  assert.deepEqual(full.data.carry, ['toll', 'edict']); // 兩格滿了就不搶
+  assert.deepEqual(normalize({ v: 4, names: ['toll', 'stele'], carry: ['stele', 'toll'] }).carry, ['toll']); // 沒刻過不能帶
+  assert.deepEqual(normalize({ v: 4, names: ['stele'] }).names, []);
+});
+
+test('刻開的裝備：沒撿過的列在 fresh；〈掌與索〉要先有無名王的名', () => {
+  const a = createSave(box());
+  a.earn(1e4);
+  assert.deepEqual(a.fresh(), []);
+  a.buy('storm');
+  assert.deepEqual(a.fresh(), ['ward', 'shell']);
+  a.see('relics', 'ward');
+  assert.deepEqual(a.fresh(), ['shell']);
+  assert.equal(a.buy('grasp'), false);
+  a.take('seize');
+  assert.equal(a.buy('grasp'), true);
+  assert.deepEqual(a.fresh(), ['shell', 'maw', 'return']);
+});
+
+test('存點記得帶著的招', () => {
+  const s = box();
+  const camp = { tomb: 2, relics: ['ward'], names: ['stele', 'toll'], taken: ['toll'], t: 1, kills: 1 };
+  createSave(s).pitch(camp);
+  assert.deepEqual(createSave(s).data.camp, camp);
 });

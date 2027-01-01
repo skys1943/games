@@ -8,10 +8,11 @@ import { stepScribe } from './scribe.js'
 import { bindTwo } from './tomb2.js'
 import { init3, step3 } from './tomb3.js'
 import { stepNameless } from './nameless.js'
+import { stopShot, stepAround, rubbleSlow } from './stele.js'
 
 export function spawn(g, kind, x, z, o = {}) {
   const K = KINDS[kind], hp = o.elite ? ELITE_HP[kind] : o.hp ?? K.hp
-  const e = { id: id(g), kind, x, z, px: x, pz: z, y: 0, a: angTo({ x, z }, g.player), hp, hpMax: hp, r: K.r * (o.elite ? 1.4 : 1), act: 'spawn', actT: 0, actDur: o.dur ?? 0.55,
+  const e = { id: id(g), kind, x, z, px: x, pz: z, y: 0, sigil: 0, a: angTo({ x, z }, g.player), hp, hpMax: hp, r: K.r * (o.elite ? 1.4 : 1), act: 'spawn', actT: 0, actDur: o.dur ?? 0.55,
     move: null, stun: 0, burn: 0, frozen: 0, flash: 0, shieldUp: kind === 'shield', elite: !!o.elite, name: o.name || null, scale: isBoss({ kind }) ? K.scale || 2.6 : o.elite ? 1.45 : o.child ? 0.8 : 1, child: !!o.child, link: 0,
     kx: 0, kz: 0, cool: 0.3 + rnd(g) * 0.8, side: rnd(g) < 0.5 ? -1 : 1, sp: 0.9 + rnd(g) * 0.2, blockT: 0, bt: 0, dead: false, fall: false, downT: 0, n: 0, w: null, leap: null, aim: null, winT: 0,
     phase: 0, dome: 0, gap: 0, last: null, since: 0, q: null, ringN: 0 }
@@ -59,7 +60,7 @@ export function stepEnemies(g) {
     e.flash = Math.max(0, e.flash - STEP * 7); e.blockT -= STEP; e.actT += STEP; e.cool -= STEP
     if (e.burn > 0) { e.burn = Math.max(0, e.burn - STEP); e.bt -= STEP; if (e.bt <= 0) { e.bt = 0.5; damage(g, e, 3, { source: 'burn' }); if (e.dead) continue } }
     e.x += e.kx * STEP; e.z += e.kz * STEP; e.kx *= 0.88; e.kz *= 0.88
-    if (isBoss(e)) { if (e.kind === 'nameless') stepNameless(g, e); else if (e.kind === 'scribe') stepScribe(g, e); else stepBoss(g, e); confine(g, e, e.r); continue }
+    if (isBoss(e)) { if (e.kind === 'nameless') stepNameless(g, e); else if (e.kind === 'scribe') stepScribe(g, e); else stepBoss(g, e); confine(g, e, e.r); if (g.steles.length) stepAround(g, e); continue }
     const K = KINDS[e.kind]
     if (!e.elite && inPit(g, e.x, e.z, hyp(e.kx, e.kz) > 0.5 ? 0.08 - e.r : 0) && !(e.leap && e.act === 'attack')) { fall(g, e); continue } // 自己走不會進谷；在谷上就是被打下去的
     if (e.downT > 0) { e.downT -= STEP; if (e.downT <= 0) e.shieldUp = true }
@@ -90,7 +91,7 @@ export function stepEnemies(g) {
         if (!round && e.kind === 'ghoul' && d < 6.5 && d > 2) { vx = vx * 0.45 + Math.cos(want) * e.side * 0.75; vz = vz * 0.45 - Math.sin(want) * e.side * 0.75 }
         if (!calm && e.cool <= 0 && d < reach + (T.hpMax ? 0 : 0.2) && Math.abs(wrap(want - e.a)) < 0.5 && melee < meleeMax) { melee++; begin(g, e, K, T); continue }
       }
-      const l = hyp(vx, vz); if (l > 0.01) { const s = (K.speed * e.sp * (g.phase === 'finale' ? 1.15 : g.room.dark ? LAMP.dark : 1)) / Math.max(1, l); e.x += vx * s * STEP; e.z += vz * s * STEP }
+      const l = hyp(vx, vz); if (l > 0.01) { const s = ((g.rubble.length ? rubbleSlow(g, e) : 1) * K.speed * e.sp * (g.phase === 'finale' ? 1.15 : g.room.dark ? LAMP.dark : 1)) / Math.max(1, l); e.x += vx * s * STEP; e.z += vz * s * STEP }
       const w = l > 0.1 ? 'walk' : 'idle'; if (e.act !== w) setAct(e, w, 0)
     }
     if (e.dead) continue
@@ -101,7 +102,7 @@ export function stepEnemies(g) {
       const m = (er + o.r) * 0.95
       if (dx < m && dx > -m && dz < m && dz > -m) { const q = hyp(dx, dz); if (q < m) { const k = (m - q) * (isBoss(o) ? 0.5 : 0.18) / (q || 1); e.x += (q ? dx : 0.1) * k; e.z += (q ? dz : 0.07) * k } }
     }
-    confine(g, e, e.r)
+    confine(g, e, e.r); if (g.steles.length) stepAround(g, e)
   }
   if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead)
 }
@@ -165,22 +166,22 @@ function attack(g, e, K) {
 }
 
 export function stepHazards(g) {
-  const p = g.player
+  const p = g.player, dt = g.slowT > 0 ? STEP * 0.5 : STEP // 閃骨：敵人的東西也慢一半
   for (const w of g.warns) {
     if (w.gone) continue
-    w.t += STEP
+    w.t += dt
     if (w.t >= w.dur) { if (w.boom) { strike(g, w, w.boom.dmg, w.boom.by); if (w.glyph) emit(g, 'glyphBoom', w.x, w.z, { r: w.r, hostile: true, n: w.n }); else emit(g, 'land', w.x, w.z, { move: w.boom.move, r: w.r }); w.gone = true } else if (w.t > w.dur + 0.1) w.gone = true }
   }
   if (g.warns.length) g.warns = g.warns.filter((w) => !w.gone)
   for (const s of g.shots) {
-    s.t += STEP; s.x += s.vx * STEP; s.z += s.vz * STEP
-    if (s.t > 6 || Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r) || g.arena.props.some((q) => q.kind === 'shelf' && !q.dead && dist(q, s) < q.r)) { s.gone = true; continue }
+    s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt
+    if (s.t > 6 || Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r) || g.arena.props.some((q) => q.kind === 'shelf' && !q.dead && dist(q, s) < q.r) || (g.steles.length && stopShot(g, s))) { s.gone = true; continue }
     const t = g.thralls.find((o) => !o.dead && dist(o, s) < 0.6); if (t) { t.hp -= s.dmg; s.gone = true; continue }
     if (dist(p, s) < 0.6 && hurtPlayer(g, s.dmg, s.by || 'caster', s.x - s.vx, s.z - s.vz)) s.gone = true
   }
   if (g.shots.length) g.shots = g.shots.filter((s) => !s.gone)
   for (const r of g.rings) {
-    r.r = Math.min(r.rMax, r.r + r.v * STEP)
+    r.r = Math.min(r.rMax, r.r + r.v * (r.hostile ? dt : STEP))
     if (r.hostile) {
       const d = dist(p, r)
       if (!r.done && Math.abs(d - r.r) < r.w / 2 + 0.15) { if (hurtPlayer(g, r.dmg, r.by || 'rings', r.x, r.z)) r.done = true }
@@ -189,6 +190,6 @@ export function stepHazards(g) {
     if (r.r >= r.rMax) { r.gone = true; if (!r.hostile) multi(g, r.c, 'toll', r.x, r.z) }
   }
   if (g.rings.length) g.rings = g.rings.filter((r) => !r.gone)
-  for (const b of g.bells) { b.t += STEP; if (!b.hostile) stepToll(g, b) }
+  for (const b of g.bells) { b.t += b.hostile ? dt : STEP; if (!b.hostile) stepToll(g, b) }
   if (g.bells.length) g.bells = g.bells.filter((b) => b.t < b.dur)
 }

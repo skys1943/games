@@ -9,7 +9,7 @@ import { JADE } from './fx-tomb2.js';
 const R = Math.random, TAU = Math.PI * 2, rr = (a, b) => a + R() * (b - a), lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const RIP = [1.25, 1.0, 1.75], SHADE = [0.72, 0.52, 1.35], DUST3 = [0.15, 0.14, 0.19], EDGE = [0.105, 0.09, 0.145];
-const NAMES = { toll: [CH.toll, [1.9, 1.02, 0.3]], edict: [CH.edict, JADE], seize: [CH.seize, RIP] };
+const NAMES = { toll: [CH.toll, [1.9, 1.02, 0.3]], edict: [CH.edict, JADE], seize: [CH.seize, RIP], stele: [CH.stele, [2, 1.08, 0.32]] };
 const SKILL = { bolt: [0.32, 0.85, 1.55], dash: [0.95, 1.08, 1.35], rain: [2.3, 0.68, 0.13], raise: [0.28, 1.15, 0.38] };
 
 // 名刃：一片撕下來的名牌，一頭尖
@@ -92,7 +92,7 @@ export function createTomb3Fx(X) {
     }
     // 名刃：繞身與射出；倒影那組較暗
     for (const k of g.blades || []) {
-      const fly = k.state === 'fly', x = fly ? k.x - k.vx * (1 - alpha) / 60 : k.x, z = fly ? k.z - k.vz * (1 - alpha) / 60 : k.z, m = k.mirror ? 0.5 : 1, y = 1.15 + (fly ? 0 : Math.sin(t * 5 + k.id) * 0.12), a = fly ? k.a : k.a + Math.PI / 2, s = fly ? 1.25 : 1.05 * sm(0, 0.2, k.t), end = !fly && k.dur - k.t < 1 ? 0.6 + 0.4 * Math.sin(t * 30) : 1;
+      const fly = k.state !== 'orbit', x = fly ? k.x - k.vx * (1 - alpha) / 60 : k.x, z = fly ? k.z - k.vz * (1 - alpha) / 60 : k.z, m = k.mirror ? 0.5 : 1, y = 1.15 + (fly ? 0 : Math.sin(t * 5 + k.id) * 0.12), a = fly ? k.a : k.a + Math.PI / 2, s = fly ? 1.25 : 1.05 * sm(0, 0.2, k.t), end = !fly && k.dur - k.t < 1 ? 0.6 + 0.4 * Math.sin(t * 30) : 1;
       knives.put(x, y, z, fly ? 0 : 0.25, a, fly ? t * 14 : 0.5, s, s, s, 1.5 * m * end, 1.25 * m * end, 2.1 * m * end);
       const sx = Math.sin(a), cz = Math.cos(a), L = fly ? 1.9 : 0.75; rib.seg(x - sx * L, y, z - cz * L, x, y, z, 0.02, fly ? 0.2 : 0.13, RIP[0] * m, RIP[1] * m, RIP[2] * m, 0, fly ? 1.5 : 0.9, 0.5);
       gnd.put(G.GLOW, x, z, 0, 0.75, 0.75, 0, 0, RIP[0] * m, RIP[1] * m, RIP[2] * m, 0.35);
@@ -121,6 +121,7 @@ export function createTomb3Fx(X) {
     if (p.stolen && !opt.menu) { const q = SKILL[p.stolen.skill] || RIP, w = p.robbed ? 0.85 : 0; gl.up.put(px + w, 2.75, pz, 0.7, CH[p.stolen.skill] ?? CH.toll, q[0] * 0.4, q[1] * 0.4, q[2] * 0.4, 0.9); gl.up.put(px + w, 2.75, pz + 0.01, 0.85, CH.cross, 1.75, 0.15, 0.055, 1, 1, 0, 0.3); }
     for (let i = pulls.length - 1; i >= 0; i--) { const o = pulls[i]; o.t += dt; const k = o.t / o.dur; if (k >= 1) { pulls.splice(i, 1); X.flare(o.to.x, o.ty, o.to.z, o.c, 1.4 * o.s, 0.14); continue; } const u = k * k * (2.2 - 1.2 * k), at = (v) => { const w = Math.sin(v * Math.PI) * 0.9 * o.side; return [lerp(o.x, o.to.x, v) + w, lerp(o.y, o.ty, v) + Math.sin(v * Math.PI) * 1.1, lerp(o.z, o.to.z, v) + w * 0.4]; }, [x, y, z] = at(u), [a, d, f] = at(Math.max(0, u - 0.22)); gl.up.put(x, y, z, o.s * (0.75 + 0.35 * Math.sin(k * Math.PI)), o.cell, o.c[0] * 1.2, o.c[1] * 1.2, o.c[2] * 1.2, 1, 1, (1 - k) * o.side * 0.8, 0.8); rib.seg(a, d, f, x, y, z, 0.03, 0.2 * o.s, o.c[0], o.c[1], o.c[2], 0, 1.2, 0.5); }
     for (let i = pops.length - 1; i >= 0; i--) { const o = pops[i]; o.t += dt; const k = o.t / o.dur; if (k >= 1) { pops.splice(i, 1); continue; } gl.up.put(o.x, o.y + o.up * (1 - (1 - k) ** 3), o.z, o.s * (0.7 + 0.3 * sm(0, 0.2, k)), o.cell, o.c[0] * 1.3, o.c[1] * 1.3, o.c[2] * 1.3, 1 - k ** 3, 1, o.rot, 0.8); }
+    X.marks?.(g, gl, dt); // 刻名借用這裡的字批次
     knives.end(); gl.flat.end(); gl.up.end();
   }
   return { event, update, clear() { pops.length = pulls.length = 0; rush = last = null; } };

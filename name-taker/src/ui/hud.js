@@ -1,6 +1,6 @@
 // 戰鬥介面：招式鈕（鍵鼠是底部一排，觸控是右下扇形，同一組元件）、血、第幾間、目標條、身上的裝備、頭目、掉落與門的牌子、教學句、大字。
 import { NAIL, comboIcon, nameIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
-import { dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
+import { isFresh, dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf } from './names.js';
 
 const SLOTS = [
   ['bolt', '鏈雷', '左鍵', 'RT'], ['dash', '斬行', '右鍵', 'RB'], ['rain', '火雨', 'Q', 'X'], ['raise', '起屍', 'E', 'Y'],
@@ -29,6 +29,7 @@ const LESSON = {
   thief: { mouse: ['追上他', '拾名鬼偷了你一招。殺了他就拿回來，冷卻全部歸零'], touch: ['追上他', '拾名鬼偷了你一招。殺了他就拿回來，冷卻全部歸零'], pad: ['追上他', '拾名鬼偷了你一招。殺了他就拿回來，冷卻全部歸零'] },
   robbed: { mouse: ['右鍵', '他舉著你的名，別招幾乎打不動他。斬行穿過他搶回來'], touch: ['斬行', '他舉著你的名，別招幾乎打不動他。斬行穿過他搶回來'], pad: ['RB', '他舉著你的名，別招幾乎打不動他。斬行穿過他搶回來'] },
   seize: { mouse: ['@seize', '抓一把，名刃繞著你轉。再按一次甩出去'], touch: ['奪', '抓一把，名刃繞著你轉。再點一次甩出去'], pad: ['@seize', '抓一把，名刃繞著你轉。再按一次甩出去'] },
+  stele: { mouse: ['@stele', '碑擋彈也擋路。再按一次，朝準心推倒'], touch: ['立碑', '碑擋彈也擋路。再點一次，推倒砸人'], pad: ['@stele', '碑擋彈也擋路。再按一次，朝準心推倒'] },
   blank: { mouse: ['看著名', '燈暗了，只有他身上的名會亮。他會繞到你背後'], touch: ['看著名', '燈暗了，只有他身上的名會亮。他會繞到你背後'], pad: ['看著名', '燈暗了，只有他身上的名會亮。他會繞到你背後'] },
   shades: { mouse: ['認影子', '影子深的是真的，假的碰到招就散'], touch: ['認影子', '影子深的是真的，假的碰到招就散'], pad: ['認影子', '影子深的是真的，假的碰到招就散'] },
   veil: { mouse: ['用倒影打', '蒙著的人你打不傷。站到他的對面，讓倒影打他'], touch: ['用倒影打', '蒙著的人你打不傷。站到他的對面，讓倒影打他'], pad: ['用倒影打', '蒙著的人你打不傷。站到他的對面，讓倒影打他'] },
@@ -53,7 +54,7 @@ export function createHud(root, api) {
   box.id = 'hud';
   box.innerHTML = `
     <div id="veil"></div>
-    <div id="life"><i><s></s><b></b></i><span></span></div>
+    <div id="life"><i><s></s><b></b></i><span></span><em class="ward" aria-label="雷甲">${relicIcon('ward')}</em></div>
     <div id="worn"></div>
     <div id="wave"><b></b><span></span></div>
     <button id="pause" aria-label="暫停">${sign('pause')}</button>
@@ -199,10 +200,10 @@ export function createHud(root, api) {
       const c = robbed ? { ...own, id: robbedOf.id, again: 0 } : own;
       const writing = c.again > 0; // 落款寫到一半、名刃還在繞：再按一次就炸、就甩
       const mine = g.phase === 'finale' && c.id === newest;
-      slot(key, { ...c, t: writing ? 0 : c.t, off: !c.id || robbed, left: writing && c.id === 'seize' ? c.again : 0, lit: writing || (!!c.id && mine && c.t <= 0) });
+      slot(key, { ...c, t: writing ? 0 : c.t, off: !c.id || robbed, left: writing && (c.id === 'seize' || c.id === 'stele') ? c.again : 0, lit: writing || (!!c.id && mine && c.t <= 0) });
       put(`${key}.id`, `${c.id ?? ''}/${writing}`, () => {
         slots[key].el.querySelector('.ico').outerHTML = nameIcon(c.id);
-        slots[key].el.querySelector('span').textContent = writing ? (c.id === 'seize' ? '甩出' : '引爆') : c.id ? nameOf(c.id) : '無名';
+        slots[key].el.querySelector('span').textContent = writing ? ({ seize: '甩出', stele: '推倒' }[c.id] ?? '引爆') : c.id ? nameOf(c.id) : '無名';
       });
     }
     // 第二格還沒有名、或正要撕名時不佔位置
@@ -221,9 +222,10 @@ export function createHud(root, api) {
     const { name, desc } = relicOf(relic);
     const skill = skillOf(relic);
     const pairs = pairsOf(relic, worn);
+    const fresh = isFresh(relic, api.save.data.seen); // 刻開之後第一次掉
     return {
       cls: pairs.length ? 'pair' : '',
-      html: `<h4>${relicIcon(relic)}<b>${name}</b>${skill ? chip(skillIcon(skill.id), `改${skill.name}`) : ''}</h4>
+      html: `<h4>${relicIcon(relic)}<b>${name}${fresh ? '<small>新刻</small>' : ''}</b>${skill ? chip(skillIcon(skill.id), `改${skill.name}`) : ''}</h4>
         <div><p>${desc}</p>${pairs.map((c) => `<p class="with">與〈${c.with}〉共鳴：${c.name}。${c.desc}</p>`).join('')}</div><i></i>`,
     };
   }
@@ -495,10 +497,10 @@ export function createHud(root, api) {
   }
 
   function lesson(id, done, mode, g) {
-    const slotKey = g.player.cd.name2?.id === 'seize' ? 'name2' : 'name';
-    put('lesson', id ? `${id}/${mode}/${id === 'seize' ? slotKey : ''}` : '', () => {
+    const slotKey = g.player.cd.name2?.id === id ? 'name2' : 'name'; // 奪、立碑可能在 R 也可能在 F
+    put('lesson', id ? `${id}/${mode}/${id === 'seize' || id === 'stele' ? slotKey : ''}` : '', () => {
       lessonEl.innerHTML = '';
-      const words = id && LESSON[id]?.[mode]?.map((w) => (w === '@seize' ? SLOTS.find((s) => s[0] === slotKey)[mode === 'pad' ? 3 : 2] : w));
+      const words = id && LESSON[id]?.[mode]?.map((w) => (w === '@seize' || w === '@stele' ? SLOTS.find((s) => s[0] === slotKey)[mode === 'pad' ? 3 : 2] : w));
       if (!words) return;
       // 第一段是鍵名；句中的鍵名也加框
       for (const w of words) {
@@ -615,6 +617,13 @@ export function createHud(root, api) {
       put('hp', Math.round(hp * 200) / 2, (v) => { life.bar.style.width = `${v}%`; });
       put('hpg', Math.round(life.shown * 200) / 2, (v) => { life.ghost.style.width = `${v}%`; });
       put('hpt', Math.max(0, Math.ceil(p.hp)), (v) => { life.text.textContent = v; });
+      put('ward', p.ward > 0 ? 'on' : p.relics.includes('ward') ? `n${Math.min(5, p.wardN ?? 0)}` : '', (v) => { // 雷甲：穿著就亮，沒穿就看攢了幾下
+        const el = $('#life .ward');
+        $('#life').classList.toggle('warded', v === 'on');
+        el.classList.toggle('on', v === 'on');
+        el.hidden = !v;
+        el.style.setProperty('--ward', `${v === 'on' ? 360 : (Number(v.slice(1)) || 0) * 72}deg`);
+      });
       put('low', hp > 0 && hp <= 0.3 && !(p.revived && p.inv > 0.5) /* 剛站起來先看金光 */, (v) => box.classList.toggle('low', v));
       skills(g);
       worn(g);

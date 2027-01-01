@@ -80,6 +80,8 @@ async function main() {
   const audio = createAudio({ tracks: { bg, boss: bossTheme } });
 
   const idleGame = () => createGame({ seed: 7, names: save.data.carry });
+  /** 刻碑刻開的裝備與「還沒撿過」的那幾件，從頭打與接著打都要帶。 */
+  const carved = () => ({ gear: META.gearOf(save.data.meta), fresh: save.fresh?.() ?? [] });
   let g = idleGame();
   let state = 'title'; // title | play | pause | dead | win | cine
   let acc = 0;
@@ -237,7 +239,7 @@ async function main() {
     bank(); // 按重新開始時，上一場的先入帳
     tally = META.createTally();
     const { meta } = save.data;
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, ...opts });
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, ...carved(), ...opts });
     save.begin();
     trip = { rooms: [], names: [], relics: new Set(), combos: new Set() };
     jumped = !!opts.at;
@@ -290,7 +292,7 @@ async function main() {
     ui.screens.show(name, { g, by: killer, broke, finale: inFinale, trip, earn: { sum: { ...tally.sum }, gift } });
     audio.scene(name);
   }
-  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25, revive: 120, spite: 30 };
+  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25, revive: 120, spite: 30, steleRise: 35, steleSlam: 110, wardBreak: 40, shellBreak: 60, sigilBoom: 30, flash: 20 };
   function buzz(e) {
     const power = save.data.settings.shake;
     if (BUZZ[e.type] && power && input.mode === 'touch' && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(BUZZ[e.type] * power);

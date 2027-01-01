@@ -19,6 +19,7 @@ const LESSONS = [
   { id: 'seize', when: (g) => g.phase === 'finale' && holds(g, 'seize'), done: saw('bladeFly') },
   { id: 'toll', when: (g) => g.phase === 'finale' && g.tomb === 1 && g.player.cd.name.id, done: cast('name') },
   { id: 'edict', when: (g) => g.phase === 'finale' && g.tomb === 2 && g.player.cd.name2?.id, done: cast('name2') },
+  { id: 'stele', when: (g, me) => (g.phase === 'wave' || g.phase === 'boss') && (me.up = (g.steles ?? []).some((s) => !s.hostile && s.act === 'stand')), done: saw('steleSlam') },
   { id: 'blank', when: (g) => !!g.boss?.blank, done: (events) => events.some((e) => e.type === 'blank' && !e.on) },
   { id: 'shades', when: (g) => !!g.shades?.length, done: saw('shadeBreak') },
   { id: 'copy', when: (g) => (g.boss?.copying ?? 0) > 0, done: saw('copyBreak') },

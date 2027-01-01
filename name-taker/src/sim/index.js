@@ -9,6 +9,8 @@ import { initScribe } from './scribe.js'
 import { initNameless, clearNameless } from './nameless.js'
 import { reset3, stepTomb3 } from './tomb3.js'
 import { stepGear2 } from './gear2.js'
+import { stepGear3 } from './gear3.js'
+import { stepSteles } from './stele.js'
 import { fightStart } from './boons.js'
 import { newWater, stepTomb2, clearScribe } from './tomb2.js'
 export { RELICS, COMBOS, SKILLS, KINDS, MOVES } from './data.js'
@@ -20,14 +22,15 @@ const LAST = [0, ROOM_MAX, ROOM_MAX2, ROOM_MAX3], tombOf = (n) => (n > ROOM_MAX2
 const ENDS = { boss: 1, finale: 1, boss2: 2, finale2: 2, boss3: 3, finale3: 3 }
 
 /** at：第幾間（1..11）、'boss'、'finale'、'boss2'、'finale2'、'boss3'、'finale3'；names：帶進場的名，最多兩個；room 指定房型（測試用）；last：上一場撿過的裝備；
+ *  gear：刻開的裝備 id（RELICS 裡 lock 的，沒在這裡就不掉）；fresh：其中從沒撿過的，會保證掉出來；
  *  boons、start：場外養成帶進來的強化與起手（src/meta.js 的 boonsOf 與 meta.start），不給就跟沒有一樣 */
-export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null } = {}) {
+export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [] } = {}) {
   const g = {
     t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
-    arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last],
+    arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh],
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
-    tiles: [], blades: [], shades: [], mirror: null, taken: [],
+    tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [],
     opening: false, boon: !!(boons?.pick && boons?.revive), batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
   }
   const n = clamp(Math.floor(+at) || 1, 1, ROOM_MAX3), final = !!ENDS[at], T = ENDS[at] || tombOf(n), boss = T === 1 ? 'boss' : 'boss' + T
@@ -47,7 +50,7 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
 }
 export function drain(g) { const e = g.events; g.events = []; return e }
 
-const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls']
+const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls', 'steles', 'rubble', 'chants']
 /** 換場地：清掉場上的東西，主角站到南邊入口 */
 function setRoom(g, room, n) {
   const p = g.player
@@ -241,12 +244,13 @@ export function step(g, cmd = NONE) {
   if (g.freeze > 0) { g.freeze = Math.max(0, g.freeze - STEP); return g }
   g.t += STEP; g.phaseT += STEP
   const p = g.player
-  mark(g.enemies); mark(g.thralls); mark(g.shots); mark(g.rains)
+  mark(g.enemies); mark(g.thralls); mark(g.shots); mark(g.rains); mark(g.chants); mark(g.steles)
   p.px = p.x; p.pz = p.z
   if (g.phase === 'enter') stepEnter(g)
   else if (g.phase === 'taking' || g.phase === 'dead') { p.actT += STEP; ageBuffer(p); if (g.phase === 'dead') { p.vx = p.vz = 0 } }
   else stepPlayer(g, cmd)
-  stepFields(g); stepThralls(g); stepEnemies(g); stepHazards(g); stepGear2(g); if (g.phase !== 'dead') stepTomb2(g)
+  stepFields(g); stepThralls(g); if (!(g.slowT > 0) || (g.slowN = !g.slowN)) stepEnemies(g) // 閃骨：隔步才動
+  stepHazards(g); stepGear2(g); stepGear3(g); stepSteles(g); if (g.phase !== 'dead') stepTomb2(g)
   if (g.phase !== 'dead') stepTomb3(g)
   for (const c of g.corpses) c.t += STEP
   if (g.corpses.some((c) => c.t >= c.dur)) g.corpses = g.corpses.filter((c) => c.t < c.dur)

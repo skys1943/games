@@ -3,6 +3,7 @@ import { MOVES, STEP, KINDS } from './data.js'
 import { dist, angTo, turn, emit, id, rnd, clamp, hyp, addWarn, hurtPlayer, inWarn, confine } from './core.js'
 import { strike, spawn } from './foes.js'
 import { takeBack, dropBlades } from './tomb3.js'
+import { dropStele, foeStele, aimFoeStele, foeSlam } from './stele.js'
 
 const TEMPO = [1, 0.92, 0.85], GAP = [0.7, 0.55, 0.4], RUSH = 0.2, LEAD = 0.35, LOCK = 0.27
 /** 拖太久他就越打越狠：第 105 秒起每多 10 秒傷害加一倍、斬行多連一次（最多三次）、幾乎不停手 */
@@ -52,6 +53,7 @@ export function stepNameless(g, e) {
   }
   if (e.act === 'windup') { // 出手前 LOCK 秒才鎖死方向：太早躲會被跟上，看準再閃
     if (e.w && e.actT < e.actDur - LOCK) { e.a = turn(e.a, angTo(e, ahead(p, 0.2)), (e.move === 'seize' ? 3 : 2.4) * STEP); e.w.a = e.a; if (e.move === 'seize' && dist(e, p) > 3) { const k = 5 * STEP; e.x += Math.sin(e.a) * k; e.z += Math.cos(e.a) * k; e.w.x = e.x; e.w.z = e.z } }
+    if (e.move === 'held' && e.held === 'stele') { e.a = turn(e.a, angTo(e, p), 3 * STEP); aimFoeStele(g, e, ahead(p, 0.2), LOCK) }
     if (e.actT >= e.actDur) land(g, e, tempo); return
   }
   if (e.act === 'attack') {
@@ -82,7 +84,7 @@ function begin(g, e, m, tempo) {
   else {
     setAct(e, 'windup', m === 'seize' ? M.windup : Math.max(0.6, M.windup * tempo))
     if (m === 'seize') { e.sinceSeize = 0; e.w = addWarn(g, { shape: 'cone', x: e.x, z: e.z, a: e.a, r: M.r, arc: M.arc, dur: e.actDur, owner: e.id }) }
-    if (m === 'held') emit(g, 'held', e.x, e.z, { id: e.held })
+    if (m === 'held') { emit(g, 'held', e.x, e.z, { id: e.held }); if (e.held === 'stele') foeStele(g, e, e.actDur, e.a) }
   }
 }
 /** 他的刀與手碰到亡僕，亡僕的名就斷了 */
@@ -104,13 +106,14 @@ function land(g, e, tempo) {
   } else if (m === 'held') {
     if (e.held === 'toll') { e.ringN = 0; ring(g, e); e.actDur = 0.62 * 2 * tempo + 0.25 }
     else if (e.held === 'edict') { e.writeT = e.actDur = M.write; e.wx = null; e.wn = 0; e.spin = rnd(g) < 0.5 ? 1 : -1 }
+    else if (e.held === 'stele') foeSlam(g, e, hard)
     else for (let i = 0; i < M.blades; i++) { const q = e.a + (i - M.blades / 2) * M.fan; /* 有一片正對著你 */ g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.9, z: e.z + Math.cos(q) * 0.9, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * M.v, vz: Math.cos(q) * M.v, t: 0, dmg: M.dmg * hard, by: 'held', blade: true }) }
   } else if (m === 'banner') { e.step = 1; split(g, e) }
   else if (m === 'blank') { e.blank = true; e.blankT = M.dur; emit(g, 'blank', e.x, e.z, { on: true }) }
 }
 function rob(g, e, slot) {
   const p = g.player, c = p.cd[slot], q = c.id
-  if (p.write?.slot === slot) p.write.end = true; if (p.blade?.slot === slot) dropBlades(g)
+  if (p.write?.slot === slot) p.write.end = true; if (p.blade?.slot === slot) dropBlades(g); if (q === 'stele') dropStele(g, slot)
   c.again = 0; p.buf[slot] = 0; p.robbed = { slot, id: q }; e.held = q; e.heldHp = e.hp; e.q.unshift('held'); emit(g, 'seized', p.x, p.z, { id: q })
 }
 /** 兩個假身：跟他一起把你圍成三角 */

@@ -45,8 +45,28 @@ const inShape = (w, x, z, m) => {
 }
 function rng(seed) { let s = seed | 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 const ups = (g) => g.enemies.filter((e) => e.act !== 'kneel')
-const PREF = { bolt: ['fork', 'rod', 'orb', 'beam', 'nail'], dash: ['hilt', 'echo', 'boots', 'hook', 'moon'], rain: ['wave', 'crown', 'cloak', 'coal'], raise: ['mask', 'giant', 'leash', 'rod', 'bind'], mash: [], mix: [],
+const PREF = { bolt: ['fork', 'rod', 'orb', 'beam', 'nail'], dash: ['hilt', 'echo', 'boots', 'hook', 'moon'], rain: ['wave', 'crown', 'cloak', 'coal'], stele: [], raise: ['mask', 'giant', 'leash', 'rod', 'bind'], mash: [], mix: [],
   thunder: ['fork', 'rod', 'beam', 'orb', 'tongue', 'frost', 'nail', 'wave'], fire: ['cloak', 'boots', 'moon', 'wave', 'crown', 'loop', 'coal', 'hilt', 'echo'], thrall: ['mask', 'giant', 'rod', 'bind', 'leash', 'pall', 'decoy', 'margin', 'crown'] }
+/** 立碑：第一下立在人堆靠主角這側，第二下朝一條線上最多人的方向倒。回傳 true＝這一步用來按了 */
+function useStele(g, m, cmd, k, E, c, boss, solo) {
+  const p = g.player, S = SKILLS.stele, s = g.steles.find((o) => !o.hostile && !o.mirror)
+  if (c.again > 0 && s) {
+    if (m.fell === s.id) return false
+    let b = null, bn = 0
+    for (const e of E) {
+      const d = hyp(e.x - s.x, e.z - s.z); if (d > S.len + 1 || d < 0.2) continue
+      const ux = (e.x - s.x) / d, uz = (e.z - s.z) / d; let n = 0
+      for (const o of E) if (segDist(o.x, o.z, s.x, s.z, s.x + ux * S.len, s.z + uz * S.len) < S.w + o.r * 0.5) n += isBoss(o) ? 4 : o.shieldUp || o.elite ? 1.5 : 1
+      if (n > bn) { bn = n; b = e }
+    }
+    if (!b || (bn < 4 && c.again > 1)) return false
+    m.fell = s.id; aim(cmd, b); cmd[k] = true; return true
+  }
+  if (c.again > 0 || c.t > 0 || s) return false
+  const q = boss && boss.act !== 'spawn' ? { e: boss, n: 9 } : cluster(E, 3), d = q.e ? hyp(q.e.x - p.x, q.e.z - p.z) : 99
+  if (!q.e || q.n < (solo ? 2 : 4) || d > 11) return false
+  const f = Math.min(1, Math.max(0.35, (d - 2) / (d || 1))); aim(cmd, { x: p.x + (q.e.x - p.x) * f, z: p.z + (q.e.z - p.z) * f }); cmd[k] = true; return true
+}
 /** 直接從後面開始打時，照平常的掉落與喜好給 n 件裝備 */
 export function kit(seed, kind = 'mix', n = 5) {
   const g = createGame({ seed: seed * 31 + 5 }), r = rng(seed * 101 + 3), own = g.player.relics
@@ -55,7 +75,8 @@ export function kit(seed, kind = 'mix', n = 5) {
 }
 /** 門的喜好：打法想要的那一招優先，血少時想補血 */
 const WANT = { thunder: { bolt: 5, raise: 2 }, fire: { rain: 5, dash: 4 }, thrall: { raise: 5, bolt: 2 }, bolt: { bolt: 5 }, dash: { dash: 5 }, rain: { rain: 5 }, raise: { raise: 5 } }
-export const SOLO = ['bolt', 'dash', 'rain', 'raise', 'mash'], STYLES = ['thunder', 'fire', 'thrall']
+/** 只用一招的。stele 進場要帶 names: ['stele']（run 會自己帶） */
+export const SOLO = ['bolt', 'dash', 'rain', 'raise', 'mash', 'stele'], STYLES = ['thunder', 'fire', 'thrall']
 
 /** 撿哪件（想好就不改）：打法喜好＋能湊幾個共鳴＋一點隨興 */
 export function pickRelic(kind, own, list, r) {
@@ -199,6 +220,8 @@ export function makeBot(kind, seed = 1, react = 0.22) {
     if (kind === 'rain') { const c = cluster(E, 3); if (cd.rain.t <= 0 && c.e) { aim(cmd, { x: c.e.x + (p.x - c.e.x) * 0.25, z: c.e.z + (p.z - c.e.z) * 0.25 }); cmd.rain = true } return cmd }
     if (kind === 'raise') { if (cd.raise.t <= 0 && nd < 9) { aim(cmd, { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }); cmd.raise = true } return cmd }
 
+    if (kind === 'stele') { aim(cmd, near); for (const k of ['name', 'name2']) if (cd[k].id === 'stele') useStele(g, m, cmd, k, E, cd[k], boss, true); return cmd }
+
     // ── 會玩的：依場合 ──
     aim(cmd, near); const own = (q) => p.relics.includes(q)
     for (const k of ['stolen', 'robbed']) { const q = p[k]?.skill || p[k]?.slot; if (q) cd = { ...cd, [q]: { n: 0, max: 3, t: 9, again: 0, id: null } } }
@@ -218,6 +241,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
       else if (c.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 7).length >= 5 || (boss && nd < 6))) { const d = nd || 1; m.ring = { x: p.x + ((near.x - p.x) / d) * 2.7, z: p.z + ((near.z - p.z) / d) * 2.7 }; cmd[k] = true; return cmd }
     }
     if (cd.name.id === 'toll' && cd.name.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 6).length >= 5 || (boss && (boss.dome > 0 || boss.stun > 0 || g.tomb >= 2) && hyp(boss.x - p.x, boss.z - p.z) < 6) || (g.phase === 'finale' && nd < 3))) { cmd.name = true; return cmd }
+    for (const k of ['name', 'name2']) if (cd[k].id === 'stele' && !(boss && boss.held) && useStele(g, m, cmd, k, E, cd[k], boss, false)) return cmd
     if (boss && boss.dome > 0.5) {
       const d = hyp(boss.x - p.x, boss.z - p.z)
       if (boss.actT > 0.45 && d < 7 && (cd.dash.t <= 0 || cd.dash.again > 0)) { aim(cmd, boss); cmd.dash = true; return cmd }
@@ -267,7 +291,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
 const R3 = { seized: 1, takeBack: 1, crackStone: 1, steal: 1, stealBack: 1, fallHurt: 1, veilBlock: 1, shadeBreak: 1, seizeCast: 1 }
 const COMBAT = { wave: 1, boss: 1, finale: 1 }
 /** 跑一場，回傳量測 */
-export function run(kind, seed, { names = [], last = [], limit = 1500, stop = null, react = 0.22, ...opt } = {}) {
+export function run(kind, seed, { names = kind === 'stele' ? ['stele'] : [], last = [], limit = 1500, stop = null, react = 0.22, ...opt } = {}) {
   const g = createGame({ seed, names, last, ...opt }), bot = makeBot(kind, seed, react), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0, rooms: [], fall: 0, bell: 0, lampOut: 0, coffin: 0, king: false, tomb2: null, copyBreak: 0, copied: 0, shock: 0, shelf: 0, split: 0, cut: 0 }
   // king＝打贏喪鐘王；tomb2＝第二座：{t0 進去的時間, clear 清完到第幾間, bossT 王戰開始, bossLen, kneel}
   let bt = 0

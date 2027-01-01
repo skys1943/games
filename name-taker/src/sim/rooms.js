@@ -103,7 +103,7 @@ function draw(g, list, weight) {
 /** 陪葬品（開場那三件）不給的：帶著這幾件，只按斬行或只按火雨就清得完第一間。後面照常會掉 */
 export const NOT_OPENING = ['boots', 'echo', 'crown', 'wave', 'frost', 'decoy']
 /** 還沒在這場出現過的；全看過了才回頭拿沒撿的 */
-const owned = (g, r) => { const s = skillOf(r); return (RELICS[r].tomb || 1) <= g.tomb && ((s !== 'toll' && s !== 'edict' && s !== 'seize') || g.player.names.includes(s)) } // 每座墓有自己的裝備，往下走才掉；改名字的裝備，有那個名才掉
+const owned = (g, r) => { const s = skillOf(r); return (!RELICS[r].lock || g.gear.includes(r)) && (RELICS[r].tomb || 1) <= g.tomb && ((s !== 'toll' && s !== 'edict' && s !== 'seize') || g.player.names.includes(s)) } // 每座墓有自己的裝備，往下走才掉；改名字的裝備，有那個名才掉
 const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.relics.includes(r) && owned(g, r) && !(g.opening && NOT_OPENING.includes(r))), fresh = all.filter((r) => !g.shown.includes(r)); return fresh.length ? fresh : all }
 /** last 可以帶最近幾場（同一件可重複），每出現一次權重再減半 */
 /** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */
@@ -113,7 +113,8 @@ export function pickLoot(g, reward = null) {
   const take = (L) => { const r = draw(g, L, w); out.push(r); left = left.filter((q) => q !== r) }
   const themed = () => left.filter((r) => skillOf(r) === reward), fit = (L) => L.filter((r) => fits(g, r))
   const fresh = left.filter((r) => !g.last.includes(r)), open = !g.player.relics.length // 每場第一次掉的，盡量兩件都是最近沒帶過的：開局就跟上次不一樣
-  const first = open && fresh.length ? fresh : [fit(themed()), fit(left), themed(), left].find((L) => L.length); if (first) take(first)
+  const want = left.filter((r) => g.fresh.includes(r) && !g.shown.includes(r)) // 刻開了還沒撿過的：保證出現一件，出現過就不再保證
+  const first = want.length ? want : open && fresh.length ? fresh : [fit(themed()), fit(left), themed(), left].find((L) => L.length); if (first) take(first)
   while (out.length < n && left.length) {
     const L = themed(), M = L.length ? L : left, news = M.filter((r) => !g.last.includes(r))
     take((!open && out.some((r) => !g.last.includes(r))) || !news.length ? M : news) // 盡量有一件是最近沒帶過的

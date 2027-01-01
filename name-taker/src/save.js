@@ -1,5 +1,5 @@
 // 存檔：設定、教學進度、奪到的名、紀錄、見過的裝備與共鳴。不碰 DOM，storage 由外面給，Node 可直接測。
-import { ITEMS, STARTS, buy, emptyMeta, maxOf, nextGoal, wear } from './meta.js';
+import { ARTS, ITEMS, STARTS, artsOf, buy, emptyMeta, gearOf, maxOf, nextGoal, wear } from './meta.js';
 
 // 鍵名不跟著版本走，換了等於清空玩家的進度
 export const KEY = 'name-taker-v1';
@@ -15,7 +15,7 @@ export function defaults() {
     settings: { master: 0.8, music: 0.7, sfx: 0.9, shake: 1, flash: true, numbers: true, quality: 'auto' },
     lessons: [], // 已經做到的教學句
     names: [], // 奪到的名，例如 ['toll']
-    carry: [], // 下一場帶哪兩個名，順序＝R、F 兩格
+    carry: [], // 下一場帶哪兩個（奪來的名，或刻碑買到的招），順序＝R、F 兩格
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }, // time＝破三座墓最快秒數、two＝破兩座墓最快秒數、bell＝打倒喪鐘王最快秒數，0＝還沒有
     seen: { relics: {}, combos: {}, kinds: {}, rooms: {} }, // id → 撿過幾次
     camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 start（起手）、revive（true＝未亡用掉了）
@@ -27,6 +27,9 @@ export function defaults() {
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const number = (v, fallback, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback);
+const isArt = (id) => Object.hasOwn(ARTS, id);
+/** 能帶進「名」那兩格的全部：奪到的名在前，刻到的招在後。 */
+const poolOf = (data) => [...data.names, ...artsOf(data.meta)];
 const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((o) => typeof o === 'string' && o && o.length < 40))].slice(0, 160) : []);
 
 /** 一場一個陣列；只記一場的舊寫法（直接放 id）當成一場。 */
@@ -60,9 +63,7 @@ export function normalize(raw) {
   for (const k of ['flash', 'numbers']) if (typeof s[k] === 'boolean') out.settings[k] = s[k];
   if (QUALITIES.includes(s.quality)) out.settings.quality = s.quality;
   out.lessons = ids(raw.lessons);
-  out.names = ids(raw.names);
-  // 沒寫過（舊存檔）就帶前兩個；只能帶已經奪到的
-  out.carry = (Array.isArray(raw.carry) ? ids(raw.carry) : out.names).filter((id) => out.names.includes(id)).slice(0, 2);
+  out.names = ids(raw.names).filter((id) => !isArt(id)); // 刻來的招不算奪來的名
   out.last = loadouts(raw.last);
   const c = raw.camp;
   if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)), ...(typeof c.start === 'string' && Object.hasOwn(STARTS, c.start) ? { start: c.start } : null), ...(c.revive === true ? { revive: true } : null) };
@@ -70,6 +71,8 @@ export function normalize(raw) {
   for (const k in out.best) out.best[k] = number(b[k], 0);
   const v = number(raw.v, 1);
   out.meta = metaOf(raw.meta);
+  // 沒寫過（舊存檔）就帶前兩個；只能帶已經奪到或刻到的
+  out.carry = (Array.isArray(raw.carry) ? ids(raw.carry) : out.names).filter((id) => poolOf(out).includes(id)).slice(0, 2);
   if (v < 4) {
     const gift = Math.floor(Math.min(GIFT.runs, out.best.runs) * GIFT.run + out.names.length * GIFT.name);
     out.meta.coins += gift;
@@ -146,6 +149,7 @@ export function createSave(storage) {
     },
     /** 撕到名字當下就存，之後死了也不會丟。time＝這場打了幾秒。回傳是不是第一次。 */
     take(id, time = 0) {
+      if (isArt(id)) return false;
       const first = !data.names.includes(id);
       if (id === 'toll' && time > 0 && (!data.best.bell || time < data.best.bell)) data.best.bell = time;
       if (first) {
@@ -155,9 +159,13 @@ export function createSave(storage) {
       write();
       return first;
     },
+    /** 標題上能選的全部：奪到的名在前，刻到的招在後。 */
+    pool: () => poolOf(data),
+    /** 刻開了、但從來沒撿過的裝備，給 createGame 的 fresh。 */
+    fresh: () => gearOf(data.meta).filter((id) => !data.seen.relics[id]),
     /** 標題選名：沒帶的換掉先前選的那個；已經帶著的，兩格對調。 */
     bring(id) {
-      if (!data.names.includes(id)) return;
+      if (!poolOf(data).includes(id)) return;
       if (data.carry.includes(id)) data.carry.reverse();
       else data.carry = [...data.carry, id].slice(-2);
       write();
@@ -176,11 +184,12 @@ export function createSave(storage) {
       write();
       return got;
     },
-    /** 刻下一格；回傳有沒有買成。 */
+    /** 刻下一格；回傳有沒有買成。刻到招時還有空格就直接帶上。 */
     buy(id) {
-      const next = Object.hasOwn(ITEMS, id) ? buy(data.meta, id) : null;
+      const next = Object.hasOwn(ITEMS, id) ? buy(data.meta, id, data.names) : null;
       if (!next) return false;
       data.meta = next;
+      if (isArt(id) && data.carry.length < 2 && !data.carry.includes(id)) data.carry = [...data.carry, id];
       write();
       return true;
     },
@@ -193,7 +202,7 @@ export function createSave(storage) {
     /** 什麼都沒刻過、連最便宜的都買不起時，補到剛好買得起；回傳補了多少。 */
     mercy() {
       if (Object.keys(data.meta.owned).length) return 0;
-      return this.earn(nextGoal(data.meta).left);
+      return this.earn(nextGoal(data.meta, data.names).left);
     },
     /** 破完第二座墓的最快秒數。 */
     passTwo(time) {

@@ -8,7 +8,8 @@ import { hurtPlayer, dist } from '../src/sim/core.js'
 import { RULES, SKILLS } from '../src/sim/data.js'
 import { NOT_OPENING } from '../src/sim/rooms.js'
 import { START, REVIVE } from '../src/sim/boons.js'
-import { EARN, ITEMS, STARTS, UPGRADES, boonsOf, buy, createTally, emptyMeta, maxOf, nextGoal, priceOf, wear } from '../src/meta.js'
+import { COUNTER } from '../src/sim/gear3.js'
+import { EARN, ITEMS, STARTS, UPGRADES, artsOf, boonsOf, buy, createTally, emptyMeta, gearOf, maxOf, needOf, nextGoal, priceOf, wear } from '../src/meta.js'
 import { makeBot } from './bot.mjs'
 
 const go = (g, n, cmd = {}) => { const ev = []; for (let i = 0; i < n; i++) { step(g, i ? { mx: cmd.mx, mz: cmd.mz } : cmd); ev.push(...drain(g)) } return ev }
@@ -17,7 +18,8 @@ const of = (ev, type) => ev.filter((e) => e.type === type)
 function room(o) { const g = createGame({ seed: 5, ...o }); g.batchIn = 1e9; g.player.x = g.player.px = 0; g.player.z = g.player.pz = 0; drain(g); return g }
 function dummy(g, kind, x, z, hp = 9999) { const e = spawn(g, kind, x, z); e.hp = e.hpMax = hp; e.act = 'spawn'; e.actDur = 1e9; drain(g); return e }
 
-test('沒帶強化與起手時，同種子結果跟加入場外養成之前完全一樣', () => {
+test('什麼新東西都沒帶時，同種子結果跟加入場外養成之前完全一樣（只差大家都有的雷打魂彈、火燒捲軸與墨潮）', (t) => {
+  COUNTER.on = false; t.after(() => { COUNTER.on = true }) // 關掉大家都有的那三條再比，其餘一個位元都不能變
   // 雜湊由 e3acdec（加入之前）的 src 與 test/bot.mjs 算出來：每步的事件，加上每半秒的亂數、編號、主角與敵人
   const K = ['toll', 'edict']
   for (const [kind, seed, opt, want] of [
@@ -26,7 +28,7 @@ test('沒帶強化與起手時，同種子結果跟加入場外養成之前完�
     ['mix', 6, { at: 'boss', names: ['toll'], relics: ['beam', 'hilt', 'rod'] }, '0b5d4821264e'], ['mix', 7, { at: 7, relics: ['decoy', 'pall', 'frost'] }, '5f44e44bc250'],
     ['mix', 8, { at: 'boss2' }, '44d27c8cb95c'], ['mix', 9, { at: 9, names: K }, '70aeaee44649'], ['mix', 10, { at: 'boss3', names: K }, '6bc343e46eec'],
     ['mix', 11, { at: 'finale2' }, '422e4d5e858a'], ['mash', 12, {}, 'f544577003df'],
-  ]) for (const more of [{}, { boons: { hp: 0, roll: 0, pick: false, revive: 0 }, start: null }]) {
+  ]) for (const more of [{}, { boons: { hp: 0, roll: 0, pick: false, revive: 0 }, start: null, gear: [], fresh: [] }]) {
     const g = createGame({ seed, ...opt, ...more }), b = makeBot(kind, seed), h = createHash('sha1')
     for (let i = 0; i < 90 * 60; i++) { step(g, b(g)); h.update(JSON.stringify(drain(g))); if (i % 30 === 0) h.update(JSON.stringify([g.rs, g.nid, g.phase, g.player.x, g.player.z, g.player.hp, g.player.cd, g.enemies.map((e) => [e.kind, e.x, e.z, e.hp])])) }
     assert.equal(h.digest('hex').slice(0, 12), want, `${kind} ${seed}`)
@@ -154,8 +156,11 @@ test('買東西：扣錢、有上限、買不起回 null；起手買了就帶上
   assert.equal(buy(m, 'revive'), null)
   m = buy(m, 'hp'); assert.equal(m.coins, 0); assert.equal(boonsOf(m).hp, UPGRADES.hp.step)
   m = { ...m, coins: 1e6 }
-  for (const id in ITEMS) while (priceOf(m, id) !== null) m = buy(m, id)
-  assert.equal(buy(m, 'hp'), null); assert.equal(nextGoal(m), null)
+  for (const id in ITEMS) while (!needOf(id) && priceOf(m, id) !== null) m = buy(m, id)
+  assert.equal(nextGoal(m), null) // 〈掌與索〉還沒撕過名，不算進「下一個」
+  assert.equal(buy(m, 'grasp'), null); assert.equal(nextGoal(m, ['seize']).id, 'grasp'); assert.deepEqual(gearOf(m), ['ward', 'shell', 'sigil', 'hunger', 'choir', 'flash'])
+  m = buy(m, 'grasp', ['seize']); assert.equal(buy(m, 'hp'), null); assert.equal(nextGoal(m, ['seize']), null)
+  assert.equal(gearOf(m).length, 8); assert.deepEqual(artsOf(m), ['stele']); assert.deepEqual([gearOf(emptyMeta()), artsOf(emptyMeta())], [[], []])
   assert.deepEqual(boonsOf(m), { hp: UPGRADES.hp.step * maxOf('hp'), roll: 1, pick: true, revive: UPGRADES.revive.hp })
   assert.equal(m.start, 'grudge'); assert.equal(wear(m, 'grudge').start, null); assert.equal(wear(m, 'arson').start, 'arson')
 })
