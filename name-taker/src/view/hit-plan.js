@@ -5,7 +5,7 @@ const BOLT = { style: 'bolt', hold: 0.03 }, DASH = { style: 'dash', hold: 0.08, 
 const CLAW = { style: 'claw', hold: 0.03 }, BONE = { style: 'bone', hold: 0.07, heavy: 1 }, NAME = { style: 'name', hold: 0.05, heavy: 1 }, ELSE = { style: 'plain', hold: 0.03 }
 export const SOURCE = {
   bolt: BOLT, rod: BOLT, storm: BOLT, wallbolt: BOLT, beam: BOLT, tree: BOLT, orb: BOLT, spite: BOLT, nail: BOLT, shock: BOLT, web: { style: 'bolt', hold: 0 },
-  ward: BOLT, shell: FIRE, sigil: NAME, choir: CLAW, steleRise: NAME, stele: { style: 'name', hold: 0.12, heavy: 1, push: 1 }, // 立碑砸下：停得最久
+  ward: BOLT, shell: FIRE, sigil: NAME, choir: CLAW, steleRise: NAME, stele: { style: 'name', hold: 0.1, heavy: 1, push: 1 }, // 立碑砸下：停得最久
   dash: DASH, moon: DASH, echo: DASH, rain: RAIN, wall: RAIN, burn: RAIN, wave: RAIN, implode: RAIN, coal: RAIN, fireball: FIRE, inferno: FIRE,
   thrall: CLAW, leash: CLAW, bind: CLAW, blast: BONE, giant: BONE, toll: NAME, edict: NAME, loop: NAME, margin: NAME, seize: NAME, blade: NAME,
 }

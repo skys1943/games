@@ -44,7 +44,7 @@ export function createTomb3Fx(X) {
       case 'stealBack': { const c = SKILL[e.skill] || RIP; pull(x, 1.4, z, p, 1.6, CH[e.skill] ?? 20, c, 0.4, 1.5); X.wave(p.x, p.z, 0.4, 3.4, 0.45, c, 1.4); X.decal(G.RUNE, p.x, p.z, { sx: 2.2, c, dur: 0.9, y: 0.05 }); X.sparks(x, 1, z, c, 26, 7, 0.1, 0.6); X.light(p.x, 2, p.z, c, 46, 0.6, 10); break; }
       case 'seizeCast': { // 五道爪痕扯回來，名牌跟著飛到身邊
         const a = e.a ?? p.a, L = g.mirror ? [[x, z, a, 1], [-x, z, -a, 0.55]] : [[x, z, a, 1]];
-        for (const [cx, cz, q, k] of L) { const c = RIP.map((v) => v * k); X.decal(G.CONE, cx, cz, { rot: q, sx: 7, c: c.map((v) => v * 0.55), dur: 0.32, p: 1.571, fillT: 1, y: 0.05 }); X.decal(G.SLASH, cx, cz, { rot: q, sx: 6.6, c: c.map((v) => v * 1.3), dur: 0.3, p: 1.7, y: 0.9, lin: 1 });
+        for (const [cx, cz, q, k] of L) { const c = RIP.map((v) => v * k); if (!p.relics?.includes('maw')) X.decal(G.CONE, cx, cz, { rot: q, sx: 7, c: c.map((v) => v * 0.55), dur: 0.32, p: 1.571, fillT: 1, y: 0.05 }); X.decal(G.SLASH, cx, cz, { rot: q, sx: 6.6, c: c.map((v) => v * 1.3), dur: 0.3, p: 1.7, y: 0.9, lin: 1 });
           for (let i = 0; i < 7; i++) { const w = q + (i - 3) * 0.23, s = Math.sin(w), d = Math.cos(w); X.fly.push({ set: 'streak', x: cx + s * 7, y: 1.5 - Math.abs(i - 3) * 0.2, z: cz + d * 7, x2: cx + s * 0.8, z2: cz + d * 0.8, c, s: i % 2 ? 0.09 : 0.2, t: -0.012 * i, dur: 0.3 }); } }
         X.flare(x, 1.4, z, RIP, 2.4, 0.16); X.light(x + Math.sin(a) * 2.5, 1.8, z + Math.cos(a) * 2.5, RIP, 60, 0.4, 13); break;
       }

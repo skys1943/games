@@ -2,7 +2,7 @@
 //   node dev/income.mjs [人數=24]        一般人從零開始連玩 20 場，每場後照「最便宜先買」花光：第幾場買到第一樣、第幾場刻滿、每場收入
 //   node dev/income.mjs solo [場數=30]   只用一招的機器人能不能清完第一間：沒強化、刻滿、刻滿＋各起手。刻滿＝強化全滿、八件新裝備都刻開而且都沒撿過
 //   node dev/income.mjs power [場數=40]  沒強化與刻滿：見到王、打贏王的比例、倒下前承受的總傷害（破王或打完就停）
-//   node dev/income.mjs new [場數=40]    新東西有多強：有沒有八件新裝備、有沒有帶立碑，各見到王、打贏王的比例；GROUPS= 限定組別（素,裝備,立碑,都有,滿,滿＋都有）
+//   node dev/income.mjs new [場數=40]    新東西有多強：有沒有八件新裝備、有沒有帶立碑，各見到王、打贏王的比例；ONLY= 限定組別（素,裝備,立碑,都有,滿,滿＋都有）
 // 改數值不用改檔：TWEAK="RULES.hurtInv=0.9 UPGRADES.hp.step=6 EARN.clear=20 START.arson.r=1.4"；SEED= 換種子；KINDS= 限定打法；WHO= 限定反應
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
@@ -13,9 +13,10 @@ import * as META from '../src/meta.js'
 import * as DATA from '../src/sim/data.js'
 import * as ROOMS from '../src/sim/rooms.js'
 import * as BOONS from '../src/sim/boons.js'
+import * as GEAR3 from '../src/sim/gear3.js'
 const { UPGRADES, STARTS, boonsOf, createTally, gearOf, maxOf, nextGoal } = META
 
-const D = { ...DATA, ...ROOMS, ...META, ...BOONS }
+const D = { ...DATA, ...ROOMS, ...META, ...BOONS, ...GEAR3 }
 for (const t of (process.env.TWEAK || '').split(' ').filter(Boolean)) { const [path, v] = t.split('='), ks = path.split('.'), last = ks.pop(); let o = D; for (const k of ks) o = o[k]; if (!(last in o)) throw new Error('沒有這個數值：' + path); o[last] = JSON.parse(v) }
 
 const FULL = boonsOf({ owned: Object.fromEntries(Object.keys(UPGRADES).map((id) => [id, maxOf(id)])) })
@@ -67,7 +68,7 @@ else {
   const kinds = process.env.KINDS?.split(',') || (mode === 'solo' ? [...SOLO, 'roll'] : ['mix', 'thunder', 'fire', 'thrall'])
   // 單獨看哪一樣最有影響：SETS='{"只有血":{"hp":15},"血＋翻滾":{"hp":15,"roll":1}}'
   const sets = process.env.SETS ? Object.entries(JSON.parse(process.env.SETS)).map(([k, { start = null, ...boons }]) => [k, start, boons]) : [['沒強化', null, {}], ['刻滿', null, FULL], ...Object.keys(STARTS).map((id) => ['刻滿＋' + STARTS[id].name, id, FULL])]
-  const groups = process.env.GROUPS?.split(',') || Object.keys(GROUPS)
+  const groups = process.env.ONLY?.split(',') || Object.keys(GROUPS)
   for (let i = 0; i < N; i++) {
     if (mode === 'life') jobs.push({ job: 'life', kind: kinds[i % kinds.length], seed: S0 + i })
     else for (const who of WHO) for (const kind of kinds) if (mode === 'solo') for (const [set, start, boons] of sets) jobs.push({ job: 'solo', kind, seed: S0 + i, who, set, start, boons, more: boons === FULL ? ALL : {} }); else if (mode === 'new') for (const set of groups) jobs.push({ job: 'new', kind, seed: S0 + i, who, set }); else for (const full of [false, true]) jobs.push({ job: 'power', kind, seed: S0 + i, who, full })

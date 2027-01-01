@@ -9,7 +9,8 @@ import { makeBot } from '../test/bot.mjs'
 import * as DATA from '../src/sim/data.js'
 import { LOTS, UPGRADES, boonsOf, maxOf } from '../src/meta.js'
 import * as ROOMS from '../src/sim/rooms.js'
-const D = { ...DATA, ...ROOMS }
+import * as GEAR3 from '../src/sim/gear3.js'
+const D = { ...DATA, ...ROOMS, ...GEAR3 }
 
 // 試數值不用改檔：TWEAK="RULES.hurtInv=0.9 KINDS.ghoul.windup=0.8"
 for (const t of (process.env.TWEAK || '').split(' ').filter(Boolean)) { const [path, v] = t.split('='), ks = path.split('.'), last = ks.pop(); let o = D; for (const k of ks) o = o[k]; if (!(last in o)) throw new Error('沒有這個數值：' + path); o[last] = JSON.parse(v) }

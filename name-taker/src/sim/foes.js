@@ -8,6 +8,7 @@ import { stepScribe } from './scribe.js'
 import { bindTwo } from './tomb2.js'
 import { init3, step3 } from './tomb3.js'
 import { stepNameless } from './nameless.js'
+import { COUNTER } from './gear3.js'
 import { stopShot, stepAround, rubbleSlow } from './stele.js'
 
 export function spawn(g, kind, x, z, o = {}) {
@@ -143,8 +144,8 @@ function windup(g, e, K, T) {
   else if (e.kind === 'shield') { const w = e.w; strike(g, w, dmg, 'shield'); w.gone = true; emit(g, 'land', w.x, w.z, { move: 'smash', r: w.r }); setAct(e, 'attack', 0.25) }
   else {
     if (e.move === 'orbs') {
-      const n = e.elite ? 5 : 3, a = angTo(e, T.decoy ? T : g.player)
-      for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * 0.26; g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.6, z: e.z + Math.cos(q) * 0.6, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * K.orbV, vz: Math.cos(q) * K.orbV, t: 0, dmg }) }
+      const n = e.elite ? 5 : 3, a = angTo(e, T.decoy ? T : g.player), V = COUNTER.on ? COUNTER.orbV : K.orbV, hurt = COUNTER.on ? COUNTER.orb * (e.elite ? 1.25 : 1) : dmg
+      for (let i = 0; i < n; i++) { const q = a + (i - (n - 1) / 2) * 0.26; g.shots.push({ id: id(g), x: e.x + Math.sin(q) * 0.6, z: e.z + Math.cos(q) * 0.6, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(q) * V, vz: Math.cos(q) * V, t: 0, dmg: hurt }) }
       emit(g, 'shoot', e.x, e.z, { id: e.id })
     }
     setAct(e, 'attack', 0.25)
