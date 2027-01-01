@@ -133,9 +133,9 @@ function stepDrops(g) {
   const p = g.player; let take = null
   for (const d of g.drops) {
     d.t += STEP; const q = dist(p, d); if (d.snub) { d.near = 0; if (q > 2) d.snub = false; continue } // 選了「先不拿」：走開再靠近才會再問
-    if (d.t > 0.4 && q < 1.15) { d.near = Math.min(1, d.near + STEP / 0.5); if (d.near >= 1) take = d } else d.near = Math.max(0, d.near - STEP * 3)
+    if (d.t > 0.4 && q < 1.15) { d.near = Math.min(1, d.near + STEP / (d.core ? CORE_HOLD : 0.5)); if (d.near >= 1) take = d } else d.near = Math.max(0, d.near - STEP * 3)
   }
-  if (!take && p.buf.use > 0) { const c = g.drops.filter((d) => dist(p, d) < 2 && !d.snub).sort((a, b) => dist(p, a) - dist(p, b))[0]; if (c) { take = c; p.buf.use = 0 } }
+  if (!take && p.buf.use > 0) { const c = g.drops.filter((d) => dist(p, d) < 2).sort((a, b) => dist(p, a) - dist(p, b))[0]; if (c) { take = c; p.buf.use = 0 } }
   if (!take) return
   if (take.core) gainCore(g, take.core); else if (full(g)) { take.near = 0; askSwap(g, take); return } else gainRelic(g, take.relic)
   picked(g)
@@ -258,6 +258,7 @@ function director(g) {
   }
 }
 
+const CORE_HOLD = 0.9 // 核心整場不能換：要站久一點才算選，路過不會誤拿
 const NAME_OF = { bellking: 'toll', scribe: 'edict', nameless: 'seize' }
 const mark = (L) => { for (let i = 0; i < L.length; i++) { L[i].px = L[i].x; L[i].pz = L[i].z } }
 const NONE = { mx: 0, mz: 0 }

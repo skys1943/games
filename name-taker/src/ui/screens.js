@@ -562,8 +562,12 @@ export function createScreens(root, api) {
     if (!b) return;
     api.gesture();
     if (b.dataset.swap) answer(b.dataset.swap === 'go' ? trade.pick : b.dataset.swap);
-    else if (b.dataset.out) { // 鍵盤手把：走到哪就看哪，確認就換。滑鼠手指：第一下看，再點同一件才換
-      if (!e.detail || trade.held === b.dataset.out) answer(b.dataset.out);
+    else if (b.dataset.out) { // 鍵盤手把：走到哪就看哪。滑鼠手指：第一下看，再點同一件才換
+      if (!e.detail) { // 鍵盤手把：先選好這件，焦點移到「換掉」，再按一次才真的換
+        api.sound('click');
+        pickSwap(b.dataset.out);
+        section('swap').querySelector('[data-swap=go]').focus();
+      } else if (trade.held === b.dataset.out) answer(b.dataset.out);
       else {
         api.sound('click');
         pickSwap(b.dataset.out);

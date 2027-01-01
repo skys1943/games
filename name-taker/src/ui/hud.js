@@ -610,7 +610,7 @@ export function createHud(root, api) {
     },
     core: (e) => {
       const o = coreOf(e.id);
-      shout('這一場的流派', o.name, o.desc, { cls: 'core', time: 3.4 });
+      shout('這一場的流派', o.name, `${o.desc}代價：${o.cost}`, { cls: 'core', time: 4.2 });
       for (const el of Object.values(slots)) el.el.classList.remove('born');
       slots[o.skill.id === 'stele' ? 'name' : o.skill.id]?.el.classList.add('born');
     },

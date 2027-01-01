@@ -152,7 +152,7 @@ test('滿八件：撿了先問，整個停住；換掉一件：斷掉的共鳴�
 test('換血、換殘字、先不拿', () => {
   const a = asked(), hp = a.player.hp, ev = go(a, 1, { swap: 'heal' }); assert.deepEqual(of(ev, 'salvage').map((e) => [e.kind, e.n]), [['heal', SALVAGE.heal]]); assert.equal(a.player.hp, hp + SALVAGE.heal + RULES.relicHeal[0]); assert.deepEqual(a.player.relics, EIGHT); assert.equal(a.drops.length, 0)
   const b = asked(); assert.deepEqual(of(go(b, 1, { swap: 'ink' }), 'salvage').map((e) => [e.kind, e.n]), [['ink', SALVAGE.ink]]); assert.equal(b.drops.length, 0)
-  const c = asked(), n = c.drops.length, d = c.swap.drop; assert.equal(of(go(c, 1, { swap: 'back' }), 'salvage').length, 0); assert.equal(c.swap, null); assert.equal(c.drops.length, n); go(c, 120, { use: true }); assert.equal(c.swap, null, '沒走開不再問'); c.player.z += 4; c.player.x = 0; go(c, 3); c.player.x = d.x; c.player.z = d.z; go(c, 60); assert.ok(c.swap)
+  const c = asked(), n = c.drops.length, d = c.swap.drop; assert.equal(of(go(c, 1, { swap: 'back' }), 'salvage').length, 0); assert.equal(c.swap, null); assert.equal(c.drops.length, n); go(c, 120); assert.equal(c.swap, null, '沒走開、沒按撿，不再問'); go(c, 1, { use: true }); assert.ok(c.swap, '自己按撿就再問'); go(c, 1, { swap: 'back' }); go(c, 120); assert.equal(c.swap, null); c.player.z += 4; c.player.x = 0; go(c, 3); c.player.x = d.x; c.player.z = d.z; go(c, 60); assert.ok(c.swap)
 })
 test('丟掉的裝備不留狀態', () => {
   const lose = (r, set) => { const L = [r, ...EIGHT.filter((q) => q !== r)].slice(0, 8), g = asked({ relics: L }); set(g.player, g); go(g, 1, { swap: r }); assert.ok(!g.player.relics.includes(r)); return g }

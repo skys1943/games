@@ -1721,7 +1721,7 @@ async function play(mode, page, context, errors) {
     await tidy('三選一核心'); await shot('130-core-pick');
     await page.evaluate(() => { const { g } = __nt, d = g.drops[1]; Object.assign(g.player, { x: d.x, z: d.z + 1.4, px: d.x, pz: d.z + 1.4 }); __nt.step(1, {}); });
     await frames(6); await tidy('靠近一個核心'); await shot('131-core-near');
-    const took = await page.evaluate(() => { const { g } = __nt, d = g.drops[1]; Object.assign(g.player, { x: d.x, z: d.z, px: d.x, pz: d.z }); for (let i = 0; i < 60 && !g.player.core; i++) __nt.step(1, {}); __nt.step(8, {}); return { core: g.player.core, want: d.core, left: g.drops.length, seen: __nt.save.data.seen.cores[d.core] }; });
+    const took = await page.evaluate(() => { const { g } = __nt, d = g.drops[1]; Object.assign(g.player, { x: d.x, z: d.z, px: d.x, pz: d.z }); for (let i = 0; i < 100 && !g.player.core; i++) __nt.step(1, {}); __nt.step(8, {}); return { core: g.player.core, want: d.core, left: g.drops.length, seen: __nt.save.data.seen.cores[d.core] }; });
     check('撿起來就是那一流，另外兩個消失，圖錄記下來', took.core === took.want && !took.left && !!took.seen, took);
     await holdShout(); await shot('132-core-taken'); await noShout(); await nextHud();
     check('身上最前面是核心，寫著第幾級', await page.evaluate(() => document.querySelector('#worn i')?.classList.contains('core') && document.querySelectorAll('#worn i.core .on').length === 1));
@@ -1781,8 +1781,10 @@ async function play(mode, page, context, errors) {
       await page.keyboard.press('ArrowRight'); await frames(1);
       const at = await page.evaluate(() => document.activeElement.dataset.out);
       await page.keyboard.press('Enter'); await frames(2);
+      check('Enter 一下只是選，焦點移到「換掉」', await page.evaluate(() => __nt.state === 'swap' && document.activeElement.dataset.swap === 'go'));
+      await page.keyboard.press('Enter'); await frames(2);
       const r = await page.evaluate(() => ({ state: __nt.state, relics: __nt.g.player.relics }));
-      check('方向鍵選、Enter 換', !!at && at !== 'rod' && r.state === 'play' && r.relics.includes('hilt') && !r.relics.includes(at) && r.relics.length === 8, { at, ...r });
+      check('方向鍵選、Enter 兩下才換', !!at && at !== 'rod' && r.state === 'play' && r.relics.includes('hilt') && !r.relics.includes(at) && r.relics.length === 8, { at, ...r });
     } else {
       await press('section.on [data-out=mask]'); await frames(2);
       const mid = await page.evaluate(() => ({ state: __nt.state, loss: document.querySelector('.swap .loss').textContent }));
