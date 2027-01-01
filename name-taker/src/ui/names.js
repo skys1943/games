@@ -1,5 +1,6 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
 import * as SIM from '../sim/index.js';
+import { CORES as SIM_CORES } from '../sim/data.js';
 import { ARTS, LOTS } from '../meta.js';
 import { OATHS } from '../oath.js';
 
@@ -9,6 +10,16 @@ export const TOMB_COUNT = ((sim) => sim.TOMBS ?? 2)(SIM);
 // 只有第三座墓才碰得到的東西；墓還沒開放就算資料表先寫了，介面也不提
 const LATE = new Set(['mirror', 'crumble', 'boss3', 'statue', 'thief', 'nameless', 'seize']);
 export const playable = (id) => TOMB_COUNT > 2 || !String(id).split('+').some((k) => LATE.has(k) || LATE.has(RELICS[k]?.skill));
+
+/** 流派核心：skill 是主力招 {id, name}，grow 是第二、第三座墓各長出什麼。 */
+export const coreOf = (id) => {
+  const o = SIM_CORES[id];
+  const skill = o?.skill ?? '';
+  return { id, name: o?.name ?? id, desc: o?.desc ?? '', cost: o?.cost ?? '', grow: o?.grow ?? [], skill: { id: skill, name: SKILLS[skill]?.name ?? '翻滾' } };
+};
+export const CORE_IDS = Object.keys(SIM_CORES);
+/** 走到第幾座墓就是第幾級。 */
+export const levelName = (lv) => `第${'一二三'[lv - 1]}級`;
 
 const word = (o) => (typeof o === 'string' ? o : o?.name);
 export const relicOf = (id) => ({ name: RELICS[id]?.name ?? id, desc: RELICS[id]?.desc ?? '' });

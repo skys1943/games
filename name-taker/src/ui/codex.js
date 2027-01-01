@@ -1,8 +1,8 @@
-// 圖錄的內容：五頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
+// 圖錄的內容：六頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
 import { COMBOS, KINDS, RELICS, ROOMS } from '../sim/index.js';
 import { ARTS, artsOf, gearOf } from '../meta.js';
-import { comboIcon, kindIcon, nameIcon, relicIcon, roomIcon } from './icons.js';
-import { NAMES, comboOf, playable, relicOf, roomOf, sealedOff, skillOf } from './names.js';
+import { comboIcon, coreIcon, kindIcon, nameIcon, relicIcon, roomIcon } from './icons.js';
+import { CORE_IDS, NAMES, comboOf, coreOf, playable, relicOf, roomOf, sealedOff, skillOf } from './names.js';
 
 const BOSS = { bellking: '王', scribe: '王', nameless: '王' };
 
@@ -21,6 +21,10 @@ export function codexPages(seen, names, meta) {
       const pair = id.split('+').map((r) => relicOf(r).name).join('＋');
       const known = id.split('+').every((r) => seen.relics?.[r]);
       return item(id, seen.combos?.[id], comboIcon(id), comboOf(id).name, comboOf(id).desc, pair, known ? `把${id.split('+').map((r) => `〈${relicOf(r).name}〉`).join('和')}一起帶在身上看看。` : sealedOff(id, gear) ? '要用到新裝備，先在刻碑裡刻開。' : '兩件裝備會互相呼應，還沒湊到。');
+    })),
+    page('cores', '流派', '種', CORE_IDS.map((id) => {
+      const o = coreOf(id);
+      return item(id, seen.cores?.[id], coreIcon(id), o.name, `${o.desc}${o.cost}`, `主力：${o.skill.name}`, '清完第一間，三種流派選一種。這種還沒選過。');
     })),
     page('names', '名', '個', [...Object.keys(NAMES).filter(playable).map((id) => item(id, names.includes(id), nameIcon(id), NAMES[id].name, NAMES[id].desc, `奪自${NAMES[id].owner}`, '還有一位王，名字還在他身上。')),
       ...Object.values(ARTS).map((o) => item(o.id, arts.includes(o.id), nameIcon(o.id), o.name, o.desc, '刻在自己碑上的招', '一個新招，在刻碑裡刻開。'))]),

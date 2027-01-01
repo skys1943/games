@@ -12,6 +12,7 @@ import { stepGear2 } from './gear2.js'
 import { stepGear3 } from './gear3.js'
 import { stepGear4 } from './gear4.js'
 import { stepSteles } from './stele.js'
+import { coreLv, coreDue, pickCores, gainCore, nameCd, full, askSwap, stepSwap, stepCores, fillDash } from './cores.js'
 import { fightStart } from './boons.js'
 import { clampOath } from '../oath.js'
 import { OATH, newOath, sworn, stepOath, strikeOut, hunters, dropHunters } from './oath.js'
@@ -19,6 +20,8 @@ import { newWater, stepTomb2, clearScribe } from './tomb2.js'
 export { RELICS, COMBOS, SKILLS, KINDS, MOVES } from './data.js'
 export { ROOMS, REWARDS } from './rooms.js'
 export { STEP, isBoss }
+export { coreLv, gainCore, previewSwap } from './cores.js'
+export { CORES, CAP, SALVAGE } from './data.js'
 /** 一場有幾座墓 */
 export const TOMBS = 3
 const LAST = [0, ROOM_MAX, ROOM_MAX2, ROOM_MAX3], tombOf = (n) => (n > ROOM_MAX2 ? 3 : n > ROOM_MAX ? 2 : 1), KING = [null, 'bellking', 'scribe', 'nameless']
@@ -28,14 +31,15 @@ const ENDS = { boss: 1, finale: 1, boss2: 2, finale2: 2, boss3: 3, finale3: 3 }
  *  gear：刻開的裝備 id（RELICS 裡 lock 的，沒在這裡就不掉）；fresh：其中從沒撿過的，會保證掉出來；
  *  unseen：{ relics, combos } 這個存檔沒撿過的裝備、沒湊過的共鳴，掉落會優先給，不給就跟沒有一樣；
  *  boons、start：場外養成帶進來的強化與起手（src/meta.js 的 boonsOf 與 meta.start），不給就跟沒有一樣；
- *  oath：墓誌第幾層（src/oath.js），0＝沒帶 */
-export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], unseen = {}, oath = 0 } = {}) {
+ *  oath：墓誌第幾層（src/oath.js），0＝沒帶；
+ *  core：流派核心 id＝開場就有、'none'＝整場不發、不給＝清完第一間三選一（src/sim/cores.js） */
+export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], unseen = {}, oath = 0, core = null } = {}) {
   const g = {
     t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
-    arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh], unseen: { relics: [...(unseen?.relics ?? [])], combos: [...(unseen?.combos ?? [])] },
+    arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh], unseen: { relics: [...(unseen?.relics ?? [])], combos: [...(unseen?.combos ?? [])], cores: [...(unseen?.cores ?? [])] },
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
-    tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], recoils: [], seams: [], coffins: [], spikes: [], debts: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [],
+    tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], recoils: [], seams: [], coffins: [], spikes: [], debts: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [], afters: [], skies: [], noCore: core === 'none', swap: null,
     opening: false, boon: !!(boons?.pick && boons?.revive), batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
     oath: clampOath(oath), oathS: newOath(),
   }
@@ -46,6 +50,7 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
   g.arena = makeArena(g, final ? boss : first)
   makePlayer(g, names, relics, boons || {}, start); g.shown = [...relics]
   if (final) { setRoom(g, boss, LAST[T]); g.player.z = g.player.pz = 3 } else { setRoom(g, first, n); emit(g, 'room', 0, 0, { room: first }); g.batchIn = 0.7 }
+  gainCore(g, core, true)
   if (n === 1 && !final && g.room.id === 'hall') g.player.z = g.player.pz = 3
   if (n === 1 && !final && boons?.pick) { // 陪葬品：撿了才開打，不開門
     g.phase = 'relic'; g.opening = true; g.lootAt = { x: g.player.x, z: g.player.z - 2.5 }; dropLoot(g, 'any')
@@ -56,12 +61,12 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
 }
 export function drain(g) { const e = g.events; g.events = []; return e }
 
-const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls', 'steles', 'rubble', 'chants', 'recoils', 'seams', 'coffins', 'spikes', 'debts']
+const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls', 'steles', 'rubble', 'chants', 'recoils', 'seams', 'coffins', 'spikes', 'debts', 'afters', 'skies']
 /** 換場地：清掉場上的東西，主角站到南邊入口 */
 function setRoom(g, room, n) {
   const p = g.player
   for (const k of FIELDS) g[k] = []
-  if (tombOf(n) > g.tomb) { g.tomb = tombOf(n); g.waveMax = LAST[g.tomb]; emit(g, 'tomb', 0, 0, { n: g.tomb }) }
+  if (tombOf(n) > g.tomb) { g.tomb = tombOf(n); g.waveMax = LAST[g.tomb]; emit(g, 'tomb', 0, 0, { n: g.tomb }); if (p.core) emit(g, 'coreGrow', p.x, p.z, { id: p.core, lv: coreLv(g) }) }
   g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.pall = 0; p.cd.name.again = p.cd.name2.again = 0
   reset3(g, room); g.oathS = newOath(g.oathS.last)
   g.wave = n; g.arena = makeArena(g, room); g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 }); g.path.push(room); g.lootAt = null
@@ -80,19 +85,19 @@ function startBoss(g) {
 /** 拿到名：放進下一個空格，兩格都滿就在屍潮期間先頂掉 R 格；屍潮期間冷卻縮短 */
 function ownName(g, q) {
   const p = g.player; if (!g.taken.includes(q)) g.taken.push(q)
-  if (!p.names.includes(q)) { if (p.names.length < 2) p.names.push(q); else { p.spare = p.names[0]; p.names[0] = q } }
+  if (!p.names.includes(q)) { if (p.core === 'warden') p.names[1] = q /* 守碑只有 F 放得下，新的頂掉舊的 */; else if (p.names.length < 2) p.names.push(q); else { p.spare = p.names[0]; p.names[0] = q } }
   nameCds(p, RULES.finaleCd)
 }
 /** 屍潮結束：換回原本帶的，冷卻恢復正常 */
 function endNames(p) { if (p.spare) { p.names[0] = p.spare; p.spare = null } p.write = p.blade = null; p.cd.name.again = p.cd.name2.again = 0; nameCds(p) }
-function nameCds(p, dur) { [p.cd.name, p.cd.name2].forEach((c, i) => { const q = p.names[i] || null; if (c.id !== q) c.again = 0; /* 換了名：上一招剩的「再按一次」不算 */ c.id = q; c.t = 0; c.dur = dur || SKILLS[c.id || 'toll'].cd }) }
+function nameCds(p, dur) { [p.cd.name, p.cd.name2].forEach((c, i) => { const q = p.names[i] || null; if (c.id !== q) c.again = 0; /* 換了名：上一招剩的「再按一次」不算 */ c.id = q; c.t = 0; c.dur = dur || nameCd(p, c.id) }) }
 function startFinale(g) {
   g.phase = 'finale'; g.phaseT = 0; g.phaseDur = 0; g.finaleLeft = RULES.finaleN; g.batchIn = 0.4; emit(g, 'finale', 0, 0)
 }
 
 function dropLoot(g, reward = g.reward) {
-  const at = g.lootAt; g.lootAt = null; const L = pickLoot(g, reward), S = lootSpots(g, at, L.length)
-  L.forEach((r, i) => { const d = { id: id(g), relic: r, x: S[i].x, z: S[i].z, t: 0, near: 0 }; g.drops.push(d); emit(g, 'drop', d.x, d.z, { relic: r }) })
+  const at = g.lootAt, cores = !g.opening && coreDue(g); g.lootAt = null; const L = cores ? pickCores(g) : pickLoot(g, reward), S = lootSpots(g, at, L.length), key = cores ? 'core' : 'relic'
+  L.forEach((r, i) => { const d = { id: id(g), [key]: r, x: S[i].x, z: S[i].z, t: 0, near: 0 }; g.drops.push(d); emit(g, 'drop', d.x, d.z, { [key]: r }) })
 }
 function clearRoom(g) {
   const p = g.player
@@ -127,12 +132,17 @@ function stepEnter(g) {
 function stepDrops(g) {
   const p = g.player; let take = null
   for (const d of g.drops) {
-    d.t += STEP; const q = dist(p, d)
+    d.t += STEP; const q = dist(p, d); if (d.snub) { d.near = 0; if (q > 2) d.snub = false; continue } // 選了「先不拿」：走開再靠近才會再問
     if (d.t > 0.4 && q < 1.15) { d.near = Math.min(1, d.near + STEP / 0.5); if (d.near >= 1) take = d } else d.near = Math.max(0, d.near - STEP * 3)
   }
-  if (!take && p.buf.use > 0) { const c = g.drops.filter((d) => dist(p, d) < 2).sort((a, b) => dist(p, a) - dist(p, b))[0]; if (c) { take = c; p.buf.use = 0 } }
+  if (!take && p.buf.use > 0) { const c = g.drops.filter((d) => dist(p, d) < 2 && !d.snub).sort((a, b) => dist(p, a) - dist(p, b))[0]; if (c) { take = c; p.buf.use = 0 } }
   if (!take) return
-  g.drops = []; gainRelic(g, take.relic); if (g.opening) { g.opening = false; g.t = 0 /* 挑選不計時 */; startWave(g, 0.7); return }
+  if (take.core) gainCore(g, take.core); else if (full(g)) { take.near = 0; askSwap(g, take); return } else gainRelic(g, take.relic)
+  picked(g)
+}
+/** 拿完（或換掉、拿去換血換字）：其他的消失，回一點血 */
+function picked(g) {
+  const p = g.player; g.drops = []; if (g.opening) { g.opening = false; g.t = 0 /* 挑選不計時 */; startWave(g, 0.7); return }
   p.hp = Math.min(p.hpMax, p.hp + RULES.relicHeal[g.wave - 1]); g.phaseT = 0
 }
 
@@ -233,7 +243,7 @@ function director(g) {
   } else if (g.phase === 'taking') {
     if (g.phaseT >= g.phaseDur) {
       const b = g.boss, q = NAME_OF[b.kind]; emit(g, 'taken', p.x, p.z, { id: q }); kill(g, b, 0, -1, 0.4, 'take'); g.enemies = []; g.boss = null
-      p.act = 'idle'; p.actT = 0; p.actDur = 0; p.hp = p.hpMax; ownName(g, q); for (const k of ['dash', 'rain', 'raise']) p.cd[k].t = 0
+      p.act = 'idle'; p.actT = 0; p.actDur = 0; p.hp = p.hpMax; ownName(g, q); for (const k of ['dash', 'rain', 'raise']) p.cd[k].t = 0; fillDash(p)
       p.cd.bolt.n = p.cd.bolt.max; p.cd.bolt.t = 0; p.cd.roll.n = p.cd.roll.max; p.cd.roll.t = 0; startFinale(g)
     }
   } else if (g.phase === 'finale') {
@@ -252,6 +262,7 @@ const NAME_OF = { bellking: 'toll', scribe: 'edict', nameless: 'seize' }
 const mark = (L) => { for (let i = 0; i < L.length; i++) { L[i].px = L[i].x; L[i].pz = L[i].z } }
 const NONE = { mx: 0, mz: 0 }
 export function step(g, cmd = NONE) {
+  if (g.swap) { if (stepSwap(g, cmd)) picked(g); return g } // 換裝備的畫面：整個停住
   if (g.phase !== 'dead') readInput(g, cmd)
   if (g.freeze > 0) { g.freeze = Math.max(0, g.freeze - STEP); return g }
   g.t += STEP; g.phaseT += STEP
@@ -263,7 +274,7 @@ export function step(g, cmd = NONE) {
   else stepPlayer(g, cmd)
   stepFields(g); stepThralls(g); if (g.oath) stepOath(g)
   if (!(g.slowT > 0) || (g.slowN = !g.slowN)) stepEnemies(g) // 閃骨：隔步才動
-  stepHazards(g); stepGear2(g); stepGear3(g); stepSteles(g); stepGear4(g); if (g.phase !== 'dead') stepTomb2(g)
+  stepHazards(g); stepGear2(g); stepGear3(g); stepSteles(g); stepGear4(g); stepCores(g); if (g.phase !== 'dead') stepTomb2(g)
   if (g.phase !== 'dead') stepTomb3(g)
   for (const c of g.corpses) c.t += STEP
   if (g.corpses.some((c) => c.t >= c.dur)) g.corpses = g.corpses.filter((c) => c.t < c.dur)

@@ -5,7 +5,7 @@ import { createGame, step, drain, RELICS, COMBOS, SKILLS, KINDS, MOVES } from '.
 import { spawn } from '../src/sim/foes.js'
 import { addThrall, addRain } from '../src/sim/player.js'
 import { damage, kill, inWarn, dist } from '../src/sim/core.js'
-import { RULES, SHIELD_DASH } from '../src/sim/data.js'
+import { RULES, SHIELD_DASH, CAP } from '../src/sim/data.js'
 import { makeBot } from './bot.mjs'
 
 /** 走 n 步並收集事件；cmd 可以是物件（只在第一步按鍵）或 (g,i)=>cmd */
@@ -17,7 +17,7 @@ function go(g, n, cmd) {
 const until = (g, ok, cmd, max = 1200) => { const ev = []; for (let i = 0; i < max && !ok(g); i++) ev.push(...go(g, 1, cmd)); assert.ok(ok(g), `${max} 步內沒等到（phase ${g.phase}）`); return ev }
 const of = (ev, type) => ev.filter((e) => e.type === type)
 /** 空場：不出怪 */
-function room(o) { const g = createGame({ seed: 5, ...o }); g.batchIn = 1e9; g.player.x = g.player.px = 0; g.player.z = g.player.pz = 0; drain(g); return g }
+function room(o) { const g = createGame({ seed: 5, core: 'none', ...o }); g.batchIn = 1e9; g.player.x = g.player.px = 0; g.player.z = g.player.pz = 0; drain(g); return g }
 /** 站著不動的靶子；face＝面向角度 */
 function dummy(g, kind, x, z, { hp = 9999, face, ...o } = {}) { const e = spawn(g, kind, x, z, o); e.hp = e.hpMax = hp; e.act = 'spawn'; e.actT = 0; e.actDur = 1e9; if (face != null) e.a = face; drain(g); return e }
 const ready = (g, x, z) => { const t = addThrall(g, x, z); t.act = 'idle'; t.cool = 1e9; return t }
@@ -36,13 +36,13 @@ test('同種子同輸入，整場一模一樣；不同種子不一樣', () => {
 
 test('整局流程：三座墓、三位王，一路打到結算', () => {
   let won = null
-  for (let s = 1; s <= 12 && !won; s++) { const r = play('mix', s); if (r.g.phase === 'win') won = r }
+  for (let s = 1; s <= 12 && !won; s++) { const r = play('mix', s, { core: 'none' }); if (r.g.phase === 'win') won = r }
   assert.ok(won, '十二場至少要贏一場')
   const { g, ev, phases } = won
   assert.deepEqual(phases, [...Array(5).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale', ...Array(2).fill(['door', 'enter', ...Array(3).fill(['wave', 'relic', 'door', 'enter']).flat(), 'bossIntro', 'boss', 'take', 'taking', 'finale']).flat(), 'win'])
   assert.deepEqual(of(ev, 'wave').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); assert.deepEqual(of(ev, 'clear').map((e) => e.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
   const first = ev.slice(0, ev.findIndex((e) => e.type === 'boss')), drops = of(first, 'drop').map((e) => e.relic); assert.ok(drops.length >= 6); assert.equal(new Set(drops).size, drops.length, '掉過的不重複')
-  assert.equal(g.player.relics.length, 11); assert.equal(new Set(g.player.relics).size, 11); assert.equal(of(ev, 'doors').length, 13); assert.equal(of(first, 'enter').at(-1).room, 'boss'); assert.equal(of(ev, 'enter').at(-1).room, 'boss3')
+  assert.equal(g.player.relics.length, CAP); assert.equal(new Set(g.player.relics).size, CAP); assert.equal(of(ev, 'doors').length, 13); assert.equal(of(first, 'enter').at(-1).room, 'boss'); assert.equal(of(ev, 'enter').at(-1).room, 'boss3')
   const seq = ev.map((e) => e.type).filter((t) => ['boss', 'bossKneel', 'take', 'taken', 'finale', 'win'].includes(t))
   assert.deepEqual(seq, ['boss', 'bossKneel', 'take', 'taken', 'finale', 'boss', 'bossKneel', 'take', 'taken', 'finale', 'boss', 'bossKneel', 'take', 'taken', 'finale', 'win'])
   assert.deepEqual(of(ev, 'bossPhase').map((e) => e.n), [2, 3, 2, 3, 2, 3])
@@ -288,7 +288,7 @@ test('契約：g 的欄位、每一種物件與事件都真的出現而且欄位
     for (const k in FIELDS) for (const o of g[k]) { if (seenO.has(k) && k !== 'enemies') continue; seenO.add(k); for (const f of FIELDS[k].split(' ')) assert.notEqual(o[f], undefined, `${k}.${f}`); if (k === 'enemies') { assert.ok(EACT.has(o.act), o.act); assert.ok(Number.isFinite(o.x + o.z + o.a + o.hp)) } }
     for (const e of ev) { if (GEAR_EVENTS.has(e.type)) continue; assert.ok(e.type in EVENTS, `契約沒有的事件 ${e.type}`); seenE.add(e.type); for (const f of ['x', 'z', ...EVENTS[e.type].split(' ')]) if (f) assert.notEqual(e[f], undefined, `${e.type}.${f}`) }
   }
-  const drive = (o, bot, max = 1200 * 60) => { const g = createGame(o); for (let i = 0; i < max && g.phase !== 'win' && g.phase !== 'dead'; i++) { step(g, bot(g)); watch(g, drain(g)) } return g }
+  const drive = (o, bot, max = 1200 * 60) => { const g = createGame({ core: 'none', ...o }); for (let i = 0; i < max && g.phase !== 'win' && g.phase !== 'dead'; i++) { step(g, bot(g)); watch(g, drain(g)) } return g }
   const g = createGame({}); for (const k of ['bolt', 'roll']) for (const f of ['n', 'max', 't', 'dur']) assert.ok(f in g.player.cd[k])
   for (const k of ['dash', 'rain', 'raise', 'name']) for (const f of ['t', 'dur']) assert.ok(f in g.player.cd[k]); assert.ok('again' in g.player.cd.dash); assert.equal(g.player.cd.name.id, null)
   assert.deepEqual([g.arena.hw, g.arena.hh], [15, 11])
@@ -296,7 +296,7 @@ test('契約：g 的欄位、每一種物件與事件都真的出現而且欄位
   drive({ seed: 1, at: 'boss' }, () => ({})); { const h = faceMove('dome', 9); h.player.hp = 100; for (let i = 0; i < 300; i++) { h.boss.gap = 9; step(h, {}); watch(h, drain(h)) } }
   for (let s = 1; s <= 12 && !seenE.has('win'); s++) drive({ seed: s }, makeBot('mix', s))
   for (const id of ['pit', 'bells', 'hold', 'crypt']) drive({ seed: 6, at: 2, room: id }, makeBot('mix', 6), 60 * 60); drive({ seed: 6, at: 2, room: 'hold' }, () => ({}), 40 * 60)
-  { const h = createGame({ seed: 1 }); h.reward = 'heal'; h.player.hp = 20; h.batch = 99; h.batchIn = 0; h.queue = []; for (let i = 0; i < 5; i++) { step(h, {}); watch(h, drain(h)) } }
+  { const h = createGame({ seed: 1, core: 'none' }); h.reward = 'heal'; h.player.hp = 20; h.batch = 99; h.batchIn = 0; h.queue = []; for (let i = 0; i < 5; i++) { step(h, {}); watch(h, drain(h)) } }
   { const h = createGame({ seed: 6, at: 2, room: 'hold' }); h.arena.props[0].hp = 5; for (let i = 0; i < 900 && !seenE.has('lampOut'); i++) { h.player.x = 13; h.player.z = 9; h.player.inv = 1; step(h, {}); watch(h, drain(h)) } }
   assert.deepEqual(Object.keys(EVENTS).filter((e) => !seenE.has(e)), [], '沒送出過的事件'); assert.deepEqual(Object.keys(FIELDS).filter((e) => !seenO.has(e)), [], '沒出現過的物件')
   for (const T of [RELICS, COMBOS, SKILLS, KINDS, MOVES]) for (const o of Object.values(T)) assert.ok(o.name && o.desc)

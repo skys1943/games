@@ -1,7 +1,8 @@
 // 房間：房型、場地、波次、門與獎賞、掉落。規則資料與純函式，不碰畫面
-import { RELICS, COMBOS } from './data.js'
+import { RELICS, COMBOS, CORES } from './data.js'
 import { rnd, id, dist, hyp, inPit } from './core.js'
 import { sworn } from '../oath.js'
+import { CORE } from './cores.js'
 
 /** 第一座到第 5 間、第二座到第 8 間；之後各有一位王 */
 export const ROOM_MAX = 5, ROOM_MAX2 = 8, ROOM_MAX3 = 11
@@ -114,6 +115,7 @@ const opens = (g, r) => g.unseen.combos.some((c) => { const P = COMBOS[c]?.parts
 /** last 可以帶最近幾場（同一件可重複），每出現一次權重再減半 */
 /** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */
 export function pickLoot(g, reward = null) {
+  if (g.player.core && !g.opening) return coreLoot(g, reward)
   const U = g.unseen, never = (r) => U.relics.includes(r), n = reward === 'heal' ? 1 : reward === 'any' ? 3 : 2, w = (r) => 0.5 ** g.last.filter((q) => q === r).length * (never(r) ? UNSEEN.weight : 1), out = []
   const all = pool(g); let left = [...all]
   const take = (L) => { const r = draw(g, L, w); out.push(r); left = left.filter((q) => q !== r) }
@@ -129,6 +131,22 @@ export function pickLoot(g, reward = null) {
     const L = themed(), M = L.length ? L : left, news = M.filter((r) => !g.last.includes(r))
     take((!open && out.some((r) => !g.last.includes(r))) || !news.length ? M : news) // 盡量有一件是最近沒帶過的
   }
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd(g) * (i + 1)); [out[i], out[j]] = [out[j], out[i]] }
+  for (const r of out) if (!g.shown.includes(r)) g.shown.push(r)
+  return out
+}
+/** 有核心時：至少一件給主力招、至少一件不是；剩下的照門上寫的。各自裡面還是先給刻開沒撿過的、沒見過的共鳴、湊得出共鳴的 */
+function coreLoot(g, reward) {
+  const p = g.player, U = g.unseen, main = CORES[p.core].skill, n = reward === 'heal' ? 1 : reward === 'any' ? 3 : 2, out = []
+  const w = (r) => 0.5 ** g.last.filter((q) => q === r).length * (U.relics.includes(r) ? UNSEEN.weight : 1)
+  let left = pool(g); const more = Object.keys(RELICS).filter((r) => !p.relics.includes(r) && !left.includes(r) && owned(g, r)) // more：這場出現過、沒撿的
+  const own = (L) => L.filter((r) => skillOf(r) === main), pair = (L) => (main === 'stele' ? L.filter((r) => fits(g, r)) : [])
+  const open = !p.relics.length // 第一件裝備盡量是從沒撿過的、最近沒帶過的
+  const take = (L) => { const T = [L.filter((r) => g.fresh.includes(r) && !g.shown.includes(r)), open ? L.filter((r) => U.relics.includes(r)) : [], open ? L.filter((r) => !g.last.includes(r)) : [], p.relics.length >= UNSEEN.from ? L.filter((r) => opens(g, r)) : [], L.filter((r) => fits(g, r)), L].find((q) => q.length), r = draw(g, T, w); out.push(r); left = left.filter((q) => q !== r) }
+  const M = [own(left), own(more), pair(left), pair(more)].find((L) => L.length) || [], rest = () => { const L = left.filter((r) => !M.includes(r)), T = L.filter((r) => skillOf(r) === reward); return T.length ? T : L }
+  if (M.length && (n > 1 || rnd(g) < CORE.pick.heal)) take(M)
+  if (out.length < n && rest().length) take(rest())
+  while (out.length < n && left.length) { const T = left.filter((r) => skillOf(r) === reward); take(T.length ? T : left) }
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd(g) * (i + 1)); [out[i], out[j]] = [out[j], out[i]] }
   for (const r of out) if (!g.shown.includes(r)) g.shown.push(r)
   return out

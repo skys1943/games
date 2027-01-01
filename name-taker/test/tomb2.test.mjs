@@ -14,7 +14,7 @@ function go(g, n, cmd) { const ev = []; for (let i = 0; i < n; i++) { step(g, ty
 const until = (g, ok, cmd, max = 1200) => { const ev = []; for (let i = 0; i < max && !ok(g); i++) ev.push(...go(g, 1, cmd)); assert.ok(ok(g), `${max} 步內沒等到（phase ${g.phase}）`); return ev }
 const put = (g, x, z) => { const p = g.player; p.x = p.px = x; p.z = p.pz = z; p.vx = p.vz = 0 }
 /** 不出怪的空場 */
-function room(id, o) { const g = createGame({ seed: 5, at: 6, room: id, ...o }); g.batchIn = 1e9; drain(g); return g }
+function room(id, o) { const g = createGame({ seed: 5, at: 6, room: id, core: 'none', ...o }); g.batchIn = 1e9; drain(g); return g }
 function dummy(g, kind, x, z, { hp = 9999, ...o } = {}) { const e = spawn(g, kind, x, z, o); e.hp = e.hpMax = hp; e.act = 'spawn'; e.actT = 0; e.actDur = 1e9; e.shieldUp = !!o.shield; drain(g); return e }
 const deep = (g) => { g.water.deep = true; g.water.level = 1; g.water.next = 4; g.water.rising = false }
 function boss(o) { const g = createGame({ seed: 3, at: 'boss2', ...o }); until(g, (q) => q.phase === 'boss'); return g }

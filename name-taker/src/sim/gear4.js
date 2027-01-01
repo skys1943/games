@@ -7,6 +7,7 @@ import { GEAR, chill } from './gear.js'
 import { GEAR2 } from './gear2.js'
 import { boltShots } from './gear3.js'
 import { blocked } from './tomb2.js'
+import { CORE, core, thrallCap } from './cores.js'
 
 export const GEAR4 = {
   recoil: { wait: 0.12, w: 0.8, dmg: 24, max: 6, each: 2, near: 1.5, owe: 3 },
@@ -84,7 +85,7 @@ function stepCoffins(g) {
     }
     emit(g, 'coffinSlam', c.x, c.z, { id: c.id, r: c.r, n }); freeze(g, 0.09)
     hitProps(g, { x: c.x, z: c.z, r: c.r }, 'coffin', C.dmg); multi(g, n, 'coffin', c.x, c.z)
-    if (combo(g, 'coffin+mask')) { addThrall(g, c.x, c.z).t = SKILLS.raise.life - C.life; while (g.thralls.filter((t) => !t.dead).length > 8) endThrall(g, g.thralls.find((t) => !t.dead)) } // 棺裡有人：燒過的，只撐五秒
+    if (combo(g, 'coffin+mask')) { addThrall(g, c.x, c.z).t = SKILLS.raise.life - C.life; while (g.thralls.filter((t) => !t.dead).length > thrallCap(g)) endThrall(g, g.thralls.find((t) => !t.dead)) } // 棺裡有人：燒過的，只撐五秒
   }
   g.coffins = g.coffins.filter((c) => !c.gone)
 }
@@ -93,7 +94,8 @@ function stepCoffins(g) {
 const ringR = (t) => GEAR4.vigil.r + (t.giant ? t.scale * GEAR4.vigil.big : 0)
 /** 還沒繞圈的先走過來，繞上了就跟著主角一起動；倒影叫來的繞倒影 */
 export function orbit(g, t) {
-  const V = GEAR4.vigil, p = g.player, s = t.mirror ? -1 : 1, R = ringR(t), on = g.thralls.filter((o) => !o.dead && !o.leap && o.act !== 'spawn' && !o.mirror === !t.mirror)
+  const V = GEAR4.vigil, L = CORE.lead, p = g.player, s = t.mirror ? -1 : 1; let R = ringR(t), on = g.thralls.filter((o) => !o.dead && !o.leap && o.act !== 'spawn' && !o.mirror === !t.mirror)
+  if (core(g, 'lead')) { const out = on.indexOf(t) >= L.inner; on = out ? on.slice(L.inner) : on.slice(0, L.inner); if (out) R += L.outerR - V.r } // 領屍：人多就繞兩圈
   if (g.vigilT !== g.t) { g.vigilT = g.t; g.vigilA = ((g.vigilA || 0) + V.spin * STEP) % P2 }
   const near = dist(t, { x: s * p.px, z: p.pz }) < R + 1.2, cx = s * (near ? p.px : p.x), cz = near ? p.pz : p.z, d = hyp(t.x - cx, t.z - cz), a0 = d > 1e-4 ? Math.atan2(t.x - cx, t.z - cz) : g.vigilA
   const want = s * (g.vigilA + (on.indexOf(t) / Math.max(1, on.length)) * P2), v = near ? V.spin : (V.spin * R) / d, fix = near ? clamp(wrap(want - (a0 + s * v * STEP)), -V.fix * STEP, V.fix * STEP) : 0
@@ -104,7 +106,7 @@ export function orbit(g, t) {
   for (const q of g.shots) if (!q.gone && dist(q, t) < V.block + wide) { q.gone = true; t.hp -= q.dmg * V.hurt; emit(g, 'vigilBlock', q.x, q.z, { id: t.id }) }
   const B = t.bites || (t.bites = new Map())
   for (const e of g.enemies) if (alive(e) && dist(e, t) <= V.reach + wide + e.r && !(B.get(e.id) > g.t)) {
-    B.set(e.id, g.t + V.gap - 1e-6); if (damage(g, e, V.dmg * (t.giant ? t.scale : 1), { source: 'vigil', sx: s * p.x, sz: p.z, push: V.push, mirror: t.mirror }) > 0) emit(g, 'vigilBite', (e.x + t.x) / 2, (e.z + t.z) / 2, { id: t.id, on: e.id })
+    B.set(e.id, g.t + V.gap * (t.rage > 0 ? 0.5 : 1) - 1e-6); if (damage(g, e, V.dmg * (t.giant ? t.scale : 1), { source: 'vigil', sx: s * p.x, sz: p.z, push: V.push, mirror: t.mirror }) > 0) emit(g, 'vigilBite', (e.x + t.x) / 2, (e.z + t.z) / 2, { id: t.id, on: e.id })
   }
 }
 /** 替你挨：有守靈的亡僕時，重擊只受一半，離出手的最近的那具碎掉（巨屍扣血）。回傳剩下的傷害 */

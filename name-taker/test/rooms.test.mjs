@@ -12,7 +12,7 @@ const of = (ev, t) => ev.filter((e) => e.type === t)
 function go(g, n, cmd) { const ev = []; for (let i = 0; i < n; i++) { step(g, typeof cmd === 'function' ? cmd(g, i) : i ? { mx: cmd?.mx, mz: cmd?.mz } : cmd); ev.push(...drain(g)) } return ev }
 const until = (g, ok, cmd, max = 1200) => { const ev = []; for (let i = 0; i < max && !ok(g); i++) ev.push(...go(g, 1, cmd)); assert.ok(ok(g), `${max} 步內沒等到（phase ${g.phase}）`); return ev }
 /** 指定房型、不出怪的空場 */
-function room(id, o) { const g = createGame({ seed: 5, at: 2, room: id, ...o }); g.batchIn = 1e9; drain(g); return g }
+function room(id, o) { const g = createGame({ seed: 5, at: 2, room: id, core: 'none', ...o }); g.batchIn = 1e9; drain(g); return g }
 function dummy(g, kind, x, z, o = {}) { const e = spawn(g, kind, x, z, o); e.hp = e.hpMax = 9999; e.act = 'spawn'; e.actT = 0; e.actDur = 1e9; drain(g); return e }
 const put = (g, x, z) => { const p = g.player; p.x = p.px = x; p.z = p.pz = z }
 const TYPES = ['hall', 'pit', 'bells', 'hold', 'crypt']
@@ -37,7 +37,7 @@ test('五種房型與獎賞都有名字說明；場地大小一樣、柱谷機�
 
 test('一場的流程：清房、撿裝備、門才出現、五間、頭目；第 3、5 間有菁英；撿滿五件不重複', () => {
   for (const seed of [1, 2, 3, 4]) {
-    const g = createGame({ seed }), route = ['hall'], ev = [...drain(g)]; assert.equal(g.room.id, 'hall'); assert.equal(g.waveMax, 5)
+    const g = createGame({ seed, core: 'none' }), route = ['hall'], ev = [...drain(g)]; assert.equal(g.room.id, 'hall'); assert.equal(g.waveMax, 5)
     for (let n = 1; n <= 5; n++) {
       assert.equal(g.wave, n); assert.equal(g.room.elite, n === 3 || n === 5); const want = g.reward
       ev.push(...wipe(g)); assert.equal(g.doors.length, 0, '撿之前沒有門'); go(g, 1)

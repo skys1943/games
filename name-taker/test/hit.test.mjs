@@ -13,6 +13,10 @@ test('四招的長相與停頓各不相同；輕重分得出來', () => {
   assert.ok(!styleOf('thrall').heavy && styleOf('blast').heavy && styleOf('dash').heavy && !styleOf('bolt').heavy)
   for (const k in SOURCE) assert.ok(SOURCE[k].hold <= 0.1, k)
 })
+test('流派核心的四種來源：天雷與小火不停頓，撞骨與殘影算重擊', () => {
+  assert.equal(styleOf('burst').style, 'bolt'); assert.equal(styleOf('burst').hold, 0); assert.equal(styleOf('ember').hold, 0); assert.ok(styleOf('roll').heavy && styleOf('after').heavy && styleOf('roll').hold > 0)
+  const o = plan(Array.from({ length: 20 }, (_, i) => hit(i, 'burst'))); assert.equal(o.hits.filter((h) => h.full).length, FULL); assert.equal(o.merged.length, 1)
+})
 test('同一格十人：最多三個完整、只有一個合併、數字最多六個完整大小', () => {
   for (const s of ['bolt', 'dash', 'rain', 'toll', 'blast']) {
     const o = plan([...Array.from({ length: 10 }, (_, i) => hit(i, s)), { type: 'multi', n: 10, source: s, x: 0, z: 0 }])

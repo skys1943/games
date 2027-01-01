@@ -155,6 +155,21 @@ const KIND = {
   thief: f('M28 2c6 0 8 4 7 9l-3 6 7 29-7-3-4 4-5-5-6 4-6-3 9-25c-2-3-1-6 0-9 1-4 4-7 8-7z') + '<path class="hole" d="M25 8h3v3h-3zM31 8h3v3h-3z"/>' + c('M4 17h13v13l-6.5 6L4 30z') + '<path class="cut" d="M8 21l5 5M13 21l-5 5"/>' + l('M22 20l-6 4M25 25l-9 4'),
   nameless: ROOM.boss3,
 };
+// 六種流派核心：每個都是一個看黑影就認得出來的大形狀
+const CORE = {
+  // 獨雷：只有一道，粗得撐滿整格，外面一圈在收緊
+  solo: '<path class="l dash" d="M15 6A21 21 0 0 0 9 39M33 42A21 21 0 0 0 39 9"/>' + c('M31 0L10 26h11l-7 22 25-29H27z') + '<path class="cut" d="M27 9L17 23h8l-3 10"/>',
+  // 走火：一朵火裡踩著腳印
+  walk: c('M24 47C9 47 3 37 7 25c1 4 3 6 6 6C10 18 16 9 27 0c-1 9 4 13 9 18 5 5 7 10 5 17-2 8-8 12-17 12z') + '<path class="hole" d="M23 19c5 0 7 4 6 9l-1 5h-7c-3-5-3-13 2-14zM21 35h7v3c-2 3-5 3-7 0z"/>',
+  // 領屍：三顆頭擠在一起，中間那顆眼睛亮著
+  lead: HEAD(-1, 21, 0.72) + HEAD(31, 21, 0.72) + '<g transform="translate(9 6) scale(1.24)"><path class="f" d="M12 0c8 0 12 5 12 11 0 4-2 7-4 8v5H4v-5c-2-1-4-4-4-8C0 5 4 0 12 0z"/><path class="hole" d="M4 10l7 2-2 5-5-2zM20 10l-7 2 2 5 5-2zM9 19h6l-3 3z"/></g>' + c('M14 20l7 2-2 4-4-1zM34 20l-7 2 2 4 4-1z') + c('M4 47l3-7 4 4 5-6 4 6 4-7 5 7 4-6 5 6 4-4 3 7z'),
+  // 連斬：三道刀光，一道比一道長
+  chain: f('M2 20C9 19 14 14 16 5c0 11-4 18-11 20z') + f('M5 35c13-2 22-12 25-28 0 18-9 31-22 34z') + c('M11 47C29 44 41 29 45 3c2 24-11 42-30 45z'),
+  // 滾骨：一根骨頭轉成輪，後面拖著影
+  tumble: '<path class="cl" d="M9 41A21 21 0 1 1 42 32"/>' + c('M47 27l-4 13-8-9z') + '<path class="f" d="M15 13c4-3 8 0 7 4l9 11c4 0 7 3 5 7-1 2-3 2-4 2 0 2-1 4-3 4-4 1-6-3-5-6l-9-11c-4 1-7-2-6-6 1-2 3-2 4-2 0-1 1-2 2-3z"/>',
+  // 守碑：三座碑往外倒成扇形
+  warden: f('M1 18l9-5 9 25-8 4zM47 18l-9-5-9 25 8 4z') + c('M16 5l8-4 8 4v36H16z') + '<path class="cut" d="M20 12h8M24 12v17M20 20h8M20 30h8"/>' + l('M3 46h42'),
+};
 const REWARD = {
   heal: c('M24 3c9 12 14 19 14 27a14 14 0 0 1-28 0c0-8 5-15 14-27z') + '<path class="cut" d="M24 21v16M16 29h16" style="stroke-width:4"/>',
   any: f('M3 13h13v20l-6.5 6L3 33zM17.5 7h13v26L24 40l-6.5-7zM32 13h13v20l-6.5 6-6.5-6z') + '<path class="cut" d="M21 19c0-5 6-5 6-1 0 3-3 3-3 7M24 28v3"/>',
@@ -220,6 +235,8 @@ export const comboIcon = (id) => {
   const half = (r, at) => `<g class="r-${r}" transform="${at} scale(.6)">${RELIC[r] ?? RELIC.mask}</g>`;
   return `<svg class="ico duo" viewBox="0 0 48 48" aria-hidden="true"><path class="link" d="M34 6h8v8M14 42H6v-8"/>${half(a, 'translate(-1 -1)')}${half(b, 'translate(20 20)')}</svg>`;
 };
+/** 流派核心。 */
+export const coreIcon = (id) => svg(CORE[id] ?? CORE.solo, `c-${id}`);
 /** 起手、強化，與 'coin'（殘字）。 */
 export const steleIcon = (id) => svg(STELE[id] ?? STELE.coin, `b-${id}`);
 export const oathIcon = (id) => svg(OATH[id] ?? OATH.grave, `o-${id}`);

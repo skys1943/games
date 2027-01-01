@@ -8,6 +8,7 @@ import { sworn } from '../oath.js'
 import { markGrave } from './oath.js'
 import { shareHit } from './gear4.js'
 import { dodged, guarded, popSigil, feed } from './gear3.js'
+import { CORE, coreKill, streakOf } from './cores.js'
 export { isBoss, LOS }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
@@ -107,8 +108,8 @@ export function shove(g, e, dx, dz) {
 
 // ── 機關（鐘、棺、燈）──
 export const BELL = { r: 3.5, stun: 1.2, cd: 6 }
-export const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1, ward: 1, recoil: 1 } // 棺不怕雷
-const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1 } // 本來就一跳一跳的傷害
+export const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1, ward: 1, recoil: 1, burst: 1 } // 棺不怕雷
+const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1, ember: 1 } // 本來就一跳一跳的傷害
 /** 招式打到機關：形狀是圓 {x,z,r} 或線 {x0,z0,x1,z1,w}（w＝半寬，跟 SKILLS.dash.w 同義）。
  *  可以每一步都呼叫：同一來源 0.2 秒內只算一次（持續傷害照跳數算）。回傳打中幾個。 */
 export function hitProps(g, s, source, dmg = 0) {
@@ -188,7 +189,7 @@ function riposte(g, e) {
   emit(g, 'shoot', e.x, e.z, { id: e.id })
 }
 const BLOCKED = { bolt: 1, thrall: 1, rod: 1, choir: 1, vigil: 1, recoil: 1 }
-const DOT = { rain: 1, burn: 1, wall: 1, web: 1, thrall: 1 }
+const DOT = { rain: 1, burn: 1, wall: 1, web: 1, thrall: 1, ember: 1 }
 /** 回傳造成的傷害；-1＝被擋。o: {source,sx,sz,push,power} */
 export function damage(g, e, dmg, o) {
   if (e.dead || e.act === 'kneel') return 0
@@ -219,7 +220,7 @@ export function damage(g, e, dmg, o) {
   if (e.frozen > 0 && !dot) { e.frozen = 0; dmg = dmg * 1.5 + 14; emit(g, 'shatter', e.x, e.z, { id: e.id }) } // 冰碎
   const crit = e.stun > 0 && !dot && !(o.noCrit)
   if (crit) dmg *= 1.5
-  if (e.kind === 'shield' && (src === 'dash' || src === 'inferno')) dmg *= SHIELD_DASH
+  if (e.kind === 'shield' && (src === 'dash' || src === 'inferno') && streakOf(g) < CORE.chain.shield) dmg *= SHIELD_DASH
   const mate = e.link && linkOf(g, e)
   if (mate) { dmg = Math.max(1, dmg * 0.35); wound(g, mate, Math.round(dmg), dx, dz, src, o, dot, crit) } // 綁線：兩人各吃三成五
   dmg = Math.round(dmg)
@@ -245,7 +246,7 @@ export function kill(g, e, dx, dz, power, source) {
   e.dead = true; dropWarns(g, e.id)
   g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: isBoss(e) ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite }); if (g.oath) markGrave(g, e)
   if (e.kind === 'inkling' && !e.child) { g.inks.push({ id: id(g), x: e.x, z: e.z, r: 1.1, t: 0, dur: 8 }); if (g.inks.length > 30) g.inks.shift() }
-  dropCoal(g, e, source); feed(g, e); g.kills++; g.combo++; g.comboT = 2.5
+  dropCoal(g, e, source); feed(g, e); coreKill(g, e, source); g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })
   if (e.loot) stealBack(g, e)
   if (e.elite) freeze(g, 0.1)

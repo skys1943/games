@@ -5,6 +5,7 @@ import { strike } from './foes.js'
 import { addThrall } from './player.js'
 import { GEAR3 } from './gear3.js'
 import { rubbleSlow } from './stele.js'
+import { fillDash } from './cores.js'
 
 export const CRUMBLE = { nx: 6, nz: 4, every: 5, first: 3, crack: 1.4, down: 7, rise: 0.8, fall: 15, inv: 0.8 }
 export const MIRROR = 0.6
@@ -190,7 +191,7 @@ function stepStatue(g, e, K, T, free) {
 /** 偷哪一招：最快能用的那招；好幾招都能用就隨機 */
 function pickSkill(g) {
   const p = g.player, c = p.cd, L = ['bolt', 'dash', 'rain', 'raise', 'name', 'name2'].filter((k) => !(k.startsWith('name') && (!c[k].id || c[k].again > 0 || p.robbed?.slot === k)) && p.sealed?.skill !== k)
-  const left = (k) => (k === 'bolt' ? (c.bolt.n > 0 ? 0 : c.bolt.t) : c[k].t), m = Math.min(...L.map(left)), M = L.filter((k) => left(k) <= m + 1e-6)
+  const left = (k) => (c[k].n > 0 ? 0 : c[k].t), m = Math.min(...L.map(left)), M = L.filter((k) => left(k) <= m + 1e-6)
   return M[Math.floor(rnd(g) * M.length)]
 }
 function stepThief(g, e, K) {
@@ -229,7 +230,7 @@ function stepThief(g, e, K) {
 /** 拾名鬼死了（被殺或掉下去）：拿回來，全部冷卻歸零 */
 export function stealBack(g, e) {
   const p = g.player, s = p.stolen; e.loot = false; if (!s) return
-  p.stolen = null; g.stealT = THIEF.rest; for (const k of ['dash', 'rain', 'raise', 'name', 'name2']) p.cd[k].t = 0
+  p.stolen = null; g.stealT = THIEF.rest; for (const k of ['dash', 'rain', 'raise', 'name', 'name2']) p.cd[k].t = 0; fillDash(p)
   for (const k of ['bolt', 'roll']) { p.cd[k].n = p.cd[k].max; p.cd[k].t = 0 }
   emit(g, 'stealBack', e.x, e.z, { id: e.id, skill: s.skill })
 }
