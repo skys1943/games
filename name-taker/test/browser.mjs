@@ -1122,6 +1122,9 @@ async function play(mode, page, context, errors) {
   if (touch) await press('[data-act=name]'); else await page.keyboard.press('KeyR');
   await step(4);
   check('屍潮中敲得響喪鐘', await count('cast', 'name') === 1);
+  await page.evaluate(() => { const P = WebGL2RenderingContext.prototype, o = P.linkProgram; window.__links = 0; P.linkProgram = function (x) { __links += 1; return o.call(this, x); }; });
+  for (let i = 0; i < 20; i++) { await step(6, {}); await frames(1); }
+  check('喪鐘落下到三響，不臨時編著色器', await page.evaluate(() => __links) === 0, await page.evaluate(() => __links));
   await step(45, {});
   await frames(3);
   await shot('16-toll');

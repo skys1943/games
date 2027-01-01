@@ -187,7 +187,11 @@ export function stepHazards(g) {
       const d = dist(p, r)
       if (!r.done && Math.abs(d - r.r) < r.w / 2 + 0.15) { if (hurtPlayer(g, r.dmg, r.by || 'rings', r.x, r.z)) r.done = true }
       for (const t of g.thralls) if (!r.hit.has(t.id) && Math.abs(dist(t, r) - r.r) < 0.5) { r.hit.add(t.id); t.hp -= 12 }
-    } else for (const e of g.enemies) if (alive(e) && !r.hit.has(e.id) && dist(e, r) <= r.r + e.r) { r.hit.add(e.id); if (damage(g, e, r.mirror ? 24 : 40, { source: 'toll', sx: r.x, sz: r.z, push: 9, power: 3, mirror: r.mirror }) > 0) r.c++ }
+    } else for (const e of g.enemies) if (alive(e) && !r.hit.has(e.id) && dist(e, r) <= r.r + e.r) {
+      const held = g.freeze; r.hit.add(e.id)
+      if (damage(g, e, r.mirror ? 24 : 40, { source: 'toll', sx: r.x, sz: r.z, push: 9, power: 3, mirror: r.mirror }) > 0) r.c++
+      if (!isBoss(e)) g.freeze = held // 音波掃到誰都不再另外頓，只在敲下去的那一下頓
+    }
     if (r.r >= r.rMax) { r.gone = true; if (!r.hostile) multi(g, r.c, 'toll', r.x, r.z) }
   }
   if (g.rings.length) g.rings = g.rings.filter((r) => !r.gone)

@@ -7,6 +7,7 @@ import { createCamera } from './camera.js';
 import { createPlanner, styleOf } from './hit-plan.js';
 import { Post } from './post.js';
 import { createVeil } from './stage-veil.js';
+import { warm } from './warm.js';
 
 const SHAKE = { steleRise: 0.45, steleFall: 0.15, steleSlam: 1, steleBlock: 0.12, steleEnd: 0.15, wardBreak: 0.45, shellBreak: 0.65, sigilBoom: 0.2, flash: 0.2, mawPull: 0.35, revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
 
@@ -39,6 +40,8 @@ export function createView(canvas, { quality = 'high' } = {}) {
   let still = 1, sig = ''; // 低畫質的影子：畫面有變動時重畫 still 秒，其餘時間沿用
   let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0, calm = 0;
   const hero = { x: 0, z: 0 };
+  let booted = false, due = false, turn = 0; // due：換過畫質、背景編好了，下一格預熱
+  const heat = () => { due = false; warm(renderer, scene, camera.cam, post.rts?.main ?? null); if (!post.rts) renderer.setViewport(0, 0, W, H); };
 
   const apply = () => {
     still = 1;
@@ -59,12 +62,20 @@ export function createView(canvas, { quality = 'high' } = {}) {
     }
     actors.setQuality?.(v);
     apply();
+    if (booted) { // 燈數變了，所有材質要重編：先丟給背景編，好了再預熱
+      const n = ++turn;
+      renderer.setRenderTarget(post.rts?.main ?? null);
+      renderer.compileAsync(scene, camera.cam).then(() => { if (n === turn) due = true; });
+      renderer.setRenderTarget(null);
+    }
   };
   const ready = Promise.all([createStage(scene, quality).then((s) => { stage = s; for (const k in s.mats) if (k !== 'coal' && k !== 'spore') { s.mats[k].envMap = scene.environment; s.mats[k].envMapIntensity = k === 'bronze' || k === 'bell' || k === 'iron' ? 0.6 : 0.42; } fx = createFx(scene, s, quality, actors.hero); actors.sparks(fx.parts); setQuality(q); }), actors.ready]).then(() => {
     // 先把所有材質（含還沒出現的特效）編好，第一次放招才不會卡一下
     if (post.rts) renderer.setRenderTarget(post.rts.main);
     renderer.compile(scene, camera.cam);
     renderer.setRenderTarget(null);
+    heat();
+    booted = true;
   });
 
   const P0 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), v = new THREE.Vector3(), ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), nd = new THREE.Vector2();
@@ -125,6 +136,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       u.hurt.value = Math.max(hurt, lowHp); u.flash.value = flashOn ? flash : flash * 0.12; u.quiet.value = quiet; u.ca.value = flashOn ? ca : 0; u.left.value = menu && camera.cam.aspect > 0.8 ? 1 : 0;
       if (cine) { u.fade.value = cine.fade || 0; cine.before?.(); }
       if (skip) return;
+      if (due) heat();
       const low = q === 'low'; renderer.shadowMap.autoUpdate = !low;
       if (low) {
         const now = stage.key + (g.arena.props || []).map((p) => (p.dead ? 1 : 0)).join('');

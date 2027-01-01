@@ -21,13 +21,14 @@ function dummy(g, kind, x, z, hp = 9999) { const e = spawn(g, kind, x, z); e.hp 
 test('什麼新東西都沒帶時，同種子結果跟加入場外養成之前完全一樣（只差大家都有的雷打魂彈、火燒捲軸與墨潮）', (t) => {
   COUNTER.on = false; t.after(() => { COUNTER.on = true }) // 關掉大家都有的那三條再比，其餘一個位元都不能變
   // 雜湊由 e3acdec（加入之前）的 src 與 test/bot.mjs 算出來：每步的事件，加上每半秒的亂數、編號、主角與敵人
+  // 2027-01-01 喪鐘改成只在敲下去時頓：敲過喪鐘的四場（6、7、9、11）重算，其餘八場沒變
   const K = ['toll', 'edict']
   for (const [kind, seed, opt, want] of [
     ['mix', 1, {}, 'a6be561a3149'], ['thunder', 2, { last: ['fork', 'rod'] }, 'ef8ca1d60553'], ['bolt', 3, { at: 1 }, '33f32b434135'],
     ['fire', 4, { room: 'crypt' }, '29c19525c3cf'], ['thrall', 5, { at: 3, room: 'crypt', relics: ['mask', 'giant'] }, 'b8629744f964'],
-    ['mix', 6, { at: 'boss', names: ['toll'], relics: ['beam', 'hilt', 'rod'] }, '0b5d4821264e'], ['mix', 7, { at: 7, relics: ['decoy', 'pall', 'frost'] }, '5f44e44bc250'],
-    ['mix', 8, { at: 'boss2' }, '44d27c8cb95c'], ['mix', 9, { at: 9, names: K }, '70aeaee44649'], ['mix', 10, { at: 'boss3', names: K }, '6bc343e46eec'],
-    ['mix', 11, { at: 'finale2' }, '422e4d5e858a'], ['mash', 12, {}, 'f544577003df'],
+    ['mix', 6, { at: 'boss', names: ['toll'], relics: ['beam', 'hilt', 'rod'] }, 'afadcdc18394'], ['mix', 7, { at: 7, relics: ['decoy', 'pall', 'frost'] }, '66e6d04d3c88'],
+    ['mix', 8, { at: 'boss2' }, '44d27c8cb95c'], ['mix', 9, { at: 9, names: K }, '0870d42136bb'], ['mix', 10, { at: 'boss3', names: K }, '6bc343e46eec'],
+    ['mix', 11, { at: 'finale2' }, '3e421de66a4c'], ['mash', 12, {}, 'f544577003df'],
   ]) for (const more of [{}, { boons: { hp: 0, roll: 0, pick: false, revive: 0 }, start: null, gear: [], fresh: [] }]) {
     const g = createGame({ seed, ...opt, ...more }), b = makeBot(kind, seed), h = createHash('sha1')
     for (let i = 0; i < 90 * 60; i++) { step(g, b(g)); h.update(JSON.stringify(drain(g))); if (i % 30 === 0) h.update(JSON.stringify([g.rs, g.nid, g.phase, g.player.x, g.player.z, g.player.hp, g.player.cd, g.enemies.map((e) => [e.kind, e.x, e.z, e.hp])])) }

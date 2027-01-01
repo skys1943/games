@@ -367,7 +367,8 @@ async function main() {
     const s = save.data.settings;
     const events = pending;
     pending = [];
-    view.render(g, events, dt, { alpha: state === 'play' && !manual ? acc / STEP : 1, menu: state === 'title', shake: s.shake, flash: s.flash, numbers: s.numbers, skip: still || covered, aim: state === 'play' ? input.aiming(g) : null });
+    view.render(g, events, dt, { alpha: state === 'play' && !manual && !(g.freeze > 0) ? acc / STEP : 1, // 頓格時位置不動，再內插會前後抖
+      menu: state === 'title', shake: s.shake, flash: s.flash, numbers: s.numbers, skip: still || covered, aim: state === 'play' ? input.aiming(g) : null });
   }
   function tick(now) {
     requestAnimationFrame(tick);

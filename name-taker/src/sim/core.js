@@ -246,7 +246,7 @@ export function kill(g, e, dx, dz, power, source) {
   if (e.loot) stealBack(g, e)
   if (e.elite) freeze(g, 0.1)
 }
-export function multi(g, n, source, x, z) { if (n >= 4) { emit(g, 'multi', x, z, { n, source }); freeze(g, 0.05) } }
+export function multi(g, n, source, x, z) { if (n >= 4) { emit(g, 'multi', x, z, { n, source }); if (source !== 'toll') freeze(g, 0.05) /* 喪鐘只在敲下去的那一下頓 */ } }
 
 export function areaHit(g, x, z, r, dmg, o) {
   let n = 0
