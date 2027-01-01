@@ -8,6 +8,7 @@ import { rainEnd } from './gear.js'
 import { FIRE } from './tomb2.js'
 import { GEAR4 } from './gear4.js'
 import { fewer } from './boons.js'
+import { coreTorn, awake } from './torn.js'
 
 /** 全部數值。[a, b]＝從 a 變到 b；pow＝第一、二、三座墓各打幾成：往下走每一級都多出新的炸法，單下的重量就少一點。連斬不可低於 0.55，不然第一刀砍不死爬屍 */
 export const CORE = {
@@ -50,7 +51,7 @@ export function gainCore(g, c, quiet) {
     p.names = old ? ['stele', old] : ['stele']; for (const s of g.steles) if (!s.hostile) s.slot = 'name'
     ;[cd.name, cd.name2].forEach((o, i) => { o.id = p.names[i] || null; o.again = 0; o.t = 0; o.dur = nameCd(g, o.id) })
   }
-  if (!quiet) emit(g, 'core', p.x, p.z, { id: c }); return true
+  coreTorn(g); if (!quiet) emit(g, 'core', p.x, p.z, { id: c }); return true
 }
 /** 這個名的冷卻：守碑的立碑快一半，越往下越快 */
 export const nameCd = (g, q) => (q === 'stele' && core(g, 'warden') ? CORE.warden.cd[coreLv(g) - 1] : SKILLS[q || 'toll'].cd)
@@ -61,7 +62,7 @@ export function coreGrown(g) { const cd = g.player.cd; if (core(g, 'chain')) cd.
 const pairs = (L) => Object.values(COMBOS).filter((c) => c.parts.every((q) => L.includes(q))).map((c) => c.id)
 /** 換掉 outId 會斷掉、會湊成哪些共鳴（不改狀態） */
 export function previewSwap(g, outId) {
-  const p = g.player, now = pairs(p.relics), next = pairs([...p.relics.filter((r) => r !== outId), ...(g.swap ? [g.swap.relic] : [])])
+  const p = g.player, on = (r) => awake(g, r), now = pairs(p.relics.filter(on)), next = pairs([...p.relics.filter((r) => r !== outId), ...(g.swap ? [g.swap.relic] : [])].filter(on))
   return { lose: now.filter((c) => !next.includes(c)), gain: next.filter((c) => !now.includes(c)) }
 }
 export const full = (g) => g.player.relics.length >= CAP
@@ -71,6 +72,11 @@ export function loseRelic(g, r) {
   const p = g.player; if (!p.relics.includes(r)) return
   p.relics = p.relics.filter((q) => q !== r); emit(g, 'dropRelic', p.x, p.z, { id: r })
   for (const c of p.combos.filter((c) => COMBOS[c]?.parts.includes(r))) { p.combos = p.combos.filter((q) => q !== c); emit(g, 'unpair', p.x, p.z, { id: c }) }
+  shedRelic(g, r)
+}
+/** 丟掉、或被菁英的名弄睡著：留下的狀態收掉 */
+export function shedRelic(g, r) {
+  const p = g.player
   if (r === 'hilt') p.cd.dash.again = 0
   else if (r === 'leash') p.cd.raise.again = 0
   else if (r === 'beam') p.charge = 0

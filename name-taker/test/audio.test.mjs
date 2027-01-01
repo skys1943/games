@@ -56,6 +56,10 @@ const EVENTS = [
   // 流派核心與換裝備
   ...['solo', 'walk', 'lead', 'chain', 'tumble', 'warden'].map((id) => ({ type: 'core', id })), { type: 'coreGrow', id: 'solo', lv: 2 }, { type: 'coreGrow', id: 'warden', lv: 3 }, { type: 'coreBurst', r: 1.7, k: 0.2 }, { type: 'coreBurst', r: 1.7, k: 1 }, { type: 'skyBolt', r: 1.9 }, { type: 'fireRing', r: 7 }, { type: 'ember', id: 1 }, { type: 'rage', n: 1 }, { type: 'rage', n: 8 }, { type: 'risen', id: 1 },
   ...[1, 2, 3, 4, 5].map((n) => ({ type: 'streak', n })), { type: 'rollHit', id: 1 }, { type: 'afterBurst', id: 1, r: 2.2 }, { type: 'swapAsk', relic: 'fork' }, { type: 'dropRelic', id: 'fork' }, { type: 'unpair', id: 'boots+fork' }, { type: 'salvage', kind: 'heal', n: 12 }, { type: 'salvage', kind: 'ink', n: 15 },
+  // 菁英的名
+  ...['ghoul', 'shield', 'caster'].flatMap((kind) => ['plateDrop', 'plateReady', 'tearAsk'].map((type) => ({ type, kind }))), ...['volley', 'phalanx'].flatMap((id) => [{ type: 'torn', id }, { type: 'dropTorn', id }]),
+  { type: 'volleyShot', id: 1 }, { type: 'volleyBoom', r: 1.3 }, { type: 'brandMark', id: 1, r: 2, dur: 0.5 }, { type: 'brandBoom', r: 2 }, { type: 'pounceStart', x1: 4, z1: 0, dur: 0.32 }, { type: 'pounceLand', r: 2.4 }, { type: 'houndLeap', id: 1 }, { type: 'houndBite', id: 1, r: 1.4 }, { type: 'bulwarkStart', a: 0 }, { type: 'bulwarkPush', n: 3 }, { type: 'bulwarkBash', r: 2.2, wall: false }, { type: 'bulwarkBash', r: 2.2, wall: true }, { type: 'bulwarkBlock' }, { type: 'phalanx', ids: [1, 2, 3] }, { type: 'phalanxMarch', a: 0 },
+  ...['volley', 'brand', 'pounce', 'hound', 'bulwark', 'phalanx'].map((source) => ({ type: 'hit', id: 1, kind: 'ghoul', dmg: 30, source })),
   ...['burst', 'ember', 'roll', 'after'].map((source) => ({ type: 'hit', id: 1, kind: 'ghoul', dmg: 24, source })),
 ].map((e) => ({ x: 2, z: 1, ...e }));
 const SILENT = new Set(['bossMove', 'mine', 'scrolls']); // 招式聲由同時送出的 warn 負責

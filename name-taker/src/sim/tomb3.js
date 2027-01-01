@@ -6,6 +6,7 @@ import { addThrall } from './player.js'
 import { GEAR3 } from './gear3.js'
 import { rubbleSlow } from './stele.js'
 import { CORE, fillDash } from './cores.js'
+import { SLASH, tornOf, mirrorTorn } from './torn.js'
 
 export const CRUMBLE = { nx: 6, nz: 4, every: 5, first: 3, crack: 1.4, down: 7, rise: 0.8, fall: 15, inv: 0.8 }
 export const MIRROR = 0.6
@@ -14,7 +15,7 @@ export const THIEF = { dur: 8, rest: 5, reach: 1.9, grab: 1.15 }
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 
 /** 換房間：這座墓的東西全部重來 */
-const UNDEAD = { rod: 1, implode: 1, thrall: 1, blast: 1, bind: 1, giant: 1, vigil: 1 }
+const UNDEAD = { rod: 1, implode: 1, thrall: 1, blast: 1, bind: 1, giant: 1, vigil: 1, hound: 1, phalanx: 1 }
 export function reset3(g, room) {
   const p = g.player
   g.tiles = []; g.blades = []; g.shades = []; g.tileT = CRUMBLE.first; g.twins = null
@@ -88,7 +89,9 @@ export function mirrorCast(g, skill, more) {
   const p = g.player, m = g.mirror, x = -p.x, z = p.z, d = hyp(p.tx - p.x, p.tz - p.z), a = d > 0.05 ? -angTo(p, { x: p.tx, z: p.tz }) : -p.a
   const aim = (R) => { const k = Math.min(R, d); return { x: x + Math.sin(a) * k, z: z + Math.cos(a) * k } }
   if (skill === 'raise' && p.cd.raise.t < p.cd.raise.dur - 1e-6) return // 牽魂索不算
-  if (skill === 'bolt') mirrorBolt(g, x, z, a)
+  const torn = tornOf(g, skill)
+  if (torn) mirrorTorn(g, torn, aim)
+  else if (skill === 'bolt') mirrorBolt(g, x, z, a)
   else if (skill === 'dash') m.hit = new Set()
   else if (skill === 'rain') { const S = SKILLS.rain, q = aim(S.range), r = { id: id(g), x: q.x, z: q.z, px: q.x, pz: q.z, r: S.r, t: 0, dur: S.dur, delay: S.delay, follow: false, small: true, mirror: true, tk: 0, zap: 0 }; g.rains.push(r); emit(g, 'rainStart', r.x, r.z, { id: r.id, mirror: true }) }
   else if (skill === 'raise') { const q = aim(SKILLS.raise.range); addThrall(g, q.x, q.z).mirror = true }
@@ -141,13 +144,13 @@ function stepMirror(g) {
 export function hit3(g, e, dmg, src, o) {
   if (e.veiled && !o.mirror) { if (!(e.blockT > 0) && src !== 'burn') { e.blockT = 0.25; emit(g, 'veilBlock', e.x, e.z, { id: e.id }) } return 0 }
   if (e.stone >= 0.5) {
-    if (src !== 'dash') return Math.max(1, dmg * STATUE.hard)
+    if (!SLASH[src]) return Math.max(1, dmg * STATUE.hard)
     e.stone = 0; e.cracked = true; e.move = null; dropWarns(g, e.id); e.stun = STATUE.stun; setAct(e, 'stun', e.stun); o.noCrit = true; emit(g, 'crackStone', e.x, e.z, { id: e.id }); freeze(g, 0.06)
     return STATUE.crack * (o.mirror ? MIRROR : 1)
   }
   if (src === 'seize' && e.shieldUp) { e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; setAct(e, 'stun', 1.5); dropWarns(g, e.id); o.noCrit = true; emit(g, 'shieldBreak', e.x, e.z, { id: e.id }) }
-  if (e.held) { if (src === 'dash') { takeBack(g, e); o.noCrit = true } else return Math.max(1, dmg * MOVES.held.guard) } // 他拿你的名擋著，斬行才搶得回來
-  if (e.kind === 'nameless' && (src === 'dash' || src === 'inferno')) return dmg * 0.4 // 斬行是他的本行，砍不深
+  if (e.held) { if (SLASH[src]) { takeBack(g, e); o.noCrit = true } else return Math.max(1, dmg * MOVES.held.guard) } // 他拿你的名擋著，斬行才搶得回來
+  if (e.kind === 'nameless' && (SLASH[src] || src === 'inferno')) return dmg * 0.4 // 斬行是他的本行，砍不深
   if (e.kind === 'nameless' && UNDEAD[src]) return dmg * (g.player.core === 'lead' ? CORE.lead.king : 0.4) // 死人也怕被他撕名：亡僕那一套打他打折
   return dmg
 }

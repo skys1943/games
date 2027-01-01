@@ -9,6 +9,7 @@ export const SOURCE = {
   dash: DASH, moon: DASH, echo: DASH, rain: RAIN, wall: RAIN, burn: RAIN, wave: RAIN, implode: RAIN, coal: RAIN, fireball: FIRE, inferno: FIRE,
   recoil: BOLT, seam: FIRE, coffin: { ...FIRE, hold: 0.1 }, vigil: CLAW, ram: { ...NAME, hold: 0.06 }, bone: { ...NAME, hold: 0.04 }, debt: { ...NAME, hold: 0.03 }, // 第四批
   burst: { ...BOLT, hold: 0 }, ember: RAIN, roll: { ...NAME, hold: 0.05 }, after: { ...NAME, hold: 0.04 }, // 流派核心
+  volley: { ...NAME, hold: 0.02, heavy: 0 }, brand: { ...NAME, hold: 0.06 }, pounce: { ...NAME, hold: 0.09, push: 1 }, hound: CLAW, bulwark: { ...NAME, hold: 0.07, push: 1 }, phalanx: { ...NAME, hold: 0.05 }, // 菁英的名
   thrall: CLAW, leash: CLAW, bind: CLAW, blast: BONE, giant: BONE, toll: NAME, edict: NAME, loop: NAME, margin: NAME, seize: NAME, blade: NAME,
 }
 export const styleOf = (source) => SOURCE[source] || ELSE
