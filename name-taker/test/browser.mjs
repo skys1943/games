@@ -647,7 +647,7 @@ async function play(mode, page, context, errors) {
     await tidy('刻碑第二頁');
     if (touch) check('第二頁按鈕夠大', !(await small(page, 'section.on button', 48)).length, await small(page, 'section.on button', 48));
     await shot('99-stone-gear');
-    const names2 = await page.evaluate(() => Object.values(__nt.meta.LOTS).every((o) => document.querySelectorAll(`[data-item=${o.id}] .pick`).length === 2 && [...document.querySelectorAll(`[data-item=${o.id}] .pick`)].every((e) => e.querySelector('b').textContent.length > 1 && e.querySelector('span').textContent.length > 8)));
+    const names2 = await page.evaluate(() => Object.values(__nt.meta.LOTS).every((o) => document.querySelectorAll(`[data-item=${o.id}] .piece`).length === 2 && [...document.querySelectorAll(`[data-item=${o.id}] .piece`)].every((e) => e.querySelector('b').textContent.length > 1 && e.querySelector('span').textContent.length > 8)));
     check('四組各兩件，都有名稱與效果', names2);
     const grasp = lots.find((id) => list[id].need);
     check('沒奪過無名王的名，那組灰掉並寫清楚', /先撕下無名王的名/.test(await page.textContent(btn(grasp))) && await page.locator(`${row(grasp)}.locked`).count() === 1);
@@ -674,7 +674,7 @@ async function play(mode, page, context, errors) {
         const got = new Set();
         const go = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })); const d = document.activeElement.dataset; got.add(d.stele ?? d.do ?? `side${d.side}`); };
         for (let i = 0; i < 4; i++) go('ArrowUp');
-        for (let i = 0; i < 4; i++) { go('ArrowRight'); go('ArrowLeft'); go('ArrowDown'); }
+        for (let i = 0; i < 4; i++) { go('ArrowDown'); go('ArrowLeft'); go('ArrowRight'); }
         go('KeyQ');
         return { got: [...got], now: document.querySelector('section.on .tabs [aria-pressed=true]').textContent };
       });
@@ -683,6 +683,7 @@ async function play(mode, page, context, errors) {
     await press('section.on [data-do=back]');
     check('三招可選時標題的名牌有立碑', await page.locator('[data-bring]').count() === 3 && await page.locator('[data-bring=stele][aria-pressed=true]').count() === 1);
     await tidy('標題（三招）');
+    check('名牌不壓到旁邊的字', await page.evaluate(() => { const t = document.querySelector('.brand b').getBoundingClientRect(); return [...document.querySelectorAll('[data-bring]')].every((e) => { const r = e.getBoundingClientRect(); return r.right <= t.left || r.top >= t.bottom || r.bottom <= t.top; }); }));
     await page.waitForTimeout(1500);
     await shot('100-title-stele');
     await page.reload();
@@ -795,7 +796,7 @@ async function play(mode, page, context, errors) {
   await page.waitForTimeout(300);
   for (const [i, name] of names.entries()) {
     await press(`section.on .tabs button:nth-child(${i + 1})`);
-    const got = await page.evaluate(() => ({ seen: document.querySelectorAll('.grid button:not(.unseen)').length, all: document.querySelectorAll('.grid button').length, tab: document.querySelector('section.on .tabs [aria-pressed=true] small').textContent }));
+    const got = await page.evaluate(() => { const n = { seen: 0, all: 0 }; const more = document.querySelector('section.on [data-turn]'); for (let k = more.hidden ? 1 : Number(more.textContent.split('／')[1]); k > 0; k--) { n.seen += document.querySelectorAll('.grid button:not(.unseen)').length; n.all += document.querySelectorAll('.grid button').length; if (!more.hidden) more.click(); } return { ...n, tab: document.querySelector('section.on .tabs [aria-pressed=true] small').textContent }; });
     check(`圖錄「${name}」：見過的顯示、數字對得上`, got.seen > 0 && got.tab === `${got.seen}／${got.all}`, got);
     await press('.grid button:not(.unseen)');
     check(`圖錄「${name}」：點了有名稱與說明`, await page.evaluate(() => document.querySelector('.about h3').textContent !== '？' && document.querySelector('.about p').textContent.length > 5));
@@ -808,7 +809,9 @@ async function play(mode, page, context, errors) {
     const out = [];
     for (const tab of document.querySelectorAll('section.on .tabs button')) {
       tab.click();
+      const more = document.querySelector('section.on [data-turn]'); for (let k = more.hidden ? 1 : Number(more.textContent.split('／')[1]); k > 0; k--) {
       for (const b of document.querySelectorAll('.grid button')) { b.click(); const s = document.querySelector('section.on'); if (s.scrollHeight > s.clientHeight + 1) out.push(document.querySelector('.about h3').textContent); }
+      more.click(); }
     }
     return out;
   });
@@ -820,12 +823,14 @@ async function play(mode, page, context, errors) {
     const out = [];
     for (const tab of document.querySelectorAll('section.on .tabs button')) {
       tab.click();
+      const more = document.querySelector('section.on [data-turn]'); for (let k = more.hidden ? 1 : Number(more.textContent.split('／')[1]); k > 0; k--) {
       for (const b of document.querySelectorAll('.grid button')) {
         b.click();
         const s = document.querySelector('section.on');
         const label = b.querySelector('span');
         if (s.scrollHeight > s.clientHeight + 1 || label.scrollWidth > b.clientWidth || label.getBoundingClientRect().width > b.clientWidth) out.push(label.textContent);
       }
+      more.click(); }
     }
     return out;
   });
@@ -1345,7 +1350,7 @@ async function play(mode, page, context, errors) {
   /* ---------- 立碑與第三批裝備 ---------- */
   if (part('stele')) {
     const key = async () => { if (touch) await press('[data-act=name]'); else await page.keyboard.press('KeyR'); };
-    await enter({ at: 2, room: 'hall', names: ['stele'] }, 'g.batch = 99;');
+    await enter({ at: 2, room: 'hall', names: ['stele'] });
     await dummy(4.2, -0.6);
     if (!touch) await page.mouse.move(820, 330);
     await nextHud();
@@ -1362,12 +1367,12 @@ async function play(mode, page, context, errors) {
     await page.evaluate(() => { const { g } = __nt; const s = g.steles[0]; for (let k = 0; k < 3; k++) g.shots.push({ id: 9001 + k, x: s.x + 2.4, z: s.z - 0.4 + k * 0.4, px: s.x + 2.4, pz: s.z - 0.4 + k * 0.4, vx: -9, vz: 0, t: 0.1, dur: 3, r: 0.3, dmg: 9, y: 1.1 }); __nt.step(10, {}); });
     check('魂彈被擋下', await count('steleBlock') === 3, await count('steleBlock'));
     await shot('111-stele-block');
-    const aimAt = await page.evaluate(() => ({ x: __nt.g.enemies[0].x, z: __nt.g.enemies[0].z }));
+    if (!touch) { const at = await page.evaluate(() => __nt.view.project(__nt.g.enemies[0].x, 0, __nt.g.enemies[0].z)); await page.mouse.move(at.x, at.y); }
     await key();
-    await step(12, { tx: aimAt.x, tz: aimAt.z });
+    await step(12);
     check('再按一次就倒', await count('steleFall') === 1);
     await shot('112-stele-fall');
-    await step(8, { tx: aimAt.x, tz: aimAt.z });
+    await step(8);
     await shot('113-stele-slam');
     await step(14);
     await shot('114-stele-rubble');
@@ -1378,7 +1383,7 @@ async function play(mode, page, context, errors) {
     check('碎石散掉', await page.evaluate(() => __nt.g.rubble.length) === 0);
 
     // 雷甲：攢、穿、擋下
-    await enter({ at: 2, room: 'hall', relics: ['ward'] }, 'g.batch = 99;');
+    await enter({ at: 2, room: 'hall', relics: ['ward'] });
     await dummy(2.5, -0.5);
     await nextHud();
     check('沒攢滿時環是暗的', await page.locator('#life .ward').isVisible() && await page.locator('#life .ward.on').count() === 0);

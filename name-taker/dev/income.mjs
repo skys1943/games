@@ -2,7 +2,7 @@
 //   node dev/income.mjs [人數=24]        一般人從零開始連玩 20 場，每場後照「最便宜先買」花光：第幾場買到第一樣、第幾場刻滿、每場收入
 //   node dev/income.mjs solo [場數=30]   只用一招的機器人能不能清完第一間：沒強化、刻滿、刻滿＋各起手。刻滿＝強化全滿、八件新裝備都刻開而且都沒撿過
 //   node dev/income.mjs power [場數=40]  沒強化與刻滿：見到王、打贏王的比例、倒下前承受的總傷害（破王或打完就停）
-//   node dev/income.mjs new [場數=40]    新東西有多強：有沒有八件新裝備、有沒有帶立碑，各見到王、打贏王的比例；ONLY= 限定組別（素,裝備,立碑,都有,滿,滿＋都有）
+//   node dev/income.mjs new [場數=40]    新東西有多強：有沒有八件新裝備、有沒有帶立碑，各見到王、打贏王的比例；ONLY= 限定組別（素,裝備,立碑,都有,滿,滿＋都有；寫裝備 id 就是一開始就帶著它，例如 ward、choir+rod；前面加「滿:」是強化也刻滿）
 // 改數值不用改檔：TWEAK="RULES.hurtInv=0.9 UPGRADES.hp.step=6 EARN.clear=20 START.arson.r=1.4"；SEED= 換種子；KINDS= 限定打法；WHO= 限定反應
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
@@ -59,7 +59,7 @@ const JOBS = {
   },
   solo: ({ kind, seed, who, set, start, boons, more }) => ({ kind, who, set, pass: play(kind, who, { seed, boons, start, ...more }, { limit: 400, stop: (g, e) => e.type === 'clear' && e.n >= (kind === 'mash' ? 3 : 1) }).clear }),
   power: ({ kind, seed, who, full }) => ({ kind, who, full, ...play(kind, who, { seed, boons: full ? FULL : {} }, { stop: (g, e) => e.type === 'bossKneel' }) }),
-  new: ({ kind, seed, who, set }) => ({ kind, who, set, ...play(kind, who, { seed, ...GROUPS[set] }, { stop: (g, e) => e.type === 'bossKneel' }) }),
+  new: ({ kind, seed, who, set }) => ({ kind, who, set, ...play(kind, who, { seed, ...(GROUPS[set] || { relics: set.replace('滿:', '').split('+'), boons: set.startsWith('滿:') ? { ...FULL, pick: false } : {} }) }, { stop: (g, e) => e.type === 'bossKneel' }) }),
 }
 
 if (!isMainThread) parentPort.on('message', (j) => { if (!j) process.exit(0); parentPort.postMessage(JOBS[j.job](j)) })

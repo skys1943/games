@@ -12,7 +12,7 @@ export const GEAR3 = {
   shell: { more: 1, dmg: 45, inv: 0.6, wave: 2, small: { n: 4, at: 2.2, r: 1.5, dur: 2.5 } },
   sigil: { dur: 6, r: 2.4, dmg: 46, spread: 4, again: 4 },
   hunger: { r: 0.35, dur: 0.4, max: 1.7 },
-  choir: { every: 1, v: 13, len: 11, dmg: 16, r: 0.35, gap: 0.15 },
+  choir: { every: 1, v: 13, len: 11, dmg: 20, r: 0.35, gap: 0.15 },
   flash: { slow: 1, half: 0.5, rest: 4 },
   maw: { at: 2 },
   return: { orbit: 3, max: 12 },

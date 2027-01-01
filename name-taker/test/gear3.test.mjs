@@ -98,7 +98,7 @@ test('餓火：火雨裡每死一個就變大變久，最多 1.7 倍', () => {
 })
 test('啞唱班：亡僕站在原地，每秒朝準心放一輪，正面的盾擋得住；齊誦：雷打中一個就全班再放', () => {
   const g = room(['choir']), e = bare(g, 7, 0), T = [thrall(g, 0, 1), thrall(g, 0, -1)]; g.player.tx = 7
-  const ev = go(g, 125, () => ({ tx: 7, tz: 0 })); assert.ok(T.every((t) => Math.abs(t.x) < 0.1)); assert.equal(of(ev, 'chant').length, 3); assert.ok(src(ev, 'choir').length >= 4); assert.equal(src(ev, 'choir')[0].dmg, 16); assert.ok(e.hp < 9999)
+  const ev = go(g, 125, () => ({ tx: 7, tz: 0 })); assert.ok(T.every((t) => Math.abs(t.x) < 0.1)); assert.equal(of(ev, 'chant').length, 3); assert.ok(src(ev, 'choir').length >= 4); assert.equal(src(ev, 'choir')[0].dmg, 20); assert.ok(e.hp < 9999)
   const s = room(['choir']), sh = dummy(s, 'shield', 5, 0); sh.a = -Math.PI / 2; thrall(s, 0, 0); assert.ok(of(go(s, 60, () => ({ tx: 5, tz: 0 })), 'block').length); assert.equal(sh.hp, 9999)
   const c = room(['choir', 'rod']); dummy(c, 'ghoul', 9, 5); thrall(c, 3, 0); thrall(c, 3, 3); go(c, 20, () => ({ tx: 3, tz: 0 })); assert.equal(of(go(c, 1, zap(3)), 'chant')[0].n, 2)
 })

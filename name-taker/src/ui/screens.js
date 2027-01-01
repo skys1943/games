@@ -42,7 +42,7 @@ export function createScreens(root, api) {
     return `<div class="item" data-item="${id}">${ARTS[id] ? skillIcon(id) : steleIcon(id)}<p><b>${o.name}${pips}${ARTS[id] ? '<small class="at"></small>' : ''}</b><span>${o.desc}${o.cost2 ? `<em>${o.cost2}</em>` : ''}</span></p><button data-stele="${id}"></button></div>`;
   };
   /** 裝備兩件一組，一次刻開。 */
-  const lotRow = (id) => `<div class="item lot" data-item="${id}"><b class="lotname">${LOTS[id].name}</b><button data-stele="${id}"></button>${LOTS[id].gear.map((r) => `<div class="pick">${relicIcon(r)}<p><b>${relicOf(r).name}</b><span>${relicOf(r).desc}</span></p></div>`).join('')}</div>`;
+  const lotRow = (id) => `<div class="item lot" data-item="${id}"><b class="lotname">${LOTS[id].name}</b><button data-stele="${id}"></button>${LOTS[id].gear.map((r) => `<div class="piece">${relicIcon(r)}<p><b>${relicOf(r).name}</b><span>${relicOf(r).desc}</span></p></div>`).join('')}</div>`;
   const back = '<nav class="row"><button class="key main" data-do="back" data-first>返回</button></nav>';
   box.innerHTML = `
     <section data-screen="title">

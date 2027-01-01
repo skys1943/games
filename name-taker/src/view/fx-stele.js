@@ -50,7 +50,7 @@ void main(){ vec4 t = texture2D(map, vUv); float n = fbm(vUv * vec2(3.0, 7.0) + 
 #include <colorspace_fragment>
  gl_FragColor.a = clamp(t.g * 0.9 + t.r * 0.35, 0.0, 1.0) * 0.85; gl_FragColor *= veil(); }`,
   }), 16, { cast: false, colors: true });
-  face.mesh.renderOrder = 9;
+  face.mesh.renderOrder = 9; slabs.mesh.userData.stele = face.mesh.userData.stele = true;
   const blink = new Map(), wards = { t: 9 }, hits = []; // blink：碑 id → 擋彈後幾秒
   const arc = (x, y, z, r, a0, a1, w, c, k, seed, tilt = 0) => { const n = 4; let qx = x + Math.cos(a0) * r, qy = y + Math.sin(a0 * 2) * tilt, qz = z + Math.sin(a0) * r; for (let i = 1; i <= n; i++) { const a = lerp(a0, a1, i / n), nx = x + Math.cos(a) * r, ny = y + Math.sin(a * 2) * tilt, nz = z + Math.sin(a) * r; zag(qx, qy, qz, nx, ny, nz, w, c, k, seed + i * 7, 0.11); qx = nx; qy = ny; qz = nz; } };
   const burstRing = (x, z, r, c, n, dur = 0.34) => { const o = R() * TAU; X.bolts.push({ pts: Array.from({ length: n + 1 }, (_, i) => ({ x: x + Math.cos(o + i * TAU / n) * r, y: 0.5, z: z + Math.sin(o + i * TAU / n) * r })), t: 0, dur, w: 0.15, s: R() * 99, sky: false, c, k: 1 }); };
@@ -126,15 +126,13 @@ void main(){ vec4 t = texture2D(map, vUv); float n = fbm(vUv * vec2(3.0, 7.0) + 
         const k = clamp(s.actT / s.actDur), u = k * k * (0.35 + 0.65 * k), rx = (back ? -1 : 1) * u * Math.PI / 2, grow = lerp(1, s.len / H, sm(0.15, 1, k)), wide = lerp(1, (s.w * 2) / W * 0.9, sm(0.1, 0.9, k)), yaw = turn * lerp(0.35, 1, sm(0, 0.35, k));
         put(s.x, Math.sin(u * 1.57) * D * 0.5, s.z, rx, yaw, 0, wide, grow, 1.15, 2.2, 1, foe);
         if (!foe) lane(s, s.a, 1, k, c);
-        const hx = Math.sin(s.a), hz = Math.cos(s.a), arm = (v) => [Math.sin(v * 1.57) * H * grow, Math.cos(v * 1.57) * H * grow], tail = Math.max(0, u - 0.3 * u); // 碑頂劃過的弧
-        for (const q of [-0.85, 0, 0.85]) for (let i = 0; i < 4; i++) { const [f0, y0] = arm(lerp(tail, u, i / 4)), [f1, y1] = arm(lerp(tail, u, (i + 1) / 4)), o = q * s.w; rib.seg(s.x + hx * f0 + hz * o, y0, s.z + hz * f0 - hx * o, s.x + hx * f1 + hz * o, y1, s.z + hz * f1 - hx * o, 0.05 + i * 0.05, 0.1 + i * 0.05, c[0], c[1], c[2], i * 0.2 * k * X.fk(), (i + 1) * 0.2 * k * X.fk(), 0.3); }
       }
     }
     // 倒下之後的那條：碎成五截，最後沉下去
     for (const q of g.rubble || []) {
       const k = sm(0, 0.35, q.dur - q.t), dx = q.x1 - q.x0, dz = q.z1 - q.z0, a = Math.atan2(dx, dz), c = q.hostile ? FOE : CARVE, hot = Math.exp(-q.t * 2.2);
-      for (let i = 0; i < 5; i++) { const h = hash(q.id + i * 3.7), u = 0.02 + i * 0.19, off = (hash(q.id + i * 9.1) - 0.5) * 0.7, flip = i % 2 ? 1 : -1, j = Math.max(0, 0.12 - q.t) * 5 * h; put(q.x0 + dx * u + Math.cos(a) * off, 0.14 + j - (1 - k) * 0.7, q.z0 + dz * u - Math.sin(a) * off, Math.PI / 2 - 0.05 * flip - h * 0.09, a + (h - 0.5) * 0.5, (h - 0.5) * 0.24, 1.15 + h * 0.3, 0.44 + h * 0.06, 0.95, 0); }
-      face.put(q.x0 + dx * 0.05, 0.3 - (1 - k) * 0.7, q.z0 + dz * 0.05, Math.PI / 2, a, 0, (q.w * 2) / W * 0.85, Math.hypot(dx, dz) / H * 0.95, 1, (0.25 + 1.3 * hot) * k * X.fk(), 1, q.hostile ? 1 : 0); // 碑文攤在碎石上慢慢熄掉
+      for (let i = 0; i < 5; i++) { const h = hash(q.id + i * 3.7), u = 0.02 + i * 0.19, off = (hash(q.id + i * 9.1) - 0.5) * 0.7, flip = i % 2 ? 1 : -1, j = Math.max(0, 0.12 - q.t) * 2.2 * h; put(q.x0 + dx * u + Math.cos(a) * off, 0.14 + j - (1 - k) * 0.7, q.z0 + dz * u - Math.sin(a) * off, Math.PI / 2 - 0.05 * flip - h * 0.09, a + (h - 0.5) * 0.5, (h - 0.5) * 0.24, 1.15 + h * 0.3, 0.44 + h * 0.06, 0.95, 0); }
+      face.put(q.x0 + dx * 0.05, 0.3 + Math.max(0, 0.12 - q.t) * 2.2 - (1 - k) * 0.7, q.z0 + dz * 0.05, Math.PI / 2, a, 0, (q.w * 2) / W * 0.85, Math.hypot(dx, dz) / H * 0.95, 1, (0.25 + 1.3 * hot) * k * X.fk(), 1, q.hostile ? 1 : 0); // 碑文攤在碎石上慢慢熄掉
       gnd.put(G.GLOW, (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, a, q.w * 1.9, Math.hypot(dx, dz) * 0.62, 0, 0, c[0], c[1], c[2], (0.1 + 0.22 * hot) * k);
       if (dt > 0 && R() < dt * 26) { const u = R(), o = rr(-1, 1) * q.w; parts.emit(q.x0 + dx * u + Math.cos(a) * o, 0.3, q.z0 + dz * u - Math.sin(a) * o, rr(-0.3, 0.3), rr(0.5, 1.4), rr(-0.3, 0.3), rr(0.7, 1.3), 0.5, 1.5, CELL.SMOKE, ...DUSTY, 0.35, 0, -0.1, 1); }
     }
