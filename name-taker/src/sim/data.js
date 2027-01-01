@@ -61,6 +61,18 @@ export const RELICS = {
   ledger: { id: 'ledger', skill: 'stele', name: '記恨碑', slot: '碑帖', desc: '碑記住擋下的魂彈，倒下時朝前面全部還回去。' },
 }
 
+/** 流派核心（docs/build.md）：清完第一間三選一，一場一個，不能換。skill＝主力招；cost＝代價；grow＝走進第二、第三座墓時各長一級，數值在 cores.js 的 CORE */
+export const CORES = {
+  solo: { id: 'solo', skill: 'bolt', name: '獨雷', desc: '按住鏈雷蓄力，越久越重、跳得越多，打中的人身上都會炸開。', cost: '鏈雷只剩一發，蓄力時走得慢。', grow: ['蓄滿時，雷跳完再從天上劈一輪。', '蓄滿一次放出三道雷。'] },
+  walk: { id: 'walk', skill: 'rain', name: '走火', desc: '火雨跟著你走，站著不動就越燒越大。', cost: '斬行冷卻多兩秒。', grow: ['燒死的敵人，原地再燒一團火。', '火燒到最大時，往外噴出一圈火。'] },
+  lead: { id: 'lead', skill: 'raise', name: '領屍', desc: '亡僕多爬出兩具，往你的準心撲。鏈雷打到亡僕，他就發狂。', cost: '鏈雷打敵人只剩一半傷害。', grow: ['亡僕殺死的敵人，有的會跟著爬起來。', '屍群再多四具，發狂的會炸開。'] },
+  chain: { id: 'chain', skill: 'dash', name: '連斬', desc: '斬行能存三刀，連著斬中，一刀比一刀長、比一刀重。', cost: '火雨不會自己好，斬死五個才有一次。', grow: ['疊滿後，每一刀都甩出刀氣。', '每一刀過後，影子再斬一次。'] },
+  tumble: { id: 'tumble', skill: 'roll', name: '滾骨', desc: '翻滾撞傷沿路的敵人，留下殘影，一會兒炸開。翻滾多存一次、好得快。', cost: '翻滾躲得掉攻擊的時間少一半。', grow: ['殘影炸得更大，炸兩次。', '翻滾撞死一個，就還你一次翻滾。'] },
+  warden: { id: 'warden', skill: 'stele', name: '守碑', desc: '馬上學會立碑，冷卻少一半，碑倒得更遠。', cost: '奪來的名只留得住一個。', grow: ['碑倒下後，盡頭再立起一座。', '一次倒下三座，扇形砸開。'] },
+}
+/** 身上最多帶幾件裝備；滿了再撿就要換掉一件，或拿去換血、換殘字 */
+export const CAP = 8, SALVAGE = { heal: 12, ink: 15 }
+
 const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })
 export const COMBOS = {
   'boots+fork': C('boots+fork', '雷火牆', '鏈雷碰到火牆，整道牆放電。'),
