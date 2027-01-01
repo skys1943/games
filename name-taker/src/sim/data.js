@@ -12,7 +12,7 @@ export const SKILLS = {
   edict: { id: 'edict', name: '落款', key: 'F', desc: '走過的路留下字，再按一次從頭炸到尾，會破盾。', cd: 13, act: 0.3, dur: 5, step: 0.9, max: 28, gap: 0.04, r: 1.9, dmg: 45, each: 4 },
   seize: { id: 'seize', name: '奪', key: 'R', desc: '扯下前方敵人的名，變成刀刃繞著你轉，再按一次全部射出。', cd: 12, act: 0.3, r: 7, arc: 1.571, max: 8, min: 3, dmg: 120, orbit: 12, blade: 65, dur: 6, v: 24, fly: 0.75 },
   // 刻碑買來的招，走「名」那兩格。rise＝升起秒數、stand＝站幾秒、fall＝倒下到砸中；r＝碑的半徑、push＝升起震開的半徑
-  stele: { id: 'stele', name: '立碑', key: 'R', desc: '立起石碑擋彈擋路，再按一次，碑朝準心倒下砸扁一排。', cd: 12, act: 0.3, range: 9, rise: 0.3, stand: 6, fall: 0.25, r: 0.9, push: 2, riseDmg: 20, len: 7, w: 1.3, dmg: 130, stun: 0.8, rubble: 1.5, slow: 0.7 },
+  stele: { id: 'stele', name: '立碑', key: 'R', desc: '立起石碑擋彈擋路，再按一次，碑朝準心倒下砸扁一排。', cd: 13, act: 0.3, range: 9, rise: 0.3, stand: 6, fall: 0.25, r: 0.9, push: 2, riseDmg: 20, len: 7, w: 1.3, dmg: 130, stun: 0.8, rubble: 1.5, slow: 0.7 },
 }
 
 // skill＝改哪一招

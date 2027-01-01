@@ -8,7 +8,7 @@ import { blocked } from './tomb2.js'
 
 export const COUNTER = { on: true, bolt: 0.9, orbV: 5.4, orb: 18 } // bolt：離鏈雷折線多近的魂彈會被打掉。orbV、orb：魂彈現在打得掉，所以咒祭放得比 KINDS 寫的快一點、痛一點，不然一般人太容易走到喪鐘王。on 只給測試關掉，用來對照加入之前的結果
 export const GEAR3 = {
-  ward: { hits: 5, r: 3.2, dmg: 30, rest: 6, inv: 0.6 },
+  ward: { hits: 5, r: 3.2, dmg: 30, rest: 8, inv: 0.6 },
   shell: { more: 1, dmg: 45, inv: 0.6, wave: 2, small: { n: 4, at: 2.2, r: 1.5, dur: 2.5 } },
   sigil: { dur: 6, r: 2.4, dmg: 46, spread: 4, again: 4 },
   hunger: { r: 0.35, dur: 0.4, max: 1.7 },

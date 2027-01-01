@@ -63,12 +63,12 @@ test('新刻的：第一次掉落就保證有一件，一次最多保證一件�
 })
 
 // ── 裝備 ──
-test('歸雷環：打中五次穿上雷甲，擋下一次並放一圈雷，6 秒內不再累積', () => {
+test('歸雷環：打中五次穿上雷甲，擋下一次並放一圈雷，8 秒內不再累積', () => {
   const g = room(['ward']), p = g.player; bare(g, 4, 0); bare(g, 6, 1); bare(g, 8, 0); const near = bare(g, 0, 2)
   let ev = go(g, 1, zap(4)); assert.equal(p.wardN, 3); ev = go(g, 30, zap(4)); assert.equal(of(ev, 'wardUp').length, 0); ev = go(g, 1, zap(4)); assert.equal(of(ev, 'wardUp').length + p.ward, 2)
   shot(g, 1, -2); near.hp = 9999; assert.equal(hurtPlayer(g, 30, 'x', 1, 0), false); ev = drain(g)
   assert.equal(p.hp, 100); assert.equal(of(ev, 'wardBreak')[0].r, 3.2); assert.equal(9999 - near.hp, 30); assert.equal(g.shots.length, 0); assert.equal(p.ward, 0)
-  go(g, 130, STAY); go(g, 1, zap(4)); assert.equal(p.wardN, 0, '還在休息'); go(g, 300, STAY); go(g, 1, zap(4)); assert.ok(p.wardN > 0)
+  go(g, 130, STAY); go(g, 1, zap(4)); assert.equal(p.wardN, 0, '還在休息'); go(g, 400, STAY); go(g, 1, zap(4)); assert.ok(p.wardN > 0)
   p.inv = 0; assert.equal(hurtPlayer(g, 30, 'x', 1, 0), true)
 })
 test('歸雷環：對頭目也算次數', () => { const g = room(['ward']); dummy(g, 'bellking', 5, 0); for (let i = 0; i < 5; i++) { g.player.cd.bolt.n = 3; go(g, 20, zap(5)) } assert.equal(g.player.ward, 1) })
