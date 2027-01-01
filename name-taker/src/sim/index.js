@@ -25,12 +25,13 @@ const ENDS = { boss: 1, finale: 1, boss2: 2, finale2: 2, boss3: 3, finale3: 3 }
 
 /** at：第幾間（1..11）、'boss'、'finale'、'boss2'、'finale2'、'boss3'、'finale3'；names：帶進場的名，最多兩個；room 指定房型（測試用）；last：上一場撿過的裝備；
  *  gear：刻開的裝備 id（RELICS 裡 lock 的，沒在這裡就不掉）；fresh：其中從沒撿過的，會保證掉出來；
+ *  unseen：{ relics, combos } 這個存檔沒撿過的裝備、沒湊過的共鳴，掉落會優先給，不給就跟沒有一樣；
  *  boons、start：場外養成帶進來的強化與起手（src/meta.js 的 boonsOf 與 meta.start），不給就跟沒有一樣；
  *  oath：墓誌第幾層（src/oath.js），0＝沒帶 */
-export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], oath = 0 } = {}) {
+export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], unseen = {}, oath = 0 } = {}) {
   const g = {
     t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
-    arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh],
+    arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh], unseen: { relics: [...(unseen?.relics ?? [])], combos: [...(unseen?.combos ?? [])] },
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
     tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [],

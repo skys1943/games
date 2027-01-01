@@ -50,6 +50,15 @@ export const RELICS = {
   flash: { id: 'flash', lock: true, skill: 'roll', name: '閃骨', slot: '踝骨', desc: '翻滾躲過攻擊，鏈雷與斬行立刻補滿，敵人慢一秒。' },
   maw: { id: 'maw', lock: true, skill: 'seize', name: '掌中口', slot: '手套內裡', desc: '「奪」變成整圈，沒死的敵人全被扯到面前。' },
   return: { id: 'return', lock: true, skill: 'seize', name: '歸刃索', slot: '刀穗', desc: '射出的名刃會折回手上，回程再打一次。' },
+  // 第四批（docs/gear4.md）。骨牌座、記恨碑改〈立碑〉，帶著立碑才掉，不用刻
+  recoil: { id: 'recoil', lock: true, skill: 'bolt', name: '回燈索', slot: '燈鏈', desc: '鏈雷跳完會竄回你手上，沿路的敵人再挨一次。' },
+  seam: { id: 'seam', lock: true, skill: 'dash', name: '縫裂刀', slot: '小刀', desc: '斬行留下裂痕五秒，下一刀跟它交叉，交點就炸開。' },
+  coffin: { id: 'coffin', lock: true, skill: 'rain', name: '墜棺', slot: '棺釘', desc: '火雨先砸下一具燒紅的棺，砸暈敵人，火燒得短一點。' },
+  vigil: { id: 'vigil', lock: true, skill: 'raise', name: '守靈圈', slot: '紙錢串', desc: '亡僕繞著你轉，替你擋魂彈，撞到誰就咬誰。' },
+  ram: { id: 'ram', lock: true, skill: 'roll', name: '撞棺肩', slot: '護肩', desc: '翻滾把小怪撞飛，飛出去的人撞到誰，誰也受傷。' },
+  grave: { id: 'grave', lock: true, skill: 'roll', name: '踏骨靴', slot: '鞋釘', desc: '翻滾碾過屍體，屍體噴出一圈骨刺。' },
+  domino: { id: 'domino', skill: 'stele', name: '骨牌座', slot: '碑座', desc: '碑倒下後，盡頭再立起一座，可以接著推，最多三座。' },
+  ledger: { id: 'ledger', skill: 'stele', name: '記恨碑', slot: '碑帖', desc: '碑記住擋下的魂彈，倒下時朝前面全部還回去。' },
 }
 
 const C = (id, name, desc) => ({ id, name, desc, parts: id.split('+') })
@@ -87,6 +96,20 @@ export const COMBOS = {
   'choir+rod': C('choir+rod', '齊誦', '鏈雷打中一個亡僕，全班同時放一輪魂彈。'),
   'flash+ward': C('flash+ward', '迅雷', '翻滾閃過攻擊，立刻穿上雷甲。'),
   'maw+return': C('maw+return', '收割', '折回的名刃每打中一個，就多留一片。'),
+  'fork+recoil': C('fork+recoil', '雷歸', '每一道分岔的盡頭，都有雷竄回來。'),
+  'ledger+recoil': C('ledger+recoil', '催債', '回程的雷經過碑，碑多記三筆。'),
+  'boots+seam': C('boots+seam', '焦十字', '裂痕炸開的地方，留下一團火。'),
+  'echo+seam': C('echo+seam', '自縫', '影子斬過的路也會裂開，也能交叉。'),
+  'coffin+crown': C('coffin+crown', '重葬', '棺落下之前，先把附近敵人吸過去。'),
+  'coffin+mask': C('coffin+mask', '棺裡有人', '棺砸開後，爬出一具亡僕。'),
+  'rod+vigil': C('rod+vigil', '雷環', '鏈雷打中一個守靈的亡僕，整圈一起放雷。'),
+  'choir+vigil': C('choir+vigil', '繞唱', '守靈的亡僕邊繞邊唱，魂彈往外散開。'),
+  'frost+ram': C('frost+ram', '冰撞', '撞飛的人會結冰，撞到誰，誰也結冰。'),
+  'hook+ram': C('hook+ram', '串骨', '拖到終點的那堆人，一撞全部飛出去，傷害加倍。'),
+  'grave+mask': C('grave+mask', '群葬', '亡僕爆炸時，旁邊的屍體也噴骨刺。'),
+  'coal+grave': C('coal+grave', '燐骨', '噴過骨刺的屍體會掉火種。'),
+  'boots+domino': C('boots+domino', '燒碑', '碑倒下的那一條，燒成一道火牆。'),
+  'domino+ledger': C('domino+ledger', '碑林', '下一座碑接著記上一座的帳，越推射得越多。'),
 }
 export const comboOf = (a, b) => COMBOS[a + '+' + b] || COMBOS[b + '+' + a] || null
 
