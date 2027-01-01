@@ -104,7 +104,7 @@ test('守靈圈：擋魂彈、咬人半秒一次、時間到照樣倒下；沒�
   const n = room(), t = thrall(n, 1, 0); dummy(n, 'ghoul', 8, 0); go(n, 60, STAY); assert.ok(t.x > 3); assert.ok(!t.orbit)
 })
 test('守靈圈：重擊只受一半，近的那具碎掉；沒有亡僕或沒帶就照痛；巨屍扣血不碎', () => {
-  const hit = (L, n, big = 0) => { const g = room(L); for (let i = 0; i < n; i++) thrall(g, [2.2, -2.2][i], 0, big); go(g, 5, STAY); g.player.inv = 0; const hp = g.player.hp; hurtPlayer(g, 30, 'ghoul', 9, 0); go(g, 1, STAY); return [hp - g.player.hp, g.thralls.filter((t) => !t.dead).length] }
+  const hit = (L, n, big = 0) => { const g = room(L); for (let i = 0; i < n; i++) thrall(g, [2.2, -2.2][i], 0, big); go(g, 5, STAY); g.player.inv = 0; const hp = g.player.hp; hurtPlayer(g, 30, 'ghoul', 9, 0); go(g, 10, STAY); return [hp - g.player.hp, g.thralls.filter((t) => !t.dead).length] }
   assert.deepEqual(hit(['vigil'], 2), [15, 1]); assert.deepEqual(hit(['vigil'], 0), [30, 0]); assert.deepEqual(hit([], 2), [30, 2]); assert.deepEqual(hit(['vigil', 'giant'], 1, 2), [15, 1])
 })
 test('守靈圈：巨屍繞大一點；撲出去的撲完再回來繞；鏡廊的倒影繞倒影', () => {
