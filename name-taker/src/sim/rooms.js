@@ -3,6 +3,7 @@ import { RELICS, COMBOS, CORES } from './data.js'
 import { rnd, id, dist, hyp, inPit } from './core.js'
 import { sworn } from '../oath.js'
 import { CORE } from './cores.js'
+import { eliteOf, awake } from './torn.js'
 
 /** 第一座到第 5 間、第二座到第 8 間；之後各有一位王 */
 export const ROOM_MAX = 5, ROOM_MAX2 = 8, ROOM_MAX3 = 11
@@ -98,7 +99,7 @@ export const isElite = (n, g) => n === 3 || n === 5 || n === 8 || n === 11 || (!
 // ── 裝備掉落 ──
 const SKILL0 = { fork: 'bolt', rod: 'bolt', boots: 'dash', hilt: 'dash', cloak: 'rain', mask: 'raise' }
 export const skillOf = (r) => RELICS[r].skill || SKILL0[r]
-const fits = (g, r) => Object.values(COMBOS).some((c) => c.parts.includes(r) && c.parts.some((q) => q !== r && g.player.relics.includes(q)))
+const fits = (g, r) => Object.values(COMBOS).some((c) => c.parts.includes(r) && c.parts.some((q) => q !== r && g.player.relics.includes(q) && awake(g, q)))
 function draw(g, list, weight) {
   let s = 0; for (const o of list) s += weight(o)
   let r = rnd(g) * s; for (const o of list) { r -= weight(o); if (r < 0) return o } return list[list.length - 1]
@@ -106,12 +107,12 @@ function draw(g, list, weight) {
 /** 陪葬品（開場那三件）不給的：帶著這幾件，只按斬行或只按火雨就清得完第一間。後面照常會掉 */
 export const NOT_OPENING = ['boots', 'echo', 'crown', 'wave', 'frost', 'decoy', 'hunger', 'shell', 'flash', 'seam', 'coffin', 'grave', 'ram', 'domino']
 /** 還沒在這場出現過的；全看過了才回頭拿沒撿的 */
-const owned = (g, r) => { const s = skillOf(r); return (!RELICS[r].lock || g.gear.includes(r)) && (RELICS[r].tomb || 1) <= g.tomb && ((s !== 'toll' && s !== 'edict' && s !== 'seize' && s !== 'stele') || g.player.names.includes(s)) } // 每座墓有自己的裝備，往下走才掉；改名字的裝備，有那個名才掉
+const owned = (g, r) => { const s = skillOf(r); return awake(g, r) && (!RELICS[r].lock || g.gear.includes(r)) && (RELICS[r].tomb || 1) <= g.tomb && ((s !== 'toll' && s !== 'edict' && s !== 'seize' && s !== 'stele') || g.player.names.includes(s)) } // 每座墓有自己的裝備，往下走才掉；改名字的裝備，有那個名才掉
 const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.relics.includes(r) && owned(g, r) && !(g.opening && NOT_OPENING.includes(r))), fresh = all.filter((r) => !g.shown.includes(r)); return fresh.length ? fresh : all }
 /** 沒撿過的裝備、沒湊過的共鳴優先：weight＝沒撿過的權重倍數、from＝身上有幾件之後開始保證沒見過的共鳴。改之前先跑 dev/fresh.mjs */
 export const UNSEEN = { weight: 3, from: 2 }
 /** 撿了這件，馬上湊成一種這個存檔從沒見過的共鳴 */
-const opens = (g, r) => g.unseen.combos.some((c) => { const P = COMBOS[c]?.parts; return !!P && P.includes(r) && P.some((q) => q !== r && g.player.relics.includes(q)) })
+const opens = (g, r) => g.unseen.combos.some((c) => { const P = COMBOS[c]?.parts; return !!P && P.includes(r) && P.some((q) => q !== r && g.player.relics.includes(q) && awake(g, q)) })
 /** last 可以帶最近幾場（同一件可重複），每出現一次權重再減半 */
 /** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */
 export function pickLoot(g, reward = null) {
@@ -153,7 +154,7 @@ function coreLoot(g, reward) {
 }
 /** 門：兩扇的房型與獎賞都不同；沒去過的房型優先；獎賞只提供還有貨的 */
 export function makeDoors(g) {
-  const n = g.wave + 1, door = (x, room, reward) => ({ id: id(g), x, z: DOOR.z, room, reward, elite: !isBossRoom(room) && isElite(n, g), near: 0 })
+  const n = g.wave + 1, door = (x, room, reward) => { const elite = !isBossRoom(room) && isElite(n, g); return { id: id(g), x, z: DOOR.z, room, reward, elite, boss: elite ? eliteOf(g, x > 0 ? 1 : 0, n) : null, near: 0 } }
   if (g.wave === ROOM_MAX) return [door(DOOR.x, 'boss', null)]
   if (g.wave === ROOM_MAX2) return [door(DOOR.x, 'boss2', null)]
   if (g.wave >= ROOM_MAX3) return [door(DOOR.x, 'boss3', null)]
@@ -171,7 +172,7 @@ export function makeDoors(g) {
 }
 
 /** 一座打完，北牆開一扇通往下一座墓的門 */
-export const tombDoor = (g) => [{ id: id(g), x: DOOR.x, z: DOOR.z, room: g.tomb === 1 ? 'flood' : 'mirror', tomb: g.tomb + 1, reward: 'any', elite: isElite(g.wave + 1, g), near: 0 }]
+export const tombDoor = (g) => [{ boss: isElite(g.wave + 1, g) ? eliteOf(g, 0, g.wave + 1) : null, id: id(g), x: DOOR.x, z: DOOR.z, room: g.tomb === 1 ? 'flood' : 'mirror', tomb: g.tomb + 1, reward: 'any', elite: isElite(g.wave + 1, g), near: 0 }]
 
 /** 站得住的地方（不在谷、柱、機關上，也不貼牆） */
 export function clearSpot(g, x, z, m = 0.9) {

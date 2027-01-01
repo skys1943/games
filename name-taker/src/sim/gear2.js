@@ -115,7 +115,7 @@ function stepMoons(g) {
 // ── 火種袋 ──
 const NO_COAL = { lamp: 1, kneel: 1, take: 1 }
 export function dropCoal(g, e, source) {
-  if (!has(g, 'coal') || NO_COAL[source] || !(FIRE[source] || e.burn > 0) || isBoss(e) || inPit(g, e.x, e.z)) return
+  if (!has(g, 'coal') || NO_COAL[source] || !(FIRE[source] || source === 'volley' || e.burn > 0) || isBoss(e) || inPit(g, e.x, e.z)) return
   push(g.coals, { id: id(g), x: e.x, z: e.z, px: e.x, pz: e.z, t: 0, dur: GEAR2.coal.dur }, GEAR2.coal.max)
 }
 function stepCoals(g) {

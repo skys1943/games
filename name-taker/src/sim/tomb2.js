@@ -5,6 +5,7 @@ import { spawn } from './foes.js'
 import { DOOR } from './rooms.js'
 import { closeLoop, stepped } from './gear2.js'
 import { burnScroll, inHole, dry } from './gear3.js'
+import { SLASH } from './torn.js'
 
 export const WATER = { low: 7, rise: 1.5, deep: 5, shock: 18, self: 12, r: 7, cd: 0.6 }
 export const SHELF = { burn: 0.6, len: 4, w: 2.2, dmg: 80, stun: 1.5, self: 12 }
@@ -50,7 +51,7 @@ export function LOS(g, x0, z0, x1, z1) {
 /** 招式碰到書架（hitProps 呼叫）：火會點著，斬行與倒下的碑直接推倒 */
 export function touchShelf(g, p, s, source) {
   if (FIRE[source]) { if (p.burn > 0) return false; p.burn = STEP; return true }
-  if ((source !== 'dash' && source !== 'stele') || s.x0 == null || hyp(s.x1 - s.x0, s.z1 - s.z0) < 1e-4 || segDist(p.x, p.z, s.x0, s.z0, s.x1, s.z1) > p.r + 0.3) return false
+  if ((!SLASH[source] && source !== 'stele') || s.x0 == null || hyp(s.x1 - s.x0, s.z1 - s.z0) < 1e-4 || segDist(p.x, p.z, s.x0, s.z0, s.x1, s.z1) > p.r + (source === 'pounce' ? 0.9 : 0.3)) return false // 撲咬落在書架邊上就推得倒
   topple(g, p, Math.atan2(s.x1 - s.x0, s.z1 - s.z0), false); return true
 }
 function topple(g, p, a, fire) {
@@ -201,6 +202,7 @@ function stepEdict(g) {
 export function nearPick(g) {
   const p = g.player
   if (g.drops.some((d) => dist(d, p) < 2) || (g.phase === 'door' && g.doors.some((d) => dist(d, p) < DOOR.r + 0.6))) return true
+  if (g.plates.some((q) => q.ready && dist(q, p) < 2)) return true
   return g.phase === 'take' && !!g.boss && dist(g.boss, p) < g.boss.r + 1.9
 }
 export function stepTomb2(g) { stepWater(g); stepShelves(g); stepLinks(g); stepInks(g); stepScrolls(g); stepTide(g); stepSeal(g); stepEdict(g) }

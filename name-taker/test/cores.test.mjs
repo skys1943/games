@@ -25,9 +25,10 @@ test("core: 'none'：同種子結果跟加入核心之前逐步相同（裝備�
   // 期望值由 7e16ffe（加入之前）的 src 與 test/bot.mjs 算出來：每一步的亂數、編號、主角、敵人與事件，撿到第 8 件為止
   const WANT = ['3971343570:3:307:2:wave', '2545815748:3:333:3:wave', '2966013081:8:386:7:boss', '1921873064:11:397:7:door', '1338315067:11:12:5:boss', '3460120885:8:210:5:boss', '2550226764:8:0:4:boss', '1927642460:11:272:7:boss']
   const CASES = [['mix', 1, {}], ['thunder', 2, { boons: { pick: true, hp: 20, roll: 1, revive: 40 } }], ['fire', 3, { at: 6, relics: ['cloak', 'boots', 'moon', 'echo'] }], ['thrall', 4, { at: 9, relics: ['mask', 'vigil', 'rod', 'giant'] }], ['mix', 5, { at: 'boss3', relics: ['beam', 'recoil', 'wave', 'shell', 'ward'], oath: 5 }], ['mix', 6, { at: 8, room: 'mirror', start: 'headsman', names: ['stele'], relics: ['domino', 'ledger', 'seam', 'hook'] }], ['mix', 7, { at: 'boss2', relics: ['ram', 'grave', 'choir', 'bind'], start: 'grudge' }], ['thrall', 8, { at: 10, relics: ['hunger', 'coffin', 'crown', 'leash', 'flash'], names: ['seize', 'stele'] }]]
+  const WHO = { 2: 'ghoul', 3: 'shield', 4: 'caster', 6: 'shield', 8: 'caster' } // 菁英改成照間數排（docs/torn.md），只有派誰來不同：換回當時那位、收掉名牌，其餘要一模一樣
   CASES.forEach(([kind, seed, o], k) => {
-    const g = createGame({ seed, ...o, core: 'none' }), bot = makeBot(kind, seed); let h = 2166136261; const mix = (v) => { h = Math.imul(h ^ (Math.round(v * 1e4) | 0), 16777619) >>> 0 }
-    for (let i = 0; i < 7200 && g.player.relics.length < 8 && g.phase !== 'dead' && g.phase !== 'win'; i++) { step(g, bot(g)); const p = g.player; mix(g.rs); mix(g.nid); mix(p.x); mix(p.z); mix(p.hp); for (const e of g.enemies) { mix(e.x); mix(e.z); mix(e.hp) } for (const e of drain(g)) { mix(e.type.length); mix(e.x); mix(e.dmg || 0) } }
+    const g = createGame({ seed, ...o, core: 'none' }), bot = makeBot(kind, seed, 0.22, { torn: 'none' }); let h = 2166136261; const mix = (v) => { h = Math.imul(h ^ (Math.round(v * 1e4) | 0), 16777619) >>> 0 }
+    for (let i = 0; i < 7200 && g.player.relics.length < 8 && g.phase !== 'dead' && g.phase !== 'win'; i++) { g.room.who = WHO[seed]; g.plates = []; step(g, bot(g)); const p = g.player; mix(g.rs); mix(g.nid); mix(p.x); mix(p.z); mix(p.hp); for (const e of g.enemies) { mix(e.x); mix(e.z); mix(e.hp) } for (const e of drain(g).filter((q) => !q.type.startsWith('plate'))) { mix(e.type.length); mix(e.x); mix(e.dmg || 0) } }
     assert.equal(`${h}:${g.wave}:${g.kills}:${g.player.relics.length}:${g.phase}`, WANT[k], `${kind} ${seed}`)
   })
 })

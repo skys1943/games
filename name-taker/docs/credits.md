@@ -8,5 +8,5 @@
 - 喪鐘王模型 `assets/bellking.glb`、`assets/bellking-*.webp`：以 ChatGPT 產生的身體圖與鐘頭圖，用 Microsoft TRELLIS.2（MIT）各轉成 3D，再由 `tools/hero_bake.py` 重建外殼、減面烘焙，`tools/bellking.py` 綁骨並加上披風、鐘舌、鐘槌。
 - 標題主視覺 `src/ui/title*.webp`：以 ChatGPT 產生的 AI 圖，再由 `tools/title_art.py` 補邊並抽出發光層
 - three.js 0.187：MIT，`licenses/three-LICENSE.txt`
-- 標題與大字：Yuji Boku（Copyright 2021 The Yuji Project Authors），SIL OFL 1.1，`licenses/YujiBoku-OFL.txt`；取自 npm `@fontsource/yuji-boku`。原字型沒有的「你、砸、拖、啃、殮」用同字型的部件拼成，「沉、吞、焰」借用「沈、呑、焔」的字形
+- 標題與大字：Yuji Boku（Copyright 2021 The Yuji Project Authors），SIL OFL 1.1，`licenses/YujiBoku-OFL.txt`；取自 npm `@fontsource/yuji-boku`。原字型沒有的「你、砸、拖、啃、殮、榭、哪、丟」用同字型的部件拼成，「沉、吞、焰」借用「沈、呑、焔」的字形
   - 新增大字：改 `tools/font-chars.txt`，再執行 `python3 tools/font.py <原字型 woff2> src/ui/brush.woff2 tools/font-chars.txt`（需要 fontTools、brotli）

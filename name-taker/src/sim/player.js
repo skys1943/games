@@ -9,6 +9,7 @@ import { boltShots, wardHits, carve, chorus, initGear3 } from './gear3.js'
 import { castStele, pressStele, hasStele, steleNodes } from './stele.js'
 import { GEAR4, queueRecoil, dropCoffin, orbit, zapThrall, rolling, boneBlast } from './gear4.js'
 import { initBoons, fewer, slashed, rolled } from './boons.js'
+import { tornOf, startTorn, stepTornDash, castVolley, castBrand, raiseTorn, raiseAgain, againReady, stepForm, TEAR } from './torn.js'
 import { CORE, core, boltOf, soloBurst, soloMore, coreRain, growRain, pow, thrallCap, leadTarget, enrage, splash, streakOf, slashEnd, coreRollStart, coreRolling, rollLen, rollInv, raiseN } from './cores.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
@@ -24,6 +25,7 @@ export function makePlayer(g, names, relics, boons, start) {
       roll: { n: RULES.rollN, max: RULES.rollN, t: 0, dur: RULES.rollCd },
     },
     buf: { bolt: 0, dash: 0, rain: 0, raise: 0, name: 0, name2: 0, roll: 0, use: 0 }, held: {}, boltGap: 0, dash: null, roll: null, home: null, far: null, back: 0, charge: 0, pall: 0,
+    torn: [], mute: [], volley: null, y: 0, // 菁英的名（torn.js）
   }
   initBoons(g.player, boons, start); initGear(g); initGear3(g)
   for (const r of relics) gainRelic(g, r, true)
@@ -34,7 +36,7 @@ export function gainRelic(g, r, quiet) {
   p.relics.push(r)
   if (!quiet) emit(g, 'relic', p.x, p.z, { id: r })
   for (const c of Object.values(COMBOS)) if (!p.combos.includes(c.id) && c.parts.every((q) => p.relics.includes(q))) {
-    p.combos.push(c.id); if (!quiet) emit(g, 'combo', p.x, p.z, { id: c.id })
+    p.combos.push(c.id); if (!quiet && combo(g, c.id)) emit(g, 'combo', p.x, p.z, { id: c.id })
   }
 }
 
@@ -56,8 +58,8 @@ export function readInput(g, cmd) {
 /** 按鍵緩衝倒數；演出中不能動也要倒數，不然會留到演出後才放出來 */
 const age = (p) => { for (const k of KEYS) p.buf[k] = p.buf[k] > STEP ? p.buf[k] - STEP : 0 }
 export const ageBuffer = (p) => { age(p); p.charge = 0 }
-const setAct = (p, act, dur) => { p.act = act; p.actT = 0; p.actDur = dur }
-const limitAim = (p, range) => {
+export const setAct = (p, act, dur) => { p.act = act; p.actT = 0; p.actDur = dur }
+export const limitAim = (p, range) => {
   const dx = p.tx - p.x, dz = p.tz - p.z, d = hyp(dx, dz), k = d > range ? range / d : 1
   return { x: p.x + dx * k, z: p.z + dz * k }
 }
@@ -79,7 +81,7 @@ export function stepPlayer(g, cmd) {
     p.vx = r.dx * v; p.vz = r.dz * v; p.x += p.vx * STEP; p.z += p.vz * STEP; rollTrail(g); rolling(g); coreRolling(g, r)
     if (p.actT >= RULES.rollDur - 1e-6) { p.roll = null; setAct(p, 'idle', 0); landed = true }
   } else {
-    const busy = p.charge > 0 ? 0.6 : p.act === 'rain' || p.act === 'raise' || p.act === 'name' ? 0.45 : p.act === 'bolt' ? 0.85 : 1
+    const busy = p.charge > 0 ? 0.6 : p.volley ? TEAR.volley.walk : p.act === 'rain' || p.act === 'raise' || p.act === 'name' ? 0.45 : p.act === 'bolt' ? 0.85 : 1
     const drag = wet(g, p) ? 0.75 : onInk(g, p) ? 0.7 : 1
     const k = Math.min(1, STEP * 18)
     p.vx += (mx * RULES.speed * busy * drag - p.vx) * k; p.vz += (mz * RULES.speed * busy * drag - p.vz) * k
@@ -87,7 +89,7 @@ export function stepPlayer(g, cmd) {
     p.x += p.vx * STEP; p.z += p.vz * STEP
   }
   p.x += p.kx * STEP; p.z += p.kz * STEP; p.kx *= 0.86; p.kz *= 0.86
-  confine(g, p, 0.45); if (landed) rolled(g)
+  if (p.dash?.kind !== 'pounce') confine(g, p, 0.45); if (landed) rolled(g) // 撲咬在空中，越過柱子
 
   // 出招（翻滾與斬行可以打斷其他動作）
   if (!p.dash && !p.roll) {
@@ -105,7 +107,8 @@ export function stepPlayer(g, cmd) {
     else if (p.act !== 'name' && p.act !== 'rain' && p.act !== 'raise') {
       if (tryName(g, 'name') || tryName(g, 'name2')) { /* 已出招 */ }
       else if (b.rain > 0 && cd.rain.t <= 0) { b.rain = 0; cd.rain.t = cd.rain.dur; p.embers = 0; castRain(g) }
-      else if (b.raise > 0 && cd.raise.again > 0 && cd.raise.again <= GEAR.leash.win - GEAR.leash.wait) { b.raise = 0; castLeash(g, limitAim(p, GEAR.leash.range)) }
+      else if (b.raise > 0 && againReady(g)) { b.raise = 0; raiseAgain(g) }
+      else if (b.raise > 0 && cd.raise.again > 0 && !tornOf(g, 'raise') && cd.raise.again <= GEAR.leash.win - GEAR.leash.wait) { b.raise = 0; castLeash(g, limitAim(p, GEAR.leash.range)) }
       else if (b.raise > 0 && cd.raise.t <= 0) { b.raise = 0; cd.raise.t = cd.raise.dur; castRaise(g) }
       else if (p.charge > 0 || ((has(g, 'beam') || p.core === 'solo') && b.bolt > 0 && (cd.bolt.n >= cd.bolt.max || (p.free && p.core === 'solo')) && p.boltGap <= 0)) chargeBolt(g)
       else if (b.bolt > 0 && (cd.bolt.n > 0 || p.free) && p.boltGap <= 0) { b.bolt = 0; castBolt(g) }
@@ -137,7 +140,7 @@ function tryName(g, k) {
 
 // ── 斬行 ──
 function startDash(g, home, back) {
-  const p = g.player, S = SKILLS.dash
+  const p = g.player, S = SKILLS.dash, torn = tornOf(g, 'dash'); if (torn) return startTorn(g, torn, home, back)
   let a = Math.hypot(p.tx - p.x, p.tz - p.z) > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a, len = S.len + streakOf(g) * CORE.chain.len
   if (back) { len = Math.max(0.5, dist(p, home)); if (dist(p, home) > 0.05) a = angTo(p, home) }
   p.dash = { x0: p.x, z0: p.z, dx: Math.sin(a), dz: Math.cos(a), len, t: 0, back, hit: new Set(), n: 0, thr: new Set(), wall: null, up: streakOf(g) }
@@ -159,6 +162,7 @@ export function slash(g, ax, az, bx, bz, hit, refund, noCrit, dmg, wide = 0) {
 }
 function stepDash(g) {
   const p = g.player, d = p.dash, S = SKILLS.dash, ox = p.x, oz = p.z
+  if (d.kind) { const end = stepTornDash(g); swapThralls(g, d, ox, oz); if (end) dashEnded(g, d); return }
   d.t = Math.min(S.act, d.t + STEP); if (S.act - d.t < 1e-6) d.t = S.act
   const v = d.len / S.act
   p.vx = d.dx * v; p.vz = d.dz * v
@@ -167,6 +171,11 @@ function stepDash(g) {
   if (d.wall) { d.wall.x2 = p.x; d.wall.z2 = p.z }
   const dmg = (d.back ? S.backDmg : S.dmg) * (1 + d.up * CORE.chain.dmg) * pow(g, 'chain'), wide = d.up * CORE.chain.w
   d.n += slash(g, ox, oz, p.x, p.z, d.hit, !d.back, d.back, dmg, wide); if (hitProps(g, { x0: ox, z0: oz, x1: p.x, z1: p.z, w: S.w + wide }, 'dash', dmg)) d.thing = true
+  swapThralls(g, d, ox, oz); if (d.t >= S.act) dashEnded(g, d)
+}
+/** 換位：穿過的亡僕跟著斬一次 */
+function swapThralls(g, d, ox, oz) {
+  const p = g.player, S = SKILLS.dash
   if (combo(g, 'hilt+rod')) for (const t of g.thralls) if (!d.thr.has(t.id) && !t.dead && segDist(t.x, t.z, ox, oz, p.x, p.z) < 1.4) {
     d.thr.add(t.id)
     const x0 = t.x, z0 = t.z; t.x += d.dx * S.len; t.z += d.dz * S.len; confine(g, t, 0.4)
@@ -174,17 +183,19 @@ function stepDash(g) {
     emit(g, 'dashStart', x0, z0, { thrall: t.id }); d.n += slash(g, x0, z0, t.x, t.z, new Set(), true)
     emit(g, 'dashEnd', t.x, t.z, { x0, z0, back: false, thrall: t.id }); if (t.giant) giantSlam(g, t)
   }
-  if (d.t < S.act) return
-  p.dash = null; p.vx *= 0.15; p.vz *= 0.15; setAct(p, 'idle', 0); confine(g, p, 0.45)
-  emit(g, 'dashEnd', p.x, p.z, { x0: d.x0, z0: d.z0, back: d.back })
+}
+/** 斬行（或撕來的兩種）結束：共用的收尾 */
+export function dashEnded(g, d) {
+  const p = g.player; p.dash = null; p.vx *= 0.15; p.vz *= 0.15; setAct(p, 'idle', 0); confine(g, p, 0.45)
+  if (!d.kind) emit(g, 'dashEnd', p.x, p.z, { x0: d.x0, z0: d.z0, back: d.back })
   if (!d.back) { p.home = { x: d.x0, z: d.z0 }; if (has(g, 'hilt')) p.cd.dash.again = 1.2; p.far = { x: p.x, z: p.z } }
   slashEnd(g, d.hit.size > 0 || d.thing, d.back)
-  afterSlash(g, { x0: d.x0, z0: d.z0, x1: p.x, z1: p.z, a: Math.atan2(d.dx, d.dz) }, d.hit, d.back, false)
+  afterSlash(g, { x0: d.x0, z0: d.z0, x1: p.x, z1: p.z, a: Math.atan2(d.dx, d.dz), ...(d.kind ? { kind: d.kind } : null) }, d.hit, d.back, false)
   if (combo(g, 'cloak+boots') && (g.rains.some((r) => !r.small && !r.hostile) || g.waves.length || g.pulses.length)) {
     emit(g, 'fireball', p.x, p.z, { r: 3 }); hitProps(g, { x: p.x, z: p.z, r: 3 }, 'fireball', 45); multi(g, areaHit(g, p.x, p.z, 3, 45, { source: 'fireball', push: 6, power: 3 }), 'fireball', p.x, p.z)
   }
   if (d.back && combo(g, 'boots+hilt')) inferno(g, p.far || { x: d.x0, z: d.z0 }, { x: d.x0, z: d.z0 }, { x: p.x, z: p.z })
-  multi(g, d.n, 'dash', p.x, p.z)
+  multi(g, d.n, d.kind || 'dash', p.x, p.z)
 }
 function inferno(g, a, b, c) { // 起點、遠端、回斬出發點圍成的一片，最窄也有 3 公尺
   const ax = c.x - a.x, az = c.z - a.z, l = hyp(ax, az) || 1, nx = -az / l, nz = ax / l
@@ -207,6 +218,7 @@ function chargeBolt(g) {
   p.charge = 0; if (solo) { castBolt(g, was < CORE.solo.tap ? 0 : was); if (was >= 1 && has(g, 'beam')) castBeam(g, true) } else if (was >= 1) castBeam(g); else castBolt(g)
 }
 function castBolt(g, power = 0) {
+  if (tornOf(g, 'bolt')) return castBrand(g)
   const p = g.player, S = boltOf(g, power), c = p.cd.bolt, lead = core(g, 'lead')
   if (p.free) p.free = 0; else { c.n--; if (c.n === c.max - 1) c.t = c.dur }
   p.boltGap = S.gap; p.a = angTo(p, { x: p.tx, z: p.tz }); setAct(p, 'bolt', S.act)
@@ -277,7 +289,8 @@ export function thrallZap(g, t) {
   multi(g, n, 'rod', t.x, t.z)
   if (combo(g, 'choir+rod')) chorus(g) // 齊誦
   if (combo(g, 'mask+rod')) { // 巨屍補回來時小一號
-    const old = { x: t.x, z: t.z, t: t.t, giant: t.giant, scale: t.scale }; endThrall(g, t)
+    const old = { x: t.x, z: t.z, t: t.t, giant: t.giant, scale: t.scale }, form = t.form && { form: t.form, face: t.face, a: t.a, dur: t.dur, march: 0, mirror: t.mirror, bites: new Map(), hp: TEAR[t.form === 'hound' ? 'hounds' : 'phalanx'].hp * SKILLS.raise.hp || 1e9 }; endThrall(g, t)
+    if (form) { const o = addThrall(g, old.x, old.z); Object.assign(o, form); o.t = Math.min(old.t, form.dur - 1.5); return }
     addThrall(g, old.x, old.z, old.giant ? Math.max(GEAR.giant.scale, old.scale - GEAR.giant.grow) : 0).t = Math.min(old.t, SKILLS.raise.life - 1.5)
   }
 }
@@ -296,6 +309,7 @@ export function touchWalls(g, pts) {
 
 // ── 火雨 ──
 function castRain(g) {
+  if (tornOf(g, 'rain')) return castVolley(g)
   const p = g.player, S = SKILLS.rain, walk = core(g, 'walk'), f = walk || has(g, 'cloak'), at = f ? p : limitAim(p, S.range)
   setAct(p, 'rain', S.act); cast(g, 'rain')
   const box = has(g, 'coffin')
@@ -341,6 +355,7 @@ export function stepFields(g) {
 
 // ── 起屍 ──
 function castRaise(g) {
+  const torn = tornOf(g, 'raise'); if (torn) return raiseTorn(g, torn)
   const p = g.player, S = SKILLS.raise, at = limitAim(p, S.range)
   setAct(p, 'raise', S.act); cast(g, 'raise')
   const near = g.corpses.filter((c) => !isBoss(c) && !c.used && c.t < c.dur - 0.5 && dist(c, at) < 4).sort((a, b) => dist(a, at) - dist(b, at)).slice(0, has(g, 'giant') ? GEAR.giant.corpses : S.max - S.n)
@@ -368,7 +383,7 @@ export function endThrall(g, t) {
   if (t.dead) return
   t.dead = true; emit(g, 'thrallDie', t.x, t.z, { id: t.id })
   if (t.mirror || !has(g, 'mask')) return
-  const too = buryBoth(g, t), R = t.giant ? [2.4 + t.scale * 0.5, 20 + t.scale * 14] : []; boom(g, t.x, t.z, ...R); boneBlast(g, t, R[0] || GEAR.boom.r); if (too) boom(g, too.x, too.z, ...R)
+  const too = buryBoth(g, t), R = t.form === 'hound' ? [TEAR.hounds.boom, TEAR.hounds.boomDmg] : t.giant ? [2.4 + t.scale * 0.5, 20 + t.scale * 14] : []; boom(g, t.x, t.z, ...R); boneBlast(g, t, R[0] || GEAR.boom.r); if (too) boom(g, too.x, too.z, ...R)
 }
 export function stepThralls(g) {
   const S = SKILLS.raise, lead = core(g, 'lead'), L = CORE.lead
@@ -376,6 +391,7 @@ export function stepThralls(g) {
     if (t.dead) continue
     t.t += STEP; t.actT += STEP; t.cool -= STEP
     if (t.hp <= 0 || t.t >= t.dur) { endThrall(g, t); continue }
+    if (t.form) { if (t.act !== 'spawn' || t.actT >= t.actDur) stepForm(g, t); continue }
     if (t.leap) { if (t.orbit) t.orbit = false; stepLeap(g, t); continue }
     if (t.act === 'spawn' && t.actT < t.actDur) continue
     if (has(g, 'vigil')) { orbit(g, t); continue } // 守靈圈：繞著主角轉
