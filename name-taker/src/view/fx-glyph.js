@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { NOISE, instanced } from './fx-batch.js';
 
 const WORDS = '名亡者留落款墨書抄經沉潮赦除死王';
-export const CH = { bolt: 16, dash: 17, rain: 18, raise: 19, toll: 20, edict: 21, name: 20, name2: 21, seal: 22, cross: 23, roll: 24, shade: 25, seize: 26, stele: 27, name1: 28 };
-const EXTRA = '雷斬火屍鐘款封×影影奪碑名';
+export const CH = { bolt: 16, dash: 17, rain: 18, raise: 19, toll: 20, edict: 21, name: 20, name2: 21, seal: 22, cross: 23, roll: 24, shade: 25, seize: 26, stele: 27, name1: 28, ghoul: 29, shield: 30, caster: 31 };
+const EXTRA = '雷斬火屍鐘款封×影影奪碑名莫赫奧';
 const COLS = 8, ROWS = 4;
 function atlas() {
   const S = 128, c = document.createElement('canvas'); c.width = S * COLS; c.height = S * ROWS; const x = c.getContext('2d');

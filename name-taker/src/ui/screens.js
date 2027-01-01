@@ -1,13 +1,14 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
-import { CAP, SALVAGE } from '../sim/data.js';
+import { CAP, SALVAGE, TORN_CAP } from '../sim/data.js';
+import { tearOptions } from '../sim/torn.js';
 import { coreLv, previewSwap } from '../sim/cores.js';
-import { NAIL, comboIcon, coreIcon, nameIcon, oathIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
+import { NAIL, comboIcon, coreIcon, nameIcon, oathIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon, tornIcon } from './icons.js';
 import { ARTS, EARN, ITEMS, LOTS, STARTS, UPGRADES, artsOf, canBuy, gearOf, levelOf, maxOf, needOf, nextGoal, priceOf } from '../meta.js';
 import { OATHS, oathRate, openOf, rulesOf } from '../oath.js';
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
-import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, coreOf, goalName, hintOf, killerOf, layerOf, levelName, nameOf, nextVow, relicOf, roomOf, skillOf, unseen, vowOf } from './names.js';
+import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, coreOf, goalName, hintOf, killerOf, layerOf, levelName, nameOf, nextVow, ownerOf, relicOf, roomOf, skillOf, tornIn, tornInfo, unseen, vowOf } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
@@ -29,7 +30,7 @@ const MORE = ['cross', 'wake', 'trample']; // 第四批裝備另開一頁，三�
 const FEW = Object.keys(LOTS).filter((id) => !MORE.includes(id)), part = (ids) => Object.fromEntries(ids.map((id) => [id, LOTS[id]]));
 const STONE = [['起手與強化', { ...STARTS, ...UPGRADES }], ['招與裝備', { ...ARTS, ...part(FEW) }], ['更多裝備', part(MORE)], ['墓誌', {}]];
 const VOW = 3; // 墓誌在第幾頁
-const GUARD = { dead: 350, win: 900, swap: 450 }; // 剛跳出來時擋一下連按，避免誤觸
+const GUARD = { dead: 350, win: 900, swap: 450, tear: 450 }; // 剛跳出來時擋一下連按，避免誤觸
 
 /** 從別的畫面打開、按返回要回到原處的。 */
 const OVER = ['settings', 'how', 'codex', 'bag', 'stone'];
@@ -122,6 +123,12 @@ export function createScreens(root, api) {
       <div class="trade loss"></div>
       <div class="worn"></div>
       <nav class="row"><button class="key main" data-swap="go"></button><button class="key" data-swap="heal"></button><button class="key" data-swap="ink"></button><button class="key" data-swap="back">先不拿</button></nav>
+    </div></section>
+    <section data-screen="tear" class="dim"><div class="plate wide tear">
+      <h2><span></span><small>他的名有兩種刻法，挑一種</small></h2>
+      <div class="two"></div>
+      <div class="lose"></div>
+      <nav class="row"><button class="key main" data-tear="go">撕下</button><button class="key" data-tear="back">先不撕</button></nav>
     </div></section>
     <section data-screen="dead" class="dim blood"><div class="result">
       <p class="vow"></p>
@@ -337,18 +344,21 @@ export function createScreens(root, api) {
     ];
     const lv = p.core ? coreLv(api.game) : 0;
     const core = p.core ? [{ icon: coreIcon(p.core), name: coreOf(p.core).name, tag: `流派・${levelName(lv)}`, desc: [coreOf(p.core).desc, ...coreOf(p.core).grow.slice(0, lv - 1)].join(''), more: `<em>代價：${coreOf(p.core).cost}</em>${lv < 3 ? `<em class="next">下一座墓：${coreOf(p.core).grow[lv - 1]}</em>` : ''}`, core: p.core }, null /* 佔兩格 */] : [];
+    const names2 = p.torn.map((id) => ({ icon: tornIcon(id), ...tornInfo(id), tag: `撕自${tornInfo(id).owner}・換掉${tornInfo(id).skill.name}`, more: `<em>${tornInfo(id).cost}</em>`, torn: true }));
+    const asleep = (id) => id.split('+').some((r) => p.mute?.includes(r)); // 帶著某個名時沒作用
     const vows = rulesOf(api.game.oath).map((o) => ({ icon: oathIcon(o.id), name: o.name, desc: o.desc, tag: '墓誌' }));
     const all = [
       ...core,
       ...boons,
-      ...p.relics.map((id) => ({ icon: relicIcon(id), ...relicOf(id), tag: skillOf(id) ? `改${skillOf(id).name}` : '' })),
-      ...p.combos.map((id) => ({ icon: comboIcon(id), ...comboOf(id), tag: '共鳴', pair: true })),
+      ...names2,
+      ...p.relics.map((id) => ({ icon: relicIcon(id), ...relicOf(id), tag: asleep(id) ? '睡著了' : skillOf(id) ? `改${skillOf(id).name}` : '', spent: asleep(id) })),
+      ...p.combos.map((id) => ({ icon: comboIcon(id), ...comboOf(id), tag: asleep(id) ? '睡著了' : '共鳴', pair: true, spent: asleep(id) })),
       ...vows,
     ];
     const per = innerHeight <= 480 ? 6 : innerWidth <= 600 ? 8 : 12;
     bag.turns = Math.max(1, Math.ceil(all.length / per));
     bag.turn = (turn + bag.turns) % bag.turns;
-    el.querySelector('.list').innerHTML = all.slice(bag.turn * per, (bag.turn + 1) * per).filter(Boolean).map((o) => `<div class="${o.core ? `core c-${o.core}` : o.pair ? 'pair' : o.spent ? 'spent' : ''}">${o.icon}<p><b>${o.name}</b><small>${o.tag}</small><span>${o.desc}${o.more ?? ''}</span></p></div>`).join('')
+    el.querySelector('.list').innerHTML = all.slice(bag.turn * per, (bag.turn + 1) * per).filter(Boolean).map((o) => `<div class="${o.core ? `core c-${o.core}` : o.torn ? 'torn' : `${o.pair ? 'pair' : ''}${o.spent ? ' spent' : ''}`}">${o.icon}<p><b>${o.name}</b><small>${o.tag}</small><span>${o.desc}${o.more ?? ''}</span></p></div>`).join('')
       + (p.relics.length ? '' : '<p class="none">還沒撿到裝備。清完一間就會掉。</p>');
     const more = el.querySelector('[data-flip]');
     more.hidden = bag.turns < 2;
@@ -398,6 +408,83 @@ export function createScreens(root, api) {
     api.swap(choice);
   }
 
+  /* ---------- 撕菁英的名：兩種刻法選一種 ---------- */
+  const rip = { kind: '', list: [], pick: '', drop: '', held: '' };
+  const ripNow = () => rip.list.find((o) => o.id === rip.pick);
+  /** 身上已經滿了，而且不是同一招，才要挑一個丟。 */
+  const mustDrop = () => api.game.player.torn.length >= TORN_CAP && !ripNow()?.replaces;
+  function pickTear(id, drop = rip.drop) {
+    if (!rip.list.find((o) => o.id === id)?.ok) return;
+    Object.assign(rip, { pick: id, drop });
+    const el = section('tear');
+    for (const b of el.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', b.dataset.pick === id);
+    const { torn } = api.game.player;
+    const box = el.querySelector('.lose');
+    const old = ripNow().replaces;
+    box.hidden = torn.length < TORN_CAP && !old;
+    box.innerHTML = mustDrop()
+      ? `<h3>要丟掉哪一個</h3>${torn.map((t) => `<button data-drop="${t}" aria-pressed="${t === rip.drop}" aria-label="丟掉${tornInfo(t).name}">${tornIcon(t)}<span><b>${tornInfo(t).name}</b><small>丟了就變回${tornInfo(t).skill.name}</small></span></button>`).join('')}`
+      : old ? `<p>${tornIcon(old)}<span>身上的〈${tornInfo(old).name}〉也是改${tornInfo(old).skill.name}，會直接被換掉</span></p>` : '';
+    const go = el.querySelector('[data-tear=go]');
+    const wait = mustDrop() && !rip.drop;
+    go.textContent = wait ? '先選要丟的' : `撕下${tornInfo(id).name}`;
+    go.classList.toggle('wait', wait);
+  }
+  function fillTear(kind) {
+    const el = section('tear');
+    const list = tearOptions(api.game, kind);
+    Object.assign(rip, { kind, list, pick: '', drop: '', held: '' });
+    el.querySelector('h2 span').textContent = ownerOf(kind);
+    el.querySelector('.two').innerHTML = list.map((o) => {
+      const t = tornInfo(o.id);
+      const now = tornIn(api.game, t.skill.id);
+      const no = { core: `你的流派靠${t.skill.name}，不能換`, have: '已經在身上了' }[o.why];
+      return `<button data-pick="${o.id}" class="t-${o.id}${o.ok ? '' : ' no-go'}" aria-disabled="${!o.ok}" aria-pressed="false">
+        <em>換掉${now ? tornIcon(now) : skillIcon(t.skill.id)}${now ? tornInfo(now).name : t.skill.name}</em>
+        <span class="top">${tornIcon(o.id)}<b>${t.name}</b></span>
+        <span class="say">${t.desc}</span>
+        <span class="cost"><small>失去</small>${t.cost}</span>
+        ${o.mute?.length ? `<span class="mute"><small>會睡著</small>${o.mute.map((r) => `<i>${relicIcon(r)}${relicOf(r).name}</i>`).join('')}</span>` : ''}
+        ${no ? `<strong>${no}</strong>` : ''}</button>`;
+    }).join('');
+    for (const o of el.querySelectorAll('[data-first]')) o.removeAttribute('data-first');
+    const first = list.find((o) => o.ok);
+    el.querySelector(first ? `[data-pick="${first.id}"]` : '[data-tear=back]').setAttribute('data-first', '');
+    el.querySelector('[data-tear=go]').hidden = !first;
+    el.querySelector('.lose').hidden = true;
+    if (first) pickTear(first.id);
+  }
+  function answerTear(back) {
+    if (!ready()) return;
+    if (back) {
+      api.sound('click');
+      api.tear('back');
+      return;
+    }
+    if (mustDrop() && !rip.drop) {
+      api.sound('noCd');
+      section('tear').querySelectorAll('[data-drop]').forEach((b) => replay(b, 'no'));
+      if (api.input.mode !== 'touch') section('tear').querySelector('[data-drop]').focus();
+      return;
+    }
+    api.tear({ id: rip.pick, drop: mustDrop() ? rip.drop : undefined });
+  }
+  /** 點一張卡、或點一個要丟的。鍵盤手把選好就把焦點帶到下一步；滑鼠手指只是選。 */
+  function touchTear(b, keys) {
+    const card = b.dataset.pick;
+    if (card && !rip.list.find((o) => o.id === card).ok) {
+      api.sound('noCd');
+      replay(b, 'no');
+      return;
+    }
+    api.sound('click');
+    if (card) pickTear(card);
+    else pickTear(rip.pick, b.dataset.drop);
+    const el = section('tear');
+    if (keys) el.querySelector(mustDrop() && !rip.drop ? '[data-drop]' : '[data-tear=go]').focus();
+    else if (b.dataset.drop && api.input.mode !== 'touch') el.querySelector(`[data-drop="${b.dataset.drop}"]`).focus();
+  }
+
   /** Q／E、LB／RB：換一類。 */
   function page(d) {
     if (current === 'bag' && bag.turns > 1) {
@@ -439,6 +526,7 @@ export function createScreens(root, api) {
     }
     if (name === 'bag') fillBag();
     if (name === 'swap') fillSwap(data?.relic);
+    if (name === 'tear') fillTear(data?.kind ?? api.game.tear?.kind);
     if (name === 'pause') el.querySelector('h2 small').textContent = api.game.oath ? vowOf(api.game.oath) : '';
     if (name === 'title') {
       const all = (save.pool?.() ?? [...save.data.names, ...artsOf(save.data.meta)]).filter((n) => NAMES[n] || ARTS[n]);
@@ -505,7 +593,7 @@ export function createScreens(root, api) {
         }
       }
       const fresh = (has) => (has ? '<u>第一次</u>' : '');
-      el.querySelector('.haul').innerHTML = (p.core ? `<div class="core c-${p.core}">${coreIcon(p.core)}<b>${coreOf(p.core).name}</b>${fresh(trip.core)}</div>` : '') + p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
+      el.querySelector('.haul').innerHTML = (p.core ? `<div class="core c-${p.core}">${coreIcon(p.core)}<b>${coreOf(p.core).name}</b>${fresh(trip.core)}</div>` : '') + p.torn.map((t) => `<div class="torn">${tornIcon(t)}<b>${tornInfo(t).name}</b>${fresh(trip.torn?.has(t))}</div>`).join('') + p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
       el.querySelector('.combos').innerHTML = p.combos.map((c) => `<div class="pair">${comboIcon(c)}<b>${comboOf(c).name}</b>${fresh(trip.combos.has(c))}</div>`).join('');
       el.querySelector('.trip').innerHTML = trip.rooms.map((r) => `<span${r.elite ? ' class="elite"' : ''}>${roomIcon(r.id)}${roomOf(r.id).name}${r.elite ? sign('elite') : ''}</span>`).join('');
       const left = unseen(save.data.seen, gearOf(save.data.meta));
@@ -555,13 +643,16 @@ export function createScreens(root, api) {
     if (previous) show(previous);
     else if (current === 'pause') api.resume();
     else if (current === 'swap') answer('back');
+    else if (current === 'tear') answerTear(true);
   }
 
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     api.gesture();
-    if (b.dataset.swap) answer(b.dataset.swap === 'go' ? trade.pick : b.dataset.swap);
+    if (b.dataset.tear) answerTear(b.dataset.tear === 'back');
+    else if (b.dataset.pick || b.dataset.drop) touchTear(b, !e.detail);
+    else if (b.dataset.swap) answer(b.dataset.swap === 'go' ? trade.pick : b.dataset.swap);
     else if (b.dataset.out) { // 鍵盤手把：走到哪就看哪。滑鼠手指：第一下看，再點同一件才換
       if (!e.detail) { // 鍵盤手把：先選好這件，焦點移到「換掉」，再按一次才真的換
         api.sound('click');
@@ -610,6 +701,8 @@ export function createScreens(root, api) {
   const look = (e) => {
     const out = e.type === 'focusin' && e.target.closest?.('[data-out]');
     if (out && current === 'swap') pickSwap(out.dataset.out);
+    const card = e.type === 'focusin' && current === 'tear' && e.target.closest?.('[data-pick]');
+    if (card && card.dataset.pick !== rip.pick) pickTear(card.dataset.pick);
     const b = e.target.closest?.('[data-cell]');
     if (!b || Number(b.dataset.cell) === book.pick) return;
     book.pick = Number(b.dataset.cell);
