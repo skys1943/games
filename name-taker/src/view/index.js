@@ -9,7 +9,7 @@ import { Post } from './post.js';
 import { createVeil } from './stage-veil.js';
 import { warm } from './warm.js';
 
-const SHAKE = { steleRise: 0.45, steleFall: 0.15, steleSlam: 1, steleBlock: 0.12, steleEnd: 0.15, wardBreak: 0.45, shellBreak: 0.65, sigilBoom: 0.2, flash: 0.2, mawPull: 0.35, revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
+const SHAKE = { recoil: 0.14, seamBoom: 0.32, coffinSlam: 1, ram: 0.2, ramHit: 0.28, boneBurst: 0.16, debtFire: 0.25, steleRise: 0.45, steleFall: 0.15, steleSlam: 1, steleBlock: 0.12, steleEnd: 0.15, wardBreak: 0.45, shellBreak: 0.65, sigilBoom: 0.2, flash: 0.2, mawPull: 0.35, revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
 
 function environment(renderer) {
   // 給金屬與濕石板反射：上方冷光、後方暖光、其餘近黑
@@ -39,7 +39,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
   const actors = createActors(scene, { quality });
   let still = 1, sig = ''; // 低畫質的影子：畫面有變動時重畫 still 秒，其餘時間沿用
   let q = quality, W = 1, H = 1, D = 1, stage = null, fx = null, quiet = 0, hurt = 0, flash = 0, ca = 0, lastG = null, lastT = 0, menuWas = null, t = 0, calm = 0;
-  const hero = { x: 0, z: 0 };
+  const hero = { x: 0, z: 0 }, link = new Map();
   let booted = false, due = false, turn = 0; // due：換過畫質、背景編好了，下一格預熱
   const heat = () => { due = false; warm(renderer, scene, camera.cam, post.rts?.main ?? null); if (!post.rts) renderer.setViewport(0, 0, W, H); };
 
@@ -89,7 +89,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
       const same = g === lastG, gt = same ? g.t - lastT : 0; lastT = g.t;
       dt = Math.min(dt, 0.1); t += dt;
       const fdt = Math.max(dt, Math.min(gt, 0.4)); // 掉幀時特效跟著規則時間走，不拖慢
-      if (g !== lastG) { fx.clear(); planner.clear(); quiet = hurt = flash = ca = 0; }
+      if (g !== lastG) { fx.clear(); planner.clear(); link.clear(); quiet = hurt = flash = ca = 0; }
       if (g !== lastG || menu !== menuWas) { camera.snap(); menuWas = menu; lastG = g; }
       // 標題畫面自己擺主角，不管規則層此刻的位置與朝向
       if (menu) g = { ...g, player: { ...g.player, ...MENU }, enemies: [], thralls: [], corpses: [], drops: [], warns: [], shots: [] };
@@ -111,6 +111,9 @@ export function createView(canvas, { quality = 'high' } = {}) {
         if (e.type === 'toll' && !e.hostile) { ca = 1; flash = Math.max(flash, e.n === 1 ? 0.5 : 0.22); camera.punch(1); }
         if (e.type === 'taken') { ca = 1; flash = 1; quiet = 0; camera.punch(1); }
         if (e.type === 'steleSlam') { const l = Math.hypot(e.x1 - e.x0, e.z1 - e.z0) || 1; flash = Math.max(flash, 0.28); ca = Math.max(ca, 0.6); camera.punch(1); camera.nudge((e.x1 - e.x0) / l, (e.z1 - e.z0) / l, 1.3); }
+        if (e.type === 'steleRise' && !e.hostile) link.set(e.id, e.link || 1); // 骨牌：一座比一座重
+        if (e.type === 'steleSlam' && link.get(e.id) > 1) { const n = link.get(e.id) - 1; camera.kick(0.35 * n); flash = Math.max(flash, 0.28 + n * 0.1); ca = Math.max(ca, 0.6 + n * 0.2); }
+        if (e.type === 'coffinSlam') { flash = Math.max(flash, 0.24); ca = Math.max(ca, 0.5); camera.punch(1); }
         if (e.type === 'copyBreak' || e.type === 'loopBoom' || e.type === 'takeBack') { ca = 0.8; flash = Math.max(flash, 0.3); camera.punch(1); }
         if (e.type === 'glyphBoom' && !e.hostile) flash = Math.max(flash, 0.1);
         if (e.type === 'domeBreak' || e.type === 'domeBurst') { ca = 0.8; flash = Math.max(flash, 0.4); }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAD_KEY, KEY, VERSION, createSave, defaults, normalize } from '../src/save.js';
-import { ARTS, ITEMS, emptyMeta, nextGoal, priceOf } from '../src/meta.js';
+import { ARTS, ITEMS, LOTS, emptyMeta, nextGoal, priceOf } from '../src/meta.js';
 import { createLessons } from '../src/ui/lessons.js';
 
 const box = (init = {}) => {
@@ -107,8 +107,8 @@ test('數得出還有幾件裝備、幾種共鳴沒拿過', async () => {
   const all = unseen({ relics: {}, combos: {} }, locked);
   assert.deepEqual(all, { relics: Object.keys(RELICS).length, combos: Object.keys(COMBOS).length, carve: 0 });
   assert.deepEqual(unseen({ relics: { fork: 1, gone: 3 }, combos: { 'boots+fork': 2 } }, locked), { relics: all.relics - 1, combos: all.combos - 1, carve: 0 });
-  assert.deepEqual(unseen({ relics: {}, combos: {} }), { relics: 24, combos: 28, carve: 8 }); // 沒刻開的另外算
-  for (const id in RELICS) assert.match(skillOf(id).name, /^(鏈雷|斬行|火雨|起屍|翻滾|喪鐘|落款|奪)$/);
+  assert.deepEqual(unseen({ relics: {}, combos: {} }), { relics: 26, combos: 30, carve: 14 }); // 沒刻開的另外算
+  for (const id in RELICS) assert.match(skillOf(id).name, /^(鏈雷|斬行|火雨|起屍|翻滾|喪鐘|落款|奪|立碑)$/);
 });
 
 test('每件裝備、每種房型都有自己的圖示', async () => {
@@ -355,7 +355,7 @@ test('圖錄：規則裡有的都在，沒見過的不透露名稱，只列這�
     }
   }
   const all = (t) => Object.fromEntries(Object.keys(t).map((k) => [k, 1]));
-  const full = codexPages({ relics: all(RELICS), combos: all(COMBOS), kinds: all(KINDS), rooms: all(ROOMS) }, Object.keys(NAMES), { ...emptyMeta(), owned: { stele: 1, storm: 1, brand: 1, bones: 1, grasp: 1 } });
+  const full = codexPages({ relics: all(RELICS), combos: all(COMBOS), kinds: all(KINDS), rooms: all(ROOMS) }, Object.keys(NAMES), { ...emptyMeta(), owned: { stele: 1, ...all(LOTS) } });
   for (const p of full) {
     assert.equal(p.got, p.items.length);
     assert.equal(new Set(p.items.map((o) => o.icon.replace(/class="ico [^"]*"/, ''))).size, p.items.length, `${p.name} 圖示重複`);

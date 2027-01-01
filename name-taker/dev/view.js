@@ -218,3 +218,26 @@ S.relics3 = () => { const g = base(); ['ward', 'shell', 'sigil', 'hunger', 'choi
 S.scrollBurn = () => { const g = boss2({}); return { g, cmd: (i) => { if (i === 1) move(g, 'scrolls'); const p = g.player; return { rain: i === 2, tx: p.x - 2, tz: p.z }; } }; };
 S.tideDry = () => { const g = boss2({}); return { g, cmd: (i) => { if (i === 1) move(g, 'tide'); const p = g.player; return { rain: i % 80 === 2, tx: p.x, tz: p.z }; } }; };
 }
+
+// ── 第四批裝備：用真規則擺 ──
+const g4 = (relics, cmd, { hp = 400, x = 0, z = 0.5, names, who, prep } = {}) => () => { const g = base({ relics, ...(names && { names }) }); stand(g, x, z); if (who) put(g, who, hp); else crowd(g, hp); prep?.(g); return { g, cmd: cmd(g) }; };
+const thr = (g, n, o = {}) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283; g.thralls.push({ id: 700 + i, x: g.player.x + Math.cos(a) * 1.6, z: g.player.z + Math.sin(a) * 1.6, px: g.player.x + Math.cos(a) * 1.6, pz: g.player.z + Math.sin(a) * 1.6, a: 0, act: 'idle', actT: 0, actDur: 0, t: 0.4, dur: 10, hp: 30, cool: 0, scale: 1, leap: null, ...o }); } };
+const bones4 = (g, L) => { for (const [x, z] of L) g.corpses.push({ id: uid++, kind: 'ghoul', x, z, a: 0, t: 1, dur: 8, dx: 0, dz: 0, power: 1, scale: 1 }); };
+const shots4 = (g, n, d = 6) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283, x = g.player.x + Math.cos(a) * d, z = g.player.z + Math.sin(a) * d; g.shots.push({ id: uid++, x, z, px: x, pz: z, vx: -Math.cos(a) * 6, vz: -Math.sin(a) * 6, r: 0.25, t: 0, dur: 3, dmg: 1, y: 1.1 }); } };
+const LINE4 = [['ghoul', 1.6, -0.8], ['ghoul', 1.2, 0.1], ['crawler', 2.1, -0.1], ['ghoul', 6.4, -2.6], ['crawler', 7.4, -3.6], ['shield', 8, -2]];
+S.g4recoil = g4(['recoil'], () => (i) => ({ bolt: i === 5, tx: 1.6, tz: -1.2, mz: i > 5 ? 1 : 0, mx: i > 5 ? -1 : 0 }));
+S.g4recoilFork = g4(['recoil', 'fork'], () => (i) => ({ bolt: i === 5, tx: 0.4, tz: -2.6 }));
+S.g4seam = g4(['seam'], (g) => (i) => (i === 74 && (g.player.cd.dash.t = 0), i < 40 ? { dash: i === 5, tx: 5, tz: -4 } : i < 75 ? { mx: -0.1, mz: 1 } : { dash: i === 76, tx: -4, tz: -5 }), { x: -4, z: 0.4 });
+S.g4seamFire = g4(['seam', 'boots', 'echo'], (g) => (i) => (i === 94 && (g.player.cd.dash.t = 0), i < 60 ? { dash: i === 5, tx: 5, tz: -4 } : i < 95 ? { mx: -0.1, mz: 1 } : { dash: i === 96, tx: -4, tz: -5 }), { x: -4, z: 0.4 });
+S.g4coffin = g4(['coffin'], () => (i) => ({ rain: i === 5, tx: 1.2, tz: -3.2 }));
+S.g4coffinMask = g4(['coffin', 'mask', 'crown'], () => (i) => ({ rain: i === 5, tx: 1.2, tz: -3.2 }));
+S.g4vigil = g4(['vigil', 'rod'], () => (i) => ({ mx: Math.cos(i / 30) * 0.6, mz: Math.sin(i / 30) * 0.6, bolt: i === 80, tx: 1, tz: -3 }), { prep: (g) => { thr(g, 4); shots4(g, 5); } });
+S.g4vigilSing = g4(['vigil', 'choir', 'giant'], () => () => ({ tx: 1, tz: -3 }), { prep: (g) => { thr(g, 3); thr(g, 1, { id: 790, giant: true, scale: 1.9 }); } });
+S.g4ram = g4(['ram'], () => (i) => ({ roll: i === 5, mx: 1, mz: -0.5 }), { who: LINE4 });
+S.g4ramIce = g4(['ram', 'frost', 'hook'], () => (i) => ({ dash: i === 5, roll: i === 60, mx: i > 40 ? -1 : 0, mz: i > 40 ? 0.3 : 0, tx: 5, tz: -2.6 }), { who: LINE4 });
+S.g4grave = g4(['grave', 'coal'], () => (i) => ({ roll: i === 5, mx: 1, mz: -0.4 }), { x: -2, prep: (g) => bones4(g, [[-0.8, 0], [0.4, -0.5], [1.4, -0.9], [2.2, -1.4]]) });
+S.g4graveMany = g4(['grave'], () => (i) => { if (i === 8) for (let k = 0; k < 12; k++) cur.g.events.push({ type: 'boneBurst', id: k, x: -3 + (k % 4) * 2, z: -4 + Math.floor(k / 4) * 1.8, r: 2.4 }); return {}; });
+S.g4domino = g4(['domino'], () => (i) => ({ name: i === 5 || (i > 5 && i % 12 === 0), tx: i < 30 ? -3.6 : 14, tz: -0.6 }), { names: ['stele'], x: -5, z: 0.6, who: [['crawler', -1, -1], ['ghoul', 1, -0.6], ['crawler', 2.4, -1.4], ['ghoul', 4.4, -0.4], ['shield', 6, -1], ['crawler', 8, 0], ['ghoul', 9.4, -0.6], ['crawler', -0.4, 1.4]], hp: 80 });
+S.g4ledger = g4(['ledger', 'domino', 'recoil'], (g) => (i) => { if (i === 30) for (let k = 0; k < 6; k++) { const s = g.steles[0]; if (s) g.shots.push({ id: uid++, x: s.x + 2 + k * 0.4, z: s.z - 0.3, px: s.x + 2, pz: s.z, vx: -9, vz: 0, r: 0.25, t: 0, dur: 3, dmg: 1, y: 1.1 }); } return { name: i === 5 || i === 90, tx: 1.5, tz: -2.6 }; }, { names: ['stele'] });
+S.relics4 = () => { const g = base(); ['recoil', 'seam', 'coffin', 'vigil', 'ram', 'grave', 'domino', 'ledger'].forEach((r, i) => g.drops.push({ id: uid++, relic: r, x: (i % 4 - 1.5) * 2.6, z: i < 4 ? -3.4 : 0.2, t: 0, near: 0 })); g.player.z = g.player.pz = 3; return { g, freeze: true, tickDrops: true }; };
+S.g4plain = g4([], () => (i) => ({ rain: i === 5, tx: 1.2, tz: -3.2 })); S.g4plainRoll = g4([], () => (i) => ({ roll: i === 5, mx: 1, mz: -0.4 }), { x: -2, prep: (g) => bones4(g, [[-0.8, 0], [0.4, -0.5], [1.4, -0.9], [2.2, -1.4]]) });

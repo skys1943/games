@@ -6,6 +6,7 @@ import { ringAgain, breakPall, dropCoal } from './gear2.js'
 import { rise, spite } from './boons.js'
 import { sworn } from '../oath.js'
 import { markGrave } from './oath.js'
+import { shareHit } from './gear4.js'
 import { dodged, guarded, popSigil, feed } from './gear3.js'
 export { isBoss, LOS }
 
@@ -106,7 +107,7 @@ export function shove(g, e, dx, dz) {
 
 // ── 機關（鐘、棺、燈）──
 export const BELL = { r: 3.5, stun: 1.2, cd: 6 }
-export const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1, ward: 1 } // 棺不怕雷
+export const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1, ward: 1, recoil: 1 } // 棺不怕雷
 const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1 } // 本來就一跳一跳的傷害
 /** 招式打到機關：形狀是圓 {x,z,r} 或線 {x0,z0,x1,z1,w}（w＝半寬，跟 SKILLS.dash.w 同義）。
  *  可以每一步都呼叫：同一來源 0.2 秒內只算一次（持續傷害照跳數算）。回傳打中幾個。 */
@@ -160,6 +161,7 @@ export function hurtPlayer(g, dmg, by, x, z, dot) {
   if (p.pall > 0) { breakPall(g); return false } // 蒙喪布擋下
   if (guarded(g)) return false // 灰燼殼、雷甲擋下
   if (g.phase === 'finale' && !sworn(g, 'tide')) dmg = Math.min(dmg * 0.3, Math.max(0, p.hp - 1))
+  if (!dot && dmg > 0 && has(g, 'vigil')) dmg = shareHit(g, dmg, x, z) // 守靈圈：亡僕替你挨一半
   dmg = Math.round(dmg)
   p.hp = Math.max(0, p.hp - dmg)
   if (!dot) {
@@ -185,7 +187,7 @@ function riposte(g, e) {
   g.shots.push({ id: id(g), x: e.x + Math.sin(a) * 0.8, z: e.z + Math.cos(a) * 0.8, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(a) * RIPOSTE.v, vz: Math.cos(a) * RIPOSTE.v, t: 0, dmg: RIPOSTE.dmg, by: 'shield' })
   emit(g, 'shoot', e.x, e.z, { id: e.id })
 }
-const BLOCKED = { bolt: 1, thrall: 1, rod: 1, choir: 1 }
+const BLOCKED = { bolt: 1, thrall: 1, rod: 1, choir: 1, vigil: 1, recoil: 1 }
 const DOT = { rain: 1, burn: 1, wall: 1, web: 1, thrall: 1 }
 /** 回傳造成的傷害；-1＝被擋。o: {source,sx,sz,push,power} */
 export function damage(g, e, dmg, o) {

@@ -1,16 +1,18 @@
 // 刻碑買來的招〈立碑〉：立起石碑擋彈擋路，再按一次朝準心倒下；無名王撕走後也會用。不碰畫面
 import { SKILLS, STEP, MOVES } from './data.js'
-import { isBoss, hyp, dist, clamp, angTo, emit, id, freeze, segDist, damage, multi, alive, confine, dropWarns, hitProps, inPit, addWarn, isSealed } from './core.js'
+import { has, isBoss, hyp, dist, clamp, angTo, emit, id, freeze, segDist, damage, multi, alive, confine, dropWarns, hitProps, inPit, addWarn, isSealed } from './core.js'
 import { strike } from './foes.js'
 import { MIRROR } from './tomb3.js'
+import { clearSpot } from './rooms.js'
+import { GEAR4, owe, payBack, burnFall } from './gear4.js'
 
 const READY = 0.3 // 站起來幾秒後才推得倒
 const setAct = (s, act, dur) => { s.act = act; s.actT = 0; s.actDur = dur }
 const mine = (g, slot) => g.steles.find((s) => !s.hostile && !s.mirror && s.act !== 'fall' && (!slot || s.slot === slot))
 function put(g, x, z, a, more) {
   const S = SKILLS.stele, o = { x, z }; confine(g, o, S.r); confine(g, o, S.r)
-  const s = { id: id(g), x: o.x, z: o.z, px: o.x, pz: o.z, a, t: 0, dur: S.rise + S.stand, act: 'rise', actT: 0, actDur: S.rise, len: S.len, w: S.w, hostile: false, ...more }
-  g.steles.push(s); emit(g, 'steleRise', s.x, s.z, { id: s.id, r: S.push, hostile: s.hostile }); return s
+  const s = { id: id(g), x: o.x, z: o.z, px: o.x, pz: o.z, a, t: 0, dur: S.rise + S.stand, act: 'rise', actT: 0, actDur: S.rise, len: S.len, w: S.w, hostile: false, owed: 0, link: 1, ...more }
+  g.steles.push(s); emit(g, 'steleRise', s.x, s.z, { id: s.id, r: S.push, hostile: s.hostile, link: s.link }); return s
 }
 function end(g, s) { if (s.gone) return; s.gone = true; emit(g, 'steleEnd', s.x, s.z, { id: s.id }) }
 export const hasStele = (g, slot) => !!mine(g, slot)
@@ -22,9 +24,11 @@ export function castStele(g, slot) {
   dropStele(g); p.a = a; up(g, put(g, p.x + dx * k, p.z + dz * k, a, { slot }))
   if (g.mirror) up(g, put(g, -p.x - dx * k, p.z + dz * k, -a, { slot, mirror: true })) // 倒影也立一塊
 }
+/** 倒影與第二、三座骨牌打得輕 */
+const soft = (s) => (s.mirror ? MIRROR : 1) * (s.link > 1 ? GEAR4.domino.mul : 1)
 function up(g, s) {
   const S = SKILLS.stele; let n = 0
-  for (const e of g.enemies) if (alive(e) && !isBoss(e) && dist(e, s) <= S.push + e.r) if (damage(g, e, S.riseDmg * (s.mirror ? MIRROR : 1), { source: 'steleRise', sx: s.x, sz: s.z, push: 9, power: 1.6, mirror: s.mirror }) > 0) n++
+  for (const e of g.enemies) if (alive(e) && !isBoss(e) && dist(e, s) <= S.push + e.r) if (damage(g, e, S.riseDmg * soft(s), { source: 'steleRise', sx: s.x, sz: s.z, push: 9, power: 1.6, mirror: s.mirror }) > 0) n++
   hitProps(g, { x: s.x, z: s.z, r: S.r }, 'steleRise', S.riseDmg); multi(g, n, 'steleRise', s.x, s.z)
 }
 /** 立著的時候再按一次（要重新按下才算，按著不放不會誤觸）；回傳 true＝這一下是給碑的 */
@@ -45,7 +49,7 @@ function debris(g, s, n) {
   g.rubble.push({ id: id(g), x0: s.x, z0: s.z, x1: q.x, z1: q.z, w: s.w, t: 0, dur: SKILLS.stele.rubble, hostile: s.hostile }); freeze(g, 0.11)
 }
 function slam(g, s) {
-  const S = SKILLS.stele, q = tip(s), k = s.mirror ? MIRROR : 1; let n = 0
+  const S = SKILLS.stele, q = tip(s), k = soft(s); let n = 0
   for (const e of g.enemies) {
     if (!alive(e) || segDist(e.x, e.z, s.x, s.z, q.x, q.z) > s.w + e.r * 0.7) continue
     const f = clamp((e.x - s.x) * Math.sin(s.a) + (e.z - s.z) * Math.cos(s.a), 0, s.len), cx = s.x + Math.sin(s.a) * (f - 0.6), cz = s.z + Math.cos(s.a) * (f - 0.6)
@@ -53,12 +57,19 @@ function slam(g, s) {
     if (alive(e) && !isBoss(e) && !(e.veiled && !s.mirror) && e.stun < S.stun) { e.leap = null; e.y = 0; e.move = null; dropWarns(g, e.id); e.stun = S.stun; setAct(e, 'stun', S.stun) }
   }
   hitProps(g, { x0: s.x, z0: s.z, x1: q.x, z1: q.z, w: s.w }, 'stele', S.dmg * k); debris(g, s, n); multi(g, n, 'stele', (s.x + q.x) / 2, (s.z + q.z) / 2)
+  if (s.mirror) return
+  burnFall(g, s, q); if (has(g, 'ledger')) payBack(g, s, q); if (has(g, 'domino')) nextStele(g, s)
+}
+/** 骨牌座：盡頭再立一座；落在坑裡、牆裡就往回縮，沒地方就不立 */
+function nextStele(g, s) {
+  const S = SKILLS.stele, D = GEAR4.domino, p = g.player; if (s.link >= D.max || p.cd[s.slot]?.id !== 'stele' || isSealed(p, s.slot)) return
+  for (let d = s.len; d >= D.back; d -= 0.5) { const x = s.x + Math.sin(s.a) * d, z = s.z + Math.cos(s.a) * d; if (clearSpot(g, x, z, S.r)) { up(g, put(g, x, z, s.a, { slot: s.slot, link: s.link + 1, owed: s.owed })); return } }
 }
 
 // ── 擋彈、擋路、導雷、碎石 ──
 /** 魂彈碰到自己的碑就沒了（foes 的 stepHazards 呼叫） */
 export function stopShot(g, o) {
-  for (const s of g.steles) if (!s.hostile && !s.gone && s.act !== 'fall' && dist(s, o) < SKILLS.stele.r + 0.15) { emit(g, 'steleBlock', o.x, o.z, { id: s.id }); return true }
+  for (const s of g.steles) if (!s.hostile && !s.gone && s.act !== 'fall' && dist(s, o) < SKILLS.stele.r + 0.15) { emit(g, 'steleBlock', o.x, o.z, { id: s.id }); owe(g, s); return true }
   return false
 }
 /** 敵人走不過去：推到碑外，再往靠近主角的那一側滑一點，正面撞上也不會黏住 */

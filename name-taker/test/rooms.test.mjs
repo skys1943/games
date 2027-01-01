@@ -78,13 +78,13 @@ test('掉落：同一場不重複、能湊共鳴時至少一件湊得起來、�
   for (let seed = 1; seed <= 150; seed++) {
     const g = createGame({ seed }), seen = []
     for (const k of [null, 'bolt', 'any', 'dash', 'rain']) {
-      const own = g.player.relics, left = Object.keys(RELICS).filter((r) => !seen.includes(r) && !RELICS[r].tomb && !RELICS[r].lock), fit = (r) => pairs.some((p) => p.includes(r) && p.some((q) => q !== r && own.includes(q))), can = left.some(fit)
+      const own = g.player.relics, left = Object.keys(RELICS).filter((r) => !seen.includes(r) && !RELICS[r].tomb && !RELICS[r].lock && RELICS[r].skill !== 'stele'), fit = (r) => pairs.some((p) => p.includes(r) && p.some((q) => q !== r && own.includes(q))), can = left.some(fit)
       const L = pickLoot(g, k); for (const r of L) assert.ok(!seen.includes(r)); if (can) assert.ok(L.some(fit)); seen.push(...L); own.push(L[seed % L.length])
     }
   }
   const first = (last) => { let n = 0; for (let seed = 1; seed <= 400; seed++) if (pickLoot(createGame({ seed, last })).includes('fork')) n++; return n }
   assert.ok(first(['fork']) < first([]) * 0.7)
-  { const g = createGame({ seed: 1 }); g.tomb = 2; const all = Object.keys(RELICS).filter((r) => !RELICS[r].lock); g.shown = all; g.player.relics = all.slice(0, -1); assert.equal(pickLoot(g, 'any').length, 1, '貨不夠也不會壞') }
+  { const g = createGame({ seed: 1 }); g.tomb = 2; const all = Object.keys(RELICS).filter((r) => !RELICS[r].lock && RELICS[r].skill !== 'stele'); g.shown = all; g.player.relics = all.slice(0, -1); assert.equal(pickLoot(g, 'any').length, 1, '貨不夠也不會壞') }
 })
 
 test('連打五場：組合重複不到一半，第五場 95% 以上還有新東西', () => {

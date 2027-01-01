@@ -97,7 +97,8 @@ const CASE = {
   'decoy+margin': (r) => { const g = room(r); go(g, 20, { roll: true, mx: 1 }); const n = g.glyphs.length; dummy(g, 'ghoul', 0, 1.6); const ev = go(g, 130); return n === 8 && of(ev, 'glyphBoom').length === 8 && src(ev, 'edict').length >= 1 },
   'boots+loop': (r) => { const g = room(r); put(g, -2.5, -2.5); lap(g); dummy(g, 'shield', 0, 0); if (g.walls.length < 4) return false; const ev = go(g, 120); return src(ev, 'rain').length >= 3 && (go(g, 180), g.walls.length === 0) },
 }
-test('共鳴的測試涵蓋全部 8 種新的', () => assert.deepEqual(Object.keys(CASE).sort(), Object.keys(COMBOS).filter((c) => COMBOS[c].parts.some((r) => NEW.includes(r))).sort()))
+const LATER = ['recoil', 'seam', 'coffin', 'vigil', 'ram', 'grave', 'domino', 'ledger'] // 第四批的共鳴在 gear4.test.mjs
+test('共鳴的測試涵蓋全部 8 種新的', () => assert.deepEqual(Object.keys(CASE).sort(), Object.keys(COMBOS).filter((c) => COMBOS[c].parts.some((r) => NEW.includes(r)) && !COMBOS[c].parts.some((r) => LATER.includes(r))).sort()))
 for (const id in CASE) test(`共鳴 ${id} ${COMBOS[id].name}：兩件都有才觸發`, () => { assert.equal(CASE[id](COMBOS[id].parts), true); for (const r of COMBOS[id].parts) assert.ok(!CASE[id]([r]), `只有 ${r} 不該觸發`) })
 
 const OBJ = { moons: 'id x z a w t dur', coals: 'id x z t dur', binds: 'id x1 z1 x2 z2' }

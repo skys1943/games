@@ -1,5 +1,6 @@
 // 存檔：設定、教學進度、奪到的名、紀錄、見過的裝備與共鳴。不碰 DOM，storage 由外面給，Node 可直接測。
 import { ARTS, ITEMS, STARTS, artsOf, buy, emptyMeta, gearOf, maxOf, nextGoal, wear } from './meta.js';
+import { COMBOS, RELICS } from './sim/data.js';
 import { OATH_MAX, clampOath, emptyOath, openOf, pickOath, winOath } from './oath.js';
 
 // 鍵名不跟著版本走，換了等於清空玩家的進度
@@ -181,6 +182,8 @@ export function createSave(storage) {
     pool: () => poolOf(data),
     /** 刻開了、但從來沒撿過的裝備，給 createGame 的 fresh。 */
     fresh: () => gearOf(data.meta).filter((id) => !data.seen.relics[id]),
+    /** 從來沒撿過的裝備、沒湊過的共鳴，給 createGame 的 unseen：掉落會優先給。 */
+    unseen: () => ({ relics: Object.keys(RELICS).filter((id) => !data.seen.relics[id]), combos: Object.keys(COMBOS).filter((id) => !data.seen.combos[id]) }),
     /** 標題選名：沒帶的換掉先前選的那個；已經帶著的，兩格對調。 */
     bring(id) {
       if (!poolOf(data).includes(id)) return;

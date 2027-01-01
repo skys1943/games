@@ -7,6 +7,7 @@ import { castSeize, throwBlades, stepMirrorRain } from './tomb3.js'
 import { GEAR2, nail, burstNail, tollNodes, keepBell, buryBoth } from './gear2.js'
 import { boltShots, wardHits, carve, chorus, initGear3 } from './gear3.js'
 import { castStele, pressStele, hasStele, steleNodes } from './stele.js'
+import { GEAR4, queueRecoil, dropCoffin, orbit, zapThrall, rolling, boneBlast } from './gear4.js'
 import { initBoons, fewer, slashed, rolled } from './boons.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
@@ -74,7 +75,7 @@ export function stepPlayer(g, cmd) {
   if (p.dash) stepDash(g)
   else if (p.roll) {
     const r = p.roll, v = RULES.rollLen / RULES.rollDur
-    p.vx = r.dx * v; p.vz = r.dz * v; p.x += p.vx * STEP; p.z += p.vz * STEP; rollTrail(g)
+    p.vx = r.dx * v; p.vz = r.dz * v; p.x += p.vx * STEP; p.z += p.vz * STEP; rollTrail(g); rolling(g)
     if (p.actT >= RULES.rollDur - 1e-6) { p.roll = null; setAct(p, 'idle', 0); landed = true }
   } else {
     const busy = p.charge > 0 ? 0.6 : p.act === 'rain' || p.act === 'raise' || p.act === 'name' ? 0.45 : p.act === 'bolt' ? 0.85 : 1
@@ -222,12 +223,12 @@ function castBolt(g) {
     const end = { ...LOS(g, p.x, p.z, p.x + Math.sin(p.a) * S.range, p.z + Math.cos(p.a) * S.range), y: 1 }
     emit(g, 'bolt', p.x, p.z, { pts: [start, end], source: 'player' }); touchWalls(g, [start, end]); boltShots(g, [start, end]); hitProps(g, { x0: start.x, z0: start.z, x1: end.x, z1: end.z, w: 0.1 }, 'bolt', S.dmg); return
   }
-  const seen = new Set(), thr = new Set(); let n = 0, last = best, first = true
+  const seen = new Set(), thr = new Set(), rung = new Set(); let tips = []; let n = 0, last = best, first = true
   const strike = (from, e) => {
     last = { x: e.x, z: e.z }
     if (e.prop) { thr.add(e.id); hitProps(g, { x: e.x, z: e.z, r: 0.1 }, 'bolt', S.dmg); return true }
     if (e.kind) { seen.add(e.id); const r = damage(g, e, S.dmg, { source: 'bolt', sx: from.x, sz: from.z, power: 1.2 }); if (r > 0) n++; if (pinned.has(e.id)) burstNail(g, e); if (r >= 0 && first) nail(g, e); first = false; return r >= 0 }
-    thr.add(e.id); thrallZap(g, e); return true
+    thr.add(e.id); if (!rung.has(e.id)) zapThrall(g, e, rung); return true
   }
   const near = (from, k) => {
     const out = cand.filter((e) => alive(e) && !e.gone && (thunder || !e.toll) && !seen.has(e.id) && !thr.has(e.id) && dist(e, from) <= (pinned.has(e.id) ? GEAR2.nail.reach : S.jumpR) + (e.r || 0.4) * 0.5 && !blocked(g, from, e))
@@ -238,20 +239,22 @@ function castBolt(g) {
     while (e && left > 0) { pts.push(node(e)); if (!strike(from, e) || (e.toll && !thunder)) break; if (pinned.has(e.id)) left++; else if (e.kind && !e.prop) left--; from = { x: e.x, z: e.z }; e = near(from, 1)[0] }
     emit(g, 'bolt', best.x, best.z, { pts, source: 'player' }); touchWalls(g, pts); boltShots(g, pts)
   } else {
-    let front = [{ from: start, fp: p, e: best, left: S.jumps }]
+    let front = [{ from: start, fp: p, e: best, left: S.jumps, up: {} }]
     while (front.length) {
       const next = []
       for (const f of front) {
         if (seen.has(f.e.id) || thr.has(f.e.id)) continue
         const free = f.e.prop || pinned.has(f.e.id) || (ice && f.e.frozen > 0), left = f.left - (free ? 0 : 1) + (pinned.has(f.e.id) ? 1 : 0) // 霜導：凍住的不算跳躍次數
         const pts = [f.from, node(f.e)]; emit(g, 'bolt', f.e.x, f.e.z, { pts, source: 'player' }); touchWalls(g, pts); boltShots(g, pts)
+        f.up.kid = true; const me = { x: f.e.x, z: f.e.z, kid: false }; tips.push(me) // 沒有下一段的就是盡頭
         if (!strike(f.fp, f.e) || left <= 0 || (f.e.toll && !thunder)) continue
-        const at = node(f.e); for (const e of near(at, 2)) next.push({ from: at, fp: at, e, left })
+        const at = node(f.e); for (const e of near(at, 2)) next.push({ from: at, fp: at, e, left, up: me })
       }
       front = next
     }
   }
   if (has(g, 'orb')) leaveOrb(g, last)
+  if (n && has(g, 'recoil')) { tips = combo(g, 'fork+recoil') ? tips.filter((q) => !q.kid) : [last]; queueRecoil(g, tips) }
   wardHits(g, n); multi(g, n, 'bolt', best.x, best.z)
 }
 export function thrallZap(g, t) {
@@ -287,8 +290,10 @@ export function touchWalls(g, pts) {
 function castRain(g) {
   const p = g.player, S = SKILLS.rain, f = has(g, 'cloak'), at = f ? p : limitAim(p, S.range)
   setAct(p, 'rain', S.act); cast(g, 'rain')
+  const box = has(g, 'coffin')
+  if (box) { const w = has(g, 'wave') && !f, a = angTo(p, { x: p.tx, z: p.tz }), k = GEAR4.coffin.ahead; dropCoffin(g, w ? p.x + Math.sin(a) * k : at.x, w ? p.z + Math.cos(a) * k : at.z, f) }
   if (has(g, 'wave')) return castWave(g)
-  addRain(g, at.x, at.z, S.r, f ? 6 : S.dur, f, false)
+  addRain(g, at.x, at.z, S.r, (f ? 6 : S.dur) - (box ? GEAR4.coffin.less : 0), f, false)
 }
 export function addRain(g, x, z, r, dur, follow, small) {
   const o = { id: id(g), x, z, px: x, pz: z, r, t: 0, dur, follow, small, tk: 0, zap: 0 }
@@ -351,7 +356,7 @@ export function endThrall(g, t) {
   if (t.dead) return
   t.dead = true; emit(g, 'thrallDie', t.x, t.z, { id: t.id })
   if (t.mirror || !has(g, 'mask')) return
-  const too = buryBoth(g, t), R = t.giant ? [2.4 + t.scale * 0.5, 20 + t.scale * 14] : []; boom(g, t.x, t.z, ...R); if (too) boom(g, too.x, too.z, ...R)
+  const too = buryBoth(g, t), R = t.giant ? [2.4 + t.scale * 0.5, 20 + t.scale * 14] : []; boom(g, t.x, t.z, ...R); boneBlast(g, t, R[0] || GEAR.boom.r); if (too) boom(g, too.x, too.z, ...R)
 }
 export function stepThralls(g) {
   const S = SKILLS.raise
@@ -359,8 +364,9 @@ export function stepThralls(g) {
     if (t.dead) continue
     t.t += STEP; t.actT += STEP; t.cool -= STEP
     if (t.hp <= 0 || t.t >= t.dur) { endThrall(g, t); continue }
-    if (t.leap) { stepLeap(g, t); continue }
+    if (t.leap) { if (t.orbit) t.orbit = false; stepLeap(g, t); continue }
     if (t.act === 'spawn' && t.actT < t.actDur) continue
+    if (has(g, 'vigil')) { orbit(g, t); continue } // 守靈圈：繞著主角轉
     if (has(g, 'choir')) { const want = t.act === 'attack' && t.actT < t.actDur ? 'attack' : 'idle'; if (t.act !== want) { t.act = want; t.actT = 0; t.actDur = 0 } confine(g, t, 0.4); continue } // 啞唱班：站在原地，魂彈由 gear3.js 放
     let e = null, bd = 9
     for (const o of g.enemies) if (alive(o)) { const d = dist(o, t) - o.r; if (d < bd) { bd = d; e = o } }

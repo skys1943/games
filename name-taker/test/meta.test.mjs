@@ -159,9 +159,9 @@ test('買東西：扣錢、有上限、買不起回 null；起手買了就帶上
   m = { ...m, coins: 1e6 }
   for (const id in ITEMS) while (!needOf(id) && priceOf(m, id) !== null) m = buy(m, id)
   assert.equal(nextGoal(m), null) // 〈掌與索〉還沒撕過名，不算進「下一個」
-  assert.equal(buy(m, 'grasp'), null); assert.equal(nextGoal(m, ['seize']).id, 'grasp'); assert.deepEqual(gearOf(m), ['ward', 'shell', 'sigil', 'hunger', 'choir', 'flash'])
+  assert.equal(buy(m, 'grasp'), null); assert.equal(nextGoal(m, ['seize']).id, 'grasp'); assert.deepEqual(gearOf(m), ['ward', 'shell', 'sigil', 'hunger', 'choir', 'flash', 'recoil', 'seam', 'coffin', 'vigil', 'ram', 'grave'])
   m = buy(m, 'grasp', ['seize']); assert.equal(buy(m, 'hp'), null); assert.equal(nextGoal(m, ['seize']), null)
-  assert.equal(gearOf(m).length, 8); assert.deepEqual(artsOf(m), ['stele']); assert.deepEqual([gearOf(emptyMeta()), artsOf(emptyMeta())], [[], []])
+  assert.equal(gearOf(m).length, 14); assert.deepEqual(artsOf(m), ['stele']); assert.deepEqual([gearOf(emptyMeta()), artsOf(emptyMeta())], [[], []])
   assert.deepEqual(boonsOf(m), { hp: UPGRADES.hp.step * maxOf('hp'), roll: 1, pick: true, revive: UPGRADES.revive.hp })
   assert.equal(m.start, 'grudge'); assert.equal(wear(m, 'grudge').start, null); assert.equal(wear(m, 'arson').start, 'arson')
 })

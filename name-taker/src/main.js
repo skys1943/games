@@ -83,7 +83,7 @@ async function main() {
 
   const idleGame = () => createGame({ seed: 7, names: save.data.carry });
   /** 刻碑刻開的裝備與「還沒撿過」的那幾件，從頭打與接著打都要帶。 */
-  const carved = () => ({ gear: META.gearOf(save.data.meta), fresh: save.fresh?.() ?? [] });
+  const carved = () => ({ gear: META.gearOf(save.data.meta), fresh: save.fresh?.() ?? [], unseen: save.unseen() });
   let g = idleGame();
   let state = 'title'; // title | play | pause | dead | win | cine
   let acc = 0;

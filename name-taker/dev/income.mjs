@@ -1,6 +1,7 @@
 // 場外養成的量測（一分鐘內；最久 55 秒，沒跑完會寫出實際場數）
 //   node dev/income.mjs [人數=24]        一般人從零開始連玩 20 場，每場後照「最便宜先買」花光：第幾場買到第一樣、第幾場刻滿、每場收入
 //   node dev/income.mjs solo [場數=30]   只用一招的機器人能不能清完第一間：沒強化、刻滿、刻滿＋各起手。刻滿＝強化全滿、八件新裝備都刻開而且都沒撿過
+//                                        ONLY=裝備 id（可用 +、逗號）：改成「刻滿、開場就帶著它」，第一間收尾跟有陪葬品時一樣快；超過 5% 的要進 rooms.js 的 NOT_OPENING
 //   node dev/income.mjs power [場數=40]  沒強化與刻滿：見到王、打贏王的比例、倒下前承受的總傷害（破王或打完就停）
 //   node dev/income.mjs new [場數=40]    新東西有多強：有沒有八件新裝備、有沒有帶立碑，各見到王、打贏王的比例；ONLY= 限定組別（素,裝備,立碑,都有,滿,滿＋都有；寫裝備 id 就是一開始就帶著它，例如 ward、choir+rod；前面加「滿:」是強化也刻滿）
 // 改數值不用改檔：TWEAK="RULES.hurtInv=0.9 UPGRADES.hp.step=6 EARN.clear=20 START.arson.r=1.4"；SEED= 換種子；KINDS= 限定打法；WHO= 限定反應
@@ -14,9 +15,10 @@ import * as DATA from '../src/sim/data.js'
 import * as ROOMS from '../src/sim/rooms.js'
 import * as BOONS from '../src/sim/boons.js'
 import * as GEAR3 from '../src/sim/gear3.js'
+import * as GEAR4 from '../src/sim/gear4.js'
 const { UPGRADES, STARTS, boonsOf, createTally, gearOf, maxOf, nextGoal } = META
 
-const D = { ...DATA, ...ROOMS, ...META, ...BOONS, ...GEAR3 }
+const D = { ...DATA, ...ROOMS, ...META, ...BOONS, ...GEAR3, ...GEAR4 }
 for (const t of (process.env.TWEAK || '').split(' ').filter(Boolean)) { const [path, v] = t.split('='), ks = path.split('.'), last = ks.pop(); let o = D; for (const k of ks) o = o[k]; if (!(last in o)) throw new Error('沒有這個數值：' + path); o[last] = JSON.parse(v) }
 
 const FULL = boonsOf({ owned: Object.fromEntries(Object.keys(UPGRADES).map((id) => [id, maxOf(id)])) })
@@ -24,8 +26,8 @@ const HUMAN = '0.22+0.23', WHO = process.env.WHO?.split(',') || [HUMAN, '0.22'] 
 const ALL = { gear: Object.values(META.LOTS).flatMap((o) => o.gear), fresh: Object.values(META.LOTS).flatMap((o) => o.gear) }, NEW = { names: ['stele'], ...ALL }
 const GROUPS = { 素: {}, 裝備: ALL, 立碑: { names: ['stele'] }, 都有: NEW, 滿: { boons: FULL }, '滿＋都有': { boons: FULL, ...NEW } }
 /** 打一場。who 寫法同 dev/tomb1.mjs；stop(g, e) 回傳 true 就停 */
-function play(kind, who, opt, { limit = 1200, stop = () => false, tally = null } = {}) {
-  const [react, lag = 0] = who.split('+').map(Number), g = createGame({ ...(kind === 'stele' ? { names: ['stele'] } : null), ...opt }), bot = makeBot(kind, opt.seed, react), late = [], R = { took: 0, clear: 0, boss: false, king: false, dead: false, taken: [] }
+function play(kind, who, { rush, ...opt }, { limit = 1200, stop = () => false, tally = null } = {}) {
+  const [react, lag = 0] = who.split('+').map(Number), g = createGame({ ...(kind === 'stele' ? { names: ['stele'] } : null), ...opt }), bot = makeBot(kind, opt.seed, react), _ = rush && (g.boon = true), late = [], R = { took: 0, clear: 0, boss: false, king: false, dead: false, taken: [] }
   for (let i = 0, end = false; i < limit * 60 && !end; i++) {
     late.push({ ...bot(g) }); step(g, late.length > lag * 60 ? late.shift() : {})
     for (const e of drain(g)) {
@@ -59,7 +61,7 @@ const JOBS = {
   },
   solo: ({ kind, seed, who, set, start, boons, more }) => ({ kind, who, set, pass: play(kind, who, { seed, boons, start, ...more }, { limit: 400, stop: (g, e) => e.type === 'clear' && e.n >= (kind === 'mash' ? 3 : 1) }).clear }),
   power: ({ kind, seed, who, full }) => ({ kind, who, full, ...play(kind, who, { seed, boons: full ? FULL : {} }, { stop: (g, e) => e.type === 'bossKneel' }) }),
-  new: ({ kind, seed, who, set }) => ({ kind, who, set, ...play(kind, who, { seed, ...(GROUPS[set] || { relics: set.replace('滿:', '').split('+'), boons: set.startsWith('滿:') ? { ...FULL, pick: false } : {} }) }, { stop: (g, e) => e.type === 'bossKneel' }) }),
+  new: ({ kind, seed, who, set }) => ({ kind, who, set, ...play(kind, who, { seed, ...(GROUPS[set] || { names: /domino|ledger/.test(set) ? ['stele'] : [] /* 改立碑的，帶著立碑比「立碑」那組 */, relics: set.replace('滿:', '').split('+'), boons: set.startsWith('滿:') ? { ...FULL, pick: false } : {} }) }, { stop: (g, e) => e.type === 'bossKneel' }) }),
 }
 
 if (!isMainThread) parentPort.on('message', (j) => { if (!j) process.exit(0); parentPort.postMessage(JOBS[j.job](j)) })
@@ -67,11 +69,11 @@ else {
   const mode = ['solo', 'power', 'new'].includes(process.argv[2]) ? process.argv[2] : 'life', N = +process.argv[mode === 'life' ? 2 : 3] || { life: 24, solo: 30, power: 40, new: 40 }[mode], S0 = +process.env.SEED || 9001, t0 = Date.now(), jobs = [], R = []
   const kinds = process.env.KINDS?.split(',') || (mode === 'solo' ? [...SOLO, 'roll'] : ['mix', 'thunder', 'fire', 'thrall'])
   // 單獨看哪一樣最有影響：SETS='{"只有血":{"hp":15},"血＋翻滾":{"hp":15,"roll":1}}'
-  const sets = process.env.SETS ? Object.entries(JSON.parse(process.env.SETS)).map(([k, { start = null, ...boons }]) => [k, start, boons]) : [['沒強化', null, {}], ['刻滿', null, FULL], ...Object.keys(STARTS).map((id) => ['刻滿＋' + STARTS[id].name, id, FULL])]
+  const sets = mode === 'solo' && process.env.ONLY ? process.env.ONLY.split(',').map((k) => [k, null, { ...FULL, pick: false }, { relics: k === '素' ? [] : k.split('+'), rush: true }]) : process.env.SETS ? Object.entries(JSON.parse(process.env.SETS)).map(([k, { start = null, ...boons }]) => [k, start, boons]) : [['沒強化', null, {}], ['刻滿', null, FULL], ...Object.keys(STARTS).map((id) => ['刻滿＋' + STARTS[id].name, id, FULL])]
   const groups = process.env.ONLY?.split(',') || Object.keys(GROUPS)
   for (let i = 0; i < N; i++) {
     if (mode === 'life') jobs.push({ job: 'life', kind: kinds[i % kinds.length], seed: S0 + i })
-    else for (const who of WHO) for (const kind of kinds) if (mode === 'solo') for (const [set, start, boons] of sets) jobs.push({ job: 'solo', kind, seed: S0 + i, who, set, start, boons, more: boons === FULL ? ALL : {} }); else if (mode === 'new') for (const set of groups) jobs.push({ job: 'new', kind, seed: S0 + i, who, set }); else for (const full of [false, true]) jobs.push({ job: 'power', kind, seed: S0 + i, who, full })
+    else for (const who of WHO) for (const kind of kinds) if (mode === 'solo') for (const [set, start, boons, more] of sets) jobs.push({ job: 'solo', kind, seed: S0 + i, who, set, start, boons, more: more || (boons === FULL ? ALL : {}) }); else if (mode === 'new') for (const set of groups) jobs.push({ job: 'new', kind, seed: S0 + i, who, set }); else for (const full of [false, true]) jobs.push({ job: 'power', kind, seed: S0 + i, who, full })
   }
   await Promise.all(Array.from({ length: Math.min(3, availableParallelism()) }, () => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url)), next = () => w.postMessage(Date.now() - t0 > 55000 ? null : jobs.shift() || null); w.on('message', (m) => { R.push(m); next() }); w.on('error', no); w.on('exit', ok); next() })))
   const p = (a, f) => (a.length ? Math.round((1000 * a.filter(f).length) / a.length) / 10 : '–'), q = (a, k = 0.5) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * k)] : '–'), avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0)

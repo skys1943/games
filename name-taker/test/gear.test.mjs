@@ -24,8 +24,8 @@ const hold = (n, tx, tz = 0) => (g, i) => ({ bolt: i < n, tx, tz })
 const DASH = { dash: true, tx: 9, tz: 0 }, LEFT = -Math.PI / 2
 
 test('每件裝備都標了改哪一招；說明 25 字內', () => {
-  assert.equal(Object.keys(RELICS).length, 32); assert.equal(Object.keys(COMBOS).length, 33)
-  for (const r of Object.values(RELICS)) { assert.ok(['bolt', 'dash', 'rain', 'raise', 'roll', 'toll', 'edict', 'seize'].includes(r.skill), r.id); assert.ok(r.name && r.slot && [...r.desc].length <= 25, r.id) }
+  assert.equal(Object.keys(RELICS).length, 40); assert.equal(Object.keys(COMBOS).length, 47)
+  for (const r of Object.values(RELICS)) { assert.ok(['bolt', 'dash', 'rain', 'raise', 'roll', 'toll', 'edict', 'seize', 'stele'].includes(r.skill), r.id); assert.ok(r.name && r.slot && [...r.desc].length <= 25, r.id) }
   for (const c of Object.values(COMBOS)) for (const q of c.parts) assert.ok(RELICS[q], c.id)
 })
 

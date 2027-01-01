@@ -27,6 +27,9 @@ export const LOTS = {
   storm: { id: 'storm', name: '雷與灰', cost: 60, gear: ['ward', 'shell'] },
   brand: { id: 'brand', name: '刻與餓', cost: 250, gear: ['sigil', 'hunger'] },
   bones: { id: 'bones', name: '唱與閃', cost: 350, gear: ['choir', 'flash'] },
+  cross: { id: 'cross', name: '線與裂', cost: 300, gear: ['recoil', 'seam'] },
+  wake: { id: 'wake', name: '棺與靈', cost: 400, gear: ['coffin', 'vigil'] },
+  trample: { id: 'trample', name: '肩與骨', cost: 500, gear: ['ram', 'grave'] },
   grasp: { id: 'grasp', name: '掌與索', cost: 450, gear: ['maw', 'return'], need: 'seize' },
 };
 export const ITEMS = { ...UPGRADES, ...STARTS, ...ARTS, ...LOTS };

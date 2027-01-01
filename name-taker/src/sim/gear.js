@@ -1,9 +1,10 @@
 // 新裝備的場上物件：雷球、火浪、影子、霜、假人、拖鉤、內爆；以及吞雷管、縫屍線、牽魂索的招式
 import { SKILLS, STEP } from './data.js'
 import { cast, isBoss, LOS, dist, clamp, angTo, wrap, emit, id, has, combo, freeze, segDist, confine, damage, multi, areaHit, alive, rnd, dropWarns, inPit, shove, hitProps } from './core.js'
-import { slash, touchWalls, thrallZap, addRain, endThrall } from './player.js'
+import { slash, touchWalls, addRain, endThrall } from './player.js'
 import { nail, throwMoon, decoyScript, decoyScriptEnd } from './gear2.js'
 import { boltShots, wardHits, shellBlast } from './gear3.js'
+import { queueRecoil, cutSeam, zapThrall, dragged } from './gear4.js'
 
 export const GEAR = {
   orb: { r: 2.7, dur: 2.5, durOn: 5, tick: 0.5, dmg: 8, hits: 3, max: 4 },
@@ -66,7 +67,7 @@ export function castBeam(g) {
   cast(g, 'bolt'); emit(g, 'beam', p.x, p.z, { x0, z0, x1, z1, w: B.w * 2 })
   p.kx -= dx * 4; p.kz -= dz * 4
   const on = (o, r) => segDist(o.x, o.z, x0, z0, x1, z1) <= B.w + r
-  const line = g.enemies.filter((e) => alive(e) && on(e, e.r)).sort((a, b) => dist(a, p) - dist(b, p)), hit = new Set(line.map((e) => e.id)); let n = 0
+  const line = g.enemies.filter((e) => alive(e) && on(e, e.r)).sort((a, b) => dist(a, p) - dist(b, p)), hit = new Set(line.map((e) => e.id)), tips = line.slice(-1); let n = 0
   for (const e of line) {
     const guard = e.shieldUp && !(e.frozen > 0) && Math.abs(wrap(angTo(e, p) - e.a)) <= 1.22
     if (damage(g, e, guard ? B.dmg * B.guard : B.dmg, { source: 'beam', sx: e.x - dx, sz: e.z - dz, push: B.push, power: 3 }) > 0) n++
@@ -75,11 +76,12 @@ export function castBeam(g) {
   if (combo(g, 'beam+fork')) for (const e of line) {
     const out = g.enemies.filter((o) => alive(o) && !hit.has(o.id) && dist(o, e) <= S.jumpR + o.r * 0.5).sort((a, b) => dist(a, e) - dist(b, e)).slice(0, 2)
     for (const o of out) {
-      hit.add(o.id); emit(g, 'bolt', o.x, o.z, { pts: [{ x: e.x, z: e.z, y: 1.1 }, { x: o.x, z: o.z, y: 1 }], source: 'player' })
+      hit.add(o.id); tips.push(o); emit(g, 'bolt', o.x, o.z, { pts: [{ x: e.x, z: e.z, y: 1.1 }, { x: o.x, z: o.z, y: 1 }], source: 'player' })
       if (damage(g, o, B.tree, { source: 'tree', sx: e.x, sz: e.z, power: 1.4 }) > 0) n++
     }
   }
-  if (has(g, 'rod')) for (const t of [...g.thralls]) if (!t.dead && on(t, 0.5)) thrallZap(g, t)
+  const rung = new Set(); if (has(g, 'rod')) for (const t of [...g.thralls]) if (!t.dead && on(t, 0.5)) zapThrall(g, t, rung)
+  if (n && has(g, 'recoil')) queueRecoil(g, combo(g, 'fork+recoil') ? tips : tips.slice(0, 1))
   hitProps(g, { x0, z0, x1, z1, w: B.w }, 'beam', B.dmg); touchWalls(g, [{ x: x0, z: z0 }, { x: x1, z: z1 }]); boltShots(g, [{ x: x0, z: z0 }, { x: x1, z: z1 }]); wardHits(g, n)
   if (has(g, 'orb') && line.length) leaveOrb(g, line[line.length - 1])
   freeze(g, 0.05); multi(g, n, 'beam', p.x, p.z)
@@ -90,6 +92,7 @@ export function castBeam(g) {
 export function afterSlash(g, seg, hit, back, isEcho) {
   if (has(g, 'hook') && hit.size) dragAll(g, seg, hit)
   if (has(g, 'moon') && (!isEcho || combo(g, 'echo+moon'))) throwMoon(g, seg.x1, seg.z1, seg.a)
+  if (has(g, 'seam') && (!isEcho || combo(g, 'echo+seam'))) cutSeam(g, seg)
   if (isEcho) return
   if (has(g, 'echo') && !back) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back }, GEAR.echo.max)
   if (combo(g, 'crown+hook')) {
@@ -104,7 +107,7 @@ export function afterSlash(g, seg, hit, back, isEcho) {
 function dragAll(g, seg, hit) {
   const H = GEAR.hook, cx = seg.x1 + Math.sin(seg.a) * H.ahead, cz = seg.z1 + Math.cos(seg.a) * H.ahead; let n = 0
   for (const e of g.enemies) if (hit.has(e.id) && alive(e) && !e.elite && !isBoss(e)) {
-    const q = n * 2.4, k = n ? 0.35 + 0.2 * Math.sqrt(n) : 0; n++
+    const q = n * 2.4, k = n ? 0.35 + 0.2 * Math.sqrt(n) : 0; n++; dragged(g, e)
     daze(g, e, H.stun); e.kx = e.kz = 0; g.drags = g.drags.filter((d) => d.e !== e)
     g.drags.push({ e, x: cx + Math.sin(q) * k, z: cz + Math.cos(q) * k, t: 0, ice: combo(g, 'frost+hook') })
   }

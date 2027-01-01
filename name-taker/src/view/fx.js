@@ -12,6 +12,7 @@ import { createGearFx, ECHO, ICE } from './fx-gear.js';
 import { createTomb3Fx, RIP } from './fx-tomb3.js';
 import { createSteleFx } from './fx-stele.js';
 import { createOathFx } from './fx-oath.js';
+import { createGear4Fx } from './fx-gear4.js';
 import { createTomb2Fx, JADE, CINN, isBoss } from './fx-tomb2.js';
 
 const R = Math.random, TAU = Math.PI * 2;
@@ -22,7 +23,7 @@ const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 
 const V1 = new THREE.Vector3();
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 const FIRE = [2.3, 0.68, 0.13], FIRE0 = FIRE, GOLD0 = [1.9, 1.02, 0.3], FOEF = [1.15, 0.05, 0.05], BOLT = [0.32, 0.85, 1.55], BOLT0 = BOLT, VIO = [0.85, 0.5, 1.6], STEEL = [0.95, 1.08, 1.35], GREEN = [0.28, 1.15, 0.38], GOLD = [1.9, 1.02, 0.3], FOE = [1.55, 0.17, 0.07], FOE2 = [1.5, 0.05, 0.13] /* 浸書墓：偏緋紅，跟火雨的橘分開 */, RED = [1.25, 0.09, 0.05], SOUL = [1.2, 0.07, 0.24];
-const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, spite: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT, seize: RIP, blade: RIP, stele: GOLD, steleRise: GOLD, ward: BOLT, shell: FIRE, sigil: GOLD, choir: GREEN };
+const HUE = { bolt: BOLT, rod: BOLT, web: BOLT, storm: BOLT, wallbolt: BOLT, dash: STEEL, rain: FIRE, wall: FIRE, burn: FIRE, inferno: FIRE, fireball: FIRE, blast: GREEN, thrall: GREEN, toll: GOLD, beam: BOLT, tree: BOLT, orb: BOLT, spite: BOLT, wave: FIRE, implode: FIRE, giant: GREEN, leash: GREEN, echo: ECHO, ice: ICE, edict: JADE, loop: JADE, margin: JADE, shock: BOLT, shelf: [1.3, 0.85, 0.45], moon: STEEL, coal: FIRE, bind: GREEN, nail: BOLT, seize: RIP, blade: RIP, stele: GOLD, steleRise: GOLD, ward: BOLT, shell: FIRE, sigil: GOLD, choir: GREEN, recoil: BOLT, seam: [2.4, 1.0, 0.24], coffin: FIRE, vigil: GREEN, ram: [1.5, 1.25, 0.85], bone: [1.5, 1.3, 0.92], debt: GOLD };
 
 const INKY = { inkling: [0.006, 0.026, 0.026], scribe: [0.006, 0.022, 0.022], statue: [0.16, 0.16, 0.19], nameless: [0.05, 0.03, 0.09] }; // 墨做的東西流的是墨
 
@@ -116,11 +117,11 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
   const X = { scene, stage, time, parts, rib, gnd, cards, zag, decal, card, sparks, dust, flare, glow, debris, wave, light, explode, n_, fk: () => fk, low: () => q === 'low', fly, bolts, FIRE, BOLT, STEEL, GREEN, GOLD, FOE, RED };
   const rooms = createRoomFx(X), gear = createGearFx(X), tomb = createTomb2Fx(X), tomb3 = createTomb3Fx(X), strike = createHitFx(X, { HUE, INKY, nums });
   const stele = createSteleFx(X, (c) => ghosts.capture(c, 0.42)); X.marks = stele.glyphs;
-  const oath = createOathFx(X, bellGhost);
+  const oath = createOathFx(X, bellGhost), gear4 = createGear4Fx(X);
 
   function event(e, g, opt) {
     const { x, z } = e, p = g.player; fk = opt.flash === false ? 0.18 : 1;
-    rooms.event(e, g); gear.event(e, g); tomb.event(e, g, opt); tomb3.event(e, g); stele.event(e, g); oath.event(e, g);
+    rooms.event(e, g); gear.event(e, g); tomb.event(e, g, opt); tomb3.event(e, g); stele.event(e, g); oath.event(e, g); gear4.event(e, g);
     switch (e.type) {
       case 'cast': {
         const hx = p.x + Math.sin(p.a) * 0.55, hz = p.z + Math.cos(p.a) * 0.55;
@@ -261,7 +262,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     rib.begin(camera, 1.1 / (scrH * 0.5 * camera.projectionMatrix.elements[5])); gnd.begin(); cards.begin(); waves.begin(); digits.begin(); bells.begin(); bellGhost.begin(); hands.begin(); shards.begin(); chunks.begin();
 
     const FL = stage.look.flame, lit = stage.bright < 0.45 ? Math.max(0, (stage.bright - 0.12) / 0.33) : 1, mu = mist.material.uniforms; mu.ca.value.setRGB(...stage.look.mist);
-    rooms.update(g, dt, opt); stele.update(g, dt, alpha, opt, px, pz); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); tomb3.update(g, dt, alpha, opt, px, pz); oath.update(g, dt, opt); ash.u.ember.value.setRGB(...(stage.look.ember || (stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]))); ash.u.rise.value = (g.tomb === 3 ? 1 : 0);
+    rooms.update(g, dt, opt); stele.update(g, dt, alpha, opt, px, pz); gear.update(g, dt, alpha, opt, px, pz); tomb.update(g, dt, alpha, opt, px, pz); tomb3.update(g, dt, alpha, opt, px, pz); oath.update(g, dt, opt); gear4.update(g, dt, alpha, opt, px, pz); ash.u.ember.value.setRGB(...(stage.look.ember || (stage.look.wet ? [0.25, 2.2, 1.7] : [3.2, 1.0, 0.22]))); ash.u.rise.value = (g.tomb === 3 ? 1 : 0);
     // 固定火：燭火與火盆
     for (const f of stage.flames) cards.put(C.FLAME, f.x, f.y - 0.03, f.z, f.w, f.h, (f.c || FL)[0], (f.c || FL)[1], (f.c || FL)[2], (opt.dim ? 0.35 : 0.95) * lit, 1, f.s);
     if (!opt.menu) for (const f of stage.flames) if (f.g) { const c = f.c || FL, k = 0.34 * lit * (0.9 + 0.1 * Math.sin(t * 9 + f.s)); gnd.put(G.GLOW, f.x, f.z, 0, f.g, f.g, 0, 0, c[0], c[1], c[2], k); if (dt > 0 && R() < dt * 2.5) parts.emit(f.x + rr(-0.2, 0.2), 0.8, f.z, rr(-0.4, 0.4), rr(1, 2.2), rr(-0.4, 0.4), rr(0.8, 1.6), 0.06, 0.02, CELL.GLOW, c[0] * 2, c[1] * 2, c[2] * 2, 1, 1, -0.4, 0.4); }
@@ -476,7 +477,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     setQuality(v) { q = v;
       const keep = new Set([M_.shelfW, M_.shelfB, M_.shelfP, M_.bell]); scene.traverse((o) => { if (!o.isInstancedMesh) return; o.userData.cast ??= o.castShadow; o.castShadow = o.userData.cast && (v !== 'low' || keep.has(o.material)); }); // 低畫質影子不是每格重畫，飛的碎塊不投影，才不會留下殘影
       lights.forEach((l, i) => { l.visible = i < (LN[v] || 3); }); mist.visible = v !== 'low'; ash.mesh.geometry.setDrawRange(0, v === 'high' ? 420 : v === 'mid' ? 260 : 110); parts.cap = v === 'high' ? 2600 : v === 'mid' ? 1500 : 700; parts.head = 0; },
-    clear() { strike.clear(); ghosts.clear(); blade.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); stele.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
+    clear() { strike.clear(); ghosts.clear(); blade.clear(); rooms.clear(); gear.clear(); tomb.clear(); tomb3.clear(); stele.clear(); gear4.clear(); for (const a of [bolts, decals, fly, meteors, waveL, nums, cardsL, gore, bigBells, graves]) a.length = 0; parts.life.fill(0); rainT.clear(); tear.burst = 0; dome.userData.break = undefined; lights.forEach((l) => { l.u.t = 9; }); stage.shared.uGlow.value = 0; },
     size(h, tan) { scrH = h; ash.u.s.value = h / (2 * tan) * 0.012; },
   };
 }

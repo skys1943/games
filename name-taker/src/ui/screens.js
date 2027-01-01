@@ -23,8 +23,10 @@ const SETTINGS = [
   ['quality', '畫質', 'choice', [['auto', '自動'], ['high', '高'], ['mid', '中'], ['low', '低']]],
 ];
 /** 刻碑的三頁，各放哪些要花殘字的東西；墓誌不花錢。 */
-const STONE = [['起手與強化', { ...STARTS, ...UPGRADES }], ['招與裝備', { ...ARTS, ...LOTS }], ['墓誌', {}]];
-const VOW = 2; // 墓誌在第幾頁
+const MORE = ['cross', 'wake', 'trample']; // 第四批裝備另開一頁，三種畫面才都不用捲
+const FEW = Object.keys(LOTS).filter((id) => !MORE.includes(id)), part = (ids) => Object.fromEntries(ids.map((id) => [id, LOTS[id]]));
+const STONE = [['起手與強化', { ...STARTS, ...UPGRADES }], ['招與裝備', { ...ARTS, ...part(FEW) }], ['更多裝備', part(MORE)], ['墓誌', {}]];
+const VOW = 3; // 墓誌在第幾頁
 const GUARD = { dead: 350, win: 900 }; // 剛跳出來時擋一下連按，避免誤觸
 
 /** 從別的畫面打開、按返回要回到原處的。 */
@@ -79,7 +81,8 @@ export function createScreens(root, api) {
       <div class="leaf"><div class="side"><h3>起手<small>一次帶一種，再按一下放下</small></h3>${Object.keys(STARTS).map(steleRow).join('')}</div>
       <div class="side"><h3>強化<small>刻了就一直有</small></h3>${Object.keys(UPGRADES).map(steleRow).join('')}</div></div>
       <div class="leaf second"><div class="side newart"><h3>新招<small>佔一格「名」，能帶出門</small></h3>${Object.keys(ARTS).map(steleRow).join('')}</div>
-      <div class="side lots"><h3>裝備<small>刻了之後，打的時候才會掉</small></h3>${Object.keys(LOTS).map(lotRow).join('')}</div></div>
+      <div class="side lots"><h3>裝備<small>一次刻兩件，刻了才會掉</small></h3>${FEW.map(lotRow).join('')}</div></div>
+      <div class="leaf second late"><div class="side lots"><h3>裝備<small>一次刻兩件，刻了才會掉</small></h3>${MORE.map(lotRow).join('')}</div></div>
       <div class="leaf vows"><h3><b></b><small></small></h3>${OATHS.map(oathRow).join('')}</div>
       <nav class="row"><button class="key" data-do="back">返回</button></nav>
     </div></section>
@@ -376,7 +379,7 @@ export function createScreens(root, api) {
     if (name === 'codex') fillCodex();
     if (name === 'stone') {
       for (const o of el.querySelectorAll('.struck')) o.classList.remove('struck'); // 上次的亮光不重播
-      openSide(affordable(0) ? 0 : affordable(1) ? 1 : newVow() ? VOW : 0); // 第一頁沒有買得起的，就翻到有東西可刻的那頁
+      openSide(affordable(0) ? 0 : affordable(1) ? 1 : affordable(2) ? 2 : newVow() ? VOW : 0); // 第一頁沒有買得起的，就翻到有東西可刻的那頁
     }
     if (name === 'bag') fillBag();
     if (name === 'pause') el.querySelector('h2 small').textContent = api.game.oath ? vowOf(api.game.oath) : '';

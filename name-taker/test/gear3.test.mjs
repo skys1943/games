@@ -9,7 +9,7 @@ import { pickLoot, NOT_OPENING } from '../src/sim/rooms.js'
 import { LOTS } from '../src/meta.js'
 import { makeBot } from './bot.mjs'
 
-const NEW = ['ward', 'shell', 'sigil', 'hunger', 'choir', 'flash', 'maw', 'return'], STAY = () => ({})
+const NEW = ['ward', 'shell', 'sigil', 'hunger', 'choir', 'flash', 'maw', 'return'], STAY = () => ({}), LATER = ['recoil', 'seam', 'coffin', 'vigil', 'ram', 'grave', 'domino', 'ledger'] // 第四批在 gear4.test.mjs
 const go = (g, n, cmd) => { const ev = []; for (let i = 0; i < n; i++) { step(g, typeof cmd === 'function' ? cmd(g, i) : i ? { mx: cmd?.mx, mz: cmd?.mz, tx: cmd?.tx, tz: cmd?.tz } : cmd); ev.push(...drain(g)) } return ev }
 const of = (ev, t) => ev.filter((e) => e.type === t), src = (ev, s) => of(ev, 'hit').filter((h) => h.source === s)
 function room(relics = [], names = ['seize'], more = {}) { const g = createGame({ seed: 5, relics, names, ...more }); g.batchIn = 1e9; step(g, {}); g.arena.pillars = []; const p = g.player; p.x = p.px = p.z = p.pz = 0; p.vx = p.vz = 0; g.queue = []; drain(g); return g }
@@ -45,9 +45,9 @@ test('墨潮：站在自己的火裡不扣血，只通知一次；出了火照�
 
 // ── 鎖 ──
 test('資料：八件都鎖著，名字、部位、說明合規；每一件都有地方刻；共鳴五種', () => {
-  assert.deepEqual(Object.keys(RELICS).filter((r) => RELICS[r].lock), NEW); assert.deepEqual(Object.values(LOTS).flatMap((o) => o.gear).sort(), [...NEW].sort())
+  assert.deepEqual(Object.keys(RELICS).filter((r) => RELICS[r].lock && !LATER.includes(r)), NEW); assert.deepEqual(Object.values(LOTS).flatMap((o) => o.gear).filter((r) => !LATER.includes(r)).sort(), [...NEW].sort())
   for (const r of NEW) assert.ok(SKILLS[RELICS[r].skill] || RELICS[r].skill === 'roll', r)
-  assert.equal(Object.values(COMBOS).filter((c) => c.parts.some((q) => NEW.includes(q))).length, 5)
+  assert.equal(Object.values(COMBOS).filter((c) => c.parts.some((q) => NEW.includes(q)) && !c.parts.some((q) => LATER.includes(q))).length, 5)
 })
 test('掉落：沒刻開完全不掉；刻開了才掉；掌中口與歸刃索還要身上有〈奪〉；直接帶進場的不受限', () => {
   const seen = (gear, names) => { const s = new Set(); for (let seed = 1; seed < 250; seed++) { const g = createGame({ seed, gear, names }); g.tomb = 3; for (const r of pickLoot(g, 'any')) s.add(r) } return NEW.filter((r) => s.has(r)) }
