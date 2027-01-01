@@ -197,7 +197,8 @@ export function createHud(root, api) {
     for (const key of ['name', 'name2']) {
       const own = cd[key] ?? { t: 0, dur: 0, id: null };
       const robbed = robbedOf?.slot === key;
-      const c = robbed ? { ...own, id: robbedOf.id, again: 0 } : own;
+      const stone = own.id === 'stele' && !robbed && g.steles.find((o) => !o.hostile && !o.mirror && o.slot === key && o.act !== 'fall'); // 碑還在升起時按下去也會記住，所以一立就亮
+      const c = robbed ? { ...own, id: robbedOf.id, again: 0 } : stone ? { ...own, again: stone.dur - stone.t } : own;
       const writing = c.again > 0; // 落款寫到一半、名刃還在繞：再按一次就炸、就甩
       const mine = g.phase === 'finale' && c.id === newest;
       slot(key, { ...c, t: writing ? 0 : c.t, off: !c.id || robbed, left: writing && (c.id === 'seize' || c.id === 'stele') ? c.again : 0, lit: writing || (!!c.id && mine && c.t <= 0) });

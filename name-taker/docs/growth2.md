@@ -53,3 +53,10 @@
 - A 組：`src/sim/**`、`src/save.js`、`src/meta.js` 的數值、`test/*.test.mjs`（不含 audio、hit、armor、detail、veil）、`test/bot.mjs`、`dev/income.mjs`、`dev/tomb1.mjs`、`dev/route.mjs`。**先把 `data.js` 的 `SKILLS.stele`、`RELICS`、`COMBOS` 寫好存檔**，B 組要用
 - B 組：`src/main.js`、`src/ui/**`（標題只准加必要的，不改構圖）、`src/view/**`（不含 `stage*`、`fx-blade.js`、主角與喪鐘王的造型）、`src/audio/**`、`test/browser.mjs`、`test/audio.test.mjs`、`test/hit.test.mjs`、`tools/font-chars.txt`、`dev/view.js`。規則還沒好之前用假狀態與假事件在 `dev/view.html` 做
 - 兩組都不改：`assets/**`、`src/view/stage*.js`、`src/index.html`、`docs/**`、`studio/**`。`name-taker/index.html` 由老闆最後產生，測試時建到別的檔名，用完刪掉
+
+## 定案數值與偏離規格的地方（量測後，以 `src/sim/data.js`、`gear3.js`、`meta.js` 為準）
+- 立碑冷卻 13 秒；雷甲破掉後休息 8 秒；啞唱班魂彈 20 傷害；連名 4 秒內不重複傳染同一個敵人
+- 咒祭的魂彈 5.4 公尺／秒、18 傷害（`COUNTER`）：打得掉之後不加，一般人太容易走到喪鐘王
+- 陪葬品不給餓火、灰燼殼、閃骨（`NOT_OPENING`）：開場帶餓火只放火雨會 100% 過第一間
+- 補了規格沒寫的：火浪也燒魂彈與捲軸；鏡廊倒影跟著立碑；倒下的碑推得倒書架；碑擋得住頭目走路；吞雷管也打散魂彈
+- 量測：`node dev/income.mjs new`（`ONLY=` 限定組別）、`NEW=1 node dev/tomb1.mjs`

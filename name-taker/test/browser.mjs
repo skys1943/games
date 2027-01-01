@@ -1359,6 +1359,8 @@ async function play(mode, page, context, errors) {
     await step(8);
     check('按一下就立起來', await count('steleRise') === 1 && await page.evaluate(() => __nt.g.steles.length) === 1);
     await shot('110-stele-rise');
+    await nextHud();
+    check('碑還在升起，鈕就亮著寫推倒（這時按也會記住）', await page.evaluate(() => __nt.g.steles[0]?.act) === 'rise' && /推倒/.test(await page.textContent('[data-act=name] > span')) && await page.locator('[data-act=name].lit').count() === 1);
     await step(40);
     await noShout();
     await nextHud();
