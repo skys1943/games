@@ -984,7 +984,7 @@ async function play(mode, page, context, errors) {
     await page.goto(`${url}?at=2&oath=5`);
     await ready();
     check('?oath=5 直接帶第五層', await page.evaluate(() => __nt.g.oath) === 5);
-    await page.evaluate(() => { __nt.manual = true; /* 停住，免得清完又記下剛出現的敵人 */ const d = __nt.save.data; d.oath = { free: false, done: 0, on: 0, best: {} }; Object.assign(d.meta, { coins: 0, owned: {}, start: null }); d.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; Object.assign(d, { names: [], carry: [], lessons: [], last: [], camp: null, seen: { relics: {}, combos: {}, kinds: {}, rooms: {} } }); __nt.save.write(); });
+    await page.evaluate(() => { __nt.manual = true; /* 停住，免得清完又記下剛出現的敵人 */ const d = __nt.save.data; d.oath = { free: false, done: 0, on: 0, best: {} }; Object.assign(d.meta, { coins: 0, owned: {}, start: null }); d.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; Object.assign(d, { names: [], carry: [], lessons: [], last: [], camp: null, seen: { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {} } }); __nt.save.write(); });
     await page.goto(url);
     await ready();
     await take();
@@ -992,10 +992,10 @@ async function play(mode, page, context, errors) {
 
   /* ---------- 圖錄、標題選名 ---------- */
   if (part('codex')) {
-  const names = ['裝備', '共鳴', '名', '敵人', '房間'];
+  const names = ['裝備', '共鳴', '名', '敵人', '房間', '流派'];
   const open = () => press('[data-screen=title] [data-do=codex]');
   await open();
-  check('圖錄打得開，五頁都在', await page.evaluate(() => [...document.querySelectorAll('section.on .tabs button')].map((b) => b.firstChild.textContent).join()) === names.join());
+  check('圖錄打得開，六頁都在', await page.evaluate(() => [...document.querySelectorAll('section.on .tabs button')].map((b) => b.firstChild.textContent).join()) === names.join());
   check('什麼都沒見過：全是剪影與？', await page.evaluate(() => [...document.querySelectorAll('.grid button')].every((b) => b.classList.contains('unseen') && b.textContent === '？')) && /收集 0／/.test(await page.textContent('.total')));
   await tidy('空的圖錄');
   await press('section.on [data-do=back]');

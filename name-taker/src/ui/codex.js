@@ -22,13 +22,13 @@ export function codexPages(seen, names, meta) {
       const known = id.split('+').every((r) => seen.relics?.[r]);
       return item(id, seen.combos?.[id], comboIcon(id), comboOf(id).name, comboOf(id).desc, pair, known ? `把${id.split('+').map((r) => `〈${relicOf(r).name}〉`).join('和')}一起帶在身上看看。` : sealedOff(id, gear) ? '要用到新裝備，先在刻碑裡刻開。' : '兩件裝備會互相呼應，還沒湊到。');
     })),
-    page('cores', '流派', '種', CORE_IDS.map((id) => {
-      const o = coreOf(id);
-      return item(id, seen.cores?.[id], coreIcon(id), o.name, `${o.desc}${o.cost}`, `主力：${o.skill.name}`, '清完第一間，三種流派選一種。這種還沒選過。');
-    })),
     page('names', '名', '個', [...Object.keys(NAMES).filter(playable).map((id) => item(id, names.includes(id), nameIcon(id), NAMES[id].name, NAMES[id].desc, `奪自${NAMES[id].owner}`, '還有一位王，名字還在他身上。')),
       ...Object.values(ARTS).map((o) => item(o.id, arts.includes(o.id), nameIcon(o.id), o.name, o.desc, '刻在自己碑上的招', '一個新招，在刻碑裡刻開。'))]),
     page('kinds', '敵人', '種', Object.keys(KINDS).filter(playable).map((id) => item(id, seen.kinds?.[id], kindIcon(id), KINDS[id].name, KINDS[id].desc, BOSS[id] ?? '', BOSS[id] ? '一位王，還沒見過。' : '還沒遇過。'))),
     page('rooms', '房間', '間', Object.keys(ROOMS).filter(playable).map((id) => item(id, seen.rooms?.[id], roomIcon(id), roomOf(id).name, roomOf(id).desc, '', '還沒走進去過。'))),
+    page('cores', '流派', '種', CORE_IDS.map((id) => {
+      const o = coreOf(id);
+      return item(id, seen.cores?.[id], coreIcon(id), o.name, `${o.desc}${o.cost}`, `主力：${o.skill.name}`, '清完第一間，三種流派選一種。這種還沒選過。');
+    })),
   ];
 }
