@@ -397,7 +397,7 @@ async function play(mode, page, context, errors) {
     }
 
     /* 三件掉落 */
-    await enter({ at: 4, relics: ['mask', 'frost', 'boots'] }, "Object.assign(g, { batch: 99, reward: 'any', phase: 'wave' }); Object.assign(g.player, { x: 0, z: 3 })");
+    await enter({ at: 4, core: 'none', relics: ['mask', 'frost', 'boots'] }, "Object.assign(g, { batch: 99, reward: 'any', phase: 'wave' }); Object.assign(g.player, { x: 0, z: 3 })");
     await page.evaluate(() => {
       const { g } = __nt;
       g.room.sent = true;
@@ -459,7 +459,7 @@ async function play(mode, page, context, errors) {
   }
 
   async function result() {
-    await page.evaluate(() => { __nt.save.data.seen = { relics: { rod: 2, mask: 1, fork: 1 }, combos: { 'fork+rod': 1 } }; });
+    await page.evaluate(() => { __nt.save.data.seen = { relics: { rod: 2, mask: 1, fork: 1 }, combos: { 'fork+rod': 1 }, kinds: {}, rooms: {}, cores: {} }; });
     for (const end of ['dead', 'win']) {
       await page.evaluate((how) => {
         const { step } = __nt;
@@ -775,7 +775,7 @@ async function play(mode, page, context, errors) {
     check('記仇的人：挨打放雷', await count('spite') >= 1);
     await shot('98-spite');
     await setMeta({});
-    await page.evaluate(() => { __nt.save.data.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; __nt.save.data.lessons = []; __nt.save.data.last = []; __nt.save.data.seen = { relics: {}, combos: {}, kinds: {}, rooms: {} }; __nt.save.write(); }); // 後面的段落從乾淨的存檔開始
+    await page.evaluate(() => { __nt.save.data.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; __nt.save.data.lessons = []; __nt.save.data.last = []; __nt.save.data.seen = { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {} }; __nt.save.write(); }); // 後面的段落從乾淨的存檔開始
     await page.reload();
     await ready();
     await take();
@@ -1178,7 +1178,7 @@ async function play(mode, page, context, errors) {
 
   /* ---------- 真實戰鬥畫面 ---------- */
   if (part('fight')) {
-  await page.evaluate(() => { __nt.start({ at: 2, seed: 5, relics: ['boots'], names: [] }); __nt.g.player.hp = __nt.g.player.hpMax = 1e4; });
+  await page.evaluate(() => { __nt.start({ at: 2, seed: 5, core: 'none', relics: ['boots'], names: [] }); __nt.g.player.hp = __nt.g.player.hpMax = 1e4; });
   await step(200, {});
   await step(1, { rain: true, tx: 3, tz: 0 });
   await step(60, { bolt: true, tx: 4, tz: 0 });
