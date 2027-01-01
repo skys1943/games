@@ -226,6 +226,21 @@ const OATH = {
   tide: f('M2 46V33c6-9 13-9 17-3 4 7 12 7 16 0 3-5 7-5 11-2v18z') + l('M9 25L7 14M13 23l1-13M17 25l5-10M30 26l-2-12M35 23l1-14M39 25l5-10') + c('M24 1l5 6-5 8-5-8z') + '<path class="cut" d="M7 39c6-4 10-4 15 0M27 41c5-4 9-4 14 0"/>',
 };
 
+const TORN = {
+  // 一張喊叫的臉，後面拖著三道氣
+  volley: c('M25 4c9 0 15 6 15 15 0 6-2 9-3 13 1 4 4 6 7 7-4 2-8 1-10-1 0 3 1 6 3 8-5 0-8-3-9-6-1 2-3 4-6 5 1-4 0-7-2-10-5-4-10-9-10-16C10 10 16 4 25 4z') + '<path class="hole" d="M15 15l9 4c0 4-7 5-9 0zM36 15l-8 4c0 4 7 5 8 0zM22 26c3-2 6-2 8 0 1 5-1 10-4 10s-5-5-4-10z"/>' + l('M8 10L1 6M7 21H0M10 32L3 37'),
+  // 一圈咒字，中間往上噴
+  brand: '<ellipse class="l" cx="24" cy="36" rx="21" ry="9"/><ellipse class="l dash" cx="24" cy="36" rx="14" ry="5.5"/>' + c('M24 1c6 7 5 12 3 16 4-1 5-4 5-6 4 8 3 18-2 25H18c-5-6-6-13-3-20 1 3 3 4 4 4 0-7 1-13 5-19z') + '<path class="hole" d="M24 17c4 5 5 10 2 17h-5c-2-6 0-10 3-17z"/>',
+  // 一道跳躍的弧，底下五道爪痕
+  pounce: cl('M4 22C9 4 27 1 38 12') + c('M44 19L32 15l9-8z') + f('M7 29l4-1 2 17-3-1zM15 26l4-1 2 21-3-1zM24 25l4-1 1 22h-3zM33 26l4-1-1 19-3 2zM41 29l3-1-3 15-3 2z'),
+  // 狗的頭骨，張著嘴
+  hounds: f('M8 5l8 8h9l8 5 13 4-1 7-11 2-10-1-4 6-9 1C5 34 3 27 4 20z') + '<path class="hole" d="M17 18l8 2-3 5-5-2z"/>' + f('M15 40l10-1 3-4 14 1-3 7-15 3z') + cl('M30 31l1 4M35 31l1 4M40 30v4') + c('M19 19l4 2-2 2z'),
+  // 一面大盾往右撞，前面裂開
+  bulwark: c('M12 6l11-4 11 4v24L23 44 12 30z') + '<path class="cut" d="M17 10v19l6 8 6-8V10M12 18h22"/>' + f('M23 13l4 5-4 5-4-5z') + l('M1 11h7M3 21h5M1 31h8') + cl('M39 9l8-6M39 19l6 3-3 5 6 4M39 33l7 9'),
+  // 三面盾並排，腳下一條線
+  phalanx: f('M2 12l6-4 6 4v18l-6 7-6-7zM34 12l6-4 6 4v18l-6 7-6-7z') + c('M16 9l8-6 8 6v23l-8 9-8-9z') + '<path class="cut" d="M24 9v26M18 19h12"/>' + l('M3 45h42'),
+};
+export const tornIcon = (id) => svg(TORN[id] ?? TORN.volley, `t-${id}`);
 export const skillIcon = (id) => svg(SKILL[id] ?? SKILL.empty, `s-${id}`);
 export const nameIcon = (name) => skillIcon(name && SKILL[name] ? name : name ? 'toll' : 'empty');
 export const relicIcon = (id) => svg(RELIC[id] ?? RELIC.mask, `r-${id}`);

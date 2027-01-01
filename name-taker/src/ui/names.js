@@ -1,6 +1,6 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
 import * as SIM from '../sim/index.js';
-import { CORES as SIM_CORES } from '../sim/data.js';
+import { CORES as SIM_CORES, OWNERS, TORN } from '../sim/data.js';
 import { ARTS, LOTS } from '../meta.js';
 import { OATHS } from '../oath.js';
 
@@ -46,6 +46,12 @@ export const unseen = (seen, gear = []) => {
 export const isFresh = (id, seen) => !!RELICS[id]?.lock && !seen.relics[id];
 export const comboOf = (id) => ({ name: COMBOS[id]?.name ?? id, desc: COMBOS[id]?.desc ?? '' });
 export const moveName = (id) => word(MOVES[id]) ?? '';
+/** 菁英的名：skill 是換掉哪一招 {id, name}，owner 是原本的主人。 */
+export const TORN_IDS = Object.keys(TORN);
+export const tornInfo = (id) => { const o = TORN[id]; return { id, name: o.name, desc: o.desc, cost: o.cost, skill: { id: o.skill, name: SKILLS[o.skill]?.name ?? '' }, owner: OWNERS[o.kind] }; };
+export const ownerOf = (kind) => OWNERS[kind] ?? '';
+/** 這一招現在換成哪個菁英的名；沒有就是 null。 */
+export const tornIn = (g, skill) => (g.player.torn ?? []).find((id) => TORN[id]?.skill === skill) ?? null;
 /** 奪來的名：id 是招，owner 是原本的主人。 */
 export const NAMES = { toll: { name: '喪鐘', owner: '喪鐘王', desc: '巨鐘砸下，連響三圈。' },
   edict: { name: '落款', owner: '抄經王', desc: '走過的路留下字，再按一次整條炸開。' },
@@ -131,4 +137,17 @@ const DODGE = {
   lunge: '往旁邊滾，別往後退', flurry: '第三刀慢半拍，晚點再滾', seize: '繞到背後，或退到七步外', held: '斬行穿過他，搶回來', banner: '影子深的才是真的', blank: '看他身上發光的名',
 };
 export const dodgeOf = (id) => DODGE[id] ?? MOVES[id]?.desc ?? '';
+/** 提示句裡的招已經被菁英的名換掉：改叫現在的名字；照原話做不到的整句換。先比對長的。 */
+const SAY = {
+  volley: [['用火燒掉墨', '趁還沒踩到，用唸彈先打死'], ['用火燒掉', '用唸彈先打死'], ['火雨丟在牠們腳下', '用唸彈掃過去'], ['丟一場火雨在墓口', '用唸彈掃過墓口'], ['火雨：丟在成群的死人腳下', '唸彈：對著成群的死人掃過去'], ['點一下燒最密的一群，拖著可以選落點', '點一下對著最密的一群掃，拖著可以轉方向']],
+  brand: [['雷打在盾上會彈回來。先', '咒圈不怕盾。也可以'], ['盾會把雷彈回來。', '咒圈不怕盾。也可以：'], ['三格全滿時按住，亮了再放開，射出雷柱', '在準心畫圈，慢半拍炸開']],
+  pounce: [['斬行從他身上穿過去，盾就破', '撲咬撞不開，但落地咬得傷他'], ['從他身上斬過去，盾就破', '撲咬撞不開，但落地咬得傷他'], ['先斬行破盾，再換別招', '撲咬落在他身上，照樣咬得傷'], ['也可以斬行破盾，再換別招', '撲咬落在他身上，也咬得傷'], ['斬行穿過他', '撲到他身上'], ['用斬行穿過去', '撲過去'], ['右鍵斬過去', '右鍵撲過去'], ['斬過那條線', '撲過那條線'], ['先斬斷線', '先撲斷線'], ['斬倒它', '撲倒它'], ['趁舉筆時斬斷', '趁舉筆時撲斷'], ['斬行穿過去', '撲過去']],
+  bulwark: [['斬行從他身上穿過去，盾就破', '頂盾撞上去，盾就破'], ['從他身上斬過去，盾就破', '頂盾撞上去，盾就破'], ['斬行穿過他', '頂盾撞他'], ['裂谷用斬行或翻滾飛過去，把他們打下去就死', '用頂盾把他們推下裂谷，掉下去就死'], ['斬行飛得過去', '翻滾飛得過去'], ['用斬行穿過去', '用頂盾撞過去'], ['右鍵斬過去', '右鍵撞過去'], ['斬過那條線', '撞斷那條線'], ['先斬斷線', '先撞斷線'], ['斬倒它', '撞倒它'], ['趁舉筆時斬斷', '趁舉筆時撞斷'], ['斬行穿過去', '頂盾衝過去']],
+  hounds: [['被圍就起屍，死人會去咬亡僕，不咬你', '叫出屍犬追咬，牠們不會替你擋'], ['被圍就叫亡僕，死人會去咬他們，不咬你', '叫出屍犬追咬，牠們不會替你擋'], ['起屍可以先把他叫走', ''], ['起屍叫得走他。', '']],
+  phalanx: [['被圍就起屍，死人會去咬亡僕，不咬你', '被圍就立起屍盾，擋在你跟他們中間'], ['被圍就叫亡僕，死人會去咬他們，不咬你', '被圍就立起屍盾，擋在你跟他們中間']],
+};
+export function reword(text, torn) {
+  for (const id of torn ?? []) { const o = tornInfo(id); for (const [a, b] of SAY[id] ?? []) text = text.replace(a, b); text = text.replaceAll(o.skill.name, o.name); }
+  return text;
+}
 export const hintOf = (by) => HINT[typeof by === 'object' && by ? by.move ?? by.kind : by] ?? '翻滾時不會受傷，有兩次。';

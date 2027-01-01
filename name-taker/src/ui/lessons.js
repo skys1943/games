@@ -1,5 +1,6 @@
 // 邊打邊教：一次只有一句，做到就換下一句。只有規則，不碰 DOM，Node 可直接測。
 import { sworn } from '../oath.js';
+import { TORN } from '../sim/data.js';
 
 const HOLD = 0.9; // 做到之後亮著多久才換下一句
 const seeing = (g, kind) => g.enemies.some((e) => e.kind === kind && e.act !== 'spawn');
@@ -11,6 +12,9 @@ const hostileRing = (g) => g.rings.some((r) => r.hostile) || g.boss?.move === 'r
 
 const pouncing = (g) => g.enemies.some((e) => e.kind === 'ghoul' && e.act === 'windup' && Math.hypot(e.x - g.player.x, e.z - g.player.z) <= 7);
 const holds = (g, id) => ['name', 'name2'].some((k) => g.player.cd[k]?.id === id);
+/** 這一招已經換成菁英的名，原本那句教學就不對了。 */
+const swapped = (g, skill) => (g.player.torn ?? []).some((id) => TORN[id]?.skill === skill);
+const USE = { volley: 'volleyShot', brand: 'brandBoom', pounce: 'pounceLand', hounds: 'houndLeap', bulwark: 'bulwarkBash', phalanx: 'phalanxMarch' }; // 第一次拿到，用出來才算學會
 const READ = 3; // 蹲下只有半秒，字要留夠久才讀得完
 
 /** 沒有動作可做，亮夠久就算讀過。shown＝這句真的掛在畫面上幾秒。 */
@@ -44,7 +48,9 @@ const LESSONS = [
   } },
   { id: 'dome', when: (g) => (g.boss?.dome ?? 0) > 0, done: saw('domeBreak') },
   { id: 'roll', when: hostileRing, done: (events, g, me) => hostileRing(g) && events.some((e) => e.type === 'roll' || e.type === 'dashStart') && (me.rolled = true) },
-  { id: 'leash', when: (g) => g.player.cd.raise?.again > 0, done: saw('leash') },
+  ...Object.entries(USE).map(([id, type]) => ({ id: `t-${id}`, when: (g) => ['wave', 'boss', 'finale'].includes(g.phase) && !!g.player.torn?.includes(id), done: saw(type) })),
+  { id: 'plate', when: (g) => !!g.plates?.some((o) => !o.ready), done: (events, g, me) => (me.shown ?? 0) > 5 || saw('tearAsk')(events) },
+  { id: 'leash', when: (g) => g.player.cd.raise?.again > 0 && !swapped(g, 'raise'), done: saw('leash') },
   { id: 'door', when: (g) => g.phase === 'door' && g.doors?.length, done: saw('enter') },
   { id: 'coffin', when: (g, me) => me.left > 0, done: (events, g, me, dt) => {
     const hit = events.some((e) => e.type === 'block' && g.arena?.props?.some((o) => o.kind === 'coffin' && o.id === e.id));
@@ -78,9 +84,9 @@ const LESSONS = [
     me.shot ||= events.some((e) => (e.type === 'bolt' && e.source === 'player') || (e.type === 'cast' && e.skill === 'bolt'));
     return me.walked && me.shot;
   } },
-  { id: 'rain', when: (g) => alive(g) >= 4, done: cast('rain') },
-  { id: 'dash', when: (g) => seeing(g, 'shield'), done: saw('shieldBreak') },
-  { id: 'raise', when: (g) => alive(g) >= 3, done: cast('raise') },
+  { id: 'rain', when: (g) => alive(g) >= 4 && !swapped(g, 'rain'), done: cast('rain') },
+  { id: 'dash', when: (g) => seeing(g, 'shield') && !swapped(g, 'dash'), done: saw('shieldBreak') },
+  { id: 'raise', when: (g) => alive(g) >= 3 && !swapped(g, 'raise'), done: cast('raise') },
 ];
 
 export function createLessons(learned, onLearn) {

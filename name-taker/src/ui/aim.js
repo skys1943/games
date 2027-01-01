@@ -1,6 +1,8 @@
 // 觸控點一下與手把沒推右桿時，替玩家挑目標。只有規則，不碰 DOM。
-const FIND = { bolt: 12, dash: 8, rain: 9, raise: 7, name: 8, name2: 8, leash: 13 };
-const SPREAD = { rain: 3, name: 4.5, name2: 4.5, leash: 2.5 };
+import { TORN } from '../sim/data.js';
+
+const FIND = { bolt: 12, dash: 8, rain: 9, raise: 7, name: 8, name2: 8, leash: 13, brand: 11, pounce: 7.5 };
+const SPREAD = { rain: 3, name: 4.5, name2: 4.5, leash: 2.5, brand: 2, pounce: 2.4 };
 
 export const clampTo = (arena, at) => (arena
   ? { x: Math.max(-arena.hw, Math.min(arena.hw, at.x)), z: Math.max(-arena.hh, Math.min(arena.hh, at.z)) }
@@ -17,6 +19,12 @@ const hidden = (g, p, e) => (g.arena?.props ?? []).some((o) => {
 
 export function autoAim(g, skill, move) {
   const p = g.player;
+  // 菁英的名換了打法，要瞄的東西也不同：咒圈與撲咬挑最密的一群，屍犬撲最密的一群
+  const torn = p.cd && (p.torn ?? []).find((id) => TORN[id]?.skill === skill);
+  if (torn === 'brand' || torn === 'pounce') {
+    const shut = torn === 'pounce' && (g.boss?.dome > 0 || g.boss?.copying > 0 || g.enemies.some((e) => e.kind === 'nameless' && e.held)); // 王要先斬
+    if (!shut && !p.stolen) return autoAim({ ...g, player: { ...p, torn: [], cd: null } }, torn, move);
+  }
   // 牽魂索再按：把亡僕丟進最密的一群
   if (skill === 'raise' && p.cd?.raise?.again > 0) return autoAim({ ...g, player: { ...p, cd: null } }, 'leash', move);
   const near = g.enemies

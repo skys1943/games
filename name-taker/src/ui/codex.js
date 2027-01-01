@@ -1,8 +1,8 @@
 // 圖錄的內容：六頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
 import { COMBOS, KINDS, RELICS, ROOMS } from '../sim/index.js';
 import { ARTS, artsOf, gearOf } from '../meta.js';
-import { comboIcon, coreIcon, kindIcon, nameIcon, relicIcon, roomIcon } from './icons.js';
-import { CORE_IDS, NAMES, comboOf, coreOf, playable, relicOf, roomOf, sealedOff, skillOf } from './names.js';
+import { comboIcon, coreIcon, kindIcon, nameIcon, relicIcon, roomIcon, tornIcon } from './icons.js';
+import { CORE_IDS, NAMES, comboOf, coreOf, playable, relicOf, roomOf, sealedOff, skillOf, TORN_IDS, tornInfo } from './names.js';
 
 const BOSS = { bellking: '王', scribe: '王', nameless: '王' };
 
@@ -23,7 +23,8 @@ export function codexPages(seen, names, meta) {
       return item(id, seen.combos?.[id], comboIcon(id), comboOf(id).name, comboOf(id).desc, pair, known ? `把${id.split('+').map((r) => `〈${relicOf(r).name}〉`).join('和')}一起帶在身上看看。` : sealedOff(id, gear) ? '要用到新裝備，先在刻碑裡刻開。' : '兩件裝備會互相呼應，還沒湊到。');
     })),
     page('names', '名', '個', [...Object.keys(NAMES).filter(playable).map((id) => item(id, names.includes(id), nameIcon(id), NAMES[id].name, NAMES[id].desc, `奪自${NAMES[id].owner}`, '還有一位王，名字還在他身上。')),
-      ...Object.values(ARTS).map((o) => item(o.id, arts.includes(o.id), nameIcon(o.id), o.name, o.desc, '刻在自己碑上的招', '一個新招，在刻碑裡刻開。'))]),
+      ...Object.values(ARTS).map((o) => item(o.id, arts.includes(o.id), nameIcon(o.id), o.name, o.desc, '刻在自己碑上的招', '一個新招，在刻碑裡刻開。')),
+      ...TORN_IDS.map((id) => { const o = tornInfo(id); return item(id, seen.torn?.[id], tornIcon(id), o.name, `${o.desc}${o.cost}`, `撕自${o.owner}・換掉${o.skill.name}`, `菁英「${o.owner}」身上的名。殺了他，清完那間就能撕。`); })]),
     page('kinds', '敵人', '種', Object.keys(KINDS).filter(playable).map((id) => item(id, seen.kinds?.[id], kindIcon(id), KINDS[id].name, KINDS[id].desc, BOSS[id] ?? '', BOSS[id] ? '一位王，還沒見過。' : '還沒遇過。'))),
     page('rooms', '房間', '間', Object.keys(ROOMS).filter(playable).map((id) => item(id, seen.rooms?.[id], roomIcon(id), roomOf(id).name, roomOf(id).desc, '', '還沒走進去過。'))),
     page('cores', '流派', '種', CORE_IDS.map((id) => {

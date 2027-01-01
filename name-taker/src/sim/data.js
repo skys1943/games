@@ -72,12 +72,12 @@ export const CORES = {
 }
 /** 菁英的名（docs/torn.md）：撕下來換掉一個基本招的打法，只有這一場。kind＝誰的名、skill＝換掉哪一招、cost＝失去什麼、mute＝帶著時沒作用的裝備 */
 export const TORN = {
-  volley: { id: 'volley', kind: 'caster', skill: 'rain', name: '唸彈', desc: '一口氣吐出九顆魂彈，邊吐邊跟著準心轉。', cost: '地上不再有火，盾牌正面擋得住。', mute: [] },
-  brand: { id: 'brand', kind: 'caster', skill: 'bolt', name: '咒圈', desc: '在準心畫下咒圈，慢半拍炸開，不怕盾牌。', cost: '雷不再跳，跑得快的會躲掉。', mute: [] },
+  volley: { id: 'volley', kind: 'caster', skill: 'rain', name: '唸彈', desc: '一口氣吐出九顆魂彈，邊吐邊跟著準心轉。', cost: '地上不再有火，盾牌正面擋得住。', mute: ['cloak', 'wave', 'shell', 'hunger'] },
+  brand: { id: 'brand', kind: 'caster', skill: 'bolt', name: '咒圈', desc: '在準心畫下咒圈，慢半拍炸開，不怕盾牌。', cost: '雷不再跳，跑得快的會躲掉。', mute: ['fork', 'beam'] },
   pounce: { id: 'pounce', kind: 'ghoul', skill: 'dash', name: '撲咬', desc: '跳到準心的位置，落地咬傷一圈，咬死人退冷卻。', cost: '沿路不再斬人，也撞不開盾。', mute: [] },
-  hounds: { id: 'hounds', kind: 'ghoul', skill: 'raise', name: '屍犬', desc: '爬出一群屍犬追咬。再按一次，全部往準心撲。', cost: '敵人不理牠們，不會替你挨打。', mute: [] },
+  hounds: { id: 'hounds', kind: 'ghoul', skill: 'raise', name: '屍犬', desc: '爬出一群屍犬追咬。再按一次，全部往準心撲。', cost: '敵人不理牠們，不會替你挨打。', mute: ['giant', 'bind', 'choir', 'vigil'] },
   bulwark: { id: 'bulwark', kind: 'shield', skill: 'dash', name: '頂盾', desc: '舉盾直衝，把前面的人整排推走，撞上牆就砸扁。', cost: '不再穿過敵人，背後會挨打。', mute: [] },
-  phalanx: { id: 'phalanx', kind: 'shield', skill: 'raise', name: '屍盾', desc: '亡僕舉盾站成一排，擋路擋彈。再按一次，整排往前推。', cost: '亡僕不再追著人咬。', mute: [] },
+  phalanx: { id: 'phalanx', kind: 'shield', skill: 'raise', name: '屍盾', desc: '亡僕舉盾站成一排，擋路擋彈。再按一次，整排往前推。', cost: '亡僕不再追著人咬。', mute: ['giant', 'leash', 'vigil'] },
 }
 /** 身上最多帶幾個菁英的名（王的名另外算）；OWNERS＝菁英的短名，門與撕名畫面用 */
 export const TORN_CAP = 2, OWNERS = { ghoul: '莫葛', shield: '赫敦', caster: '奧榭' }
