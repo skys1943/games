@@ -241,10 +241,11 @@ export function createInput(canvas) {
     }
   }
 
-  /** 拖曳量換成地面座標。鏈雷與斬行只看方向，拖多遠都一樣。 */
+  /** 拖曳量換成地面座標。鏈雷與斬行只看方向，拖多遠都一樣；換成咒圈、撲咬之後要選落點，拖多遠就落多遠。 */
   function landing(g, name, aim) {
     const p = g.player;
-    const k = name === 'bolt' || name === 'dash' ? REACH[name] / Math.hypot(aim.x, aim.z)
+    const spot = p.torn?.includes(name === 'bolt' ? 'brand' : 'pounce');
+    const k = (name === 'bolt' || name === 'dash') && !spot ? REACH[name] / Math.hypot(aim.x, aim.z)
       : name === 'raise' && p.cd.raise?.again > 0 ? LEASH : REACH[name];
     return clampTo(g.arena, { x: p.x + aim.x * k, z: p.z + aim.z * k });
   }

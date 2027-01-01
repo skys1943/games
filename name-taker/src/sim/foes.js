@@ -29,7 +29,7 @@ export function targetOf(g, e, R = 6) {
   for (const t of g.decoys) { const d = dist(t, e); if (d < bd) { bd = d; best = t } }
   if (best) return best
   bd = R
-  for (const t of g.thralls) if (!t.dead) { const d = dist(t, e); if (d < bd) { bd = d; best = t } }
+  for (const t of g.thralls) if (!t.dead && t.form !== 'hound') { const d = dist(t, e); if (d < bd) { bd = d; best = t } }
   if (best) return best
   if (!FAR[e.kind] && !e.hunter && dist(e, g.player) > 3.2) { const L = lampOf(g); if (L) return L }
   return g.player
@@ -179,7 +179,7 @@ export function stepHazards(g) {
     s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt
     if (s.t <= 6 && (Math.abs(s.x) > g.arena.hw + 0.5 || Math.abs(s.z) > g.arena.hh + 0.5 || g.arena.pillars.some((q) => dist(q, s) < q.r) || g.arena.props.some((q) => q.kind === 'shelf' && !q.dead && dist(q, s) < q.r))) { if (!bounce(g, s)) s.gone = true; continue }
     if (s.t > 6 || (g.steles.length && stopShot(g, s))) { s.gone = true; continue }
-    const t = g.thralls.find((o) => !o.dead && dist(o, s) < 0.6); if (t) { t.hp -= s.dmg; s.gone = true; continue }
+    const t = g.thralls.find((o) => !o.dead && o.form !== 'hound' && dist(o, s) < 0.6); if (t) { t.hp -= s.dmg; s.gone = true; continue }
     if (dist(p, s) < 0.6 && hurtPlayer(g, s.dmg, s.by || 'caster', s.x - s.vx, s.z - s.vz)) s.gone = true
   }
   if (g.shots.length) g.shots = g.shots.filter((s) => !s.gone)

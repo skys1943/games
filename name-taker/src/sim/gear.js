@@ -6,6 +6,7 @@ import { nail, throwMoon, decoyScript, decoyScriptEnd } from './gear2.js'
 import { boltShots, wardHits, shellBlast } from './gear3.js'
 import { queueRecoil, cutSeam, zapThrall, dragged } from './gear4.js'
 import { coreMoon, echoMul, enrage, core } from './cores.js'
+import { echoPounce, turnHexes } from './torn.js'
 
 export const GEAR = {
   orb: { r: 2.7, dur: 2.5, durOn: 5, tick: 0.5, dmg: 8, hits: 3, max: 4 },
@@ -99,6 +100,7 @@ export function afterSlash(g, seg, hit, back, isEcho) {
   if (isEcho) return
   const mul = back ? 0 : echoMul(g); if (mul) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back, mul }, GEAR.echo.max)
   if (combo(g, 'crown+hook')) {
+    turnHexes(g, seg.x1, seg.z1)
     for (const r of g.rains) if (!r.small && !r.hostile) { r.x = r.px = seg.x1; r.z = r.pz = seg.z1 }
     for (const w of g.waves) {
       if (!w.grp.ring) w.a = seg.a
@@ -119,8 +121,8 @@ function dragAll(g, seg, hit) {
 function stepEchoes(g) {
   for (const s of g.echoes) {
     s.t += STEP; if (s.t < s.dur) continue
-    const hit = new Set(), dmg = GEAR.echo.dmg * s.mul, n = slash(g, s.x0, s.z0, s.x1, s.z1, hit, false, false, dmg)
-    emit(g, 'echoDash', s.x0, s.z0, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1 }); hitProps(g, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, w: SKILLS.dash.w }, 'dash', dmg)
+    const hit = new Set(), dmg = GEAR.echo.dmg * s.mul, n = s.kind === 'pounce' ? echoPounce(g, s, hit) : slash(g, s.x0, s.z0, s.x1, s.z1, hit, false, false, dmg)
+    emit(g, 'echoDash', s.x0, s.z0, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1 }); if (s.kind !== 'pounce') hitProps(g, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, w: SKILLS.dash.w }, 'dash', dmg)
     if (combo(g, 'boots+echo')) for (const k of [-1.3, 1.3]) {
       const ox = Math.cos(s.a) * k, oz = -Math.sin(s.a) * k
       push(g.walls, { id: id(g), x1: s.x0 + ox, z1: s.z0 + oz, x2: s.x1 + ox, z2: s.z1 + oz, t: 0, dur: 4, charged: 0 }, 14)

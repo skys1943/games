@@ -90,7 +90,7 @@ function breakShell(g) {
 export function shellBlast(g, x, z, r, dmg) { hitProps(g, { x, z, r }, 'shell', dmg); multi(g, areaHit(g, x, z, r, dmg, { source: 'shell', push: 7, power: 3 }), 'shell', x, z) }
 
 // ── 刻名刀 ──
-const SPARK = { bolt: 1, recoil: 1, coffin: 1, beam: 1, tree: 1, rain: 1, wave: 1, storm: 1, burst: 1, ember: 1 }
+const SPARK = { bolt: 1, recoil: 1, coffin: 1, beam: 1, tree: 1, rain: 1, wave: 1, storm: 1, burst: 1, ember: 1, volley: 1, brand: 1 }
 export function carve(g, e, s = GEAR3.sigil.dur) { if (!alive(e)) return; if (!(e.sigil > 0)) emit(g, 'sigil', e.x, e.z, { id: e.id }); e.sigil = s }
 /** 傷害算完後呼叫：刻著名字的被雷或火打到就引爆 */
 export function popSigil(g, e, src) {

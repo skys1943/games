@@ -8,6 +8,7 @@ import { rainEnd } from './gear.js'
 import { FIRE } from './tomb2.js'
 import { GEAR4 } from './gear4.js'
 import { fewer } from './boons.js'
+import { coreTorn, awake } from './torn.js'
 
 /** 全部數值。[a, b]＝從 a 變到 b；pow＝第一、二、三座墓各打幾成：往下走每一級都多出新的炸法，單下的重量就少一點。連斬不可低於 0.55，不然第一刀砍不死爬屍 */
 export const CORE = {
@@ -15,7 +16,7 @@ export const CORE = {
   solo: { pow: [1.05, 0.68, 0.7], charges: 1, cd: 1.8, hold: 0.75, tap: 0.15, dmg: [42, 100], jumps: [3, 8], jumpR: [4.5, 6], fork: 4, r: 1.7, burst: 16, skyAt: 0.9, skyWait: 0.25, skyR: 1.9, sky: 18, more: 2, moreMul: 0.7 },
   walk: { pow: [0.65, 0.65, 0.7], dash: 2, dur: 7, r: 2.6, max: 5, grow: 1.5, shrink: 0.5, cloak: 0.8, dmg: [5, 8], ember: { r: 1.4, dur: 2.5, max: 8 }, ring: { every: 1.2, r: 7, dmg: 14, push: 9 } },
   lead: { pow: [1, 0.68, 0.95], more: 2, cap: [10, 10, 14], cd: 8, bite: 10, v: 6.2, seek: 12, bolt: 0.5, rage: 3, rageR: 3, rageV: 1.5, rise: 0.35, life: 6, splash: { r: 1.5, dmg: 6 }, inner: 5, outerR: 3.6, king: 0.5 },
-  chain: { pow: [0.75, 0.55, 0.55], n: 3, cd: [2.8, 2.8, 1.6], win: 2.2, max: 5, len: 0.6, dmg: 0.06, w: 0.08, shield: 2, moons: [1, 1, 6], fan: 0.4, moon: 0.25, flying: 24, echo: 1, echoBoth: 1.5, embers: 5 },
+  chain: { pow: [0.9, 0.65, 0.6], n: 3, cd: [2.8, 2.8, 1.6], win: 2.2, max: 5, len: 0.6, dmg: 0.06, w: 0.08, shield: 2, moons: [1, 1, 6], fan: 0.4, moon: 0.25, flying: 24, echo: 1, echoBoth: 1.5, embers: 5 },
   tumble: { pow: [1.4, 1.4, 1.25], more: 1, cd: 1.1, inv: 0.19, reach: 0.8, dmg: 22, push: 9, wait: 0.6, r: 2.2, r2: 2.9, after: 16, times: [1, 2, 3], again: 0.35, max: 6, len: 1 },
   warden: { pow: [1.02, 0.6, 0.42], cd: [6, 6, 3], len: 8.5, ready: 0.15, link: [0, 2, 4], fan: (28 * Math.PI) / 180, side: 0.5 },
 }
@@ -50,7 +51,7 @@ export function gainCore(g, c, quiet) {
     p.names = old ? ['stele', old] : ['stele']; for (const s of g.steles) if (!s.hostile) s.slot = 'name'
     ;[cd.name, cd.name2].forEach((o, i) => { o.id = p.names[i] || null; o.again = 0; o.t = 0; o.dur = nameCd(g, o.id) })
   }
-  if (!quiet) emit(g, 'core', p.x, p.z, { id: c }); return true
+  coreTorn(g); if (!quiet) emit(g, 'core', p.x, p.z, { id: c }); return true
 }
 /** 這個名的冷卻：守碑的立碑快一半，越往下越快 */
 export const nameCd = (g, q) => (q === 'stele' && core(g, 'warden') ? CORE.warden.cd[coreLv(g) - 1] : SKILLS[q || 'toll'].cd)
@@ -61,7 +62,7 @@ export function coreGrown(g) { const cd = g.player.cd; if (core(g, 'chain')) cd.
 const pairs = (L) => Object.values(COMBOS).filter((c) => c.parts.every((q) => L.includes(q))).map((c) => c.id)
 /** 換掉 outId 會斷掉、會湊成哪些共鳴（不改狀態） */
 export function previewSwap(g, outId) {
-  const p = g.player, now = pairs(p.relics), next = pairs([...p.relics.filter((r) => r !== outId), ...(g.swap ? [g.swap.relic] : [])])
+  const p = g.player, on = (r) => awake(g, r), now = pairs(p.relics.filter(on)), next = pairs([...p.relics.filter((r) => r !== outId), ...(g.swap ? [g.swap.relic] : [])].filter(on))
   return { lose: now.filter((c) => !next.includes(c)), gain: next.filter((c) => !now.includes(c)) }
 }
 export const full = (g) => g.player.relics.length >= CAP
@@ -71,6 +72,11 @@ export function loseRelic(g, r) {
   const p = g.player; if (!p.relics.includes(r)) return
   p.relics = p.relics.filter((q) => q !== r); emit(g, 'dropRelic', p.x, p.z, { id: r })
   for (const c of p.combos.filter((c) => COMBOS[c]?.parts.includes(r))) { p.combos = p.combos.filter((q) => q !== c); emit(g, 'unpair', p.x, p.z, { id: c }) }
+  shedRelic(g, r)
+}
+/** 丟掉、或被菁英的名弄睡著：留下的狀態收掉 */
+export function shedRelic(g, r) {
+  const p = g.player
   if (r === 'hilt') p.cd.dash.again = 0
   else if (r === 'leash') p.cd.raise.again = 0
   else if (r === 'beam') p.charge = 0
