@@ -51,7 +51,7 @@ test('缺欄位、型別錯、沒有版本號、版本比較新的檔都讀得�
   assert.equal(next.v, VERSION);
   assert.deepEqual(next.names, ['toll']);
   assert.deepEqual(next.best, { runs: 0, wins: 0, wave: 0, kills: 12, time: 0, bell: 0, two: 0 });
-  assert.deepEqual(next.seen, { relics: { fork: 2 }, combos: {}, kinds: {}, rooms: {}, cores: {} });
+  assert.deepEqual(next.seen, { relics: { fork: 2 }, combos: {}, kinds: {}, rooms: {}, cores: {}, torn: {} });
 });
 
 test('不能寫入時照樣能玩', () => {
@@ -76,7 +76,7 @@ test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；�
   const s = box({ [KEY]: JSON.stringify(old) });
   const a = createSave(s);
   assert.equal(a.recovered, false);
-  assert.deepEqual(a.data, { ...old, v: VERSION, meta: { ...emptyMeta(), coins: 200, total: 200 }, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, camp: null, oath: { free: false, done: 0, on: 0, best: {} }, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 }, cores: {} } });
+  assert.deepEqual(a.data, { ...old, v: VERSION, meta: { ...emptyMeta(), coins: 200, total: 200 }, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, camp: null, oath: { free: false, done: 0, on: 0, best: {} }, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 }, cores: {}, torn: {} } });
   a.carry(['orb', 'beam', 'orb', 3]);
   assert.deepEqual(createSave(s).recent(), ['orb', 'beam']);
   assert.deepEqual(normalize({ last: 'fork' }).last, []);
@@ -306,7 +306,7 @@ test('第二版存檔：破兩座墓的最快秒數搬到 two，名與裝備都�
   const a = createSave(s);
   assert.deepEqual(a.data.best, { runs: 20, wins: 3, wave: 8, kills: 900, time: 0, bell: 280, two: 610 });
   assert.deepEqual([a.data.names, a.data.carry, a.data.last, a.data.lessons], [['toll', 'edict'], ['toll', 'edict'], [['fork']], ['move']]);
-  assert.deepEqual(a.data.seen, { relics: { fork: 4 }, combos: { 'boots+fork': 2 }, kinds: { bellking: 1, scribe: 1 }, rooms: { boss: 1, boss2: 1 }, cores: {} });
+  assert.deepEqual(a.data.seen, { relics: { fork: 4 }, combos: { 'boots+fork': 2 }, kinds: { bellking: 1, scribe: 1 }, rooms: { boss: 1, boss2: 1 }, cores: {}, torn: {} });
   a.write();
   assert.deepEqual(createSave(s).data, a.data, '再讀一次不會又搬');
 });
@@ -538,4 +538,12 @@ test('流派核心：選過的記得住，存點接著打時還在；舊存點�
   for (const core of [undefined, null, 'x', 'toString', 3]) assert.deepEqual(normalize({ camp: { ...camp, core } }).camp, camp);
   const full = { ...camp, relics: ['fork', 'rod', 'boots', 'hilt', 'cloak', 'mask', 'orb', 'beam', 'echo', 'hook', 'wave'] };
   assert.equal(normalize({ v: 4, camp: full }).camp.relics.length, 11); // 上限 8 件之前的存點，一件都不丟
+});
+
+test('撕來的菁英名：存點記得住，不認得的、同一招的、太多的都不收；舊存檔沒有也讀得進來', () => {
+  const camp = { tomb: 2, relics: [], names: ['toll'], taken: ['toll'], t: 10, kills: 5 };
+  assert.deepEqual(normalize({ v: 4, camp: { ...camp, torn: ['pounce', 'nope', 'bulwark', 'volley', 'brand'] } }).camp.torn, ['pounce', 'volley']);
+  assert.equal('torn' in normalize({ v: 4, camp }).camp, false);
+  assert.deepEqual(normalize({ v: 4 }).seen.torn, {});
+  assert.deepEqual(normalize({ v: 4, seen: { torn: { volley: 2 } } }).seen.torn, { volley: 2 });
 });

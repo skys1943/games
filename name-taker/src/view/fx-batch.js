@@ -78,7 +78,7 @@ export function instanced(scene, base, max, attrs, mat, order) {
 }
 
 // ── 貼地圖形。kind 見 G
-export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12, FROST: 13, INK: 14, EMBER: 15 };
+export const G = { GLOW: 0, SCORCH: 1, RING: 2, WARN: 3, CONE: 4, LINE: 5, CRACK: 6, SLASH: 7, ZONE: 8, GRAVE: 9, CUT: 10, BLOOD: 11, RUNE: 12, FROST: 13, INK: 14, EMBER: 15, CLAW: 16, HEX: 17, PAW: 18 };
 export function makeGround(scene, max, time) {
   const plane = new THREE.PlaneGeometry(2, 2); plane.rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
@@ -94,7 +94,7 @@ void main(){
  if (vW.y < 0.3 && abs(vW.x) < 15.0 && abs(vW.z) < 11.0 && uHole[int((vW.x + 15.0) / 5.0) + 6 * int((vW.z + 11.0) / 5.5)] > 0.5) discard;
  int k = int(vK.x + 0.5); float t = vK.y, p = vK.z, r = length(vP), sd = vS.z; vec2 m = vP * vS.xy; float R = vS.x; float ang = r > 1e-4 ? atan(vP.x, vP.y) : 0.0;
  vec3 col = vec3(0.0); float a = 0.0; float px = fwidth(m.x) + fwidth(m.y);
- if (r > 1.0 && k != 5 && k != 10 && k != 7) discard;
+ if (r > 1.0 && k != 5 && k != 10 && k != 7 && k != 16) discard;
  if (k == 0) { float g = max(0.0, 1.0 - r); col = vC.rgb * g * g; }
  else if (k == 1) { float n = fbm(m * 2.2 + sd * 7.0); float e = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.7); a = e * 0.85; float em = smoothstep(0.52, 0.72, fbm(m * 5.0 + sd)) * e * p; col = vC.rgb * em; }
  else if (k == 2) { float w = max(0.02, p); float x = (r - (1.0 - w)) / w; float b = x > 0.0 ? x * x * smoothstep(1.0, 0.86, x) : 0.0; float n = 0.65 + 0.7 * vn(vec2(ang * 9.0, r * 5.0 + sd)); col = vC.rgb * b * n; }
@@ -130,6 +130,18 @@ void main(){
   float u = ang / p + 0.5; if (u < 0.0 || u > 1.0) discard; float th = 0.44 * sin(3.1416 * u); float x = (r - (1.0 - th)) / max(th, 1e-3); if (x < 0.0) discard; float hd = t * 1.5, sw = smoothstep(hd, hd - 0.10, u), old = clamp((hd - u) * 0.95, 0.0, 1.0);
   float n = fbm(vec2(r * 9.0 + sd, u * 5.0 - time * 1.5)); float live = smoothstep(old - 0.14, old + 0.10, n * 0.8 + x * 0.34); float e = smoothstep(1.0, 0.965, r);
   col = (mix(vec3(0.62, 0.03, 0.02), vC.rgb, x * x) * (0.2 + 0.65 * x) + vec3(1.9, 1.25, 0.6) * smoothstep(0.86, 0.98, x) * (1.0 - old)) * sw * e * live; }
+ else if (k == 16) { // 五道爪痕：由上往下劃開，邊緣翻起，溝底透光。t 劃到哪
+  float y = vP.y * 0.5 + 0.5, best = 0.0, deep = 0.0; for (int i = 0; i < 5; i++) { float f = float(i) - 2.0, c = f * 0.36 * (1.0 - 0.3 * y) + 0.10 * sin(y * 3.0 + f) + (vn(vec2(y * 9.0, f * 3.0 + sd)) - 0.5) * 0.06, a0 = abs(f) * 0.07, a1 = 1.0 - abs(f) * 0.10, u = (y - a0) / (a1 - a0); if (u < 0.0 || u > 1.0) continue; float w = 0.085 * sin(3.1416 * pow(u, 0.6)) + 0.004, d = abs(vP.x - c), on = smoothstep(t * 1.15 - 0.12, t * 1.15 - 0.2, 1.0 - u); best = max(best, smoothstep(w + px / R, w * 0.55, d) * on); deep = max(deep, smoothstep(w * 2.6, 0.0, d) * on); }
+  a = max(best * 0.96, deep * 0.4); col = vC.rgb * (best * best * 1.15 + deep * 0.25) * vS.w; }
+ else if (k == 17) { // 咒字圈：兩圈轉動的密字，中間一道折線。t 為進度（字一個個亮），p 為轉速
+  float N = floor(R * 7.0), rr = r + 0.0; col = vec3(0.0); float ink = smoothstep(1.0, 0.9, r) * smoothstep(0.3, 0.8, r);
+  for (int b = 0; b < 2; b++) { float r0 = b == 0 ? 0.76 : 0.52, h = b == 0 ? 0.18 : 0.13, v = (r - r0) / h; if (v < 0.0 || v > 1.0) continue; float an = (ang + time * p * (b == 0 ? 1.0 : -1.6)) / 6.2832 * N * (b == 0 ? 1.0 : 0.72), M = floor(N * (b == 0 ? 1.0 : 0.72)); an = an * M / (N * (b == 0 ? 1.0 : 0.72)); float id = mod(floor(an), M), u = fract(an) * 1.25 - 0.12; if (u < 0.0 || u > 1.0) continue;
+   float s = id * 7.3 + sd + float(b) * 31.0, e = 0.0, lw = 0.075; for (int i = 0; i < 3; i++) { float f = float(i), yy = 0.16 + 0.34 * f; e = max(e, smoothstep(lw + 0.05, lw, abs(v - yy)) * step(h21(vec2(s, f)) * 0.45, u) * step(u, 0.62 + 0.38 * h21(vec2(s, f + 4.0)))); float xx = 0.18 + 0.32 * f; e = max(e, smoothstep(lw + 0.05, lw, abs(u - xx)) * step(h21(vec2(s, f + 9.0)) * 0.9, v) * step(0.35, h21(vec2(s, f + 13.0)))); }
+   col += vC.rgb * e * (0.55 + 1.1 * smoothstep(0.0, 0.1, t - h21(vec2(s, 2.0)) * 0.9)); }
+  float ln = line((r - 0.975) * R, 0.03 + px) + line((r - 0.725) * R, 0.018 + px) * 0.7 + line((r - 0.49) * R, 0.016 + px) * 0.6; float q = mod(ang - time * p * 0.7 + 3.1416, 2.0944) - 1.0472; ln += line((r * cos(q) - 0.235) * R, 0.02 + px) * step(r, 0.48) * 0.8; col += vC.rgb * ln * 0.75; a = ink * 0.62 * vS.w; }
+ else if (k == 18) { // 爪印圈：四組三爪往內扣。t 為落地進度，越近收得越緊
+  float q = mod(ang + 3.1416 + sd, 1.5708) - 0.7854, lim = mix(1.0, 0.82, t); float cl = 0.0; for (int i = 0; i < 3; i++) { float f = float(i) - 1.0, d = abs(q - f * 0.24 * (1.3 - r * 0.5)) * r, u = (lim - r) / (0.46 - abs(f) * 0.08); if (u > 0.0 && u < 1.0) cl = max(cl, smoothstep(0.055 * (1.0 - u) + px / R, 0.03 * (1.0 - u), d)); }
+  float dash = line((r - 0.97) * R, 0.03 + px) * step(0.5, fract(ang * 18.0 / 6.2832)); col = vC.rgb * (cl * (0.9 + 0.6 * t) + dash * 0.5); a = max(cl * 0.7, smoothstep(1.0, 0.3, r) * 0.45 * vS.w); }
  else { float d1 = line((r - 0.93) * R, 0.035 + px), d2 = line((r - 0.74) * R, 0.02 + px); float g = step(0.35, h21(vec2(floor((ang + time * 0.3) * 20.0 / 6.2832), sd))) * smoothstep(0.06, 0.03, abs(r - 0.835)) * step(0.25, fract((ang + time * 0.3) * 20.0 / 6.2832)); float br = smoothstep(0.25, 0.6, vn(vec2(ang * 4.0 + time * 0.5, sd))); float dia = smoothstep(0.055, 0.03, abs(r - 0.835) + abs(fract(ang * 12.0 / 6.2832 + time * 0.05) - 0.5) * 0.28); col = vC.rgb * (d1 * (0.35 + 0.6 * br) + d2 * 0.4 * (1.0 - br) + dia * 0.55 + g * 0.0); }
  gl_FragColor = vec4(max(col, 0.0), 1.0);${TAIL}
  gl_FragColor = vec4(gl_FragColor.rgb * vC.a, clamp(a, 0.0, 1.0) * vC.a); }`,
@@ -143,15 +155,15 @@ void main(){
   return I;
 }
 
-// ── 直立卡：kind 0 火焰 1 光柱 2 殘影 3 霧柱 4 塵牆
-export const C = { FLAME: 0, PILLAR: 1, GHOST: 2, WISP: 3 };
+// ── 直立卡：kind 0 火焰 1 光柱 2 殘影 3 霧柱 4 鬼臉（hot＝張口多大）
+export const C = { FLAME: 0, PILLAR: 1, GHOST: 2, WISP: 3, FACE: 4 };
 export function makeCards(scene, max, time) {
   const plane = new THREE.PlaneGeometry(1, 1); plane.translate(0, 0.5, 0);
   const mat = new THREE.ShaderMaterial({
     ...blend, uniforms: { time, uHero: HERO }, side: THREE.DoubleSide,
     // aA: xyz,種子  aB: 寬,高,kind,濃度  aC: rgb（火焰＝外焰色）,白熱度
     vertexShader: `attribute vec4 aA, aB, aC; varying vec2 vUv; flat varying vec4 vC; flat varying vec3 vK;
-void main(){ vec3 cr = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]); cr = normalize(cr + vec3(1e-5, 0.0, 0.0)); vec3 up = vec3(0.0, 1.0, 0.0); vec3 cu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); up = normalize(mix(up, cu, aB.z < 0.5 ? 0.45 : aB.z > 2.5 ? 0.6 : 0.0));
+void main(){ vec3 cr = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]); cr = normalize(cr + vec3(1e-5, 0.0, 0.0)); vec3 up = vec3(0.0, 1.0, 0.0); vec3 cu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); up = normalize(mix(up, cu, aB.z < 0.5 ? 0.45 : aB.z > 3.5 ? 1.0 : aB.z > 2.5 ? 0.6 : 0.0));
  vec3 w = aA.xyz + cr * position.x * aB.x + up * position.y * aB.y; vUv = uv; vC = aC; vK = vec3(aB.z, aB.w, aA.w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `${VEIL}uniform float time; varying vec2 vUv; flat varying vec4 vC; flat varying vec3 vK;${NOISE}
 void main(){ int k = int(vK.x + 0.5); vec2 u = vUv; float x = u.x * 2.0 - 1.0; vec3 col = vec3(0.0); float a = 0.0, s = vK.z;
@@ -160,6 +172,10 @@ void main(){ int k = int(vK.x + 0.5); vec2 u = vUv; float x = u.x * 2.0 - 1.0; v
   col = fc * m * mix(vec3(0.42, 0.2, 0.2), vec3(1.0), smoothstep(0.08, 0.5, f)) * (0.5 + 0.7 * smoothstep(0.1, 0.6, f)) + mix(fc, vec3(1.0, 0.8, 0.42) * max(fc.r, max(fc.g, fc.b)), 0.55) * h * vC.a * 0.9; a = m * (0.55 + 0.35 * h); }
  else if (k == 1) { float e = max(0.0, 1.0 - abs(x)); float n = 0.6 + 0.6 * vn(vec2(x * 3.0, u.y * 3.0 - time * 0.7 + s)); col = vC.rgb * (pow(e, 3.0) * 0.55 * n + pow(e, 18.0) * 0.8 * vC.a) * pow(max(0.0, 1.0 - u.y), 1.4); }
  else if (k == 2) { float wd = mix(0.70, 0.40, smoothstep(0.0, 0.66, u.y)); wd = mix(wd, 0.23, smoothstep(0.66, 0.78, u.y)); wd *= sqrt(max(0.0, 1.0 - pow(max(0.0, (u.y - 0.8) / 0.18), 2.0))); wd += (vn(vec2(u.y * 7.0 + x, s)) - 0.5) * 0.12 * (1.0 - u.y); float m = smoothstep(wd, wd - 0.1, abs(x)) * smoothstep(0.02, 0.28, u.y + (vn(vec2(x * 6.0, s)) - 0.5) * 0.22); float rim = m * (1.0 - smoothstep(0.0, 0.32, wd - abs(x))); col = vC.rgb * (m * 0.3 + rim * 0.9) * (0.7 + 0.5 * vn(vec2(x * 4.0, u.y * 14.0))); }
+ else if (k == 4) { // 鬼臉：額寬下巴尖，兩個空眼窩往下垮，嘴張著喊，臉邊燒散
+  float y = u.y * 2.0 - 1.0, n = fbm(vec2(x * 2.2 + s, y * 2.0 - time * 2.6)), op = vC.a; vec2 q = vec2(x, y); float wd = mix(0.24, 0.66, smoothstep(-0.95, 0.3, y)) * sqrt(max(0.0, 1.0 - pow(abs(y * 0.95), 4.0))); float d = wd - abs(x) + (n - 0.5) * 0.3; float m = smoothstep(0.0, 0.16, d); float halo = smoothstep(-0.42, 0.05, d) * (0.35 + n * 0.5);
+  vec2 ey = vec2(abs(x) - 0.27, y - 0.13 + abs(x) * 0.5); float eye = smoothstep(0.20, 0.12, length(ey * vec2(0.9, 1.25)) - 0.06 * n); float mo = smoothstep(0.05, -0.04, length(vec2(x * (1.5 - 0.35 * op), (y + 0.45) / (0.7 + 0.75 * op))) - 0.29 - 0.05 * n); float nose = smoothstep(0.07, 0.03, length(vec2(x * 1.3, y + 0.06))); float hole = max(max(eye, mo), nose * 0.8);
+  float cheek = (0.5 + 0.5 * smoothstep(0.1, 0.5, d) + 0.35 * smoothstep(0.35, 0.6, y)) * (0.6 + 0.8 * n) * (1.0 - 0.6 * smoothstep(0.16, 0.0, abs(abs(x) - 0.34 - y * 0.25)) * step(y, -0.02)); hole = max(hole, smoothstep(0.025, 0.0, abs(x + 0.18 + 0.06 * sin(y * 17.0))) * step(0.35, y) * 0.8); col = vC.rgb * (m * cheek * (1.0 - hole) + halo * 0.45 * (1.0 - m)) + vC.rgb * eye * smoothstep(0.045, 0.0, length(ey)) * 1.6; a = max(m * 0.75, hole * m * 0.95); }
  else { float n = fbm(vec2(x * 1.3 + s * 4.0, u.y * 1.7 - time * 0.55)); float m = smoothstep(0.3, 0.75, n + (1.0 - abs(x)) * 0.35 - u.y * 0.25) * smoothstep(1.0, 0.5, abs(x)) * smoothstep(1.0, 0.55, u.y) * smoothstep(0.0, 0.15, u.y); col = vC.rgb * m; a = m * vC.a; }
  gl_FragColor = vec4(max(col, 0.0), 1.0);${TAIL}
  gl_FragColor = vec4(gl_FragColor.rgb * vK.y, clamp(a, 0.0, 1.0) * vK.y) * veil(); }`,

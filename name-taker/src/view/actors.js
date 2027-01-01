@@ -40,6 +40,7 @@ for (const k of ['crawler', 'ghoul', 'shield', 'caster']) Object.assign(K[k], { 
 const HIT = { bolt: 0x8fc4f4, dash: 0xffb060, rain: 0xff7a2a, fire: 0xff8436, claw: 0x7dff9a, bone: 0x7dff9a }
 // 白閃的份量：一群人同時中，只有前幾個真的閃
 const FLASH = { bolt: 0.75, dash: 0.9, rain: 0.25, fire: 0.8, claw: 0.6, bone: 0.8 }
+const HOUND = { st: 0.42, lift: 0.2 }
 const ELITE_RIM = 0xffa040, TAU = Math.PI * 2, HOLD = new Set(['walk', 'idle', 'run'])
 // 巨屍的外身：好幾具屍體縫成一具。綁同一副骨架、用同一套人物材質，只多一次繪製
 function giantGeo(model) {
@@ -150,7 +151,11 @@ export function createActors(scene, { quality = 'high' } = {}) {
 
   // ---------- 走路：腳著地時跟地面同速，不滑 ----------
   function loco(A, o, sd) {
-    const c = A.cfg, s = A.sp, m = clamp(s / c.ref, 0, 1), t = time + A.seed * 9; o.set(basePose[A.kind]); A.ph = (A.ph + (s * sd) / c.D) % 1; const ph = A.ph * TAU
+    const c = A.cfg, s = A.sp, m = clamp(s / c.ref, 0, 1), t = time + A.seed * 9; o.set(basePose[A.form || A.kind]); A.ph = (A.ph + (s * sd) / (A.form === 'hound' ? 2.3 : c.D)) % 1; const ph = A.ph * TAU
+    if (A.form === 'hound') { // 四足奔跑：前腳一對、後腳一對，背一弓一展
+      const amp = 0.44 * m; limb(o, F.R, A.ph, amp, HOUND, m, A); limb(o, F.L, A.ph + 0.1, amp, HOUND, m, A); limb(o, F.fR, A.ph + 0.5, amp, HOUND, m, A); limb(o, F.fL, A.ph + 0.6, amp, HOUND, m, A)
+      o[F.h + 1] += Math.sin(ph * 2) * 0.07 * m + Math.sin(t * 2.3) * 0.012; o[F.hr] += Math.sin(ph) * 0.2 * m; o[F.c] -= Math.sin(ph) * 0.24 * m; o[F.hd] += Math.sin(ph + 0.6) * 0.12 * m; o[F.hd + 1] += Math.sin(t * 1.7) * 0.22 * (1 - m); o[F.hd + 2] += Math.sin(t * 2.9) * 0.1; return
+    }
     if (A.kind === 'caster') { const b = Math.sin(t * 1.7) * 0.05; o[F.h + 1] += b; o[F.R + 1] += b * 0.6; o[F.hr] += A.dz * m * 0.22; o[F.hr + 2] -= A.dx * m * 0.22; o[F.c + 1] += Math.sin(t * 0.8) * 0.08; o[F.L + 1] += Math.sin(t * 1.3) * 0.04; return }
     if (A.kind === 'crawler') {
       const amp = c.st * c.D * 0.5 * m; limb(o, F.R, A.ph, amp, c, m, A); limb(o, F.fL, A.ph + 0.08, amp, c, m, A); limb(o, F.L, A.ph + 0.5, amp, c, m, A); limb(o, F.fR, A.ph + 0.58, amp * 0.8, c, m, A)
@@ -187,8 +192,9 @@ export function createActors(scene, { quality = 'high' } = {}) {
 
   // ---------- 挑動作 ----------
   function clipOf(A, e) {
-    const C = CLIPS[A.kind], a = e.act; if (HOLD.has(a)) return null
+    const C = CLIPS[A.form || A.kind], a = e.act; if (HOLD.has(a)) return null
     const c3 = clip3(A, e); if (c3 !== undefined) return c3
+    if (A.kind === 'hero' && a === 'dash' && C[e.dash?.kind]) return C[e.dash.kind]
     if (A.kind === 'hero') return a === 'dash' && e.__back ? C.dashBack : C[a] || null
     if (BOSS[A.kind]) { const m = e.move; if (a === 'windup') return C[m] || C.mine || null; if (a === 'attack') return C[m + 'Hit'] || C.mineHit || null; if (a === 'recover') return C[m + 'Rec'] || null; return C[a] || null }
     if (a === 'windup' && e.move === 'curse' && C.curse) return C.curse
@@ -225,7 +231,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (sd > 0) { const a = A.out[F.b] + A.out[F.hd] * 0.5 + A.out[F.c] * 0.5; A.clapV += ((-a * 0.9 - A.clapX) * 90 - A.clapV * 3.2) * sd; A.clapX = clamp(A.clapX + A.clapV * sd, -0.55, 0.55); A.clapZ = -A.out[F.b + 1] * 0.8 }
   }
   function finish(A, x, y, z, a, e, dt, sd) {
-    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.big) r.scale.set(A.scale * 1.1, A.scale, A.scale * 1.08); else r.scale.set(A.scale, A.scale * (A.cfg.tall || 1), A.scale); /* 俯視會把主角壓扁 */ A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
+    const r = A.root; r.position.set(x, y, z); r.rotation.y = a; if (A.big) r.scale.set(A.scale * 1.1, A.scale, A.scale * 1.08); else if (A.form === 'hound') r.scale.set(A.scale * 1.16, A.scale * 1.12, A.scale * 1.22); else r.scale.set(A.scale, A.scale * (A.cfg.tall || 1), A.scale); /* 俯視會把主角壓扁 */ A.upright = Math.abs(wrap(A.out[F.r])) < 0.5
     if (A.hit) { keep.set(A.out); react(A, dt); applyPose(A, A.out); A.out.set(keep) } else applyPose(A, A.out)
     cloth(A, sd > 0 ? Math.max(sd, dt) : dt * 0.15, A.kind === 'hero' ? 2.2 : 1.2, time); commit(A)
     A.u.uTime.value = time
@@ -242,6 +248,8 @@ export function createActors(scene, { quality = 'high' } = {}) {
   // 閃光一下就收；連續挨打會越閃越淡，不會整隻一直白著
   function flash(A, e, dt) { const f = clamp(e.flash || 0, 0, 1), n = A.tired || 0; if (f > (A.fl || 0) + 0.2) A.tired = Math.min(1, n + 0.4); else A.tired = Math.max(0, n - dt * 1.6); A.fl = f; A.u.uFlash.value = f * f * (e.burn > 0 ? 0.3 : 0.8) * (1 - 0.7 * n) * (A.flK ?? 1) * flashK; const b = e.burn > 0 ? (BOSS[A.kind] ? 0.3 : 1) : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
 
+    // 亡僕的另外兩種站法（菁英的名）：屍犬、屍盾。骨架與模型都一樣，只換姿勢與比例
+  function reshape(A, form) { if (A.form === form) return; A.form = form; A.kneeOut = form === 'hound' ? 0.5 : undefined; A.kneeUp = form === 'hound' ? 0.25 : undefined; A.elbowOut = form === 'hound' ? 0.5 : undefined; A.first = true; A.act = ''; A.clip = null }
   // 守靈：不管規則層在做什麼，都用走的繞圈，面向圈的切線
   function circling(x, p) { const ox = x.x - p.x, oz = x.z - p.z, vx = x.x - x.px - (p.x - p.px), vz = x.z - x.pz - (p.z - p.pz), s = oz * vx - ox * vz < 0 ? -1 : 1, still = Math.hypot(vx, vz) < 1e-4; return { ...x, act: 'walk', actT: x.t, a: still ? x.a : Math.atan2(oz * s, -ox * s) } }
   function foe(e, kind, sd, dt, alpha) {
@@ -249,7 +257,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
     A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; if (!A.big) A.u.uCap.value = kind === 'hero' ? 99 : BOSS[kind] ? 0.95 : e.elite ? 0.5 : kind === 'thrall' ? 0.4 : 0.34; A.u.uEdge.value.setHex(wet && !BOSS[kind] && kind !== 'hero' && kind !== 'thrall' ? 0x5fb0a8 : 0); const iced = e.frozen > 0
     if (iced !== !!A.iced) { A.iced = iced; A.u.uRim.value.set(iced ? 0x9fdcff : e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(iced || e.elite ? 1 : A.cfg.rimK || 1); A.u.uFill.value.set(iced ? 0x6fc4ff : A.cfg.fill || 0).multiplyScalar(iced ? 1.9 : A.cfg.fillK || 0); A.u.uGlowK.value = iced ? 0.3 : A.cfg.glowK * (e.elite ? 1.6 : 1) }
     if (A.big && !iced && A.u.uGlowK.value === A.cfg.glowK) A.big = false // 剛解凍：重設巨屍的顏色
-    stitch(A, !!e.giant)
+    stitch(A, !!e.giant); if (kind === 'thrall') reshape(A, e.form)
     A.busy = kind === 'scribe' && e.writeT > 0 && (e.act === 'walk' || e.act === 'idle')
     let X = lerp(e.px, e.x, alpha), Z = lerp(e.pz, e.z, alpha); const still = stepHold(A.hold, dt, e.act, X, Z) && !A.first; X += A.hold.ox; Z += A.hold.oz
     if (!iced && !still) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
@@ -330,7 +338,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       if (!stepHold(H.hold, dt, menu ? 'attack' : 'idle', 0, 0)) pose(H, e, sd, alpha, dt); if (menu) { const b = Math.sin(time * 1.5); H.out[F.c] += b * 0.02; H.out[F.hd] += b * 0.02; H.out[F.hd + 1] += Math.sin(time * 0.5) * 0.08 }
       H.u.uRim.value.set(menu ? 0xffa45c : H.cfg.rim).multiplyScalar(menu ? 4.5 : H.cfg.rimK); H.gust = menu ? 24 + Math.sin(time * 0.9) * 6 + Math.sin(time * 2.3) : 9 + Math.sin(time * 1.1) * 4 + Math.sin(time * 2.7) * 2; H.u.uFill.value.set(menu ? 0xbcd4ff : H.cfg.fill).multiplyScalar(menu ? 1.0 : H.cfg.fillK); if (menu) H.yaw = p.a;
       H.yaw += wrap(p.a - H.yaw) * (1 - Math.exp(-(p.act === 'dash' || p.act === 'bolt' ? 45 : 20) * dt)); H.u.uFlash.value = p.act === 'hurt' ? Math.max(0, 0.28 - p.actT * 2.8) * flashK : 0; H.u.uGlowK.value = H.cfg.glowK * (p.act === 'dash' ? 2 : 1)
-      const hx = lerp(p.px ?? p.x, p.x, alpha), hz = lerp(p.pz ?? p.z, p.z, alpha); finish(H, hx, ground(hx, hz), hz, H.yaw, p, dt, sd)
+      const hx = lerp(p.px ?? p.x, p.x, alpha), hz = lerp(p.pz ?? p.z, p.z, alpha); finish(H, hx, ground(hx, hz) + (p.y || 0), hz, H.yaw, p, dt, sd)
       foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }
       let B = null
       for (const x of g.enemies) { if (!models[x.kind]) continue; const A = foe(x, x.kind, sd, dt, alpha); if (BOSS[x.kind]) B = A; if (x.veiled !== A.veil) { A.veil = x.veiled; A.u.uRim.value.set(x.veiled ? 0xb690ff : A.cfg.rim).multiplyScalar(x.veiled ? 3.4 : A.cfg.rimK || 1); A.u.uFill.value.set(x.veiled ? 0x6a4cc0 : A.cfg.fill || 0).multiplyScalar(x.veiled ? 0.25 : A.cfg.fillK || 0) } }
