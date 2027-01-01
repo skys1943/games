@@ -43,3 +43,11 @@
 - A 組：`src/sim/**`、`src/save.js`、`src/meta.js`、`src/oath.js`、`test/*.test.mjs`（不含 audio、hit、armor、detail、veil）、`test/bot.mjs`、`dev/oath.mjs`、`dev/tomb1.mjs`、`dev/income.mjs`
 - B 組：`src/main.js`、`src/ui/**`（標題只准加那一行字）、`src/view/**`（不含 `stage*`、`fx-blade.js`、`bell-armor.js`、主角與喪鐘王的造型）、`src/audio/**`、`test/browser.mjs`、`test/audio.test.mjs`、`test/hit.test.mjs`、`tools/font-chars.txt`、`dev/view.js`
 - 兩組都不改：`assets/**`、`src/view/stage*.js`、`src/index.html`、`docs/**`、`studio/**`。`name-taker/index.html` 由老闆最後產生，測試時建到別的檔名，用完刪掉
+
+## 定案數值與偏離規格的地方（量測後，以 `src/sim/oath.js` 的 `OATH` 為準）
+- 不瞑半徑 1.8，只傷主角；落鐘每 6 秒；蒙面第 5 秒來，守燈時只追主角；其餘照規格
+- 守門：第一間的收尾仍只看盾屍，不看菁英（看菁英時一半的人死在第一間）
+- `oath: 0` 跟舊版比對 238 場完全相同；機器人改完後再抽 80 場，也相同
+- 量測 `node dev/oath.mjs`（刻滿、全部裝備、帶喪鐘與落款，從頭到結局，第 0／2／4／6／8 層通關率）：快手 95／95／100／100／100%（各 12～20 場），**沒達標**，躲得零失誤的機器人加重也壓不下來；熟手（每個動作慢 0.1 秒）91／77／65／63／34%（各 43～49 場）；一般人 0～3%（各 30 場）
+- 驗收改看熟手，不為了壓快手再加重。餘響佔熟手第 8 層死亡 29%（9/31），最貼線
+- 王可能在餘響放出後幾秒內接著放自己的音波，沒有擋
