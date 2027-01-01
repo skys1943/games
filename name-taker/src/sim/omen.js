@@ -21,11 +21,11 @@ export const OMEN = {
 export const omen = (g, k) => g.omen === k
 
 // ── 這座墓是哪一條 ──
-/** 下一座墓可以走的幾條，先後照種子排，走過的不給。不抽亂數 */
+/** 下一座墓可以走的幾條，先後照種子排，走過的不給，上一場走過的（g.lately）排最後。不抽亂數 */
 export function nextOmens(g, tomb) {
   if (!g.omenOn) return []
   const h = (k) => { let t = Math.imul((g.seed | 0) ^ 0x6a09e667, 0x9E3779B1) ^ Math.imul(tomb * 16 + k + 1, 0x85EBCA6B); t = Math.imul(t ^ (t >>> 15), 0x2c1b3c6d); t = Math.imul(t ^ (t >>> 12), 0x297a2d39); return (t ^ (t >>> 15)) >>> 0 }
-  return Object.keys(OMENS).map((o, k) => [h(k), o]).filter(([, o]) => !g.omens.includes(o)).sort((a, b) => a[0] - b[0]).map(([, o]) => o)
+  return Object.keys(OMENS).map((o, k) => [h(k), o]).filter(([, o]) => !g.omens.includes(o)).sort((a, b) => g.lately.includes(a[1]) - g.lately.includes(b[1]) || a[0] - b[0]).map(([, o]) => o)
 }
 export function enterOmen(g, o) { g.omen = o; g.omens.push(o) }
 /** 開場：'roll' 用種子挑，給 id 就是那條，其他當作沒有 */

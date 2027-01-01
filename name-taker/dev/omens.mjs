@@ -38,7 +38,7 @@ function play({ seed, who, tomb, omen = null, torn = [], wholes = [], whole = fa
 if (!isMainThread) parentPort.on('message', (j) => { if (!j) process.exit(0); parentPort.postMessage({ key: j.key, r: play(j) }) })
 else if (process.argv[2] === 'five') {
   const N = +process.argv[3] || 200; let same = 0, n = 0; const count = {}
-  for (let s = 1; s <= N; s++) { const past = []; for (let k = 0; k < 5; k++) { const g = createGame({ seed: s * 7919 + k * 104729, omen: 'roll' }), L = [g.omen]; for (const t of [1, 2]) { g.tomb = t; const ds = ROOMS.tombDoor(g), d = ds[(s + k + t) % ds.length]; g.omen = d.omen; g.omens.push(d.omen); L.push(d.omen) } for (const o of L) count[o] = (count[o] || 0) + 1; if (past.length) { n++; same += Math.max(...past.map((q) => L.filter((o) => q.includes(o)).length / 3)) } past.push(L) } }
+  for (let s = 1; s <= N; s++) { const past = []; for (let k = 0; k < 5; k++) { const g = createGame({ seed: s * 7919 + k * 104729, omen: 'roll', lately: past.at(-1) || [] }), L = [g.omen]; for (const t of [1, 2]) { g.tomb = t; const ds = ROOMS.tombDoor(g), d = ds[(s + k + t) % ds.length]; g.omen = d.omen; g.omens.push(d.omen); L.push(d.omen) } for (const o of L) count[o] = (count[o] || 0) + 1; if (past.length) { n++; same += Math.max(...past.map((q) => L.filter((o) => q.includes(o)).length / 3)) } past.push(L) } }
   console.log(`連打五場：走過的三條墓相，跟前面最像的那場重複 ${Math.round((100 * same) / n)}%；各出現 ${JSON.stringify(count)}`)
 } else {
   const mode = process.argv[2] || 'omen', N = +process.argv[3] || (mode === 'full' ? 40 : 20), LIMIT = (+process.argv[4] || (mode === 'full' ? 200 : 100)) * 1000, S0 = +E.SEED || 7001, who = E.WHO || '0.22+0.1', t0 = Date.now(), jobs = [], R = {}

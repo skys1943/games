@@ -32,8 +32,8 @@ export const TEAR = {
     phalanx: { n: 6, max: 10, rows: 2, rowGap: 1.1, mirror: 6 },
   },
   grudge: {
-    ghoul: { lose: 1.2, low: 20, eat: 0.5 },
-    shield: { roll: 1, slow: 1.4 },
+    ghoul: { lose: 0.8, low: 25, eat: 0.5 },
+    shield: { roll: 0, slow: 1.35 },
     caster: { every: 8, warn: 0.9, n: 3, fan: 0.26, in: 0.6 },
   },
 }

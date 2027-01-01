@@ -76,7 +76,7 @@ test('舊存檔沒有「上一場的裝備」也讀得進來，進度都在；�
   const s = box({ [KEY]: JSON.stringify(old) });
   const a = createSave(s);
   assert.equal(a.recovered, false);
-  assert.deepEqual(a.data, { ...old, v: VERSION, meta: { ...emptyMeta(), coins: 200, total: 200 }, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, camp: null, oath: { free: false, done: 0, on: 0, best: {} }, last: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 }, cores: {}, torn: {}, omens: {} } });
+  assert.deepEqual(a.data, { ...old, v: VERSION, meta: { ...emptyMeta(), coins: 200, total: 200 }, best: { ...old.best, time: 0, bell: 212.5, two: 0 }, camp: null, oath: { free: false, done: 0, on: 0, best: {} }, last: [], lately: [], carry: ['toll'], seen: { ...old.seen, kinds: { bellking: 1 }, rooms: { boss: 1 }, cores: {}, torn: {}, omens: {} } });
   a.carry(['orb', 'beam', 'orb', 3]);
   assert.deepEqual(createSave(s).recent(), ['orb', 'beam']);
   assert.deepEqual(normalize({ last: 'fork' }).last, []);
@@ -568,4 +568,9 @@ test('存點記得哪個名是整張撕下的，只收身上有的；舊存點�
   assert.deepEqual(save.data.seen.omens, { bones: 3 });
   assert.equal(save.see('omens', 'dark'), true);
   assert.equal(save.see('omens', 'bones'), false);
+  save.begin(); save.walk('dark'); save.walk('knell');
+  assert.deepEqual(save.data.lately, ['dark', 'knell']);
+  save.begin(); save.walk('guard');
+  assert.deepEqual(save.data.lately, ['guard']);
+  assert.deepEqual(normalize({ v: 4, lately: ['guard', 'nope'] }).lately, ['guard']);
 });

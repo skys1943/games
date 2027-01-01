@@ -122,17 +122,17 @@ test('同一位兩個名都整張撕，怨只算一份；丟一個還在，兩�
   for (const kind of ['ghoul', 'shield', 'caster']) { const L = IDS.filter((t) => TORN[t].kind === kind), g = room(); if (L.length < 2 || TORN[L[0]].skill === TORN[L[1]].skill) continue; for (const t of L) gainTorn(g, t, true, true); assert.deepEqual(grudgeOf(g), [kind]); const m = g.player.cd.roll.max; loseTorn(g, L[0]); assert.deepEqual(grudgeOf(g), [kind]); assert.equal(g.player.cd.roll.max, m); loseTorn(g, L[1]); assert.deepEqual(grudgeOf(g), []); assert.equal(g.player.cd.roll.max, 2) }
 })
 const HUNGRY = IDS.find((t) => TORN[t].kind === 'ghoul'), RUSTY = IDS.find((t) => TORN[t].kind === 'shield'), HAUNTED = IDS.find((t) => TORN[t].kind === 'caster')
-test('餓：每秒 1.2、不低於 20、殺一個補 0.5；不算受傷；只在打的時候；丟掉就停', () => {
-  const g = whole(HUNGRY); let ev = go(g, 600); assert.equal(g.player.hp, 88); assert.equal(of(ev, 'hurt').length, 0); assert.equal(of(ev, 'grudgeHunger').length, 1); assert.ok(Number.isInteger(g.player.hp))
-  for (let i = 0; i < 12; i++) kill(g, dummy(g, 'crawler', 9, 9), 0, 1, 1, 'bolt'); go(g, 1); assert.equal(g.player.hp, 93); g.player.hp = 21; go(g, 300); assert.equal(g.player.hp, 20); g.player.hp = 5; go(g, 120); assert.equal(g.player.hp, 5, '比 20 低也不會被補上來')
+test('餓：每秒 0.8、不低於 25、殺一個補 0.5；不算受傷；只在打的時候；丟掉就停', () => {
+  const g = whole(HUNGRY); let ev = go(g, 600); assert.equal(g.player.hp, 92); assert.equal(of(ev, 'hurt').length, 0); assert.equal(of(ev, 'grudgeHunger').length, 1); assert.ok(Number.isInteger(g.player.hp))
+  for (let i = 0; i < 12; i++) kill(g, dummy(g, 'crawler', 9, 9), 0, 1, 1, 'bolt'); go(g, 1); assert.equal(g.player.hp, 98); g.player.hp = 26; go(g, 300); assert.equal(g.player.hp, 25); g.player.hp = 5; go(g, 120); assert.equal(g.player.hp, 5, '比 25 低也不會被補上來')
   g.player.hp = g.player.hpMax; for (let i = 0; i < 10; i++) kill(g, dummy(g, 'crawler', 9, 9), 0, 1, 1, 'bolt'); go(g, 1); assert.equal(g.player.hp, g.player.hpMax)
   g.player.hp = 60; g.phase = 'door'; go(g, 120); assert.equal(g.player.hp, 60); g.phase = 'wave'; loseTorn(g, HUNGRY); go(g, 120); assert.equal(g.player.hp, 60)
 })
-test('不退：翻滾少一格（最少一格）、慢四成；跟掘墓人、強化、滾骨先後拿都算得回來', () => {
+test('不退：翻滾次數不變、回得慢三成五；跟掘墓人、強化、滾骨先後拿都算得回來', () => {
   for (const o of [{}, { start: 'digger' }, { boons: { roll: 1 } }, { start: 'digger', boons: { roll: 1 } }]) for (const core of [null, 'before', 'after']) {
     const base = room(o), g = room(o); if (core) gainCore(base, 'tumble'); if (core === 'before') gainCore(g, 'tumble'); gainTorn(g, RUSTY, true, true); if (core === 'after') gainCore(g, 'tumble')
-    const a = base.player.cd.roll, c = g.player.cd.roll; assert.equal(c.max, Math.max(1, a.max - 1)); assert.ok(Math.abs(c.dur - a.dur * 1.4) < 1e-9); assert.ok(c.n <= c.max)
-    go(g, 1, { roll: true, mx: 1 }); go(g, 60); assert.ok(c.n < c.max); go(g, 60 * 4); assert.equal(c.n, c.max); loseTorn(g, RUSTY); assert.equal(c.max, a.max); assert.equal(c.dur, a.dur); go(g, 60 * 7); assert.equal(c.n, a.max)
+    const a = base.player.cd.roll, c = g.player.cd.roll; assert.equal(c.max, a.max); assert.ok(Math.abs(c.dur - a.dur * 1.35) < 1e-9); assert.ok(c.n <= c.max)
+    go(g, 1, { roll: true, mx: 1 }); go(g, 60); assert.ok(c.n < c.max); go(g, 60 * 7); assert.equal(c.n, c.max); loseTorn(g, RUSTY); assert.equal(c.max, a.max); assert.equal(c.dur, a.dur); go(g, 60 * 7); assert.equal(c.n, a.max)
   }
 })
 test('念：每 8 秒從最遠的牆邊三顆魂彈，先亮 0.9 秒；死因是 grudge；打完就停', () => {
@@ -179,4 +179,9 @@ test('墓相、第八層墓誌、六種核心、六種整張撕、起手抽樣�
 test('同種子同輸入完全一樣；從頭打，三座墓三條不同的墓相', () => {
   const play = (n) => { const g = createGame({ seed: 12, omen: 'roll', whole: true }), b = makeBot('mix', 12, 0.22, { whole: true }); for (let i = 0; i < n && g.phase !== 'win'; i++) { g.player.hp = g.player.hpMax; step(g, b(g)); drain(g) } return g }, k = (g) => JSON.stringify([g.rs, g.nid, g.t, g.player.x, g.player.whole, g.omens])
   assert.equal(k(play(6000)), k(play(6000))); const g = play(60 * 1200); assert.equal(g.phase, 'win', `${g.wave} ${g.phase}`); assert.equal(new Set(g.omens).size, 3); assert.equal(g.omens.length, 3); assert.ok(omen(g, g.omens[2]))
+})
+
+test('上一場走過的墓相，這場走得開就不給', () => {
+  const past = ['bones', 'knell', 'shade']
+  for (let seed = 1; seed <= 40; seed++) assert.ok(!past.includes(createGame({ seed, omen: 'roll', lately: past }).omen))
 })

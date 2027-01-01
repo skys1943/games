@@ -1,6 +1,6 @@
 // 存檔：設定、教學進度、奪到的名、紀錄、見過的裝備與共鳴。不碰 DOM，storage 由外面給，Node 可直接測。
 import { ARTS, ITEMS, STARTS, artsOf, buy, emptyMeta, gearOf, maxOf, nextGoal, wear } from './meta.js';
-import { COMBOS, CORES, RELICS, TORN, TORN_CAP } from './sim/data.js';
+import { COMBOS, CORES, OMENS, RELICS, TORN, TORN_CAP } from './sim/data.js';
 import { OATH_MAX, clampOath, emptyOath, openOf, pickOath, winOath } from './oath.js';
 
 // 鍵名不跟著版本走，換了等於清空玩家的進度
@@ -23,6 +23,7 @@ export function defaults() {
     camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 core（流派核心）、start（起手）、revive（true＝未亡用掉了）、oath（墓誌第幾層）、torn（撕來的菁英名，最多兩個）、wholes（其中整張撕下的）
     meta: emptyMeta(), // 場外養成：殘字、刻了什麼、帶著哪個起手
     oath: emptyOath(), // 墓誌：開了沒、破到第幾層、下一場帶第幾層、每層最快秒數
+    lately: [], // 最近一場走過的墓相，下一場盡量給別條
     last: [], // 最近四場各拿過哪些裝備與核心，舊的在前：[[id, …], …]；下一場少掉這些
   };
 }
@@ -85,6 +86,7 @@ export function normalize(raw) {
   out.lessons = ids(raw.lessons);
   out.names = ids(raw.names).filter((id) => !isArt(id)); // 刻來的招不算奪來的名
   out.last = loadouts(raw.last);
+  out.lately = ids(raw.lately).filter((id) => Object.hasOwn(OMENS, id)).slice(0, 3);
   const c = raw.camp;
   if (isObject(c) && (c.tomb === 2 || c.tomb === 3)) out.camp = { tomb: c.tomb, relics: ids(c.relics), names: ids(c.names).slice(0, 2), taken: ids(c.taken), t: number(c.t, 0), kills: Math.floor(number(c.kills, 0)), ...(typeof c.core === 'string' && Object.hasOwn(CORES, c.core) ? { core: c.core } : null), ...(typeof c.start === 'string' && Object.hasOwn(STARTS, c.start) ? { start: c.start } : null), ...(c.revive === true ? { revive: true } : null), ...(clampOath(number(c.oath, 0)) ? { oath: clampOath(number(c.oath, 0)) } : null), ...(tornIds(c.torn).length ? { torn: tornIds(c.torn) } : null), ...(wholeIds(c).length ? { wholes: wholeIds(c) } : null) };
   const b = isObject(raw.best) ? raw.best : {};
@@ -126,6 +128,7 @@ export function normalize(raw) {
 export function createSave(storage) {
   let data = defaults();
   let writable = true;
+  let walking = false; // 這一場已經記了墓相
   let carrying = false; // 這一場已經佔了 last 的最後一格
   let recovered = false; // 讀到壞檔，已另存一份
 
@@ -251,7 +254,12 @@ export function createSave(storage) {
       return !n;
     },
     /** 開新的一場：之後的 carry 另起一格。 */
-    begin() { carrying = false; },
+    begin() { carrying = walking = false; },
+    /** 走進一座有墓相的墓；每場的第一條蓋掉上一場的。 */
+    walk(id) {
+      data.lately = ids([...(walking ? data.lately : []), id]).slice(0, 3);
+      walking = true;
+    },
     /** 最近幾場拿過的裝備攤成一列，重複的留著，給 createGame 的 last。 */
     recent: () => data.last.flat(),
     /** 這場目前拿了哪幾件（核心的 id 放最後）。撿的當下就寫，中途關掉也算數。 */

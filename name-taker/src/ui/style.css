@@ -571,6 +571,7 @@ body[data-mode="touch"] #ui #worn i.core { width: 42px; height: 42px; padding: 4
 .g-ghoul, .g-shield, .g-caster { --c: #e0503f; color: #d9b8a8; }
 #ui .bad { color: #ff9a86; } #ui .good { color: #e8bd74; }
 #shout.omen { top: 10%; } #shout.omen small { line-height: 1.2; } #shout.omen strong { font-size: 74px; line-height: 1; color: var(--gold); } #shout.omen p { display: inline-grid; justify-items: center; gap: 1px; padding: 7px 26px 9px; font-size: 18px; line-height: 1.5; background: linear-gradient(90deg, transparent, rgba(16,13,12,.86) 14% 86%, transparent); } #shout.omen p b { display: flex; align-items: center; gap: 10px; font: 38px/1.2 Brush, var(--serif); color: var(--bone); } #shout.omen p .ico { width: 36px; height: 36px; }
+.plate.tear.all { grid-template-columns: minmax(0, 1fr); } .tear h2 small { text-wrap: balance; text-align: center; }
 #shout.torn p span { display: block; } #shout.torn p:has(.bad) { display: inline-block; padding: 5px 24px 7px; background: linear-gradient(90deg, transparent, rgba(16,13,12,.88) 12% 88%, transparent); }
 #wave p { display: flex; justify-content: flex-end; align-items: center; gap: 12px; } #wave em { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-size: 15px; } #wave em:empty { display: none; } #wave em .ico { width: 21px; height: 21px; } #wave u { text-decoration: none; font-weight: 700; color: #e8bd74; }
 #worn i.grudge { border-color: #b43a2d; background: linear-gradient(#3a1210, var(--iron)); box-shadow: inset 0 0 0 2px var(--iron), inset 0 0 0 3px var(--blood); }

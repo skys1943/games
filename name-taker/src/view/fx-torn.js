@@ -128,7 +128,7 @@ export function createTornFx(X, heroGhost) {
   /** 身前的大盾：三層，前面一面實的，後面兩面是拖出來的影 */
   function bigShield(x, z, a, k, c, hit, big = 1) {
     const ux = Math.sin(a), uz = Math.cos(a), y = 1.22 + hit * 0.06;
-    for (let i = 0; i < (X.low() ? 1 : 2); i++) { const d = 1.0 - i * 0.28, f = (i ? 0.25 : 1) * k, s = (1.62 + i * 0.06) * big; glass.put(x + ux * d, y * (0.4 + 0.6 * big), z + uz * d, -0.34, a, 0, s * 1.22, s, s * 1.5, c[0] * f * (1 + hit * 0.8), c[1] * f * (1 + hit * 0.8), c[2] * f * (1 + hit * 0.8)); }
+    for (let i = 0; i < (X.low() ? 1 : 2); i++) { const d = 1.0 - i * 0.28, f = (i ? 0.25 : 1) * k, s = 1.62 + i * 0.06; glass.put(x + ux * d, y, z + uz * d, -0.34, a, 0, s * 1.22 * big, s * (1 + (big - 1) * 0.2), s * 1.5, c[0] * f * (1 + hit * 0.8), c[1] * f * (1 + hit * 0.8), c[2] * f * (1 + hit * 0.8)); }
     for (const s of [-1, 1]) { const ex = x + ux * 0.72 + uz * s * 1.02 * big, ez = z + uz * 0.72 - ux * s * 1.02 * big; rib.seg(ex, 0.15, ez, ex, 2.35, ez, 0.02, 0.045, c[0], c[1], c[2], 0.8 * k, 0.7 * k, 0.7); rib.seg(ex, 0.25, ez, ex - ux * 1.9, 0.25, ez - uz * 1.9, 0.09, 0.01, c[0], c[1], c[2], 0.6 * k, 0, 0.3); }
   }
 

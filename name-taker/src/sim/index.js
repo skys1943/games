@@ -39,16 +39,16 @@ const ENDS = { boss: 1, finale: 1, boss2: 2, finale2: 2, boss3: 3, finale3: 3 }
  *  oath：墓誌第幾層（src/oath.js），0＝沒帶；
  *  torn：帶進場的菁英的名，最多兩個，不同招（src/sim/torn.js）；
  *  whole：撕名時能不能整張撕；wholes：帶進場的 torn 裡哪幾個是整張撕的；
- *  omen：墓相，null＝整場沒有、'roll'＝每座墓一條（用種子挑）、給 id＝這座用它，之後照挑（src/sim/omen.js）；
+ *  omen：墓相，null＝整場沒有、'roll'＝每座墓一條（用種子挑）、給 id＝這座用它，之後照挑（src/sim/omen.js）；lately：上一場走過的墓相，這場盡量不給；
  *  core：流派核心 id＝開場就有、'none'＝整場不發、不給＝清完第一間三選一（src/sim/cores.js） */
-export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], unseen = {}, oath = 0, core = null, torn = [], whole = false, wholes = [], omen: sign = null } = {}) {
+export function createGame({ seed = 1, names = [], relics = [], last = [], at, room, boons = {}, start = null, gear = [], fresh = [], unseen = {}, oath = 0, core = null, torn = [], whole = false, wholes = [], omen: sign = null, lately = [] } = {}) {
   const g = {
     t: 0, freeze: 0, phase: 'wave', phaseT: 0, phaseDur: 0, wave: 1, waveMax: ROOM_MAX, tomb: 1, kills: 0, combo: 0, comboT: 0, rs: (seed * 2654435761) | 0, nid: 0, seed,
     arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh], unseen: { relics: [...(unseen?.relics ?? [])], combos: [...(unseen?.combos ?? [])], cores: [...(unseen?.cores ?? [])] },
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
     tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], recoils: [], seams: [], coffins: [], spikes: [], debts: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [], afters: [], skies: [], noCore: core === 'none', swap: null,
-    plates: [], hexes: [], brands: [], tear: null, met: [], gales: [], whole: !!whole, grudge: null, omen: null, omens: [], omenOn: false, omenS: newOmen(),
+    plates: [], hexes: [], brands: [], tear: null, met: [], gales: [], whole: !!whole, grudge: null, omen: null, omens: [], lately: [...lately], omenOn: false, omenS: newOmen(),
     opening: false, boon: !!(boons?.pick && boons?.revive), batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
     oath: clampOath(oath), oathS: newOath(),
   }
