@@ -57,7 +57,7 @@ function probeWebGL() {
     return { ok: false, soft: false };
   }
 }
-/** ?at=boss&relics=boots,fork&names=toll、?at=3&room=pit：直接跳到某一段，測試用。 */
+/** ?at=boss&relics=boots,fork&names=toll、?at=3&room=pit、&core=solo：直接跳到某一段，測試用。 */
 function fromQuery() {
   const at = query.get('at');
   if (!at) return null;
@@ -65,6 +65,7 @@ function fromQuery() {
   const opts = { at: /^\d+$/.test(at) ? Number(at) : at, relics: list('relics') };
   if (query.has('room')) opts.room = query.get('room');
   if (query.has('names')) opts.names = list('names');
+  if (query.has('core')) opts.core = query.get('core');
   if (query.has('oath')) opts.oath = Number(query.get('oath')) || 0;
   if (query.has('seed')) opts.seed = Number(query.get('seed')) || 1;
   return opts;
@@ -85,7 +86,7 @@ async function main() {
   /** 刻碑刻開的裝備與「還沒撿過」的那幾件，從頭打與接著打都要帶。 */
   const carved = () => ({ gear: META.gearOf(save.data.meta), fresh: save.fresh?.() ?? [], unseen: save.unseen() });
   let g = idleGame();
-  let state = 'title'; // title | play | pause | dead | win | cine
+  let state = 'title'; // title | play | pause | swap | dead | win | cine
   let acc = 0;
   let endT = 0;
   let killer = null;
@@ -110,6 +111,7 @@ async function main() {
     camp: () => fromCamp(),
     resume,
     pause: () => pause(),
+    swap,
     title: toTitle,
     fullscreen,
     bring: (id) => save.bring(id),
@@ -191,6 +193,20 @@ async function main() {
     audio.pause(next === 'pause');
     acc = 0;
   }
+  /** 裝備滿了：停下來問要換掉哪一件。choice＝裝備 id、'heal'、'ink'、'back'。 */
+  let asked = false; // 這一步碰到了，等事件處理完再開畫面
+  function askSwap() {
+    asked = false;
+    if (!g.swap) return;
+    setState('swap');
+    ui.screens.show('swap', { relic: g.swap.relic });
+  }
+  function swap(choice) {
+    if (state !== 'swap') return;
+    ui.screens.show(null);
+    setState('play');
+    advance({ ...IDLE, swap: choice });
+  }
   /* ---------- 過場 ---------- */
   let next = null; // 播完要做的事
   let queued = null; // 這一步發生的事要接著播哪一段
@@ -224,7 +240,7 @@ async function main() {
   function fromCamp() {
     const c = save.data.camp;
     if (!c) return begin();
-    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, start: c.start ?? null, oath: c.oath ?? 0, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
+    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, ...(c.core ? { core: c.core } : null), start: c.start ?? null, oath: c.oath ?? 0, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
     g.player.revived = !!c.revive;
     Object.assign(g, { t: c.t, kills: c.kills, taken: [...c.taken], reward: 'any' });
     trip.before = c.kills; // 存點之前的擊殺，那時已經入帳
@@ -237,13 +253,14 @@ async function main() {
       cinema.skip();
     }
     queued = null;
+    asked = false;
     audio.unlock();
     bank(); // 按重新開始時，上一場的先入帳
     const { meta, oath } = save.data;
     g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, oath: oath.on, ...carved(), ...opts });
     tally = META.createTally(OATH.oathRate(g.oath));
     save.begin();
-    trip = { rooms: [], names: [], relics: new Set(), combos: new Set() };
+    trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), core: false };
     jumped = !!opts.at;
     campAt = 0;
     pending = [];
@@ -303,6 +320,7 @@ async function main() {
     if (BUZZ[e.type] && power && input.mode === 'touch' && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(BUZZ[e.type] * power);
   }
 
+  const loadout = () => save.carry([...g.player.relics, ...(g.player.core ? [g.player.core] : [])]);
   /** 推進一步，並處理這一步發生的事。回傳 false 代表這一格到此為止。 */
   function advance(cmd) {
     step(g, cmd);
@@ -326,14 +344,19 @@ async function main() {
       }
       if (e.type === 'relic') {
         if (save.see('relics', e.id)) trip.relics.add(e.id);
-        save.carry(g.player.relics);
+        loadout();
       }
+      if (e.type === 'core') {
+        trip.core = save.see('cores', e.id);
+        loadout();
+      }
+      if (e.type === 'swapAsk') asked = true;
       if (e.type === 'combo' && save.see('combos', e.id)) trip.combos.add(e.id);
       if (e.type === 'taken') {
         save.take(e.id, g.t);
         trip.names.push(e.id);
       }
-      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, start: g.player.start, revive: g.player.revived, oath: g.oath });
+      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, core: g.player.core, start: g.player.start, revive: g.player.revived, oath: g.oath });
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
     }
@@ -356,7 +379,7 @@ async function main() {
   const IDLE = { mx: 0, mz: 0, tx: 0, tz: 1, bolt: false, dash: false, rain: false, raise: false, name: false, name2: false, roll: false, use: false };
   function run(count, cmd) {
     for (let i = 0; i < count; i++) {
-      if (state !== 'play' || queued) return;
+      if (state !== 'play' || queued || asked) return;
       if (!advance(cmd ? { ...IDLE, ...cmd } : input.read(g, view))) return;
     }
   }
@@ -389,6 +412,7 @@ async function main() {
       run(steps);
       acc = steps === MAX_STEPS ? 0 : Math.max(0, acc - steps * STEP);
     }
+    if (asked && state === 'play') askSwap();
     if (queued) {
       const id = queued;
       queued = null;
@@ -403,7 +427,8 @@ async function main() {
     }
     // 暫停時畫面不動，偶爾重畫就好
     covered = state === 'title';
-    if (state !== 'pause' || frame % 20 === 0) draw(state === 'pause' ? 0 : Math.min(dt, 0.1));
+    const idle = state === 'pause' || state === 'swap';
+    if (!idle || frame % 20 === 0) draw(idle ? 0 : Math.min(dt, 0.1));
     if (state !== 'title') ui.hud.update(g, view, state !== 'play' ? 0 : manual ? STEP : dt, { lessons, mode: input.mode });
     audio.update(g, dt);
   }

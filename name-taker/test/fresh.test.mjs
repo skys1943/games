@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, RELICS, COMBOS } from '../src/sim/index.js'
+import { CORES } from '../src/sim/data.js'
 import { pickLoot } from '../src/sim/rooms.js'
 import { createSave } from '../src/save.js'
 
@@ -29,6 +30,6 @@ test('門上寫改哪一招，至少一件是那一招', () => {
 })
 test('存檔：撿過、湊過的就不算沒見過；全新存檔是全部', () => {
   const box = new Map(), s = createSave({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) })
-  assert.deepEqual(s.unseen(), { relics: all, combos: Object.keys(COMBOS) }); s.see('relics', 'fork'); s.see('combos', 'fork+rod')
+  assert.deepEqual(s.unseen(), { relics: all, combos: Object.keys(COMBOS), cores: Object.keys(CORES) }); s.see('relics', 'fork'); s.see('combos', 'fork+rod')
   assert.ok(!s.unseen().relics.includes('fork')); assert.ok(!s.unseen().combos.includes('fork+rod')); assert.ok(lock.every((r) => s.unseen().relics.includes(r)))
 })
