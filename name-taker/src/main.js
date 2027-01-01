@@ -261,7 +261,7 @@ async function main() {
   function fromCamp() {
     const c = save.data.camp;
     if (!c) return begin();
-    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, ...(c.core ? { core: c.core } : null), ...(c.torn ? { torn: c.torn, wholes: c.wholes ?? [] } : null), start: c.start ?? null, oath: c.oath ?? 0, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
+    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, ...(c.core ? { core: c.core } : null), ...(c.torn ? { torn: c.torn, wholes: c.wholes ?? [] } : null), start: c.start ?? null, oath: c.oath ?? 0, omen: opened().omen, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
     g.player.revived = !!c.revive;
     Object.assign(g, { t: c.t, kills: c.kills, taken: [...c.taken], reward: 'any' });
     trip.before = c.kills; // 存點之前的擊殺，那時已經入帳
@@ -278,7 +278,7 @@ async function main() {
     audio.unlock();
     bank(); // 按重新開始時，上一場的先入帳
     const { meta, oath } = save.data;
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, oath: oath.on, ...carved(), ...opened(), ...opts });
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, oath: oath.on, ...carved(), ...opened(), ...(opts.at ? { omen: null } : null) /* 測試跳段：沒指定就不帶墓相，接著打的自己會給 */, ...opts });
     tally = META.createTally(OATH.oathRate(g.oath));
     save.begin();
     trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), omens: new Set(), core: false };
