@@ -2,7 +2,7 @@
 //   node dev/builds.mjs [場數=40] [秒數=200]   每種核心的傷害第一名與占比、破關率、共鳴數、第三座墓有多爆
 //   node dev/builds.mjs five [人數=12]         同一個人連打五場：裝備重複幾成、五場有幾種核心與主力招
 // CORES=限定核心（none＝不發核心，等於改之前的玩法；pick＝照遊戲裡的三選一）；KINDS= 機器人打法；WHO=0.22 或 0.22+0.1（第二個數是整體慢幾秒）；
-// AT=9 從第幾間開始（會照掉落規則發到那時的裝備）；TWEAK="CORE.solo.cd=2" 改數值不用改檔；SEED=；GEAR=0 沒刻開任何裝備；BOONS=1 強化全滿
+// AT=9 從第幾間開始（會照掉落規則發到那時的裝備）；TORN=none（從不撕）或某個名（有機會就拿）；TWEAK="CORE.solo.cd=2" 改數值不用改檔；SEED=；GEAR=0 沒刻開任何裝備；BOONS=1 強化全滿
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
 import { createGame, step, drain } from '../src/sim/index.js'
@@ -17,17 +17,17 @@ for (const t of (process.env.TWEAK || '').split(' ').filter(Boolean)) { const [p
 const E = process.env, gear = E.GEAR === '0' ? [] : Object.values(META.LOTS).flatMap((o) => o.gear), boons = E.BOONS ? META.boonsOf({ owned: Object.fromEntries(Object.keys(META.UPGRADES).map((k) => [k, META.maxOf(k)])) }) : {}
 
 /** 傷害來源歸到哪一招 */
-const OWN = { bolt: 'bolt beam tree recoil orb ward wallbolt shock burst', dash: 'dash wall inferno fireball moon seam sigil', rain: 'rain burn wave implode shell storm coffin ember', raise: 'thrall blast giant leash bind choir vigil rod web', roll: 'ram bone roll after', name: 'toll edict loop seize blade', stele: 'stele steleRise debt' }
+const OWN = { bolt: 'bolt beam tree recoil orb ward wallbolt shock burst brand', dash: 'dash wall inferno fireball moon seam sigil pounce bulwark', rain: 'rain burn wave implode shell storm coffin ember volley', raise: 'thrall blast giant leash bind choir vigil rod web hound phalanx', roll: 'ram bone roll after', name: 'toll edict loop seize blade', stele: 'stele steleRise debt' }
 const SKILL = {}; for (const k in OWN) for (const s of OWN[k].split(' ')) SKILL[s] = k
 const NAME = { bolt: '鏈雷', dash: '斬行', rain: '火雨', raise: '亡僕', roll: '翻滾', name: '奪來的名', stele: '立碑', other: '其他' }
 /** 算「畫面多爆」：自己這邊會畫出大特效的事件、場上自己的東西 */
-const BOOM = new Set('bolt beam recoil dashEnd echoDash inferno fireball blast implode giantSlam toll multi seamBoom sigilBoom coffinSlam boneBurst wave2 shatter ramHit steleSlam steleRise debtFire chant shellBreak wardBreak loopBoom glyphBoom bladeFly rainStart coreBurst afterBurst skyBolt fireRing moon'.split(' '))
-const MINE = ['rains', 'walls', 'orbs', 'waves', 'echoes', 'frosts', 'moons', 'thralls', 'steles', 'seams', 'coffins', 'debts', 'afters']
+const BOOM = new Set('bolt beam recoil dashEnd echoDash inferno fireball blast implode giantSlam toll multi seamBoom sigilBoom coffinSlam boneBurst wave2 shatter ramHit steleSlam steleRise debtFire chant shellBreak wardBreak loopBoom glyphBoom bladeFly rainStart coreBurst afterBurst skyBolt fireRing moon volleyBoom brandBoom pounceLand bulwarkBash houndBite phalanxMarch'.split(' '))
+const MINE = ['rains', 'walls', 'orbs', 'waves', 'echoes', 'frosts', 'moons', 'thralls', 'steles', 'seams', 'coffins', 'debts', 'afters', 'hexes', 'brands']
 function play({ kind, who, seed, core, last = [], at }) {
   const [react, lag = 0] = who.split('+').map(Number), opt = { seed, last, gear, boons }
   if (IDS.length && core !== 'pick' && (core === 'none' || at)) opt.core = core // 沒有核心的舊版不認得這個參數
   if (at) { opt.at = at; opt.relics = E.KIT ? E.KIT.split('+') : kit(seed, core, at - 1) }
-  const g = createGame(opt), bot = makeBot(kind, seed, react), late = [], R = { kind, core, who, dmg: {}, king: false, tomb3: false, n3: 0, boom: 0, mine: 0, kills: 0, by: null }
+  const g = createGame(opt), bot = makeBot(kind, seed, react, { torn: E.TORN }), late = [], R = { kind, core, who, dmg: {}, king: false, tomb3: false, n3: 0, boom: 0, mine: 0, kills: 0, by: null }
   const warm = (o) => { let n = 0; for (const k of MINE) for (const q of o[k] || []) if (!q.hostile) n++; return n }
   for (let i = 0; i < 1500 * 60; i++) {
     if (core !== 'pick') for (const d of g.drops) if (d.core) d.core = core // 跟真的玩一樣第一間之後才拿到，只是三個都換成要量的那種
@@ -43,7 +43,7 @@ function play({ kind, who, seed, core, last = [], at }) {
     if (g.phase === 'dead' || g.phase === 'win') break
   }
   const sum = Object.values(R.dmg).reduce((a, b) => a + b, 0), top = Object.entries(R.dmg).sort((a, b) => b[1] - a[1])
-  return { ...R, win: g.phase === 'win', wave: g.wave, t: g.t, got: g.player.core || null, relics: [...g.player.relics], combos: g.player.combos.length, top: top[0]?.[0], share: top[0] ? top[0][1] / sum : 0, sum }
+  return { ...R, win: g.phase === 'win', wave: g.wave, t: g.t, got: g.player.core || null, torn: [...(g.player.torn || [])], relics: [...g.player.relics], combos: g.player.combos.length, top: top[0]?.[0], share: top[0] ? top[0][1] / sum : 0, sum }
 }
 function kit(seed, core, n) { // 照掉落規則拿 n 次
   const g = createGame({ seed: seed * 31 + 5, gear, ...(IDS.length && core !== 'pick' ? { core } : null) }), own = g.player.relics

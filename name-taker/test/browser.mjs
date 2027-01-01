@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'gear4', 'core', 'result', 'camp', 'broken'];
+const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'gear4', 'core', 'torn', 'result', 'camp', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -1801,6 +1801,103 @@ async function play(mode, page, context, errors) {
     await frames(2);
     check('先不拿：回到戰鬥，東西還在地上', await page.evaluate(() => __nt.state === 'play' && __nt.g.drops.length === 2 && !__nt.g.swap));
     check('這一段沒有程式錯誤', errors.length === before && await page.evaluate(() => __nt.audio.status().error === null), errors.slice(before));
+  }
+
+  /* ---------- 菁英的名：名牌、撕名畫面、六種改招 ---------- */
+  if (part('torn')) {
+    const before = errors.length;
+    await page.evaluate(() => {
+      const old = __nt.view.render;
+      __nt.view.render = (g, e, dt, o) => old(g, e, window.holdT ? 0 : dt, o);
+      window.goT = async (n, cmd = {}, stop) => { for (let i = 0; i < n; i += 2) { __nt.step(2, cmd); await new Promise(requestAnimationFrame); if (stop && seen.some((e) => e.type === stop)) return; } };
+      // 剛清完、只剩名牌與兩件掉落
+      window.plateT = (kind, opts = {}) => {
+        __nt.start({ seed: 5, at: 3, room: 'hall', names: [], ...opts }); const { g } = __nt; for (let i = 0; i < 10; i++) __nt.step(6, {});
+        Object.assign(g, { enemies: [], queue: [], phase: 'relic', phaseT: 0, lootAt: null, drops: [{ id: 9001, relic: 'hilt', x: -4, z: -2, t: 1, near: 0 }, { id: 9002, relic: 'coal', x: 4, z: -2, t: 1, near: 0 }] }); g.player.hp = 50;
+        Object.assign(g.player, { x: 0, z: 4, px: 0, pz: 4 }); g.plates = [{ id: 'plate3', kind, x: 1, z: -3, t: 1, near: 0, ready: false }]; seen.length = 0; __nt.step(40, {}); return g;
+      };
+      window.askT = (kind, opts) => { const g = plateT(kind, opts), q = g.plates[0]; Object.assign(g.player, { x: q.x, z: q.z, px: q.x, pz: q.z }); for (let i = 0; i < 90 && !g.tear; i++) __nt.step(1, {}); return { kind: g.tear?.kind }; };
+      // 一圈站著的敵人，旁邊兩個真的紅色預警
+      window.crowdT = (torn, { at = 3, n = 18, hp = 400, relics = [], x = 0, z = 1, spots, ...more } = {}) => {
+        __nt.start({ seed: 5, at, room: 'hall', names: [], relics, torn: torn ? [torn] : [], ...more }); const { g } = __nt; for (let i = 0; i < 40 && !g.enemies.length; i++) __nt.step(15, {});
+        g.batch = 99; g.queue = []; const p = g.player, k = { ...g.enemies[0], stun: 1e6, act: 'stun', actT: 0, actDur: 1e6, elite: false, shieldUp: false, scale: 1, name: null }; Object.assign(p, { x, z, px: x, pz: z, hp: 1e6, hpMax: 1e6 });
+        g.enemies = (spots ?? Array.from({ length: n }, (_, i) => { const a = i * 2.4, d = 3 + (i % 5) * 1.05; return [Math.sin(a) * d * 1.25, z - 0.8 + Math.cos(a) * d * 0.8]; })).map(([ex, ez], i) => ({ ...k, kind: i % 4 ? 'crawler' : 'ghoul', r: 0.45, id: 7400 + i, a: Math.atan2(p.x - ex, p.z - ez), x: ex, z: ez, px: ex, pz: ez, hp, hpMax: hp }));
+        seen.length = 0; return g;
+      };
+      window.warnT = (g) => { for (const [i, x, z] of [[0, -4.2, 3.4], [1, 4.6, 2.6]]) g.warns.push({ id: 7900 + i, shape: 'circle', x, z, r: 1.7, t: 0.6, dur: 1.2, hostile: true }); };
+    });
+    const text = () => page.evaluate(() => document.querySelector('section.on').textContent.replace(/\s+/g, ''));
+    const wait = async () => { await frames(3); await page.waitForTimeout(600); };
+    // 一、名牌
+    await page.evaluate(() => { plateT('caster'); }); await noShout(); await frames(8);
+    const tag = await page.evaluate(() => ({ ready: __nt.g.plates[0]?.ready, text: document.querySelector('#tags .tag.torn')?.textContent.replace(/\s+/g, '') }));
+    check('清完房間名牌亮起，牌子寫撕下誰的名與兩種刻法', tag.ready && /撕下奧榭的名/.test(tag.text) && /唸彈或咒圈/.test(tag.text), tag);
+    await tidy('名牌'); await shot('150-plate');
+    // 二、二選一
+    const first = await page.evaluate(() => askT('caster', { torn: ['pounce'] })); await wait();
+    check('站上名牌就停下來問', first.kind === 'caster' && await state() === 'tear', { ...first, state: await state() });
+    const both = await text();
+    check('兩張卡都寫換掉哪招、做什麼、失去什麼', /換掉火雨唸彈/.test(both) && /換掉鏈雷咒圈/.test(both) && (both.match(/失去/g) || []).length === 2 && !/要丟掉/.test(both), both);
+    await tidy('撕名二選一'); await shot('151-tear');
+    if (touch) check('撕名的按鈕夠大', !(await small(page, 'section.on button', 46)).length, await small(page, 'section.on button', 46));
+    if (!touch) {
+      await page.keyboard.press('ArrowRight'); await frames(1); await page.keyboard.press('Enter'); await frames(1);
+      check('方向鍵換一張，Enter 選好，焦點移到「撕下」', await page.evaluate(() => __nt.state === 'tear' && document.activeElement.dataset.tear === 'go' && /咒圈/.test(document.activeElement.textContent)));
+      await page.keyboard.press('Enter');
+    } else { await press('section.on [data-pick=brand]'); await frames(1); check('手指點一下只是選', await state() === 'tear'); await press('section.on [data-tear=go]'); }
+    await frames(3);
+    const got = await page.evaluate(() => ({ state: __nt.state, torn: __nt.g.player.torn.join(), slot: document.querySelector('.slot[data-act=bolt] > span').textContent, icon: !!document.querySelector('.slot[data-act=bolt] .t-brand'), plates: __nt.g.plates.length, ev: seen.some((e) => e.type === 'torn'), book: __nt.save.data.seen.torn?.brand }));
+    check('撕下來：招式鈕換了圖示與名稱，圖錄記下來', got.state === 'play' && got.torn === 'pounce,brand' && got.slot === '咒圈' && got.icon && !got.plates && got.ev && !!got.book, got);
+    await page.evaluate(() => goT(26)); await holdShout(); await shot('152-torn'); await noShout();
+    // 三、滿了要丟；同一招自動換
+    await page.evaluate(() => askT('caster', { torn: ['bulwark', 'phalanx'], relics: ['fork', 'beam', 'cloak', 'shell'] })); await wait();
+    const fullUp = await text(); check('滿兩個：問要丟掉哪一個，寫哪些裝備會睡著', /要丟掉哪一個頂盾/.test(fullUp) && /會睡著/.test(fullUp) && /先選要丟的/.test(fullUp), fullUp);
+    await press('section.on [data-tear=go]'); await frames(2); check('沒選要丟的就按不下去', await state() === 'tear');
+    await press('section.on [data-drop=phalanx]'); await frames(2); await tidy('撕名滿了'); await shot('153-tear-full');
+    if (touch) check('滿了時按鈕夠大', !(await small(page, 'section.on button', 46)).length, await small(page, 'section.on button', 46));
+    await press('section.on [data-tear=go]'); await frames(3);
+    check('丟一個換一個，睡著的裝備變暗', await page.evaluate(() => __nt.g.player.torn.join() === 'bulwark,volley' && document.querySelectorAll('#worn i.mute').length === __nt.g.player.mute.filter((r) => __nt.g.player.relics.includes(r)).length && document.querySelectorAll('#worn i.mute').length > 0), await page.evaluate(() => [__nt.g.player.torn, __nt.g.player.mute]));
+    await page.evaluate(() => askT('ghoul', { torn: ['bulwark', 'volley'] })); await wait();
+    await press('section.on [data-pick=pounce]'); await frames(1);
+    check('同一招會自動換掉，不用挑', await page.evaluate(() => /〈頂盾〉也是改斬行，會直接被換掉/.test(document.querySelector('section.on .lose').textContent) && !document.querySelector('section.on .wait'))); await tidy('撕名同一招');
+    if (touch) await press('section.on [data-tear=back]'); else await page.keyboard.press('Escape');
+    await frames(2); check('先不撕：回到場上，名牌還在', await page.evaluate(() => __nt.state === 'play' && __nt.g.plates.length === 1 && !__nt.g.tear));
+    // 四、核心擋住一項
+    await page.evaluate(() => askT('ghoul', { core: 'lead' })); await wait();
+    const core = await page.evaluate(() => ({ off: [...document.querySelectorAll('section.on .no-go')].map((e) => e.dataset.pick).join(), why: document.querySelector('section.on .no-go strong')?.textContent, on: document.querySelector('section.on [aria-pressed=true]')?.dataset.pick }));
+    check('流派的主力招不能換：變暗、寫原因、另一張先選好', core.off === 'hounds' && /流派靠起屍/.test(core.why) && core.on === 'pounce', core);
+    await tidy('撕名核心擋住'); await shot('154-tear-core');
+    await page.evaluate(() => document.querySelector('section.on [data-pick=hounds]').click()); await frames(1); check('點不能選的沒反應', await page.evaluate(() => document.querySelector('section.on [aria-pressed=true]').dataset.pick === 'pounce'));
+    await press('section.on [data-tear=back]'); await frames(2);
+    // 五、六種各放一次，規則與畫面一起走
+    const scene = {
+      volley: async () => { const g = crowdT('volley'); warnT(g); __nt.step(1, { rain: true, tx: -4, tz: -4 }); for (let i = 0; i < 17; i++) await goT(2, { tx: -5 + i * 0.6, tz: -4 }); },
+      brand: async () => { const g = crowdT('brand'); warnT(g); __nt.step(1, { bolt: true, tx: -2.6, tz: -2.4 }); await goT(22, { tx: 3, tz: -2.6 }); __nt.step(1, { bolt: true, tx: 3, tz: -2.6 }); await goT(40, { tx: 3, tz: -2.6 }, 'brandBoom'); await goT(4); },
+      'pounce-air': async () => { const g = crowdT('pounce', { x: -4, z: 1.6 }); warnT(g); __nt.step(1, { dash: true, tx: 1.6, tz: -2 }); await goT(10, { tx: 1.6, tz: -2 }); },
+      pounce: async () => { const g = crowdT('pounce', { x: -4, z: 1.6 }); warnT(g); __nt.step(1, { dash: true, tx: 1.6, tz: -2 }); await goT(40, { tx: 1.6, tz: -2 }, 'pounceLand'); await goT(4); },
+      hounds: async () => { const g = crowdT('hounds'); __nt.step(1, { raise: true, tx: 0, tz: -1.4 }); await goT(54, { tx: 0, tz: -3 }); warnT(g); __nt.step(1, { raise: true, tx: 1, tz: -3.4 }); await goT(12, { tx: 1, tz: -3.4 }); },
+      bulwark: async () => { const g = crowdT('bulwark', { x: -5, z: 0, spots: [[-2.6, 0.3], [-1.9, -0.7], [-1, 0.5], [-0.4, -0.4], [0.5, 0.2], [1.4, -0.6], [3, -3], [-3, -3.6]] }); warnT(g); __nt.step(1, { dash: true, tx: 5, tz: 0 }); await goT(18, { tx: 5, tz: 0 }); },
+      'bulwark-bash': async () => { const g = crowdT('bulwark', { x: 9, z: 0, spots: [[10.6, 0.3], [11, -0.7], [11.6, 0.5], [12, -0.3], [7, -3]] }); __nt.step(1, { dash: true, tx: 18, tz: 0 }); await goT(60, { tx: 18, tz: 0 }, 'bulwarkBash'); await goT(4); },
+      phalanx: async () => { const g = crowdT('phalanx', { spots: [[-2, -3.4], [-1, -4], [0.2, -3.2], [1.2, -4], [2.2, -3.4], [0.6, -5], [-4, -2], [4.4, -2]] }); __nt.step(1, { raise: true, tx: 0, tz: -1.6 }); await goT(40, { tx: 0, tz: -6 }); warnT(g); __nt.step(1, { raise: true, tx: 0, tz: -7 }); await goT(14, { tx: 0, tz: -7 }); },
+    };
+    const need = { volley: ['volleyShot'], brand: ['brandMark', 'brandBoom'], 'pounce-air': ['pounceStart'], pounce: ['pounceLand'], hounds: ['houndLeap'], bulwark: ['bulwarkPush'], 'bulwark-bash': ['bulwarkBash'], phalanx: ['phalanx', 'phalanxMarch'] };
+    let n = 155;
+    for (const id in scene) {
+      await page.evaluate(`(async () => { window.holdT = false; await (${scene[id]})(); window.holdT = true; })()`); await noShout();
+      const miss = await page.evaluate((L) => L.filter((t) => !seen.some((e) => e.type === t)), need[id]);
+      check(`${id} 真的放出來`, !miss.length, miss); await frames(3); await tidy(`改招 ${id}`); await shot(`${n++}-torn-${id}`);
+    }
+    await page.evaluate(() => { window.holdT = false; });
+    // 倒影也出同一招；低畫質也跑一遍
+    await page.evaluate(async () => { const q = __nt.view.setQuality; q('low'); for (const id of ['volley', 'brand', 'pounce', 'hounds', 'bulwark', 'phalanx']) { crowdT(id, { at: 9, room: 'mirror', x: -4 }); __nt.still = false; for (const c of ['rain', 'bolt', 'dash', 'raise']) { __nt.step(1, { [c]: true, tx: -1, tz: -2 }); await goT(24, { tx: -1, tz: -2 }); } __nt.step(1, { raise: true, tx: 2, tz: -3 }); await goT(30); __nt.still = true; } });
+    check('放招、倒影、低畫質都沒有程式錯誤', errors.length === before && await page.evaluate(() => __nt.audio.status().error === null), errors.slice(before));
+    // 六、暫停的裝備頁、門牌、圖錄
+    await page.evaluate(() => { const g = crowdT('pounce', { relics: ['boots', 'fork', 'hilt'], torn: ['pounce', 'brand'] }); g.player.hp = g.player.hpMax = 100; }); await noShout(); await frames(3);
+    await press('#pause'); await frames(2); await press('section.on [data-do=bag]'); await frames(2);
+    const worn = await text(); check('裝備頁列出撕來的名，睡著的寫明', /撲咬撕自莫葛・換掉斬行/.test(worn) && /岔舌戒睡著了/.test(worn), worn); await tidy('裝備頁有撕來的名'); await shot('163-torn-bag');
+    await press('section.on [data-do=back]'); await page.evaluate(() => { document.querySelector('section.on [data-do=resume]').click(); });
+    await page.evaluate(() => { const g = plateT('shield'); g.plates = []; g.drops = []; __nt.step(60, {}); const d = g.doors?.find((o) => o.elite) ?? g.doors?.[0]; if (d) Object.assign(d, { elite: true, boss: 'shield' }); }); await noShout(); await frames(6);
+    const door = await page.evaluate(() => [...document.querySelectorAll('#tags .tag.door')].map((e) => e.textContent.replace(/\s+/g, ''))); check('門的牌子寫菁英是誰', door.some((v) => /菁英：赫敦/.test(v)), door);
   }
 
   if (part('result')) await result();

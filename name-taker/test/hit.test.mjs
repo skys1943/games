@@ -17,6 +17,12 @@ test('流派核心的四種來源：天雷與小火不停頓，撞骨與殘影�
   assert.equal(styleOf('burst').style, 'bolt'); assert.equal(styleOf('burst').hold, 0); assert.equal(styleOf('ember').hold, 0); assert.ok(styleOf('roll').heavy && styleOf('after').heavy && styleOf('roll').hold > 0)
   const o = plan(Array.from({ length: 20 }, (_, i) => hit(i, 'burst'))); assert.equal(o.hits.filter((h) => h.full).length, FULL); assert.equal(o.merged.length, 1)
 })
+test('菁英的名六種來源：撲咬與頂盾是重擊、停最久、會頂鏡頭；唸彈與屍犬輕', () => {
+  for (const s of ['volley', 'brand', 'pounce', 'hound', 'bulwark', 'phalanx']) assert.ok(SOURCE[s], s)
+  for (const s of ['pounce', 'bulwark']) assert.ok(styleOf(s).heavy && styleOf(s).push && styleOf(s).hold > styleOf('bolt').hold, s)
+  for (const s of ['volley', 'hound']) assert.ok(!styleOf(s).heavy && styleOf(s).hold <= 0.03, s)
+  const o = plan(Array.from({ length: 20 }, (_, i) => hit(i, 'volley'))); assert.equal(o.hits.filter((h) => h.full).length, FULL); assert.equal(o.merged.length, 1)
+})
 test('同一格十人：最多三個完整、只有一個合併、數字最多六個完整大小', () => {
   for (const s of ['bolt', 'dash', 'rain', 'toll', 'blast']) {
     const o = plan([...Array.from({ length: 10 }, (_, i) => hit(i, s)), { type: 'multi', n: 10, source: s, x: 0, z: 0 }])

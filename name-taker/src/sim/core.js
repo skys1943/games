@@ -9,6 +9,7 @@ import { markGrave } from './oath.js'
 import { shareHit } from './gear4.js'
 import { dodged, guarded, popSigil, feed } from './gear3.js'
 import { CORE, coreKill, streakOf } from './cores.js'
+import { SLASH, shielded, dropPlate } from './torn.js'
 export { isBoss, LOS }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
@@ -30,8 +31,10 @@ export const emit = (g, type, x, z, more) => { g.events.push({ type, x, z, ...mo
 export function cast(g, skill, more) { const p = g.player; emit(g, 'cast', p.x, p.z, { skill, ...more }); p.log.push({ t: g.t, skill }); if (p.log.length > 60) p.log.shift(); if (g.mirror) mirrorCast(g, skill, more) }
 /** 這招現在不能用：被除名、被偷走、整格被撕走 */
 export const isSealed = (p, k) => (!!p.sealed && p.sealed.skill === k) || (!!p.stolen && p.stolen.skill === k) || (!!p.robbed && p.robbed.slot === k)
-export const has = (g, r) => g.player.relics.includes(r)
-export const combo = (g, c) => g.player.combos.includes(c)
+/** 帶著菁英的名時，改不到新打法的裝備睡著（TORN 的 mute），連它的共鳴一起 */
+const asleep = (p, c) => p.mute.some((r) => c.split('+').includes(r))
+export const has = (g, r) => { const p = g.player; return p.relics.includes(r) && !(p.mute.length && p.mute.includes(r)) }
+export const combo = (g, c) => { const p = g.player; return p.combos.includes(c) && !(p.mute.length && asleep(p, c)) }
 export const freeze = (g, s) => { g.freeze = Math.min(0.12, Math.max(g.freeze, s)) }
 
 export function segDist(px, pz, x1, z1, x2, z2) {
@@ -97,7 +100,7 @@ export function steer(g, from, to, r = 0.5) {
 export function fall(g, e) {
   if (e.dead) return
   e.dead = true; dropWarns(g, e.id); g.kills++; g.combo++; g.comboT = 2.5; if (e.loot) stealBack(g, e)
-  emit(g, 'fall', e.x, e.z, { id: e.id, kind: e.kind })
+  if (e.elite) dropPlate(g, e); emit(g, 'fall', e.x, e.z, { id: e.id, kind: e.kind })
 }
 /** 直接搬動敵人（火浪推、拖屍鉤、灰燼冠）用這個：被弄到谷邊站不住就掉下去，回傳 false＝掉了。菁英與頭目不會掉 */
 export function shove(g, e, dx, dz) {
@@ -109,7 +112,7 @@ export function shove(g, e, dx, dz) {
 // ── 機關（鐘、棺、燈）──
 export const BELL = { r: 3.5, stun: 1.2, cd: 6 }
 export const LIGHTNING = { bolt: 1, rod: 1, wallbolt: 1, web: 1, storm: 1, beam: 1, orb: 1, tree: 1, ward: 1, recoil: 1, burst: 1 } // 棺不怕雷
-const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1, ember: 1 } // 本來就一跳一跳的傷害
+const TICKS = { rain: 1, wall: 1, burn: 1, web: 1, storm: 1, orb: 1, wave: 1, ember: 1, volley: 1, hound: 1, phalanx: 1 } // 本來就一跳一跳的傷害
 /** 招式打到機關：形狀是圓 {x,z,r} 或線 {x0,z0,x1,z1,w}（w＝半寬，跟 SKILLS.dash.w 同義）。
  *  可以每一步都呼叫：同一來源 0.2 秒內只算一次（持續傷害照跳數算）。回傳打中幾個。 */
 export function hitProps(g, s, source, dmg = 0) {
@@ -159,6 +162,7 @@ export function hurtPlayer(g, dmg, by, x, z, dot) {
   const p = g.player
   if (p.inv > 0 && fighting(g)) dodged(g, dot)
   if (p.inv > 0 || !fighting(g)) return false
+  if (shielded(g, x, z)) return false // 頂盾正面
   if (p.pall > 0) { breakPall(g); return false } // 蒙喪布擋下
   if (guarded(g)) return false // 灰燼殼、雷甲擋下
   if (g.phase === 'finale' && !sworn(g, 'tide')) dmg = Math.min(dmg * 0.3, Math.max(0, p.hp - 1))
@@ -188,7 +192,7 @@ function riposte(g, e) {
   g.shots.push({ id: id(g), x: e.x + Math.sin(a) * 0.8, z: e.z + Math.cos(a) * 0.8, px: e.x, pz: e.z, y: 1.1, vx: Math.sin(a) * RIPOSTE.v, vz: Math.cos(a) * RIPOSTE.v, t: 0, dmg: RIPOSTE.dmg, by: 'shield' })
   emit(g, 'shoot', e.x, e.z, { id: e.id })
 }
-const BLOCKED = { bolt: 1, thrall: 1, rod: 1, choir: 1, vigil: 1, recoil: 1 }
+const BLOCKED = { bolt: 1, thrall: 1, rod: 1, choir: 1, vigil: 1, recoil: 1, volley: 1, hound: 1 }
 const DOT = { rain: 1, burn: 1, wall: 1, web: 1, thrall: 1, ember: 1 }
 /** 回傳造成的傷害；-1＝被擋。o: {source,sx,sz,push,power} */
 export function damage(g, e, dmg, o) {
@@ -197,20 +201,20 @@ export function damage(g, e, dmg, o) {
   dmg = hit3(g, e, dmg, src, o); if (!(dmg > 0)) return 0
   let dx = e.x - sx, dz = e.z - sz; const d = hyp(dx, dz) || 1; dx /= d; dz /= d
   if (e.dome > 0) {
-    if (src === 'dash' || src === 'toll') {
+    if (SLASH[src] || src === 'toll') {
       e.dome = 0; e.stun = 3.6; e.act = 'stun'; e.actT = 0; e.actDur = 3.6; dropWarns(g, e.id)
       emit(g, 'domeBreak', e.x, e.z); freeze(g, 0.12)
     } else { if (!(e.blockT > 0)) { emit(g, 'block', e.x, e.z, { id: e.id }); e.blockT = 0.25 } return -1 }
   }
-  if (e.copying > 0 && src === 'dash') { // 舉筆抄錄時被斬中：打斷
+  if (e.copying > 0 && SLASH[src]) { // 舉筆抄錄時被斬中：打斷
     e.copying = 0; e.copyOf = null; e.stun = MOVES.copy.stun; e.act = 'stun'; e.actT = 0; e.actDur = e.stun; e.move = null
     emit(g, 'copyBreak', e.x, e.z); freeze(g, 0.12)
   }
   if (e.shieldUp) {
-    if (src === 'dash' || src === 'toll' || src === 'edict' || src === 'loop' || src === 'stele') {
+    if (src === 'dash' || src === 'bulwark' || src === 'toll' || src === 'edict' || src === 'loop' || src === 'stele') {
       e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; e.act = 'stun'; e.actT = 0; e.actDur = 1.5; dropWarns(g, e.id)
-      emit(g, 'shieldBreak', e.x, e.z, { id: e.id }); freeze(g, 0.06); if (src === 'dash') return 0
-    } else if (BLOCKED[src] && !(e.frozen > 0) && Math.abs(wrap(Math.atan2(-dx, -dz) - e.a)) <= (70 * Math.PI) / 180) {
+      emit(g, 'shieldBreak', e.x, e.z, { id: e.id }); freeze(g, 0.06); if (src === 'dash' || src === 'bulwark') return 0
+    } else if (BLOCKED[src] && !o.over && !(e.frozen > 0) && Math.abs(wrap(Math.atan2(-dx, -dz) - e.a)) <= (70 * Math.PI) / 180) {
       if (!(e.blockT > 0)) { emit(g, 'block', e.x, e.z, { id: e.id }); e.blockT = 0.2 }
       if (src === 'bolt' && hyp(sx - g.player.x, sz - g.player.z) < 1) riposte(g, e) // 只算直接射中的，跳過去的不算
       return -1
@@ -249,7 +253,7 @@ export function kill(g, e, dx, dz, power, source) {
   dropCoal(g, e, source); feed(g, e); coreKill(g, e, source); g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })
   if (e.loot) stealBack(g, e)
-  if (e.elite) freeze(g, 0.1)
+  if (e.elite) { freeze(g, 0.1); dropPlate(g, e) }
 }
 export function multi(g, n, source, x, z) { if (n >= 4) { emit(g, 'multi', x, z, { n, source }); if (source !== 'toll') freeze(g, 0.05) /* 喪鐘只在敲下去的那一下頓 */ } }
 

@@ -1,6 +1,6 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
 import * as SIM from '../sim/index.js';
-import { CORES as SIM_CORES } from '../sim/data.js';
+import { CORES as SIM_CORES, OWNERS, TORN } from '../sim/data.js';
 import { ARTS, LOTS } from '../meta.js';
 import { OATHS } from '../oath.js';
 
@@ -46,6 +46,12 @@ export const unseen = (seen, gear = []) => {
 export const isFresh = (id, seen) => !!RELICS[id]?.lock && !seen.relics[id];
 export const comboOf = (id) => ({ name: COMBOS[id]?.name ?? id, desc: COMBOS[id]?.desc ?? '' });
 export const moveName = (id) => word(MOVES[id]) ?? '';
+/** 菁英的名：skill 是換掉哪一招 {id, name}，owner 是原本的主人。 */
+export const TORN_IDS = Object.keys(TORN);
+export const tornInfo = (id) => { const o = TORN[id]; return { id, name: o.name, desc: o.desc, cost: o.cost, skill: { id: o.skill, name: SKILLS[o.skill]?.name ?? '' }, owner: OWNERS[o.kind] }; };
+export const ownerOf = (kind) => OWNERS[kind] ?? '';
+/** 這一招現在換成哪個菁英的名；沒有就是 null。 */
+export const tornIn = (g, skill) => (g.player.torn ?? []).find((id) => TORN[id]?.skill === skill) ?? null;
 /** 奪來的名：id 是招，owner 是原本的主人。 */
 export const NAMES = { toll: { name: '喪鐘', owner: '喪鐘王', desc: '巨鐘砸下，連響三圈。' },
   edict: { name: '落款', owner: '抄經王', desc: '走過的路留下字，再按一次整條炸開。' },

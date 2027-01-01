@@ -22,7 +22,8 @@ test('什麼新東西都沒帶時，同種子結果跟加入場外養成之前�
   COUNTER.on = false; t.after(() => { COUNTER.on = true }) // 關掉大家都有的那三條再比，其餘一個位元都不能變
   // 雜湊由 e3acdec（加入之前）的 src 與 test/bot.mjs 算出來：每步的事件，加上每半秒的亂數、編號、主角與敵人
   // 2027-01-01 喪鐘改成只在敲下去時頓：敲過喪鐘的四場（6、7、9、11）重算，其餘八場沒變
-  const K = ['toll', 'edict']
+  // 菁英改成照間數排（docs/torn.md），只有派誰來不同：換回當時那位、收掉名牌，其餘要一模一樣
+  const K = ['toll', 'edict'], WHO = { 5: 'shield', 7: 'caster' }
   for (const [kind, seed, opt, want] of [
     ['mix', 1, {}, 'a6be561a3149'], ['thunder', 2, { last: ['fork', 'rod'] }, 'ef8ca1d60553'], ['bolt', 3, { at: 1 }, '33f32b434135'],
     ['fire', 4, { room: 'crypt' }, '29c19525c3cf'], ['thrall', 5, { at: 3, room: 'crypt', relics: ['mask', 'giant'] }, 'b8629744f964'],
@@ -30,8 +31,8 @@ test('什麼新東西都沒帶時，同種子結果跟加入場外養成之前�
     ['mix', 8, { at: 'boss2' }, '44d27c8cb95c'], ['mix', 9, { at: 9, names: K }, '0870d42136bb'], ['mix', 10, { at: 'boss3', names: K }, '6bc343e46eec'],
     ['mix', 11, { at: 'finale2' }, '3e421de66a4c'], ['mash', 12, {}, 'f544577003df'],
   ]) for (const more of [{}, { boons: { hp: 0, roll: 0, pick: false, revive: 0 }, start: null, gear: [], fresh: [] }]) {
-    const g = createGame({ seed, core: 'none', ...opt, ...more }), b = makeBot(kind, seed), h = createHash('sha1')
-    for (let i = 0; i < 90 * 60; i++) { step(g, b(g)); h.update(JSON.stringify(drain(g))); if (i % 30 === 0) h.update(JSON.stringify([g.rs, g.nid, g.phase, g.player.x, g.player.z, g.player.hp, g.player.cd, g.enemies.map((e) => [e.kind, e.x, e.z, e.hp])])) }
+    const g = createGame({ seed, core: 'none', ...opt, ...more }), b = makeBot(kind, seed, 0.22, { torn: 'none' }), h = createHash('sha1')
+    for (let i = 0; i < 90 * 60; i++) { if (WHO[seed]) g.room.who = WHO[seed]; g.plates = []; step(g, b(g)); h.update(JSON.stringify(drain(g).filter((e) => !e.type.startsWith('plate')))); if (i % 30 === 0) h.update(JSON.stringify([g.rs, g.nid, g.phase, g.player.x, g.player.z, g.player.hp, g.player.cd, g.enemies.map((e) => [e.kind, e.x, e.z, e.hp])])) }
     assert.equal(h.digest('hex').slice(0, 12), want, `${kind} ${seed}`)
   }
 })
