@@ -9,9 +9,9 @@ export { sworn }
 export const OATH = {
   grave: { dur: 1.1, r: 1.8, dmg: 12, max: 8, kinds: ['ghoul', 'shield', 'caster', 'binder', 'statue', 'thief'] },
   knell: { first: 6, every: 6, dur: 1.2, dmg: 16 },
-  veil: { at: 8, kind: 'ghoul' },
+  veil: { at: 5, kind: 'ghoul' },
   strike: { dur: 10, skills: ['bolt', 'dash', 'rain', 'raise'] },
-  echo: { every: 10, warn: 1.2, dmg: 14, v: 7.6, w: 0.7 },
+  echo: { every: 11, warn: 1.2, dmg: 14, v: 7.6, w: 0.7 },
 }
 
 /** 每間房的計時：t＝這間打了幾秒（只算 wave、boss）、echo＝牆邊正在亮的預警、last＝上次封了哪一招（跨房間留著） */

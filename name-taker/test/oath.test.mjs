@@ -108,12 +108,12 @@ test('落鐘：第 6 秒起每 6 秒在腳下落一口，亮滿 1.2 秒扣 16，
 })
 
 // ── 5 蒙面 ──
-test('蒙面：第 8 秒來一隻打不傷的啃骨鬼；其他人清光他就倒，房間照常過關', () => {
+test('蒙面：第 5 秒來一隻打不傷的啃骨鬼；其他人清光他就倒，房間照常過關', () => {
   const g = room(5); g.player.hp = g.player.hpMax = 1e6; const last = dummy(g, 'shield', 13, -9); g.batchIn = 1e9; go(g, 760)
   const v = g.enemies.filter((e) => e.hunter); assert.equal(v.length, 1); assert.ok(v[0].veiled && v[0].kind === 'ghoul' && !v[0].elite); damage(g, v[0], 500, { source: 'bolt' }); assert.equal(v[0].hp, v[0].hpMax)
   go(g, 900); assert.equal(g.enemies.filter((e) => e.hunter).length, 1, '一間只來一個')
   kill(g, last, 0, 1, 1, 'bolt'); drain(g); g.enemies = g.enemies.filter((e) => !e.dead); g.batch = 99; g.batchIn = 0; const ev = until(g, (q) => q.phase !== 'wave', 5)
-  const d = of(ev, 'die'); assert.deepEqual([d.length, d[0].source], [1, 'veil']); assert.equal(of(ev, 'clear').length, 1); go(g, 1); assert.equal(graves(g).length, 0)
+  const d = of(ev, 'die'); assert.deepEqual([d.length, d[0].source], [1, 'veil']); assert.equal(of(ev, 'clear').length, 1); go(g, 10); assert.equal(graves(g).length, 0)
   const o = room(4); dummy(o, 'shield', 13, -9); o.player.hp = o.player.hpMax = 1e6; go(o, 800); assert.ok(!o.enemies.some((e) => e.hunter))
 })
 test('蒙面：還有人要來就不會倒；不算進「剩幾個才來下一批」；守燈時只追主角；不會被線綁住', () => {
@@ -160,8 +160,8 @@ test('除名：同一招不連續兩間；四招都輪得到', () => {
 })
 
 // ── 7 餘響 ──
-test('餘響：頭目戰第 10 秒起，從最遠那面牆的中央放一圈；先亮 1.2 秒，掃得到全場', () => {
-  const g = court(7), p = g.player; put(g, 9, 0); let ev = go(g, 595, () => { put(g, 9, 0); return {} }); assert.equal(of(ev, 'oathEcho').length, 0); ev = go(g, 10); const e = of(ev, 'oathEcho'); assert.deepEqual([e.length, e[0].x, e[0].z, e[0].dur], [1, -15, 0, 1.2]); assert.equal(g.rings.length, 0)
+test('餘響：頭目戰第 11 秒起，從最遠那面牆的中央放一圈；先亮 1.2 秒，掃得到全場', () => {
+  const g = court(7), p = g.player; put(g, 9, 0); let ev = go(g, 655, () => { put(g, 9, 0); return {} }); assert.equal(of(ev, 'oathEcho').length, 0); ev = go(g, 10); const e = of(ev, 'oathEcho'); assert.deepEqual([e.length, e[0].x, e[0].z, e[0].dur], [1, -15, 0, 1.2]); assert.equal(g.rings.length, 0)
   go(g, 72); assert.equal(g.rings.length, 1); const r = g.rings[0]; assert.deepEqual([r.x, r.by, r.hostile, r.dmg], [-15, 'echo', true, OATH.echo.dmg]); p.hp = 1000; p.inv = 0; put(g, 14, 10); go(g, 300, () => { put(g, 14, 10); return {} }); assert.ok(1000 - p.hp >= OATH.echo.dmg, '對角也掃得到')
   assert.equal(of(go(court(6), 900), 'oathEcho').length, 0)
 })
