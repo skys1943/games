@@ -6,6 +6,7 @@ import { ringAgain, breakPall, dropCoal } from './gear2.js'
 import { rise, spite } from './boons.js'
 import { sworn } from '../oath.js'
 import { markGrave } from './oath.js'
+import { shareHit } from './gear4.js'
 import { dodged, guarded, popSigil, feed } from './gear3.js'
 export { isBoss, LOS }
 
@@ -160,6 +161,7 @@ export function hurtPlayer(g, dmg, by, x, z, dot) {
   if (p.pall > 0) { breakPall(g); return false } // 蒙喪布擋下
   if (guarded(g)) return false // 灰燼殼、雷甲擋下
   if (g.phase === 'finale' && !sworn(g, 'tide')) dmg = Math.min(dmg * 0.3, Math.max(0, p.hp - 1))
+  if (!dot && dmg > 0 && has(g, 'vigil')) dmg = shareHit(g, dmg, x, z) // 守靈圈：亡僕替你挨一半
   dmg = Math.round(dmg)
   p.hp = Math.max(0, p.hp - dmg)
   if (!dot) {

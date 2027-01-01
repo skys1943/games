@@ -12,7 +12,7 @@ export const GEAR4 = {
   recoil: { wait: 0.12, w: 0.8, dmg: 24, max: 6, each: 2, near: 1.5, owe: 3 },
   seam: { dur: 5, max: 4, r: 2.6, dmg: 34, fire: 1.8, burn: 4 },
   coffin: { r: 2, dmg: 36, stun: 0.5, less: 2, ahead: 2.5, pull: 5, pullT: 0.35, life: 5 },
-  vigil: { r: 2.2, big: 0.5, spin: 3.5, join: 9, fix: 2.5, reach: 0.45, dmg: 20, push: 4, gap: 0.5, block: 0.8, hurt: 0.3 },
+  vigil: { r: 2.2, big: 0.5, spin: 3.5, join: 9, fix: 2.5, reach: 0.45, dmg: 20, push: 4, gap: 0.5, block: 0.8, hurt: 0.3, share: 0.5 },
   ram: { reach: 0.8, v: 16, len: 6, dmg: 15, big: 30, crash: 50, wide: 0.3, self: 15, down: 0.8, push: 9, heavy: 6, heap: 2.5, mark: 3, mul: 2 },
   grave: { reach: 0.9, r: 2, dmg: 22, max: 4, wait: 0.08, gap: 0.05, near: 3, coal: 0.5 },
   domino: { max: 3, mul: 0.75, back: 2, burn: 4 },
@@ -106,6 +106,11 @@ export function orbit(g, t) {
   for (const e of g.enemies) if (alive(e) && dist(e, t) <= V.reach + wide + e.r && !(B.get(e.id) > g.t)) {
     B.set(e.id, g.t + V.gap - 1e-6); if (damage(g, e, V.dmg * (t.giant ? t.scale : 1), { source: 'vigil', sx: s * p.x, sz: p.z, push: V.push, mirror: t.mirror }) > 0) emit(g, 'vigilBite', (e.x + t.x) / 2, (e.z + t.z) / 2, { id: t.id, on: e.id })
   }
+}
+/** 替你挨：有守靈的亡僕時，重擊只受一半，離出手的最近的那具碎掉（巨屍扣血）。回傳剩下的傷害 */
+export function shareHit(g, dmg, x, z) {
+  const T = g.thralls.filter((t) => t.orbit && !t.dead && !t.leap && !t.mirror && t.hp > 0); if (!T.length) return dmg
+  const t = T.reduce((a, b) => (dist(b, { x, z }) < dist(a, { x, z }) ? b : a)); t.hp = t.giant ? t.hp - dmg : 0; emit(g, 'vigilBlock', t.x, t.z, { id: t.id }); return dmg * GEAR4.vigil.share
 }
 /** 雷環：打中一個守靈的，整圈各放一次；done 是這一次施放已經放過的 */
 export function zapThrall(g, t, done) {

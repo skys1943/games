@@ -54,7 +54,7 @@ export const RELICS = {
   recoil: { id: 'recoil', lock: true, skill: 'bolt', name: '回燈索', slot: '燈鏈', desc: '鏈雷跳完會竄回你手上，沿路的敵人再挨一次。' },
   seam: { id: 'seam', lock: true, skill: 'dash', name: '縫裂刀', slot: '小刀', desc: '斬行留下裂痕五秒，下一刀跟它交叉，交點就炸開。' },
   coffin: { id: 'coffin', lock: true, skill: 'rain', name: '墜棺', slot: '棺釘', desc: '火雨先砸下一具燒紅的棺，砸暈敵人，火燒得短一點。' },
-  vigil: { id: 'vigil', lock: true, skill: 'raise', name: '守靈圈', slot: '紙錢串', desc: '亡僕繞著你轉，替你擋魂彈，撞到誰就咬誰。' },
+  vigil: { id: 'vigil', lock: true, skill: 'raise', name: '守靈圈', slot: '紙錢串', desc: '亡僕繞著你轉，擋魂彈、替你挨一半的打，撞到就咬。' },
   ram: { id: 'ram', lock: true, skill: 'roll', name: '撞棺肩', slot: '護肩', desc: '翻滾把小怪撞飛，飛出去的人撞到誰，誰也受傷。' },
   grave: { id: 'grave', lock: true, skill: 'roll', name: '踏骨靴', slot: '鞋釘', desc: '翻滾碾過屍體，屍體噴出一圈骨刺。' },
   domino: { id: 'domino', skill: 'stele', name: '骨牌座', slot: '碑座', desc: '碑倒下後，盡頭再立起一座，可以接著推，最多三座。' },
