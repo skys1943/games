@@ -89,7 +89,7 @@ function breakShell(g) {
 export function shellBlast(g, x, z, r, dmg) { hitProps(g, { x, z, r }, 'shell', dmg); multi(g, areaHit(g, x, z, r, dmg, { source: 'shell', push: 7, power: 3 }), 'shell', x, z) }
 
 // ── 刻名刀 ──
-const SPARK = { bolt: 1, beam: 1, tree: 1, rain: 1, wave: 1, storm: 1 }
+const SPARK = { bolt: 1, recoil: 1, coffin: 1, beam: 1, tree: 1, rain: 1, wave: 1, storm: 1 }
 export function carve(g, e, s = GEAR3.sigil.dur) { if (!alive(e)) return; if (!(e.sigil > 0)) emit(g, 'sigil', e.x, e.z, { id: e.id }); e.sigil = s }
 /** 傷害算完後呼叫：刻著名字的被雷或火打到就引爆 */
 export function popSigil(g, e, src) {
@@ -118,7 +118,7 @@ export function chorus(g) {
   const p = g.player, C = GEAR3.choir, T = g.thralls.filter((t) => !t.dead && t.hp > 0 && t.act !== 'spawn' && !t.leap); if (!T.length || g.chorusT > 0) return
   g.chorusT = C.gap; let x = 0, z = 0
   for (const t of T) {
-    const to = { x: t.mirror ? -p.tx : p.tx, z: p.tz }, a = dist(t, to) > 0.5 ? angTo(t, to) : p.a; t.a = a
+    const to = { x: t.mirror ? -p.tx : p.tx, z: p.tz }, a = t.orbit ? angTo({ x: t.mirror ? -p.x : p.x, z: p.z }, t) : dist(t, to) > 0.5 ? angTo(t, to) : p.a; t.a = a // orbit：繞唱，往圈外放
     t.act = 'attack'; t.actT = 0; t.actDur = 0.45; t.bit = true; x += t.x / T.length; z += t.z / T.length
     g.chants.push({ id: id(g), x: t.x, z: t.z, px: t.x, pz: t.z, vx: Math.sin(a) * C.v, vz: Math.cos(a) * C.v, t: 0, dur: C.len / C.v, dmg: C.dmg * (t.giant ? t.scale * 1.6 : 1), big: t.giant, mirror: t.mirror })
   }

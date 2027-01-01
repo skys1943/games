@@ -10,6 +10,7 @@ import { initNameless, clearNameless } from './nameless.js'
 import { reset3, stepTomb3 } from './tomb3.js'
 import { stepGear2 } from './gear2.js'
 import { stepGear3 } from './gear3.js'
+import { stepGear4 } from './gear4.js'
 import { stepSteles } from './stele.js'
 import { fightStart } from './boons.js'
 import { clampOath } from '../oath.js'
@@ -34,7 +35,7 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
     arena: null, room: null, doors: [], reward: null, next: null, path: [], last: [...last], gear: [...gear], fresh: [...fresh], unseen: { relics: [...(unseen?.relics ?? [])], combos: [...(unseen?.combos ?? [])] },
     enemies: [], boss: null, thralls: [], corpses: [], rains: [], walls: [], rings: [], bells: [], shots: [], warns: [], drops: [], web: [], orbs: [], waves: [], echoes: [], frosts: [], decoys: [], moons: [], coals: [], binds: [], events: [],
     inks: [], links: [], glyphs: [], scrolls: [], water: null, tide: null, shockT: 0,
-    tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [],
+    tiles: [], blades: [], shades: [], steles: [], rubble: [], chants: [], recoils: [], seams: [], coffins: [], spikes: [], debts: [], chantT: 0, chorusT: 0, slowT: 0, mirror: null, taken: [],
     opening: false, boon: !!(boons?.pick && boons?.revive), batch: 0, batchT: 0, batchIn: 0.6, shown: [], lootAt: null, queue: [],
     oath: clampOath(oath), oathS: newOath(),
   }
@@ -55,7 +56,7 @@ export function createGame({ seed = 1, names = [], relics = [], last = [], at, r
 }
 export function drain(g) { const e = g.events; g.events = []; return e }
 
-const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls', 'steles', 'rubble', 'chants']
+const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bells', 'shots', 'warns', 'drops', 'web', 'orbs', 'waves', 'echoes', 'frosts', 'decoys', 'moons', 'coals', 'binds', 'queue', 'doors', 'inks', 'links', 'glyphs', 'scrolls', 'steles', 'rubble', 'chants', 'recoils', 'seams', 'coffins', 'spikes', 'debts']
 /** 換場地：清掉場上的東西，主角站到南邊入口 */
 function setRoom(g, room, n) {
   const p = g.player
@@ -84,7 +85,7 @@ function ownName(g, q) {
 }
 /** 屍潮結束：換回原本帶的，冷卻恢復正常 */
 function endNames(p) { if (p.spare) { p.names[0] = p.spare; p.spare = null } p.write = p.blade = null; p.cd.name.again = p.cd.name2.again = 0; nameCds(p) }
-function nameCds(p, dur) { [p.cd.name, p.cd.name2].forEach((c, i) => { c.id = p.names[i] || null; c.t = 0; c.dur = dur || SKILLS[c.id || 'toll'].cd }) }
+function nameCds(p, dur) { [p.cd.name, p.cd.name2].forEach((c, i) => { const q = p.names[i] || null; if (c.id !== q) c.again = 0; /* 換了名：上一招剩的「再按一次」不算 */ c.id = q; c.t = 0; c.dur = dur || SKILLS[c.id || 'toll'].cd }) }
 function startFinale(g) {
   g.phase = 'finale'; g.phaseT = 0; g.phaseDur = 0; g.finaleLeft = RULES.finaleN; g.batchIn = 0.4; emit(g, 'finale', 0, 0)
 }
@@ -262,7 +263,7 @@ export function step(g, cmd = NONE) {
   else stepPlayer(g, cmd)
   stepFields(g); stepThralls(g); if (g.oath) stepOath(g)
   if (!(g.slowT > 0) || (g.slowN = !g.slowN)) stepEnemies(g) // 閃骨：隔步才動
-  stepHazards(g); stepGear2(g); stepGear3(g); stepSteles(g); if (g.phase !== 'dead') stepTomb2(g)
+  stepHazards(g); stepGear2(g); stepGear3(g); stepSteles(g); stepGear4(g); if (g.phase !== 'dead') stepTomb2(g)
   if (g.phase !== 'dead') stepTomb3(g)
   for (const c of g.corpses) c.t += STEP
   if (g.corpses.some((c) => c.t >= c.dur)) g.corpses = g.corpses.filter((c) => c.t < c.dur)

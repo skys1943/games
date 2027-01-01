@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'result', 'camp', 'broken'];
+const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'gear4', 'result', 'camp', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -651,6 +651,16 @@ async function play(mode, page, context, errors) {
     check('四組各兩件，都有名稱與效果', names2);
     const grasp = lots.find((id) => list[id].need);
     check('沒奪過無名王的名，那組灰掉並寫清楚', /先撕下無名王的名/.test(await page.textContent(btn(grasp))) && await page.locator(`${row(grasp)}.locked`).count() === 1);
+    // 第三頁：第四批三組
+    const more = ['cross', 'wake', 'trample'];
+    await seeStone({ coins: cost('cross'), owned: Object.fromEntries([...starts, ...ups, ...arts, ...lots.filter((id) => !more.includes(id))].map((id) => [id, list[id].costs?.length ?? 1])), start: null }, ['seize']);
+    check('買得起的只在第三頁時直接翻過去', await page.locator('section.on .tabs [aria-pressed=true]').textContent() === '更多裝備' && await page.locator('section.on .tabs .dot').count() === 1);
+    check('第三頁三組都看得到', await page.evaluate((o) => o.every((id) => document.querySelector(`[data-item=${id}]`).offsetParent), more));
+    await tidy('刻碑第三頁');
+    if (touch) check('第三頁按鈕夠大', !(await small(page, 'section.on button', 48)).length, await small(page, 'section.on button', 48));
+    await shot('99-stone-more');
+    await press(btn('cross'));
+    check('第三頁也買得成', (await page.textContent(btn('cross'))) === '已刻' && (await meta()).coins === 0);
     await seeStone(pool);
     await leaf(1);
     await press(btn(grasp));
@@ -678,7 +688,7 @@ async function play(mode, page, context, errors) {
         go('KeyQ');
         return { got: [...got], now: document.querySelector('section.on .tabs [aria-pressed=true]').textContent };
       });
-      check('方向鍵走得到第二頁每一項，Q 換頁', [...arts, ...lots, 'back'].every((id) => keys2.got.includes(id)) && keys2.now === '起手與強化', keys2);
+      check('方向鍵走得到第二頁每一項，Q 換頁', [...arts, ...lots.filter((id) => !more.includes(id)), 'back'].every((id) => keys2.got.includes(id)) && keys2.now === '起手與強化', keys2);
     }
     await press('section.on [data-do=back]');
     check('三招可選時標題的名牌有立碑', await page.locator('[data-bring]').count() === 3 && await page.locator('[data-bring=stele][aria-pressed=true]').count() === 1);
@@ -779,7 +789,7 @@ async function play(mode, page, context, errors) {
     const btn = (n) => `[data-oath="${n}"]`;
     const texts = () => page.evaluate(() => [...document.querySelectorAll('[data-oath]')].map((b) => b.textContent));
     const rows = (cls) => page.locator(`.oath.${cls}`).count();
-    const openPage = async () => { await press('[data-screen=title] [data-do=stone]'); if (!(await page.isVisible('.vows'))) await press('section.on [data-side="2"]'); };
+    const openPage = async () => { await press('[data-screen=title] [data-do=stone]'); if (!(await page.isVisible('.vows'))) await press('section.on [data-side="3"]'); };
     const home = () => press('section.on [data-do=back]');
 
     // 還沒破三座墓：看得到、按不動
@@ -787,7 +797,7 @@ async function play(mode, page, context, errors) {
     await page.evaluate(() => { __nt.save.data.lessons = __nt.save.data.lessons.filter((l) => l !== 'oath'); Object.assign(__nt.save.data.meta, { coins: 0 }); __nt.save.write(); });
     await openPage();
     check('沒破關：八條都看得到，都鎖著', await rows('locked') === 8 && (await page.textContent('.vows h3')).includes('破了三座墓，才有資格刻墓誌') && await page.evaluate((l) => l.every((o, i) => { const t = document.querySelector(`[data-layer="${i + 1}"]`).textContent; return t.includes(o.name) && t.includes(o.desc); }), OATHS));
-    check('沒破關：分頁沒有金點', await page.locator('.stone .tabs [data-side="2"].dot').count() === 0);
+    check('沒破關：分頁沒有金點', await page.locator('.stone .tabs [data-side="3"].dot').count() === 0);
     await press(btn(1));
     check('沒破關：按了沒用', (await kept()).on === 0);
     await tidy('墓誌（鎖著）');
@@ -797,11 +807,11 @@ async function play(mode, page, context, errors) {
     // 剛開放：只有第一層，分頁有金點，選過就不再有
     await setOath({ free: true });
     await openPage();
-    check('剛開放：分頁有金點、只開第一層', await page.locator('.stone .tabs [data-side="2"].dot').count() === 1 && await rows('locked') === 7 && (await texts()).join() === ['刻上', ...'一二三四五六七'].map((t, i) => (i ? `先破第${t}層` : t)).join(), await texts());
+    check('剛開放：分頁有金點、只開第一層', await page.locator('.stone .tabs [data-side="3"].dot').count() === 1 && await rows('locked') === 7 && (await texts()).join() === ['刻上', ...'一二三四五六七'].map((t, i) => (i ? `先破第${t}層` : t)).join(), await texts());
     await press(btn(3));
     check('沒開的層按了不動', (await kept()).on === 0);
     await press(btn(1));
-    check('刻上第一層，金點收掉', (await kept()).on === 1 && (await texts())[0] === '放下' && await page.locator('.stone .tabs [data-side="2"].dot').count() === 0, await texts());
+    check('刻上第一層，金點收掉', (await kept()).on === 1 && (await texts())[0] === '放下' && await page.locator('.stone .tabs [data-side="3"].dot').count() === 0, await texts());
     await home();
 
     // 破過四層：選第五層，一到五都亮；再按退一層
@@ -833,7 +843,7 @@ async function play(mode, page, context, errors) {
         go('KeyE');
         return { got: [...got], one, back: document.querySelector('section.on .tabs [aria-pressed=true]').textContent };
       });
-      check('方向鍵走得到八層與返回，Q／E 換頁', [1, 2, 3, 4, 5, 6, 7, 8].every((n) => keys.got.includes(`${n}`)) && keys.got.includes('back') && keys.one === '招與裝備' && keys.back === '墓誌', keys);
+      check('方向鍵走得到八層與返回，Q／E 換頁', [1, 2, 3, 4, 5, 6, 7, 8].every((n) => keys.got.includes(`${n}`)) && keys.got.includes('back') && keys.one === '更多裝備' && keys.back === '墓誌', keys);
     }
     await setOath({ free: true, done: 8, on: 8, best: Object.fromEntries(OATHS.map((_, i) => [i + 1, 3661 + i])) });
     await home();
@@ -1635,6 +1645,53 @@ async function play(mode, page, context, errors) {
     check('他撕走立碑後會朝你倒下，血條寫得出來', await page.evaluate(() => __nt.g.steles.some((s) => s.hostile)) && /舉著你的立碑/.test(await page.textContent('#boss h3 em')));
     await tidy('無名王的立碑');
     await shot('116-stele-foe');
+  }
+
+  /* ---------- 第四批裝備與共鳴 ---------- */
+  if (part('gear4')) {
+    await page.evaluate(() => {
+      window.paint4 = async () => { __nt.still = false; await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); __nt.still = true; };
+      // 乾淨的一間房，n 個不會動的靶子排在右邊
+      window.open4 = (relics, names = [], n = 6, hp = 400) => {
+        __nt.start({ seed: 5, at: 2, room: 'hall', relics, names }); const { g } = __nt; for (let i = 0; i < 40 && !g.enemies.length; i++) __nt.step(15, {});
+        g.batch = 99; g.queue = []; const k = { ...g.enemies[0], stun: 1e6, act: 'stun', actT: 0, actDur: 1e6, elite: false, shieldUp: false, scale: 1, kind: 'ghoul' }, p = g.player; p.x = p.px = -2; p.z = p.pz = 1; p.hp = p.hpMax = 1e6;
+        g.enemies = Array.from({ length: n }, (_, i) => { const x = p.x + 2 + i * 1.15, z = p.z - 0.3 - (i % 2) * 0.8; return { ...k, id: 7100 + i, x, z, px: x, pz: z, hp, hpMax: hp }; }); seen.length = 0; return g;
+      };
+      window.ready4 = (g) => { for (const c of Object.values(g.player.cd)) { c.t = 0; if (c.max) c.n = c.max; } };
+    });
+    const before = errors.length;
+    const went = await page.evaluate(async () => {
+      const out = {}, P = (g) => g.player, note = (k, types) => { out[k] = types.filter((t) => !seen.some((e) => e.type === t || (e.type === 'hit' && e.source === t))).join() || true; };
+      const body = (g, i, x, z) => g.corpses.push({ id: 7300 + i, kind: 'ghoul', x, z, a: 0, t: 1, dur: 9, dx: 0, dz: 0, power: 1, scale: 1 });
+      const cross = async (g) => { __nt.step(1, { dash: true, tx: P(g).x + 6, tz: P(g).z - 2 }); __nt.step(70, {}); await paint4(); P(g).x = P(g).px = 1; P(g).z = P(g).pz = 3; ready4(g); __nt.step(1, { dash: true, tx: 0.6, tz: -4 }); __nt.step(14, {}); await paint4(); __nt.step(70, {}); await paint4(); };
+      const fall = async (g, more) => { __nt.step(1, { name: true, tx: P(g).x + 1.4, tz: P(g).z }); __nt.step(40, {}); more?.(g); await paint4(); for (let i = 0; i < 200; i++) { __nt.step(1, { name: i % 10 === 0, tx: 14, tz: P(g).z }); if (i % 40 === 0) await paint4(); } };
+      const roll = async (g, n = 30) => { __nt.step(1, { roll: true, mx: 1 }); for (let i = 0; i < n; i += 6) { __nt.step(6, { mx: 1 }); await paint4(); } };
+      for (const r of [['recoil'], ['recoil', 'fork']]) { const g = open4(r); __nt.step(1, { bolt: true, tx: g.enemies[0].x, tz: g.enemies[0].z }); __nt.step(5, {}); await paint4(); __nt.step(6, {}); await paint4(); note(r.join('+'), ['recoil']); }
+      for (const r of [['seam'], ['seam', 'boots'], ['seam', 'echo']]) { await cross(open4(r)); note(r.join('+'), ['seamCut', 'seamBoom', 'seam']); }
+      for (const r of [['coffin'], ['coffin', 'crown'], ['coffin', 'mask'], ['coffin', 'wave'], ['coffin', 'cloak']]) { const g = open4(r); __nt.step(1, { rain: true, tx: g.enemies[1].x, tz: g.enemies[1].z }); for (let i = 0; i < 8; i++) { __nt.step(6, {}); await paint4(); } note(r.join('+'), ['coffinDrop', 'coffinSlam', ...(r[1] === 'crown' ? ['implode'] : [])]); }
+      for (const r of [['vigil'], ['vigil', 'rod'], ['vigil', 'choir'], ['vigil', 'giant', 'leash']]) { const g = open4(r, [], 6, 1e5); __nt.step(1, { raise: true, tx: P(g).x + 1, tz: P(g).z }); __nt.step(70, {}); for (let i = 0; i < 24; i++) { const a = i * 1.3; g.shots.push({ id: 7600 + i, x: P(g).x + Math.cos(a) * 3.4, z: P(g).z + Math.sin(a) * 3.4, px: P(g).x, pz: P(g).z, vx: -Math.cos(a) * 5, vz: -Math.sin(a) * 5, t: 0.1, dur: 2, r: 0.3, dmg: 1, y: 1.1 }); } __nt.step(50, {}); await paint4(); const t = g.thralls[0]; if (t) { ready4(g); __nt.step(3, { bolt: true, tx: t.x, tz: t.z }); } __nt.step(60, {}); await paint4(); note(r.join('+'), ['vigilBite', 'vigilBlock']); }
+      for (const r of [['ram'], ['ram', 'frost'], ['ram', 'hook']]) { const g = open4(r); if (r[1] === 'hook') { __nt.step(1, { dash: true, tx: 9, tz: P(g).z }); __nt.step(40, {}); P(g).x = P(g).px = g.enemies[0].x - 2.4; P(g).z = P(g).pz = g.enemies[0].z; } ready4(g); await roll(g); note(r.join('+'), ['ram', 'ramHit']); }
+      for (const r of [['grave'], ['grave', 'coal'], ['grave', 'mask']]) { const g = open4(r); if (r[1] === 'mask') { __nt.step(1, { raise: true, tx: P(g).x + 2, tz: P(g).z }); __nt.step(60, {}); } for (let i = 0; i < 5; i++) body(g, i, P(g).x + 0.8 + i * 0.7, P(g).z); if (r[1] === 'mask') { for (const t of g.thralls) { t.x = t.px = P(g).x + 2; t.z = t.pz = P(g).z; t.t = t.dur - 0.02; } for (let i = 0; i < 5; i++) { __nt.step(5, {}); await paint4(); } } else await roll(g); note(r.join('+'), ['boneBurst']); }
+      for (const r of [['domino'], ['domino', 'boots'], ['domino', 'ledger'], ['ledger'], ['ledger', 'recoil']]) { const g = open4(r, ['stele']); if (r.includes('ledger')) for (const i of [4, 5]) { const e = g.enemies[i]; e.x = e.px = P(g).x + 11 + (i - 4) * 1.4; e.z = e.pz = P(g).z; } await fall(g, () => { const s = g.steles[0]; for (let k = 0; k < 4; k++) g.shots.push({ id: 7700 + k, x: s.x + 2 + k * 0.4, z: s.z, px: s.x + 2, pz: s.z, vx: -9, vz: 0, t: 0.1, dur: 3, r: 0.3, dmg: 9, y: 1.1 }); __nt.step(12, {}); if (r[1] === 'recoil') { __nt.step(1, { bolt: true, tx: g.enemies[3].x, tz: g.enemies[3].z }); __nt.step(12, {}); } }); note(r.join('+'), ['steleSlam', ...(r.includes('ledger') ? ['debtMark', 'debtFire', 'debtHit'] : [])]); if (r[0] === 'domino') out[`${r.join('+')} 三座`] = seen.filter((e) => e.type === 'steleSlam').length === 3 && seen.some((e) => e.type === 'steleRise' && e.link === 3); }
+      return out;
+    });
+    check('八件裝備與十四種共鳴都真的觸發', Object.values(went).every((v) => v === true), went);
+    check('第四批觸發時沒有程式錯誤', errors.length === before && await page.evaluate(() => __nt.audio.status().error === null), errors.slice(before));
+    // 兩個主打各一張
+    await page.evaluate(() => { const g = open4(['coffin']); __nt.step(1, { rain: true, tx: g.enemies[1].x + 0.6, tz: g.enemies[1].z - 1.4 }); for (let i = 0; i < 70 && !seen.some((e) => e.type === 'coffinSlam'); i++) __nt.step(1, {}); });
+    await noShout(); await frames(5); await tidy('墜棺'); await shot('120-coffin');
+    await page.evaluate(() => { const g = open4(['domino'], ['stele']); g.player.x = g.player.px = -6; __nt.step(1, { name: true, tx: -4.6, tz: 0 }); for (let i = 0; i < 260 && !seen.some((e) => e.type === 'steleFall' && seen.filter((q) => q.type === 'steleSlam').length === 1); i++) __nt.step(1, { name: i % 10 === 0, tx: 14, tz: 0 }); __nt.step(9, {}); });
+    await noShout(); await frames(4); await tidy('骨牌碑'); await shot('121-domino');
+    // 掉落的牌子：沒撿過、沒見過
+    await page.evaluate(() => {
+      const d = __nt.save.data.seen; window.kept4 = JSON.stringify(d); delete d.relics.mask; delete d.combos['coffin+mask']; d.relics.fork = 1;
+      const g = open4(['coffin'], [], 1); g.enemies = []; g.phase = 'relic'; const p = g.player; g.drops = [{ id: 1, relic: 'mask', x: p.x + 2, z: p.z - 1.4, t: 1, near: 0 }, { id: 2, relic: 'fork', x: p.x - 4, z: p.z - 1.4, t: 1, near: 0 }];
+    });
+    await noShout(); await frames(6);
+    const tags = await page.evaluate(() => [...document.querySelectorAll('#tags .tag')].map((e) => e.textContent.replace(/\s+/g, '')));
+    check('沒撿過的裝備、沒湊過的共鳴在牌子上標出來', tags.some((v) => /殉葬面具沒撿過/.test(v) && /沒見過與〈墜棺〉共鳴/.test(v)) && tags.some((v) => /岔舌戒/.test(v) && !/沒撿過/.test(v)), tags);
+    await tidy('沒撿過的牌子'); await shot('122-tag');
+    await page.evaluate(() => { Object.assign(__nt.save.data.seen, JSON.parse(window.kept4)); });
   }
 
   if (part('result')) await result();

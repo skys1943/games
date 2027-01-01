@@ -230,11 +230,12 @@ export function createHud(root, api) {
     const { name, desc } = relicOf(relic);
     const skill = skillOf(relic);
     const pairs = pairsOf(relic, worn);
-    const fresh = isFresh(relic, api.save.data.seen); // 刻開之後第一次掉
+    const { seen } = api.save.data;
+    const mark = isFresh(relic, seen) ? '新刻' : seen.relics[relic] ? '' : '沒撿過'; // 刻開之後第一次掉寫「新刻」
     return {
       cls: pairs.length ? 'pair' : '',
-      html: `<h4>${relicIcon(relic)}<b>${name}${fresh ? '<small>新刻</small>' : ''}</b>${skill ? chip(skillIcon(skill.id), `改${skill.name}`) : ''}</h4>
-        <div><p>${desc}</p>${pairs.map((c) => `<p class="with">與〈${c.with}〉共鳴：${c.name}。${c.desc}</p>`).join('')}</div><i></i>`,
+      html: `<h4>${relicIcon(relic)}<b>${name}${mark ? `<small>${mark}</small>` : ''}</b>${skill ? chip(skillIcon(skill.id), `改${skill.name}`) : ''}</h4>
+        <div><p>${desc}</p>${pairs.map((c) => `<p class="with">${seen.combos[c.id] ? '' : '<small>沒見過</small>'}與〈${c.with}〉共鳴：${c.name}。${c.desc}</p>`).join('')}</div><i></i>`,
     };
   }
   function doorTag(d) {

@@ -13,7 +13,7 @@ export const THIEF = { dur: 8, rest: 5, reach: 1.9, grab: 1.15 }
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
 
 /** 換房間：這座墓的東西全部重來 */
-const UNDEAD = { rod: 1, implode: 1, thrall: 1, blast: 1, bind: 1, giant: 1 }
+const UNDEAD = { rod: 1, implode: 1, thrall: 1, blast: 1, bind: 1, giant: 1, vigil: 1 }
 export function reset3(g, room) {
   const p = g.player
   g.tiles = []; g.blades = []; g.shades = []; g.tileT = CRUMBLE.first; g.twins = null

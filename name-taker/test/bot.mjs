@@ -3,6 +3,7 @@ import { createGame, step, drain, SKILLS, COMBOS, KINDS, isBoss } from '../src/s
 import { steer, inPit } from '../src/sim/core.js'
 import { skillOf, pickLoot } from '../src/sim/rooms.js'
 import { wet, blocked } from '../src/sim/tomb2.js'
+import { crossAt } from '../src/sim/gear4.js'
 
 // ── 第三座墓 ──
 const other = (p, e) => ({ x: -e.x, z: e.z, p }) // 倒影要打 e，準心就對著他的鏡像
@@ -59,13 +60,37 @@ function useStele(g, m, cmd, k, E, c, boss, solo) {
       for (const o of E) if (segDist(o.x, o.z, s.x, s.z, s.x + ux * S.len, s.z + uz * S.len) < S.w + o.r * 0.5) n += isBoss(o) ? 4 : o.shieldUp || o.elite ? 1.5 : 1
       if (n > bn) { bn = n; b = e }
     }
-    if (!b || (bn < 4 && c.again > 1)) return false
+    if (!b || (bn < (s.link > 1 ? 2 : 4) && c.again > 1)) return false // 骨牌的第二、三座：有兩個就接著推
     m.fell = s.id; aim(cmd, b); cmd[k] = true; return true
   }
   if (c.again > 0 || c.t > 0 || s) return false
   const q = boss && boss.act !== 'spawn' ? { e: boss, n: 9 } : cluster(E, 3), d = q.e ? hyp(q.e.x - p.x, q.e.z - p.z) : 99
   if (!q.e || q.n < (solo ? 2 : 4) || d > 11) return false
   const f = Math.min(1, Math.max(0.35, (d - 2) / (d || 1))); aim(cmd, { x: p.x + (q.e.x - p.x) * f, z: p.z + (q.e.z - p.z) * f }); cmd[k] = true; return true
+}
+/** 縫裂刀：挑一個會跟舊裂痕交叉的方向，交點附近人越多越好；回傳 {at, n} */
+function crossLine(g, E, from) {
+  let best = null, bn = 0
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * 6.283, x1 = from.x + Math.sin(a) * 6.5, z1 = from.z + Math.cos(a) * 6.5; let n = 0
+    for (const s of g.seams) { const q = crossAt({ x0: from.x, z0: from.z, x1, z1 }, s); if (q) for (const e of E) if (hyp(e.x - q.x, e.z - q.z) < 2.6 + e.r) n += isBoss(e) ? 3 : 1 }
+    if (n > bn) { bn = n; best = { x: x1, z: z1 } }
+  }
+  return { at: best, n: bn }
+}
+/** 撞棺肩、踏骨靴：留一次翻滾保命，另一次往人堆或敵人旁邊的屍體滾。回傳方向 */
+function rollInto(g, E, own) {
+  const p = g.player; if (p.cd.roll.n < 2 || p.hp < 30) return null
+  let best = null, bn = own('grave') ? 1.9 : 3.9 // 只撞人的話，要撞得到三個才值得
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * 6.283, x = p.x + Math.sin(a) * 4, z = p.z + Math.cos(a) * 4; let n = 0
+    if (Math.abs(x) > g.arena.hw - 0.6 || Math.abs(z) > g.arena.hh - 0.6 || inPit(g, x, z, -0.5) || g.warns.some((w) => inShape(w, x, z, 0.5))) continue
+    if (own('ram')) for (const e of E) if (segDist(e.x, e.z, p.x, p.z, x, z) < 0.8 + e.r) n += isBoss(e) ? 0.5 : e.shieldUp || e.elite ? 0.3 : 1
+    if (own('grave')) { let k = 0; for (const c of g.corpses) if (k < 4 && !c.used && segDist(c.x, c.z, p.x, p.z, x, z) < 0.9) { k++; for (const e of E) if (hyp(e.x - c.x, e.z - c.z) < 2.4 + e.r) n += isBoss(e) ? 1.5 : 0.5 } }
+    for (const e of E) if (hyp(e.x - x, e.z - z) < 1.6) n -= 0.6 // 滾完站在人堆裡很痛
+    if (n > bn) { bn = n; best = { mx: Math.sin(a), mz: Math.cos(a) } }
+  }
+  return best
 }
 /** 直接從後面開始打時，照平常的掉落與喜好給 n 件裝備 */
 export function kit(seed, kind = 'mix', n = 5) {
@@ -203,7 +228,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
   return (g) => {
     const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }
     const E = ups(g).filter((e) => !e.hunter && (!e.veiled || kind === 'plain' || solo)), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null // hunter：墓誌的蒙面追兵，打不傷，誰都不打他
-    const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : boss ? 5 : 4.8
+    const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : smart && p.relics.includes('vigil') && g.thralls.length > 1 ? boss ? 5 : 3.2 : boss ? 5 : 4.8
     const mv = move(g, m, react, keep); cmd.mx = mv.mx; cmd.mz = mv.mz; cmd.roll = mv.roll
     if (g.phase === 'take' || g.phase === 'door' || g.phase === 'enter') return cmd
     const cof = coffin(g), cd0 = hyp((cof?.x ?? 99) - p.x, (cof?.z ?? 99) - p.z)
@@ -247,6 +272,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
       if (boss.actT > 0.45 && d < 7 && (cd.dash.t <= 0 || cd.dash.again > 0)) { aim(cmd, boss); cmd.dash = true; return cmd }
       if (d > 5.5) { cmd.mx = (boss.x - p.x) / d; cmd.mz = (boss.z - p.z) / d }
     }
+    if ((own('ram') || own('grave')) && !cmd.roll && !p.write) { const q = rollInto(g, E, own); if (q) { Object.assign(cmd, q); cmd.roll = true; return cmd } }
     m.think -= 1 / 60; if (m.think > 0) return cmd
     const act = (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait + r() * 0.12; return cmd }
     const c = cluster(E, 3), close = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 4.5).length
@@ -273,6 +299,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
     if (cd.rain.t <= 0 && boss && (boss.act === 'stun' || boss.act === 'windup' || kind === 'fire') && boss.dome <= 0 && hyp(boss.x - p.x, boss.z - p.z) < (own('cloak') ? 3.6 : 11)) return act('rain', boss)
     if (cd.raise.t <= 0 && (close >= (kind === 'thrall' ? 1 : 3) || boss || (kind === 'thrall' && nd < 8))) { const corpse = g.corpses.find((q) => hyp(q.x - p.x, q.z - p.z) < 6); return act('raise', corpse && close < 4 ? corpse : { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }) }
     if (cd.dash.t <= 0) {
+      if (own('seam') && g.seams.length) { const q = crossLine(g, E, p); if (q.n >= 2) return act('dash', q.at) }
       if (sh) return act('dash', sh)
       const l = dashLine(g, E, p), raining = own('cloak') && own('boots') && g.rains.length
       if (l.at && (!boss || boss.stun > 0 || boss.since < 9) && l.n >= (raining || own('boots') ? 1 : boss ? 0.8 : 1.6)) return act('dash', l.at)

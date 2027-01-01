@@ -144,7 +144,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
   function take(kind, id, e) {
     const old = live.get(id); if (old) put(old)
     const A = pool[kind].pop() || make(kind); if (!A.root.parent) root.add(A.root)
-    A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true; A.hold = newHold(); A.hit = null; A.sx = A.sz = undefined; A.flK = 1; A.toss = null; A.root.scale.y = 1
+    A.id = id; A.root.visible = true; A.act = ''; A.actT = 0; A.clip = null; A.fade = 0; A.sp = 0; A.ph = (id * 0.37) % 1; A.seed = (id * 1.618) % 1; A.yaw = e.a; A.corpse = null; A.chains.forEach((c) => { c.fresh = true }); A.pose.set(basePose[kind]); A.clapX = A.clapZ = A.clapV = 0; A.shield = 1; A.first = true; A.hold = newHold(); A.hit = null; A.sx = A.sz = undefined; A.flK = 1; A.toss = null; A.flew = A.flyT = 0; A.root.scale.y = 1
     A.u.uRim.value.set(e.elite ? ELITE_RIM : A.cfg.rim).multiplyScalar(e.elite ? 1 : A.cfg.rimK || 1); A.u.uGlowK.value = A.cfg.glowK * (e.elite ? 1.6 : 1); A.u.uFlash.value = A.u.uBurn.value = A.u.uDead.value = 0; if (A.plug) armor.fresh(A); live.set(id, A); return A
   }
 
@@ -242,6 +242,8 @@ export function createActors(scene, { quality = 'high' } = {}) {
   // 閃光一下就收；連續挨打會越閃越淡，不會整隻一直白著
   function flash(A, e, dt) { const f = clamp(e.flash || 0, 0, 1), n = A.tired || 0; if (f > (A.fl || 0) + 0.2) A.tired = Math.min(1, n + 0.4); else A.tired = Math.max(0, n - dt * 1.6); A.fl = f; A.u.uFlash.value = f * f * (e.burn > 0 ? 0.3 : 0.8) * (1 - 0.7 * n) * (A.flK ?? 1) * flashK; const b = e.burn > 0 ? (BOSS[A.kind] ? 0.3 : 1) : 0; A.u.uBurn.value += (b * 0.9 - A.u.uBurn.value) * (1 - Math.exp(-8 * dt)) }
 
+  // 守靈：不管規則層在做什麼，都用走的繞圈，面向圈的切線
+  function circling(x, p) { const ox = x.x - p.x, oz = x.z - p.z, vx = x.x - x.px - (p.x - p.px), vz = x.z - x.pz - (p.z - p.pz), s = oz * vx - ox * vz < 0 ? -1 : 1, still = Math.hypot(vx, vz) < 1e-4; return { ...x, act: 'walk', actT: x.t, a: still ? x.a : Math.atan2(oz * s, -ox * s) } }
   function foe(e, kind, sd, dt, alpha) {
     let A = live.get(e.id); if (!A || A.kind !== kind) A = take(kind, e.id, e)
     A.stamp = seen; A.scale = (e.scale || 1) * A.cfg.size; if (!A.big) A.u.uCap.value = kind === 'hero' ? 99 : BOSS[kind] ? 0.95 : e.elite ? 0.5 : kind === 'thrall' ? 0.4 : 0.34; A.u.uEdge.value.setHex(wet && !BOSS[kind] && kind !== 'hero' && kind !== 'thrall' ? 0x5fb0a8 : 0); const iced = e.frozen > 0
@@ -253,9 +255,19 @@ export function createActors(scene, { quality = 'high' } = {}) {
     if (!iced && !still) { speed(A, e, sd); pose(A, e, sd, alpha, dt); if (e.giant) { A.out[F.c] += 0.26; A.out[F.s] += 0.1; A.out[F.hd] -= 0.3; A.out[F.fR] -= 0.07; A.out[F.fL] += 0.07 } } if (kind === 'bellking') bell(A, e, sd)
     const da = wrap(e.a - A.yaw); A.yaw += da * (1 - Math.exp(-22 * dt)); flash(A, e, dt)
     live3(A, e, sd, dt)
+    const up = thrown(A, e, sd)
     if (A.model.shd >= 0 && !A.t3) { const w = e.shieldUp === false ? 0.001 : 1; A.bones[A.model.shd].scale.setScalar(w) }
     if (e.act !== 'spawn' && kind !== 'caster') foot(X, Z, (kind === 'crawler' ? 0.75 : 0.55) * A.scale)
-    if (A.hit && (e.act === 'windup' || e.act === 'attack')) A.hit.pose = false; A.sx = X; A.sz = Z; finish(A, X, (e.y || 0) + ground(X, Z), Z, A.yaw, e, dt, sd); if (A.plug) armor.foe(A, e, sd); return A
+    if (A.hit && (e.act === 'windup' || e.act === 'attack')) A.hit.pose = false; A.sx = X; A.sz = Z; finish(A, X, (e.y || 0) + ground(X, Z) + up, Z, A.yaw, e, dt, sd); if (up) A.out.set(upright); if (A.plug) armor.foe(A, e, sd); return A
+  }
+  // 被撞飛：背朝前、身體往後倒、手腳甩在後面，落地再爬起來。回傳離地多高
+  const upright = new Float32Array(PN)
+  function thrown(A, e, sd) {
+    const on = e.fly > 0, k0 = A.flew || 0; if (!on && k0 <= 0) return 0
+    const k = A.flew = on ? Math.min(1, k0 + sd * 11) : Math.max(0, k0 - sd * 4.5), s = k * k * (3 - 2 * k), o = A.out; upright.set(o)
+    if (on) { const vx = e.x - e.px, vz = e.z - e.pz; if (Math.hypot(vx, vz) > 0.02) A.yaw += wrap(Math.atan2(-vx, -vz) - A.yaw) * Math.min(1, sd * 24); A.flyT = (A.flyT || 0) + sd } else if (k === 0) A.flyT = 0
+    const w = Math.sin((A.flyT || 0) * 26 + A.seed * 9) * s; if (A.kind === 'crawler') { o[F.r] -= 0.9 * s; o[F.r + 2] += 0.5 * w } else { o[F.r] -= 1.12 * s; o[F.r + 2] += (A.seed - 0.5) * 0.7 * s; o[F.hd] += 0.5 * s; o[F.R + 1] += 0.32 * s + 0.12 * w; o[F.L + 1] += 0.32 * s - 0.12 * w; o[F.R + 2] += 0.3 * s; o[F.L + 2] += 0.3 * s; o[F.fR + 2] += 0.3 * s + 0.1 * w; o[F.fL + 2] += 0.16 * s - 0.1 * w }
+    return s * (A.kind === 'crawler' ? 0.35 : 0.55) * A.scale
   }
   // 巨屍：亡僕的骨架外面套上縫合的身體。A.big 記住現在是不是，回收重用時要換回來
   let sewn = null
@@ -322,7 +334,7 @@ export function createActors(scene, { quality = 'high' } = {}) {
       foot(H.root.position.x, H.root.position.z, 0.6); if (menu) { const a = H.yaw, s = Math.sin(a), c = Math.cos(a); for (const [x, z] of [[-0.16, 0], [0.16, 0.08], [-0.07, 0.4]]) foot(H.root.position.x + x * c + z * s, H.root.position.z - x * s + z * c, z > 0.3 ? 0.07 : 0.2) }
       let B = null
       for (const x of g.enemies) { if (!models[x.kind]) continue; const A = foe(x, x.kind, sd, dt, alpha); if (BOSS[x.kind]) B = A; if (x.veiled !== A.veil) { A.veil = x.veiled; A.u.uRim.value.set(x.veiled ? 0xb690ff : A.cfg.rim).multiplyScalar(x.veiled ? 3.4 : A.cfg.rimK || 1); A.u.uFill.value.set(x.veiled ? 0x6a4cc0 : A.cfg.fill || 0).multiplyScalar(x.veiled ? 0.25 : A.cfg.fillK || 0) } }
-      for (const x of g.thralls) foe(x, 'thrall', sd, dt, alpha)
+      for (const x of g.thralls) foe(x.orbit && x.act !== 'spawn' ? circling(x, p) : x, 'thrall', sd, dt, alpha)
       if (!menu) for (const x of g.decoys || []) { const A = foe({ ...x, act: 'idle', actT: 0, actDur: 0, px: x.x, pz: x.z }, 'hero', sd, dt, alpha); A.u.uRim.value.set(0xb79cff); A.u.uFill.value.set(0xa894d8).multiplyScalar(1.1); A.u.uGlowK.value = 0.2 }
       if (!menu) for (const x of g.shades || []) { const n = blob.count, A = foe({ ...x, move: 'lunge', act: x.act || 'idle', actT: x.actT || 0, actDur: x.actDur || 0.6, px: x.x, pz: x.z, scale: 1.7, shade: true }, 'nameless', sd, dt, alpha); blob.count = n; foot(x.x, x.z, 0.42); A.u.uCap.value = 0.17 } // 假身的影子又小又淡
       if (!menu && B && B.kind === 'nameless') for (let i = 0; i < 2; i++) foot(B.root.position.x, B.root.position.z, 1.3 + i * 0.35)
