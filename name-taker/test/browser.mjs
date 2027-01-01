@@ -899,7 +899,7 @@ async function play(mode, page, context, errors) {
     await page.evaluate(() => { const { g } = __nt; g.batchIn = 1e6; for (let i = 0; i < 900 && !seen.some((e) => e.type === 'tollDrop' && e.by === 'knell'); i++) __nt.step(1, {}); __nt.step(56, {}); });
     check('落鐘：落在腳下', await page.evaluate(() => seen.some((e) => e.type === 'tollDrop' && e.by === 'knell')));
     await paint('136-knell');
-    await page.evaluate(() => { const { g } = __nt; g.player.hp = 1e6; for (let i = 0; i < 1200 && !g.enemies.some((e) => e.veiled && e.act !== 'spawn' && Math.hypot(e.x - g.player.x, e.z - g.player.z) < 4); i++) __nt.step(1, {}); });
+    await page.evaluate(() => { const { g } = __nt; g.player.hp = 1e6; g.player.sealed = null; /* 除名的教學前面驗過了，讓位給蒙面的 */ for (let i = 0; i < 1200 && !g.enemies.some((e) => e.veiled && e.act !== 'spawn' && Math.hypot(e.x - g.player.x, e.z - g.player.z) < 4); i++) __nt.step(1, {}); });
     await frames(3);
     check('蒙面：第一座墓也會來，目標條與教學寫清光其他人', /他打不傷，清光其他人/.test(await page.textContent('#goal')) && await page.evaluate(() => __nt.g.enemies.some((e) => e.veiled) && __nt.lesson) === 'veiled' && /清光其他人/.test(await page.textContent('#lesson')), [await page.textContent('#goal'), await page.evaluate(() => __nt.lesson)]);
     await tidy('蒙面人');
@@ -948,10 +948,10 @@ async function play(mode, page, context, errors) {
     check('破過的層不再刻，照樣寫第幾層', (await page.textContent('section.on h2')) !== OATHS[1].line && (await page.textContent('section.on .vow')) === '墓誌・第二層' && await page.locator('section.on.broke').count() === 0);
     await tidy('破過的層');
     await shot('144-win-again');
-    await page.evaluate(() => { const d = __nt.save.data; d.oath = { free: false, done: 0, on: 0, best: {} }; Object.assign(d.meta, { coins: 0, owned: {}, start: null }); d.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; Object.assign(d, { names: [], carry: [], lessons: [], last: [], camp: null, seen: { relics: {}, combos: {}, kinds: {}, rooms: {} } }); __nt.save.write(); });
     await page.goto(`${url}?at=2&oath=5`);
     await ready();
     check('?oath=5 直接帶第五層', await page.evaluate(() => __nt.g.oath) === 5);
+    await page.evaluate(() => { __nt.manual = true; /* 停住，免得清完又記下剛出現的敵人 */ const d = __nt.save.data; d.oath = { free: false, done: 0, on: 0, best: {} }; Object.assign(d.meta, { coins: 0, owned: {}, start: null }); d.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; Object.assign(d, { names: [], carry: [], lessons: [], last: [], camp: null, seen: { relics: {}, combos: {}, kinds: {}, rooms: {} } }); __nt.save.write(); });
     await page.goto(url);
     await ready();
     await take();
@@ -1107,7 +1107,8 @@ async function play(mode, page, context, errors) {
     check('放開就落在拖的地方', await count('cast', 'rain') === 2 && r && r.z < -3, r ?? '沒有火雨');
     await press('[data-act=roll]');
   } else {
-    const at = await page.evaluate(() => { const p = __nt.g.player; __nt.view.render(__nt.g, [], 0.016, { alpha: 1, menu: false, shake: 0, flash: false, numbers: false }); return __nt.view.project(p.x + 4, 0, p.z); });
+    // 剛快轉走了一段，先讓鏡頭跟上主角再換算滑鼠位置，不然機器忙時會瞄歪
+    const at = await page.evaluate(() => { const p = __nt.g.player; for (let i = 0; i < 90; i++) __nt.view.render(__nt.g, [], 0.016, { skip: true, alpha: 1, menu: false, shake: 0, flash: false, numbers: false }); return __nt.view.project(p.x + 4, 0, p.z); });
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await step(40);
