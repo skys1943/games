@@ -1,4 +1,6 @@
 // 邊打邊教：一次只有一句，做到就換下一句。只有規則，不碰 DOM，Node 可直接測。
+import { sworn } from '../oath.js';
+
 const HOLD = 0.9; // 做到之後亮著多久才換下一句
 const seeing = (g, kind) => g.enemies.some((e) => e.kind === kind && e.act !== 'spawn');
 const alive = (g) => g.enemies.filter((e) => e.act !== 'spawn').length;
@@ -11,11 +13,17 @@ const pouncing = (g) => g.enemies.some((e) => e.kind === 'ghoul' && e.act === 'w
 const holds = (g, id) => ['name', 'name2'].some((k) => g.player.cd[k]?.id === id);
 const READ = 3; // 蹲下只有半秒，字要留夠久才讀得完
 
+/** 沒有動作可做，亮夠久就算讀過。shown＝這句真的掛在畫面上幾秒。 */
+const read = (s) => (events, g, me) => (me.shown ?? 0) > s;
+/** 一閃就過的東西：出現後字多留幾秒。 */
+const brief = (on) => ({ when: (g, me) => me.left > 0, done: (events, g, me, dt) => { me.left = on(g) ? READ : Math.max(0, (me.left ?? 0) - dt); return (me.shown ?? 0) > 4; } });
+
 // when：現在用不用得到；done：這一步有沒有做到
 const LESSONS = [
   { id: 'take', when: (g) => g.phase === 'take', done: saw('take') },
   { id: 'thief', when: (g) => !!g.player.stolen, done: saw('stealBack') },
   { id: 'robbed', when: (g) => !!g.player.robbed, done: saw('takeBack') },
+  { id: 'nomercy', when: (g) => g.phase === 'finale' && sworn(g, 'tide'), done: read(5) },
   { id: 'seize', when: (g) => g.phase === 'finale' && holds(g, 'seize'), done: saw('bladeFly') },
   { id: 'toll', when: (g) => g.phase === 'finale' && g.tomb === 1 && g.player.cd.name.id, done: cast('name') },
   { id: 'edict', when: (g) => g.phase === 'finale' && g.tomb === 2 && g.player.cd.name2?.id, done: cast('name2') },
@@ -26,7 +34,10 @@ const LESSONS = [
   { id: 'tide', when: (g) => !!g.tide, done: (events, g, me) => { const over = !!me.on && !g.tide; me.on = !!g.tide?.on; return over; } },
   { id: 'erase', when: (g) => !!g.player.sealed && !!g.boss, done: (events, g) => !!g.boss && saw('unseal')(events) },
   { id: 'strike', when: (g) => !!g.player.sealed && !g.boss, done: (events, g) => !g.boss && saw('unseal')(events) }, // 墓誌〈除名〉：只能等
-  { id: 'veiled', when: (g) => !inRoom('mirror')(g) && g.enemies.some((e) => e.veiled && e.act !== 'spawn'), done: (events, g, me, dt) => (me.t = (me.t ?? 0) + (!inRoom('mirror')(g) && g.enemies.some((e) => e.veiled && e.act !== 'spawn') ? dt : 0)) > 7 }, // 墓誌〈蒙面〉：沒有倒影可用，看過就好
+  { id: 'veiled', when: (g) => !inRoom('mirror')(g) && g.enemies.some((e) => e.veiled && e.act !== 'spawn'), done: read(5) }, // 墓誌〈蒙面〉：沒有倒影可用，看過就好
+  { id: 'grave', ...brief((g) => !!g.warns?.some((w) => w.grave && !w.gone)) },
+  { id: 'knell', ...brief((g) => !!g.bells?.some((b) => b.by === 'knell')) },
+  { id: 'echo', ...brief((g) => !!g.oathS?.echo) },
   { id: 'ghoul', when: (g, me) => me.left > 0, done: (events, g, me, dt) => {
     me.left = pouncing(g) ? READ : Math.max(0, (me.left ?? 0) - dt);
     return me.left > 0 && events.some((e) => e.type === 'roll' || e.type === 'dashStart');
@@ -83,6 +94,7 @@ export function createLessons(learned, onLearn) {
     /** 這句剛做到，畫面可以打勾。 */
     get done() { return wait > 0; },
     update(g, events, dt) {
+      if (current) (memory[current.id] ??= {}).shown = (memory[current.id].shown ?? 0) + dt;
       for (let i = left.length - 1; i >= 0; i--) {
         const l = left[i];
         // 還沒教到就自己會了，也算學會；免得老手一直被念
