@@ -12,12 +12,12 @@ import { fewer } from './boons.js'
 /** 全部數值。[a, b]＝從 a 變到 b；pow＝第一、二、三座墓各打幾成：核心越往下越重，第一座不會輕鬆太多 */
 export const CORE = {
   pick: { n: 3, last: 0.5, unseen: 3, heal: 0.55 },
-  solo: { pow: [0.6, 0.7, 0.8], charges: 1, cd: 2.6, hold: 0.9, tap: 0.15, dmg: [42, 100], jumps: [3, 8], jumpR: [4.5, 6], fork: 4, r: 1.7, burst: 16, skyAt: 0.9, skyWait: 0.25, skyR: 1.9, sky: 18, more: 2, moreMul: 0.7 },
-  walk: { pow: [0.65, 0.7, 0.75], dash: 2, dur: 7, r: 2.6, max: 5, grow: 1.5, shrink: 0.5, cloak: 0.8, dmg: [5, 8], ember: { r: 1.4, dur: 2.5, max: 8 }, ring: { every: 1.2, r: 7, dmg: 14, push: 9 } },
-  lead: { pow: [0.5, 0.65, 0.8], more: 2, cap: [10, 10, 14], cd: 8, bite: 10, v: 6.2, seek: 12, bolt: 0.5, rage: 3, rageR: 3, rageV: 1.5, rise: 0.35, life: 6, splash: { r: 1.5, dmg: 6 }, inner: 5, outerR: 3.6, king: 0.75 },
-  chain: { pow: [0.5, 0.42, 0.4], n: 3, cd: [2.6, 2.4, 1.9], win: 2.2, max: 5, len: 0.6, dmg: 0.12, w: 0.08, shield: 2, moons: [1, 1, 3], fan: 0.45, moon: 0.5, echo: 1, echoBoth: 1.5, embers: 5 },
-  tumble: { pow: [0.75, 1.1, 1], more: 1, cd: 1.1, inv: 0.17, reach: 0.8, dmg: 22, push: 9, wait: 0.6, r: 2.2, r2: 2.9, after: 16, times: [1, 2, 3], again: 0.35, max: 6, len: 1 },
-  warden: { pow: [0.6, 0.55, 0.45], cd: [6.5, 6, 4.5], len: 8.5, ready: 0.15, link: [0, 2, 3], fan: (28 * Math.PI) / 180, side: 0.5 },
+  solo: { pow: [0.65, 0.7, 0.75], charges: 1, cd: 2.3, hold: 0.9, tap: 0.15, dmg: [42, 100], jumps: [3, 8], jumpR: [4.5, 6], fork: 4, r: 1.7, burst: 16, skyAt: 0.9, skyWait: 0.25, skyR: 1.9, sky: 18, more: 2, moreMul: 0.7 },
+  walk: { pow: [0.55, 0.65, 0.75], dash: 2, dur: 7, r: 2.6, max: 5, grow: 1.5, shrink: 0.5, cloak: 0.8, dmg: [5, 8], ember: { r: 1.4, dur: 2.5, max: 8 }, ring: { every: 1.2, r: 7, dmg: 14, push: 9 } },
+  lead: { pow: [0.42, 0.6, 0.8], more: 2, cap: [10, 10, 14], cd: 8, bite: 10, v: 6.2, seek: 12, bolt: 0.5, rage: 3, rageR: 3, rageV: 1.5, rise: 0.35, life: 6, splash: { r: 1.5, dmg: 6 }, inner: 5, outerR: 3.6, king: 0.6 },
+  chain: { pow: [0.42, 0.38, 0.36], n: 3, cd: [2.8, 2.6, 1.8], win: 2, max: 5, len: 0.6, dmg: 0.12, w: 0.08, shield: 2, moons: [1, 1, 4], fan: 0.4, moon: 0.4, flying: 16, echo: 1, echoBoth: 1.5, embers: 5 },
+  tumble: { pow: [0.9, 1.1, 1.05], more: 1, cd: 1.1, inv: 0.17, reach: 0.8, dmg: 22, push: 9, wait: 0.6, r: 2.2, r2: 2.9, after: 16, times: [1, 2, 3], again: 0.35, max: 6, len: 1 },
+  warden: { pow: [0.7, 0.58, 0.42], cd: [6.5, 6, 3.8], len: 8.5, ready: 0.15, link: [0, 2, 3], fan: (28 * Math.PI) / 180, side: 0.5 },
 }
 /** 現在這一級打幾成；沒有這種核心＝1 */
 export const pow = (g, c) => (g.player.core === c ? CORE[c].pow[coreLv(g) - 1] : 1)
@@ -164,7 +164,7 @@ export function slashEnd(g, met, back) {
   if (met) { p.streak = Math.min(C.max, p.streak + 1); p.streakT = C.win; emit(g, 'streak', p.x, p.z, { n: p.streak }) } else if (!back) p.streak = p.streakT = 0
 }
 /** 疊滿的刀氣（3 級連影子也甩）：沒帶缺月刃也甩；帶著就照缺月刃的 */
-export function coreMoon(g, seg, isEcho) { if (at(g, 'chain', isEcho ? 3 : 2) && g.player.streak >= CORE.chain.max && !has(g, 'moon')) { const C = CORE.chain, n = C.moons[coreLv(g) - 1]; for (let i = 0; i < n; i++) throwMoon(g, seg.x1, seg.z1, seg.a + (i - (n - 1) / 2) * C.fan).mul = C.moon } }
+export function coreMoon(g, seg, isEcho) { if (at(g, 'chain', isEcho ? 3 : 2) && g.player.streak >= CORE.chain.max && !has(g, 'moon')) { const C = CORE.chain, n = C.moons[coreLv(g) - 1]; for (let i = 0; i < n; i++) throwMoon(g, seg.x1, seg.z1, seg.a + (i - (n - 1) / 2) * C.fan, C.flying).mul = C.moon } }
 /** 每一刀留影子的傷害倍率；0＝沒有 */
 export const echoMul = (g) => (at(g, 'chain', 3) ? (has(g, 'echo') ? CORE.chain.echoBoth : CORE.chain.echo) : has(g, 'echo') ? 1 : 0)
 

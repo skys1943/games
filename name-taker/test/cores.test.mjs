@@ -51,7 +51,7 @@ test('三選一：最近選過的少出現，沒選過的多出現', () => {
   const base = rate({}, 'solo'); assert.ok(base > 0.42 && base < 0.58, `${base}`); assert.ok(rate({ last: ['solo', 'fork', 'solo'] }, 'solo') < base - 0.15); assert.ok(rate({ unseen: { cores: ['solo'] } }, 'solo') > base + 0.15)
 })
 test('走進第二、三座墓時長一級；直接從第三座開始就是 3 級', () => {
-  for (const [at, lv] of [['finale', 2], ['finale2', 3]]) { const g = createGame({ seed: 3, at, core: 'solo' }); g.finaleLeft = 0; g.enemies = []; g.queue = []; go(g, 120); assert.equal(g.phase, 'door'); g.player.x = g.doors[0].x; g.player.z = g.doors[0].z; const ev = go(g, 90); assert.deepEqual(of(ev, 'coreGrow').map((e) => [e.id, e.lv]), [['solo', lv]]); assert.equal(coreLv(g), lv) }
+  for (const [at, lv] of [['finale', 2], ['finale2', 3]]) { const g = createGame({ seed: 3, at, core: 'solo' }); g.finaleLeft = 0; g.enemies = []; g.queue = []; go(g, 120); assert.equal(g.phase, 'door'); g.player.x = g.doors[0].x; g.player.z = g.doors[0].z; const ev = go(g, 90); assert.equal(g.player.core, 'solo'); assert.deepEqual(of(ev, 'coreGrow').map((e) => [e.id, e.lv]), [['solo', lv]]); assert.equal(coreLv(g), lv) }
   assert.equal(coreLv(createGame({ at: 9, core: 'walk' })), 3)
 })
 test('掉落跟著核心走：至少一件給主力招、至少一件不是；只掉一件時五成五；守碑掉骨牌座與記恨碑', () => {
@@ -64,12 +64,12 @@ test('掉落跟著核心走：至少一件給主力招、至少一件不是；�
 test('獨雷：只有一發；輕點跟一般鏈雷一樣，按住越久越重、跳越多，打中的人身上再炸一圈；蓄力走得慢', () => {
   const shot = (hold, lv = 1, o) => { const g = room('solo', { lv, ...o }), E = Array.from({ length: 10 }, (_, i) => dummy(g, 'ghoul', 3 + i * 1.5, 0)), ev = go(g, hold, { bolt: true, tx: 3, tz: 0 }); ev.push(...go(g, 60, { tx: 3, tz: 0 })); return { g, E, ev } }
   const a = shot(2); assert.equal(a.g.player.cd.bolt.max, CORE.solo.charges); assert.deepEqual(src(a.ev, 'bolt').map((h) => h.dmg), [42, 42, 42]); assert.equal(src(a.ev, 'burst').length, 0)
-  const b = shot(60); assert.equal(src(b.ev, 'bolt').length, CORE.solo.jumps[1]); assert.ok(src(b.ev, 'bolt').every((h) => h.dmg === CORE.solo.dmg[1])); assert.equal(of(b.ev, 'coreBurst').length, CORE.solo.jumps[1]); assert.ok(src(b.ev, 'burst').length > 8); assert.equal(of(b.ev, 'skyBolt').length, 0)
-  const m = shot(30), k = of(m.ev, 'coreBurst')[0].k; assert.ok(k > 0.3 && k < 0.7); assert.ok(src(m.ev, 'bolt')[0].dmg > 42 && src(m.ev, 'bolt')[0].dmg < CORE.solo.dmg[1])
+  const b = shot(60); assert.equal(src(b.ev, 'bolt').length, CORE.solo.jumps[1]); assert.ok(src(b.ev, 'bolt').every((h) => h.dmg === Math.round(CORE.solo.dmg[1] * CORE.solo.pow[0]))); assert.equal(of(b.ev, 'coreBurst').length, CORE.solo.jumps[1]); assert.ok(src(b.ev, 'burst').length > 8); assert.equal(of(b.ev, 'skyBolt').length, 0)
+  const m = shot(30), k = of(m.ev, 'coreBurst')[0].k; assert.ok(k > 0.3 && k < 0.7); assert.ok(src(m.ev, 'bolt')[0].dmg > 42 && src(m.ev, 'bolt')[0].dmg < CORE.solo.dmg[1] * CORE.solo.pow[0])
   const g = room('solo'); go(g, 30, { bolt: true, tx: 9, tz: 0, mx: 1 }); assert.ok(Math.abs(g.player.vx - RULES.speed * 0.6) < 0.1)
   { const one = room('solo'), x = dummy(one, 'ghoul', 3, 0), ev = go(one, 60, { bolt: true, tx: 3, tz: 0 }); ev.push(...go(one, 5, { tx: 3, tz: 0 })); assert.equal(src(ev, 'burst').length, 0, '不含本人'); assert.ok(x.hp < 9999) }
   const two = shot(60, 2); assert.equal(of(two.ev, 'skyBolt').length, CORE.solo.jumps[1])
-  const far = room('solo', { lv: 3 }); for (const [x, z] of [[4, 0], [-8, 0], [0, 9]]) dummy(far, 'ghoul', x, z); const ev = go(far, 60, { bolt: true, tx: 4, tz: 0 }); ev.push(...go(far, 3, { tx: 4, tz: 0 })); assert.deepEqual(src(ev, 'bolt').map((h) => h.dmg).sort((x, y) => y - x), [CORE.solo.dmg[1], ...Array(2).fill(Math.round(CORE.solo.dmg[1] * CORE.solo.moreMul))])
+  const far = room('solo', { lv: 3 }); for (const [x, z] of [[4, 0], [-8, 0], [0, 9]]) dummy(far, 'ghoul', x, z); const ev = go(far, 60, { bolt: true, tx: 4, tz: 0 }); ev.push(...go(far, 3, { tx: 4, tz: 0 })); assert.deepEqual(src(ev, 'bolt').map((h) => h.dmg).sort((x, y) => y - x), [1, CORE.solo.moreMul, CORE.solo.moreMul].map((k) => Math.round(CORE.solo.dmg[1] * CORE.solo.pow[2] * k)))
   const beam = shot(60, 1, { relics: ['beam'] }); assert.equal(of(beam.ev, 'beam').length, 1); assert.ok(src(beam.ev, 'bolt').length >= 8); assert.equal(beam.g.player.cd.bolt.n, 0); assert.ok(beam.g.player.cd.bolt.t > 0)
   const s = room('solo'); go(s, 40, { bolt: true, tx: 9, tz: 0 }); s.player.sealed = { skill: 'bolt', t: 0, dur: 5, hp0: 0, need: 1, oath: true }; go(s, 2, { bolt: true }); assert.equal(s.player.charge, 0); assert.equal(s.player.cd.bolt.n, 1)
 })
@@ -80,7 +80,7 @@ test('走火：火跟著走，站著變大、走動變小、翻滾不扣；再�
   go(g, 60, { mx: 1 }); const was = r.r; assert.ok(was < C.max && was > C.max - 0.7); assert.ok(Math.abs(r.x - p.x) < 0.11); go(g, 1, { roll: true, mx: 1 }); const at = r.r; go(g, 15, { mx: 1 }); assert.equal(r.r, at)
   p.cd.rain.t = 0; const t0 = r.t; tap(g, { rain: true }, 5); assert.equal(g.rains.filter((q) => q.core).length, 1); assert.equal(g.rains[0], r); assert.ok(r.dur > t0 + C.dur - 0.1); assert.ok(r.r >= at - 0.2)
   tap(g, { dash: true, tx: 9, tz: 0 }); assert.ok(p.cd.dash.t > SKILLS.dash.cd + C.dash - 0.1)
-  const h = room('walk'), e = dummy(h, 'ghoul', 1, 0); const ev = [...tap(h, { rain: true }, 240)], D = src(ev, 'rain').map((q) => q.dmg); assert.ok(D[0] <= C.dmg[0] + 1); assert.equal(D.at(-1), C.dmg[1]); assert.ok(e.hp < 9999)
+  const h = room('walk'), e = dummy(h, 'ghoul', 1, 0); const ev = [...tap(h, { rain: true }, 240)], D = src(ev, 'rain').map((q) => q.dmg); assert.ok(D[0] < D.at(-1)); assert.equal(D.at(-1), Math.round(C.dmg[1] * C.pow[0])); assert.ok(e.hp < 9999)
   const c = room('walk', { relics: ['cloak'] }); tap(c, { rain: true }, 34); assert.ok(c.rains[0].r >= C.r + C.cloak); const big = c.rains[0].r; go(c, 60, { mx: 1 }); assert.ok(c.rains[0].r >= big)
 })
 test('走火二級：燒死的留小火，最多八團；三級：最大時往外噴火圈', () => {
@@ -96,17 +96,17 @@ test('領屍：多爬兩具、往準心撲；鏈雷打亡僕就發狂，打敵�
   const h = room('lead'); dummy(h, 'ghoul', 3, 0); assert.equal(src(tap(h, { bolt: true, tx: 3, tz: 0 }, 3), 'bolt')[0].dmg, Math.round(42 * C.bolt))
   for (const lv of [1, 2, 3]) { const q = room('lead', { lv }); for (let i = 0; i < 5; i++) { q.player.cd.raise.t = 0; tap(q, { raise: true, tx: i, tz: 2 }, 30) } assert.equal(q.thralls.length, C.cap[lv - 1]) }
   const risen = (lv) => { const q = room('lead', { lv }); let n = 0; for (let i = 0; i < 400; i++) { q.thralls = []; kill(q, dummy(q, 'crawler', 3, 0), 1, 0, 1, 'thrall'); n += of(drain(q), 'risen').length } return n }; assert.equal(risen(1), 0); assert.ok(Math.abs(risen(2) / 400 - C.rise) < 0.07)
-  const s = room('lead', { lv: 3 }), t = addThrall(s, 2, 0); dummy(s, 'ghoul', 3, 0); dummy(s, 'ghoul', 3, 1.2); t.rage = 9; const ev = go(s, 90, { tx: 3, tz: 0 }); assert.ok(src(ev, 'thrall').some((q) => q.dmg === C.splash.dmg)); assert.ok(src(ev, 'thrall').some((q) => q.dmg === C.bite))
+  const s = room('lead', { lv: 3 }), t = addThrall(s, 2, 0); dummy(s, 'ghoul', 3, 0); dummy(s, 'ghoul', 3, 1.2); t.rage = 9; const ev = go(s, 90, { tx: 3, tz: 0 }); assert.ok(src(ev, 'thrall').some((q) => q.dmg === C.splash.dmg)); assert.ok(src(ev, 'thrall').some((q) => q.dmg === Math.round(C.bite * C.pow[2])))
   const v = room('lead', { relics: ['vigil'] }); for (let i = 0; i < 8; i++) addThrall(v, 1, i * 0.2); go(v, 240); const D = v.thralls.map((q) => dist(q, v.player)).sort((x, y) => x - y); assert.ok(D[0] < 2.5 && D[7] > 3.3, `${D}`)
 })
 
 // ── 連斬 ──
 test('連斬：存三刀；連著斬中一刀比一刀長、重，斬空或逾時歸零；兩層以上盾屍不打折', () => {
   const C = CORE.chain, g = room('chain'), p = g.player; assert.equal(p.cd.dash.n, C.n); const cut = () => { p.x = p.px = -6; p.z = 0; const ev = tap(g, { dash: true, tx: 9, tz: 0 }, 16), d = of(ev, 'dashEnd')[0]; return [src(ev, 'dash')[0]?.dmg, Math.round((d.x - d.x0) * 10) / 10] }
-  dummy(g, 'caster', -2, 0); const seen = []; for (let i = 0; i < 3; i++) seen.push(cut()); assert.deepEqual(seen, [0, 1, 2].map((k) => [Math.round(30 * (1 + k * C.dmg)), Math.round((6.5 + k * C.len) * 10) / 10])); assert.equal(p.streak, 3); assert.equal(p.cd.dash.n, 0); assert.equal(of(tap(g, { dash: true, tx: 9, tz: 0 }, 5), 'dashStart').length, 0)
-  go(g, Math.ceil(C.win * 60) + 2); assert.equal(p.streak, 0); go(g, 60 * 8); assert.equal(p.cd.dash.n, C.n)
-  p.streak = 3; p.streakT = 1; p.x = -6; p.z = 8; tap(g, { dash: true, tx: 9, tz: 8 }, 16); assert.equal(p.streak, 0, '斬空')
-  const sh = (k) => { const h = room('chain'), e = dummy(h, 'shield', 3, 0); h.player.streak = k; h.player.streakT = 1; return src(tap(h, { dash: true, tx: 9, tz: 0 }, 16), 'dash')[0].dmg }; assert.equal(sh(0), 9); assert.equal(sh(2), Math.round(30 * (1 + 2 * C.dmg)))
+  dummy(g, 'caster', -2, 0); const seen = []; for (let i = 0; i < 3; i++) seen.push(cut()); assert.deepEqual(seen, [0, 1, 2].map((k) => [Math.round(30 * C.pow[0] * (1 + k * C.dmg)), Math.round((6.5 + k * C.len) * 10) / 10])); assert.equal(p.streak, 3); assert.equal(p.cd.dash.n, 0); assert.equal(of(tap(g, { dash: true, tx: 9, tz: 0 }, 5), 'dashStart').length, 0)
+  go(g, Math.ceil(C.win * 60) + 2); assert.equal(p.streak, 0); go(g, 60 * 9); assert.equal(p.cd.dash.n, C.n)
+  assert.equal(p.cd.dash.dur, C.cd[0]); p.streak = 3; p.streakT = 1; p.x = -6; p.z = 8; tap(g, { dash: true, tx: 9, tz: 8 }, 16); assert.equal(p.streak, 0, '斬空')
+  const sh = (k) => { const h = room('chain'), e = dummy(h, 'shield', 3, 0); h.player.streak = k; h.player.streakT = 1; return src(tap(h, { dash: true, tx: 9, tz: 0 }, 16), 'dash')[0].dmg }; assert.equal(sh(0), Math.round(9 * C.pow[0])); assert.equal(sh(2), Math.round(30 * C.pow[0] * (1 + 2 * C.dmg)))
 })
 test('連斬：火雨不會自己好，斬死五個才有；二級滿層甩刀氣；三級每刀留影子，帶遲來的影傷害更高', () => {
   const C = CORE.chain, g = room('chain'), p = g.player; tap(g, { rain: true, tx: 9, tz: 9 }, 2); assert.equal(p.embers, 0); go(g, 60 * 9); assert.ok(p.cd.rain.t > 0)
@@ -119,9 +119,9 @@ test('連斬：火雨不會自己好，斬死五個才有；二級滿層甩刀�
 
 // ── 滾骨 ──
 test('滾骨：多一次、好得快；撞傷沿路每人一次；殘影炸開；躲得掉的時間少一半', () => {
-  const C = CORE.tumble, g = room('tumble'), p = g.player; assert.equal(p.cd.roll.max, RULES.rollN + C.more); const e = dummy(g, 'ghoul', 2, 0), ev = tap(g, { roll: true, mx: 1 }, 1); assert.ok(Math.abs(p.inv - C.inv) < 1e-6); ev.push(...go(g, 20)); assert.deepEqual(src(ev, 'roll').map((h) => h.dmg), [C.dmg]); assert.deepEqual(of(ev, 'rollHit').map((h) => h.id), [e.id]); assert.equal(g.afters.length, 1)
-  e.x = 1; e.kx = 0; ev.length = 0; ev.push(...go(g, 30)); assert.equal(of(ev, 'afterBurst').length, 1); assert.equal(of(ev, 'afterBurst')[0].r, C.r); assert.deepEqual(src(ev, 'after').map((h) => h.dmg), [C.after]); assert.equal(g.afters.length, 0); go(g, 60); assert.equal(p.cd.roll.n, p.cd.roll.max)
-  const two = of(tap(room('tumble', { lv: 2 }), { roll: true, mx: 1 }, 90), 'afterBurst'); assert.deepEqual(two.map((q) => q.r), [C.r2, C.r2])
+  const C = CORE.tumble, g = room('tumble'), p = g.player; assert.equal(p.cd.roll.max, RULES.rollN + C.more); const e = dummy(g, 'ghoul', 2, 0), ev = tap(g, { roll: true, mx: 1 }, 1); assert.ok(Math.abs(p.inv - C.inv) < 1e-6); ev.push(...go(g, 20)); assert.deepEqual(src(ev, 'roll').map((h) => h.dmg), [Math.round(C.dmg * C.pow[0])]); assert.deepEqual(of(ev, 'rollHit').map((h) => h.id), [e.id]); assert.equal(g.afters.length, 1)
+  e.x = 1; e.kx = 0; ev.length = 0; ev.push(...go(g, 30)); assert.equal(of(ev, 'afterBurst').length, 1); assert.equal(of(ev, 'afterBurst')[0].r, C.r); assert.deepEqual(src(ev, 'after').map((h) => h.dmg), [Math.round(C.after * C.pow[0])]); assert.equal(g.afters.length, 0); go(g, 60); assert.equal(p.cd.roll.n, p.cd.roll.max)
+  const two = of(tap(room('tumble', { lv: 2 }), { roll: true, mx: 1 }, 90), 'afterBurst'); assert.deepEqual(two.map((q) => q.r), Array(C.times[1]).fill(C.r2))
   const back = (lv) => { const h = room('tumble', { lv }); for (const x of [1, 2, 3]) dummy(h, 'crawler', x, 0, 5); tap(h, { roll: true, mx: 1 }, 40); return [h.player.cd.roll.n, h.player.x] }; const [n2, x2] = back(2), [n3, x3] = back(3); assert.deepEqual([n2, n3], [2, 3]); assert.ok(x3 - x2 > 0.9 * C.len && x3 - x2 < 1.5 * C.len)
   const m = room('tumble'); for (let i = 0; i < 9; i++) { m.player.cd.roll.n = 3; tap(m, { roll: true, mx: i % 2 ? 1 : -1 }, 1); m.player.roll = null; m.player.act = 'idle' } assert.equal(m.afters.length, C.max)
 })
@@ -129,15 +129,15 @@ test('滾骨：多一次、好得快；撞傷沿路每人一次；殘影炸開�
 // ── 守碑 ──
 test('守碑：馬上有立碑，在 R；原本的名移到 F；王的名只進 F、新的頂掉舊的；屍潮過後冷卻照守碑算', () => {
   const C = CORE.warden, names = (L) => createGame({ seed: 1, core: 'warden', names: L }).player.names; assert.deepEqual(names([]), ['stele']); assert.deepEqual(names(['toll', 'edict']), ['stele', 'toll']); assert.deepEqual(names(['edict', 'stele']), ['stele', 'edict'])
-  const g = createGame({ seed: 1, at: 'finale2', core: 'warden', names: ['toll'] }), p = g.player; assert.deepEqual(p.names, ['stele', 'edict']); assert.equal(p.cd.name.id, 'stele'); assert.equal(p.cd.name2.id, 'edict'); g.finaleLeft = 0; g.enemies = []; g.queue = []; go(g, 120); assert.equal(g.phase, 'door'); assert.deepEqual(p.names, ['stele', 'edict']); assert.equal(p.cd.name.dur, C.cd)
+  const g = createGame({ seed: 1, at: 'finale2', core: 'warden', names: ['toll'] }), p = g.player; assert.deepEqual(p.names, ['stele', 'edict']); assert.equal(p.cd.name.id, 'stele'); assert.equal(p.cd.name2.id, 'edict'); g.finaleLeft = 0; g.enemies = []; g.queue = []; go(g, 120); assert.equal(g.phase, 'door'); assert.deepEqual(p.names, ['stele', 'edict']); assert.equal(p.cd.name.dur, C.cd[1])
   const w = room('none', { names: ['edict', 'toll'] }); go(w, 1, { name: true }); go(w, 30, { mx: 1 }); assert.ok(w.player.write); gainCore(w, 'warden'); assert.equal(w.player.write, null); assert.equal(w.glyphs.length, 0); assert.deepEqual(w.player.names, ['stele', 'edict'])
 })
 test('守碑：碑更長、更快能推；二級盡頭再立一座，配骨牌座最多四座；三級一次倒三座', () => {
   const C = CORE.warden; const fell = (lv, o) => { const g = room('warden', { lv, ...o }); g.player.x = -13; tap(g, { name: true, tx: -12, tz: 0 }, 25); const ev = []; for (let i = 0; i < 400; i++) ev.push(...go(g, 1, { tx: 14, tz: 0, name: i % 3 === 0 && g.steles.some((s) => s.act === 'stand') })); return [of(ev, 'steleSlam'), g] }
   const [a] = fell(1); assert.equal(a.length, 1); assert.ok(Math.abs(a[0].x1 - a[0].x0 - C.len) < 1e-6); assert.equal(fell(2)[0].length, 2); assert.equal(fell(2, { relics: ['domino'] })[0].length, 4); assert.equal(fell(1, { relics: ['domino'] })[0].length, 3)
-  const [c] = fell(3); assert.equal(c.length, 6); assert.equal(new Set(c.slice(0, 3).map((q) => Math.round(q.z1))).size, 3)
-  const g = room('warden', { lv: 3 }), e = dummy(g, 'scribe', 5, 3.2), m = dummy(g, 'scribe', 8, 0); tap(g, { name: true, tx: 1, tz: 0 }, 40); const ev = tap(g, { name: true, tx: 9, tz: 0 }, 30), d = (q) => src(ev, 'stele').filter((h) => h.id === q.id).map((h) => h.dmg); assert.deepEqual(d(m), [SKILLS.stele.dmg]); assert.deepEqual(d(e), [Math.round(SKILLS.stele.dmg * C.side)])
-  assert.ok(room('warden').player.cd.name.dur === C.cd)
+  const [c] = fell(3); assert.equal(c.length, 3 * C.link[2]); assert.equal(new Set(c.slice(0, 3).map((q) => Math.round(q.z1))).size, 3)
+  const g = room('warden', { lv: 3 }), e = dummy(g, 'scribe', 5, 3.2), m = dummy(g, 'scribe', 8, 0); tap(g, { name: true, tx: 1, tz: 0 }, 40); const ev = tap(g, { name: true, tx: 9, tz: 0 }, 30), d = (q) => src(ev, 'stele').filter((h) => h.id === q.id).map((h) => h.dmg); assert.deepEqual(d(m), [Math.round(SKILLS.stele.dmg * C.pow[2])]); assert.deepEqual(d(e), [Math.round(SKILLS.stele.dmg * C.pow[2] * C.side)])
+  assert.ok(room('warden').player.cd.name.dur === C.cd[0])
 })
 test('起手減一次的跟核心同帶，最少留一', () => { assert.equal(createGame({ core: 'solo', start: 'headsman' }).player.cd.bolt.max, 1); assert.equal(createGame({ core: 'tumble', start: 'digger' }).player.cd.roll.max, 2) })
 

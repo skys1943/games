@@ -306,7 +306,7 @@ export function createHud(root, api) {
   function boards(g, view) {
     const p = g.player;
     const things = [
-      ...(g.drops ?? []).map((d) => ({ d, id: `d${d.id}`, y: d.core ? 3.5 : 1.5, reach: d.core ? 4.2 : 3.4, make: () => (d.core ? coreTag(d.core) : dropTag(d.relic, p.relics)) })),
+      ...(g.drops ?? []).map((d) => ({ d, id: `d${d.id}`, y: d.core && innerHeight > 480 ? 3.5 : 1.5, reach: d.core ? 4.2 : 3.4, make: () => (d.core ? coreTag(d.core) : dropTag(d.relic, p.relics)) })),
       ...(g.phase === 'door' ? g.doors ?? [] : []).map((d) => ({ d, id: `o${d.id}`, y: 3.6, reach: 5.5, make: () => doorTag({ ...d, tomb: g.doors.length === 1 ? (g.tomb ?? 1) + 1 : 0 }) })),
     ];
     if (!things.length && !tags.size) return;
@@ -350,10 +350,15 @@ export function createHud(root, api) {
       const x0 = fit(beside ? tag.at.x + (tag.side > 0 ? 34 : -34 - w) : tag.at.x - w / 2, w, innerWidth);
       const y0 = fit(beside ? tag.at.y - h * 0.6 : tag.at.y - h - (tag.open ? 30 : 0), h, innerHeight);
       let best = null;
+      if (tag.open && tag.el.classList.contains('core') && (innerWidth <= 600 || innerHeight <= 480)) { // 手機塞不下大牌子：固定停在教學句上方，不跟著石碑跑
+        const floor = $('#lesson.on')?.getBoundingClientRect().top || innerHeight - (innerWidth <= 600 ? 230 : 14);
+        const x = innerWidth <= 600 ? (innerWidth - w) / 2 : 12;
+        best = { x, y: floor - h - 8, dx: 0, dy: 0, cost: -1 };
+      }
       // 完全沒有空位時寧可蓋到介面，也要留在畫面內：先放過介面，再放過主角
       // 高度除了每 22 像素試一次，也試剛好貼著介面上下緣的位置：窄縫塞得下就不必蓋到介面
       const rows = [...Array.from({ length: 25 }, (_, j) => y0 + (j - 12) * 22), ...solid.flatMap((r) => [r.y + r.h + 6, r.y - h - 6])];
-      for (const walls of [solid, solid.slice(-1), []]) for (let i = best ? 7 : -6; i <= 6; i++) for (const row of rows) {
+      if (!best) for (const walls of [solid, solid.slice(-1), []]) for (let i = best ? 7 : -6; i <= 6; i++) for (const row of rows) {
         const x = fit(x0 + i * 40, w, innerWidth);
         const y = fit(row, h, innerHeight);
         const dx = x - x0;

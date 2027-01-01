@@ -75,11 +75,11 @@ export function createCoreFx(X, heroGhost) {
       case 'skyBolt': { // 從天上劈下來：粗柱只留一瞬，地上的電再爬一會兒
         const r = e.r || 1.9, big = full('sky', 5); push(strikes, { x, z, t: 0, dur: big ? 0.36 : 0.26, s: R() * 99, k: big ? 1 : 0.7, r }, 26); push(statics, { x, z, r: r * 1.1, t: 0, dur: 1.5, s: R() * 99 }, X.low() ? 8 : 16);
         X.decal(G.CRACK, x, z, { sx: r * 0.9, c: BOLT, dur: 2, p: 9, ember: 1, a: 0.8 });
-        if (big) { X.decal(G.RING, x, z, { sx: r * 1.3, c: BOLT, dur: 0.34, p: 0.2, grow: 1 }); X.sparks(x, 0.3, z, BOLT, 16, 10, 0.11, 0.4, 9); spokes(x, z, r, 7, BOLT, 0.12, 0.2); X.light(x, 2.4, z, BOLT, 70, 0.3, 13); X.debris('stone', x, 0.1, z, 3, 5, 0.16, 1, 1.1); } else X.sparks(x, 0.3, z, BOLT, 5, 8, 0.09, 0.3, 9);
+        if (big) { X.decal(G.RING, x, z, { sx: r * 1.3, c: BOLT, dur: 0.34, p: 0.2, grow: 1 }); X.sparks(x, 0.3, z, BOLT, 16, 10, 0.11, 0.4, 9); spokes(x, z, r, 7, BOLT, 0.12, 0.2); X.light(x, 2.4, z, BOLT, 34, 0.25, 9); X.debris('stone', x, 0.1, z, 3, 5, 0.16, 1, 1.1); } else X.sparks(x, 0.3, z, BOLT, 5, 8, 0.09, 0.3, 9);
         break;
       }
       // ── 走火 ──
-      case 'fireRing': push(rings, { x, z, r: e.r || 7, t: 0, dur: 0.5 }, 4); X.wave(x, z, 1.5, (e.r || 7) * 1.02, 0.5, FIRE, 1.5, 0.75); X.decal(G.SCORCH, x, z, { sx: (e.r || 7) * 0.95, c: FIRE, p: 0.9, dur: 2.2, a: 0.55 }); X.sparks(x, 0.4, z, FIRE, 40, 12, 0.13, 0.7, 6); X.light(x, 2, z, FIRE, 90, 0.5, 17); break;
+      case 'fireRing': push(rings, { x, z, r: e.r || 7, t: 0, dur: 0.5 }, 4); X.wave(x, z, 1.5, (e.r || 7) * 1.02, 0.5, FIRE, 1.5, 0.75); X.decal(G.SCORCH, x, z, { sx: (e.r || 7) * 0.95, c: FIRE, p: 0.3, dur: 2.2, a: 0.5 }); X.sparks(x, 0.4, z, FIRE, 40, 12, 0.13, 0.7, 6); X.light(x, 2, z, FIRE, 45, 0.5, 14); break;
       case 'ember': { const f = Number.isFinite(x) ? e : (g.enemies || []).find((q) => q.id === e.id); if (!f) break; const big = full('ember', 4); flames(g, f.x, f.z, 0.55, big ? 4 : 2, 1.2, 2.1, 0.5); X.decal(G.SCORCH, f.x, f.z, { sx: 1.4, c: FIRE, p: 1.1, dur: 2.8 }); if (big) X.sparks(f.x, 0.5, f.z, FIRE, 9, 6, 0.1, 0.6, 2); break; }
       // ── 領屍 ──
       case 'rage': { X.wave(x ?? p.x, z ?? p.z, 0.6, 4.2, 0.4, RAGE, 0.9, 0.8); for (const th of g.thralls || []) if (th.rage > 0 && full('rage', 6)) { X.decal(G.RING, th.x, th.z, { sx: 1.7, c: RAGE, dur: 0.34, p: 0.24, grow: 1 }); X.flare(th.x, 1.5, th.z, RAGE, 1.1, 0.14); X.sparks(th.x, 1.1, th.z, RAGE, 6, 5, 0.09, 0.4, 2); } break; }
@@ -107,7 +107,7 @@ export function createCoreFx(X, heroGhost) {
       // ── 守碑 ──
       case 'steleRise': if (!e.hostile && has(g, 'warden') && !(e.link > 1)) { const c = STONE; X.decal(G.RUNE, x, z, { sx: 2.3, c, dur: 0.9, y: 0.05 }); X.card(C.PILLAR, x, 0, z - 0.2, { w: 2, h: 6, c, dur: 0.5, a: 0.6, hot: 0.4 }); } break;
       case 'steleSlam': if (!e.hostile && has(g, 'warden')) { push(slams, { t: 0 }, 6); const n = slams.filter((s) => s.t < 0.12).length; if (n === 3) { // 三座一起到地：一道把三條連起來的大浪，金屑滿天
-        X.wave(p.x, p.z, 2, 11, 0.55, STONE, 2, 0.85, 0.03); X.decal(G.RING, e.x0, e.z0, { sx: 10, c: STONE, dur: 0.5, p: 0.1, grow: 1 }); X.light(p.x, 3, p.z, STONE, 120, 0.6, 20);
+        X.wave(p.x, p.z, 2, 11, 0.55, STONE, 1.3, 0.55, 0.03); X.decal(G.RING, e.x0, e.z0, { sx: 10, c: STONE, dur: 0.5, p: 0.1, grow: 1 }); X.light(p.x, 3, p.z, STONE, 50, 0.5, 16);
         for (let i = X.n_(44); i > 0; i--) { const a = R() * TAU, d = rr(2, 8); parts.emit(e.x0 + Math.sin(a) * d, 0.2, e.z0 + Math.cos(a) * d, rr(-0.6, 0.6), rr(2, 6), rr(-0.6, 0.6), rr(0.7, 1.4), 0.1, 0.02, CELL.GLOW, 4, 2, 0.5, 1, 1, 2.5, 0.8); } } } break;
       // ── 換裝備 ──
       case 'dropRelic': X.decal(G.RING, p.x, p.z, { sx: 1.7, c: [0.5, 0.45, 0.4], dur: 0.4, p: 0.2, grow: 1 }); X.debris('bronze', p.x, 1.1, p.z, 6, 4, 0.14, 1, 1.2); X.dust(p.x, p.z, 0.3, 8, 2.4); break;
@@ -153,9 +153,9 @@ export function createCoreFx(X, heroGhost) {
     for (const s of g.skies || []) { const k = clamp(s.t / (s.dur || 0.25)), r = (s.r || 1.9) * (1.5 - k * 0.7); gnd.put(G.RING, s.x, s.z, 0, r, r, 0, 0.1, BOLT[0], BOLT[1], BOLT[2], 0.4 + k * 0.5, 0.048); rib.seg(s.x, 9, s.z, s.x, 0.2, s.z, 0.01, 0.05 + k * 0.05, BOLT[0], BOLT[1], BOLT[2], 0, 0.5 + k, 0.6); }
     for (let i = strikes.length - 1; i >= 0; i--) { // 天雷：八節粗折線，往下越收越亮
       const s = strikes[i]; s.t += dt; if (s.t < 0) continue; const k = s.t / s.dur; if (k >= 1) { strikes.splice(i, 1); continue; }
-      const f = (1 - k) * (hash(frame + s.s) > 0.2 ? 1 : 0.5) * s.k, H = 11, n = 8, j0 = Math.floor(s.t / 0.07) * 3.1 + s.s; let qx = s.x + 1.6, qy = H, qz = s.z - 1.8;
-      for (let j = 1; j <= n; j++) { const u = j / n, e = 1 - u, nx = s.x + 1.6 * e + (hash(j0 + j) - 0.5) * 1.5 * (e > 0 ? 1 : 0), ny = H * e + 0.05, nz = s.z - 1.8 * e + (hash(j0 + j * 2.3) - 0.5) * 1.1 * (e > 0 ? 1 : 0); rib.seg(qx, qy, qz, nx, ny, nz, 0.26 * s.k, 0.26 * s.k, BOLT[0], BOLT[1], BOLT[2], f * 2.2, f * 2.4, 1); if (!low && j > 2 && hash(j0 + j * 5) > 0.55) rib.seg(nx, ny, nz, nx + (hash(j0 + j * 7) - 0.5) * 2.4, ny - 1, nz + 0.3, 0.08, 0.01, BOLT[0], BOLT[1], BOLT[2], f * 1.5, 0, 0.8); qx = nx; qy = ny; qz = nz; }
-      gnd.put(G.GLOW, s.x, s.z, 0, s.r * 1.25, s.r * 1.25, 0, 0, BOLT[0], BOLT[1], BOLT[2], f * 0.75 * X.fk(), 0.05);
+      const near = Math.hypot(s.x - px, s.z - pz) < 2.2 ? 0.5 : 1 /* 劈在自己旁邊的淡一點 */, f = (1 - k) * (hash(frame + s.s) > 0.2 ? 1 : 0.5) * s.k * near, H = 11, n = 8, j0 = Math.floor(s.t / 0.07) * 3.1 + s.s; let qx = s.x + 1.6, qy = H, qz = s.z - 1.8;
+      for (let j = 1; j <= n; j++) { const u = j / n, e = 1 - u, nx = s.x + 1.6 * e + (hash(j0 + j) - 0.5) * 1.5 * (e > 0 ? 1 : 0), ny = H * e + 0.05, nz = s.z - 1.8 * e + (hash(j0 + j * 2.3) - 0.5) * 1.1 * (e > 0 ? 1 : 0); rib.seg(qx, qy, qz, nx, ny, nz, 0.22 * s.k, 0.22 * s.k, BOLT[0], BOLT[1], BOLT[2], f * 2.2, f * 2.4, 1); if (!low && j > 2 && hash(j0 + j * 5) > 0.55) rib.seg(nx, ny, nz, nx + (hash(j0 + j * 7) - 0.5) * 2.4, ny - 1, nz + 0.3, 0.08, 0.01, BOLT[0], BOLT[1], BOLT[2], f * 1.5, 0, 0.8); qx = nx; qy = ny; qz = nz; }
+      gnd.put(G.GLOW, s.x, s.z, 0, s.r * 1.25, s.r * 1.25, 0, 0, BOLT[0], BOLT[1], BOLT[2], f * 0.32 * X.fk(), 0.05);
     }
     // 殘電：炸過的地方還在爬，靠得近的互相接起來
     for (let i = statics.length - 1; i >= 0; i--) {

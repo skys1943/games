@@ -466,7 +466,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     }
 
     // 主角的圈疊在預警上面；踩在預警裡時加粗加亮，紅圈底下也找得到自己
-    if (ringAt) { const hot = g.warns.some((w) => { const dx = px - w.x, dz = pz - w.z; if (w.shape !== 'line') return Math.hypot(dx, dz) < w.r + 1; const u = clamp(dx * Math.sin(w.a) + dz * Math.cos(w.a), 0, w.len); return Math.hypot(dx - Math.sin(w.a) * u, dz - Math.cos(w.a) * u) < w.w / 2 + 1; }); top.put(G.RING, px, pz, 0, hot ? 1.06 : 1, hot ? 1.06 : 1, 0, hot ? 0.13 : 0.05, hot ? 1.7 : 1.35, hot ? 1.9 : 1.2, hot ? 2.1 : 0.98, hot ? 1 : ringAt.k * 0.75, ringAt.y + (hot ? 0.03 : 0)); }
+    if (ringAt) { const hot = g.warns.some((w) => { const dx = px - w.x, dz = pz - w.z; if (w.shape !== 'line') return Math.hypot(dx, dz) < w.r + 1; const u = clamp(dx * Math.sin(w.a) + dz * Math.cos(w.a), 0, w.len); return Math.hypot(dx - Math.sin(w.a) * u, dz - Math.cos(w.a) * u) < w.w / 2 + 1; }); if (p.core && g.tomb > 1) top.put(G.SCORCH, px, pz, 0, 1.5, 1.5, 0, 0, 0, 0, 0, 0.16 * g.tomb, ringAt.y - 0.005, 0, 2); /* 後期腳下墊暗，人才浮得出來 */ top.put(G.RING, px, pz, 0, hot ? 1.06 : 1, hot ? 1.06 : 1, 0, hot ? 0.13 : p.core && g.tomb > 1 ? 0.085 : 0.05, hot ? 1.7 : 1.35, hot ? 1.9 : 1.2, hot ? 2.1 : 0.98, hot ? 1 : ringAt.k * 0.75, ringAt.y + (hot ? 0.03 : 0)); }
 
     for (const l of lights) { l.u.t += dt; const k = l.u.t / l.u.dur; l.intensity = k >= 1 ? 0 : l.u.k * (1 - k) * (1 - k); }
     ash.u.t.value = t; ash.u.c.value.set(px, 0, pz);

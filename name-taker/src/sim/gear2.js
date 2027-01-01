@@ -91,8 +91,8 @@ function stepNails(g) {
 }
 
 // ── 缺月刃 ──
-export function throwMoon(g, x, z, a) {
-  const M = GEAR2.moon, m = push(g.moons, { id: id(g), x, z, px: x, pz: z, a, w: M.w, t: 0, dur: M.dur, hit: new Set(), n: 0, wall: combo(g, 'boots+moon') ? addWall(g, x, z, x, z) : null }, M.max)
+export function throwMoon(g, x, z, a, max = GEAR2.moon.max) {
+  const M = GEAR2.moon, m = push(g.moons, { id: id(g), x, z, px: x, pz: z, a, w: M.w, t: 0, dur: M.dur, hit: new Set(), n: 0, wall: combo(g, 'boots+moon') ? addWall(g, x, z, x, z) : null }, max)
   emit(g, 'moon', x, z, { a }); return m
 }
 function stepMoons(g) {
