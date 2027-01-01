@@ -30,7 +30,7 @@ test('什麼新東西都沒帶時，同種子結果跟加入場外養成之前�
     ['mix', 8, { at: 'boss2' }, '44d27c8cb95c'], ['mix', 9, { at: 9, names: K }, '0870d42136bb'], ['mix', 10, { at: 'boss3', names: K }, '6bc343e46eec'],
     ['mix', 11, { at: 'finale2' }, '3e421de66a4c'], ['mash', 12, {}, 'f544577003df'],
   ]) for (const more of [{}, { boons: { hp: 0, roll: 0, pick: false, revive: 0 }, start: null, gear: [], fresh: [] }]) {
-    const g = createGame({ seed, ...opt, ...more }), b = makeBot(kind, seed), h = createHash('sha1')
+    const g = createGame({ seed, core: 'none', ...opt, ...more }), b = makeBot(kind, seed), h = createHash('sha1')
     for (let i = 0; i < 90 * 60; i++) { step(g, b(g)); h.update(JSON.stringify(drain(g))); if (i % 30 === 0) h.update(JSON.stringify([g.rs, g.nid, g.phase, g.player.x, g.player.z, g.player.hp, g.player.cd, g.enemies.map((e) => [e.kind, e.x, e.z, e.hp])])) }
     assert.equal(h.digest('hex').slice(0, 12), want, `${kind} ${seed}`)
   }

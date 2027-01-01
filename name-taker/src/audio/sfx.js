@@ -324,6 +324,7 @@ export function createSfx(mix, seed = 1) {
       if (e.back) play('blade', out, { gain: 0.7, rate: 0.8 });
     },
     rainStart(e) {
+      if (e.again) { if (gate('rainAgain', 0.3)) play('firefall', at(e, { wet: 0.3 }), { gain: 0.6, rate: 1.3 }); return; } // 走火續時間：只添一把柴
       if (!gate('rain', 0.1, 2)) return;
       const t = ctx.currentTime;
       const out = at(e, { wet: 0.4 });
@@ -728,7 +729,7 @@ export function createSfx(mix, seed = 1) {
     bellAgain(e) { const out = at(e, { wet: 0.4 }); mix.duckMusic(0.25, 0.4, 0.4); play('great', out, { gain: 0.6, rate: 1.12 }); play('boom', out, { gain: 0.4 }); },
     pallBreak() { const out = front({ big: true }); play('crackbell', out, { gain: 0.6, rate: 1.1 }); play('boom', out, { gain: 0.7 }); play('skin', out, { gain: 0.5 }); },
     nail(e) { if (gate('nail', 0.08, 2)) { const out = at(e); play('clang', out, { gain: 0.5, rate: 1.6 * jit(0.05), prio: 0.75 }); play('flesh1', out, { gain: 0.5, prio: 0.6 }); } },
-    moon(e) { const out = at(e); play('blade', out, { gain: 0.9, rate: 0.75 }); play('whoosh', out, { gain: 0.9, rate: 0.8 }); },
+    moon(e) { if (!gate('moon', 0.1, 2)) return; const out = at(e); play('blade', out, { gain: 0.9, rate: 0.75 }); play('whoosh', out, { gain: 0.9, rate: 0.8 }); },
     coal(e) { if (gate('coal', 0.12, 2)) play('ember', at(e), { gain: 0.7, rate: 0.8, prio: 0.55 }); },
     bindHurt(e) { if (gate('bindHurt', 0.12, 2)) play('chain', at(e), { gain: 0.4, rate: 2, prio: 0.6 }); },
     // ---- 無面墓 ----

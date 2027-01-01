@@ -1004,7 +1004,7 @@ async function play(mode, page, context, errors) {
   check('打過的房間與敵人記下來', await page.evaluate(() => { const { seen } = JSON.parse(localStorage['name-taker-v1']); return seen.rooms.hall >= 1 && seen.kinds.crawler >= 1; }));
   await page.evaluate(() => {
     const d = __nt.save.data;
-    Object.assign(d.seen, { relics: { fork: 1, boots: 2, tongue: 1, orb: 1 }, combos: { 'boots+fork': 1 }, kinds: { crawler: 9, shield: 1, bellking: 1 }, rooms: { hall: 2, pit: 1, boss: 1 } });
+    Object.assign(d.seen, { relics: { fork: 1, boots: 2, tongue: 1, orb: 1 }, combos: { 'boots+fork': 1 }, kinds: { crawler: 9, shield: 1, bellking: 1 }, rooms: { hall: 2, pit: 1, boss: 1 }, cores: { solo: 1 } });
     d.names = ['toll']; d.carry = ['toll'];
     __nt.save.write();
   });
@@ -1729,9 +1729,9 @@ async function play(mode, page, context, errors) {
     const fired = await page.evaluate(async () => {
       const out = {}, note = (k, types) => { out[k] = types.filter((t) => !seen.some((e) => e.type === t || (e.type === 'hit' && e.source === t))).join() || true; };
       for (const at of [1, 6, 9]) for (const core of ['solo', 'walk', 'lead', 'chain', 'tumble', 'warden']) { // 三個等級都跑一遍，抓程式錯誤
-        const g = crowdC(core, { at, n: 14, hp: 60, names: [] }), p = g.player; __nt.step(1, {});
+        const g = crowdC(core, { at, n: 14, hp: core === 'walk' ? 20 : 60, names: [] }), p = g.player; __nt.step(1, {});
         if (core === 'solo') { for (let i = 0; i < 60; i++) __nt.step(1, { bolt: true, tx: 3, tz: -1 }); await paintC(); __nt.step(1, { tx: 3, tz: -1 }); __nt.step(6, {}); await paintC(); __nt.step(16, {}); await paintC(); }
-        if (core === 'walk') { __nt.step(1, { rain: true, tx: 0, tz: 1 }); for (let i = 0; i < 8; i++) { __nt.step(24, {}); await paintC(); } }
+        if (core === 'walk') { __nt.step(1, { rain: true, tx: 0, tz: 1 }); for (let i = 0; i < 9; i++) { __nt.step(30, {}); await paintC(); } }
         if (core === 'lead') { __nt.step(1, { raise: true, tx: 1, tz: 0 }); __nt.step(60, {}); const t = g.thralls[0]; if (t) { __nt.step(1, { bolt: true, tx: t.x, tz: t.z }); } for (let i = 0; i < 6; i++) { __nt.step(20, { tx: 3, tz: -1 }); await paintC(); } }
         if (core === 'chain') for (let i = 0; i < 6; i++) { p.x = p.px = i % 2 ? 4 : -4; p.z = p.pz = -0.5 + i * 0.3; readyC(g); g.enemies.forEach((e) => { e.hp = 1e4; }); __nt.step(1, { dash: true, tx: i % 2 ? -6 : 6, tz: 0 }); __nt.step(20, {}); await paintC(); }
         if (core === 'tumble') for (let i = 0; i < 3; i++) { __nt.step(1, { roll: true, mx: i % 2 ? 1 : -1, mz: -0.3 }); __nt.step(20, {}); await paintC(); __nt.step(24, {}); await paintC(); }

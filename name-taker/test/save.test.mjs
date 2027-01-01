@@ -341,9 +341,9 @@ test('帶哪兩個名：新的自動補進空格，滿了要自己選；再點�
 test('圖錄：規則裡有的都在，沒見過的不透露名稱，只列這個版本玩得到的', async () => {
   const { codexPages } = await import('../src/ui/codex.js');
   const { TOMB_COUNT, playable, NAMES } = await import('../src/ui/names.js');
-  const { RELICS, COMBOS, KINDS, ROOMS } = await import('../src/sim/index.js');
+  const { RELICS, COMBOS, KINDS, ROOMS, CORES } = await import('../src/sim/index.js');
   const none = codexPages({ relics: {}, combos: {}, kinds: {}, rooms: {} }, [], emptyMeta());
-  const tables = [RELICS, COMBOS, { ...NAMES, ...ARTS }, KINDS, ROOMS];
+  const tables = [RELICS, COMBOS, { ...NAMES, ...ARTS }, KINDS, ROOMS, CORES];
   none.forEach((p, i) => assert.deepEqual(p.items.map((o) => o.id), Object.keys(tables[i]).filter(playable), p.name));
   for (const p of none) {
     assert.equal(p.got, 0);
@@ -355,7 +355,7 @@ test('圖錄：規則裡有的都在，沒見過的不透露名稱，只列這�
     }
   }
   const all = (t) => Object.fromEntries(Object.keys(t).map((k) => [k, 1]));
-  const full = codexPages({ relics: all(RELICS), combos: all(COMBOS), kinds: all(KINDS), rooms: all(ROOMS) }, Object.keys(NAMES), { ...emptyMeta(), owned: { stele: 1, ...all(LOTS) } });
+  const full = codexPages({ relics: all(RELICS), combos: all(COMBOS), kinds: all(KINDS), rooms: all(ROOMS), cores: all(CORES) }, Object.keys(NAMES), { ...emptyMeta(), owned: { stele: 1, ...all(LOTS) } });
   for (const p of full) {
     assert.equal(p.got, p.items.length);
     assert.equal(new Set(p.items.map((o) => o.icon.replace(/class="ico [^"]*"/, ''))).size, p.items.length, `${p.name} 圖示重複`);
