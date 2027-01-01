@@ -70,6 +70,17 @@ export const CORES = {
   tumble: { id: 'tumble', skill: 'roll', name: '滾骨', desc: '翻滾撞傷沿路的敵人，留下殘影，一會兒炸開。翻滾多存一次、好得快。', cost: '翻滾躲得掉攻擊的時間少一半。', grow: ['殘影炸得更大，炸兩次。', '翻滾撞死一個，就還你一次翻滾。'] },
   warden: { id: 'warden', skill: 'stele', name: '守碑', desc: '馬上學會立碑，冷卻少一半，碑倒得更遠。', cost: '奪來的名只留得住一個。', grow: ['碑倒下後，盡頭再立起一座。', '一次倒下三座，扇形砸開。'] },
 }
+/** 菁英的名（docs/torn.md）：撕下來換掉一個基本招的打法，只有這一場。kind＝誰的名、skill＝換掉哪一招、cost＝失去什麼、mute＝帶著時沒作用的裝備 */
+export const TORN = {
+  volley: { id: 'volley', kind: 'caster', skill: 'rain', name: '唸彈', desc: '一口氣吐出九顆魂彈，邊吐邊跟著準心轉。', cost: '地上不再有火，盾牌正面擋得住。', mute: [] },
+  brand: { id: 'brand', kind: 'caster', skill: 'bolt', name: '咒圈', desc: '在準心畫下咒圈，慢半拍炸開，不怕盾牌。', cost: '雷不再跳，跑得快的會躲掉。', mute: [] },
+  pounce: { id: 'pounce', kind: 'ghoul', skill: 'dash', name: '撲咬', desc: '跳到準心的位置，落地咬傷一圈，咬死人退冷卻。', cost: '沿路不再斬人，也撞不開盾。', mute: [] },
+  hounds: { id: 'hounds', kind: 'ghoul', skill: 'raise', name: '屍犬', desc: '爬出一群屍犬追咬。再按一次，全部往準心撲。', cost: '敵人不理牠們，不會替你挨打。', mute: [] },
+  bulwark: { id: 'bulwark', kind: 'shield', skill: 'dash', name: '頂盾', desc: '舉盾直衝，把前面的人整排推走，撞上牆就砸扁。', cost: '不再穿過敵人，背後會挨打。', mute: [] },
+  phalanx: { id: 'phalanx', kind: 'shield', skill: 'raise', name: '屍盾', desc: '亡僕舉盾站成一排，擋路擋彈。再按一次，整排往前推。', cost: '亡僕不再追著人咬。', mute: [] },
+}
+/** 身上最多帶幾個菁英的名（王的名另外算）；OWNERS＝菁英的短名，門與撕名畫面用 */
+export const TORN_CAP = 2, OWNERS = { ghoul: '莫葛', shield: '赫敦', caster: '奧榭' }
 /** 身上最多帶幾件裝備；滿了再撿就要換掉一件，或拿去換血、換殘字 */
 export const CAP = 8, SALVAGE = { heal: 12, ink: 15 }
 
