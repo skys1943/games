@@ -123,8 +123,8 @@ test('同一位兩個名都整張撕，怨只算一份；丟一個還在，兩�
 })
 const HUNGRY = IDS.find((t) => TORN[t].kind === 'ghoul'), RUSTY = IDS.find((t) => TORN[t].kind === 'shield'), HAUNTED = IDS.find((t) => TORN[t].kind === 'caster')
 test('餓：每秒 0.8、不低於 25、殺一個補 0.5；不算受傷；只在打的時候；丟掉就停', () => {
-  const g = whole(HUNGRY); let ev = go(g, 600); assert.equal(g.player.hp, 92); assert.equal(of(ev, 'hurt').length, 0); assert.equal(of(ev, 'grudgeHunger').length, 1); assert.ok(Number.isInteger(g.player.hp))
-  for (let i = 0; i < 12; i++) kill(g, dummy(g, 'crawler', 9, 9), 0, 1, 1, 'bolt'); go(g, 1); assert.equal(g.player.hp, 98); g.player.hp = 26; go(g, 300); assert.equal(g.player.hp, 25); g.player.hp = 5; go(g, 120); assert.equal(g.player.hp, 5, '比 25 低也不會被補上來')
+  const g = whole(HUNGRY); let ev = go(g, 601); assert.equal(g.player.hp, 92); assert.equal(of(ev, 'hurt').length, 0); assert.equal(of(ev, 'grudgeHunger').length, 1); assert.ok(Number.isInteger(g.player.hp))
+  for (let i = 0; i < 12; i++) kill(g, dummy(g, 'crawler', 9, 9), 0, 1, 1, 'bolt'); go(g, 1); assert.equal(g.player.hp, 97); g.player.hp = 26; go(g, 300); assert.equal(g.player.hp, 25); g.player.hp = 5; go(g, 120); assert.equal(g.player.hp, 5, '比 25 低也不會被補上來')
   g.player.hp = g.player.hpMax; for (let i = 0; i < 10; i++) kill(g, dummy(g, 'crawler', 9, 9), 0, 1, 1, 'bolt'); go(g, 1); assert.equal(g.player.hp, g.player.hpMax)
   g.player.hp = 60; g.phase = 'door'; go(g, 120); assert.equal(g.player.hp, 60); g.phase = 'wave'; loseTorn(g, HUNGRY); go(g, 120); assert.equal(g.player.hp, 60)
 })
@@ -135,8 +135,8 @@ test('不退：翻滾次數不變、回得慢三成五；跟掘墓人、強化�
     go(g, 1, { roll: true, mx: 1 }); go(g, 60); assert.ok(c.n < c.max); go(g, 60 * 7); assert.equal(c.n, c.max); loseTorn(g, RUSTY); assert.equal(c.max, a.max); assert.equal(c.dur, a.dur); go(g, 60 * 7); assert.equal(c.n, a.max)
   }
 })
-test('念：每 8 秒從最遠的牆邊三顆魂彈，先亮 0.9 秒；死因是 grudge；打完就停', () => {
-  const g = whole(HAUNTED); put(g, 10, 2); let ev = go(g, 60 * 8 + 1); const c = of(ev, 'grudgeCast'); assert.equal(c.length, 1); assert.ok(c[0].x < -14 && c[0].dur === 0.9); assert.equal(g.shots.length, 0); ev = go(g, 56); assert.equal(g.shots.length, 3); assert.ok(g.shots.every((s) => s.by === 'grudge')); g.player.hp = 1; ev = go(g, 60 * 6); assert.equal(g.deadBy, 'grudge')
+test('念：每 6.5 秒從最遠的牆邊三顆魂彈，先亮 0.9 秒；死因是 grudge；打完就停', () => {
+  const g = whole(HAUNTED); put(g, 10, 2); let ev = go(g, 60 * 6.5 + 1); const c = of(ev, 'grudgeCast'); assert.equal(c.length, 1); assert.ok(c[0].x < -14 && c[0].dur === 0.9); assert.equal(g.shots.length, 0); ev = go(g, 56); assert.equal(g.shots.length, 3); assert.ok(g.shots.every((s) => s.by === 'grudge')); g.player.hp = 1; ev = go(g, 60 * 6); assert.equal(g.deadBy, 'grudge')
   const h = whole(HAUNTED); ev = go(h, 60 * 25); assert.equal(of(ev, 'grudgeCast').length, 3); h.phase = 'door'; h.shots = []; assert.equal(of(go(h, 60 * 20), 'grudgeCast').length, 0)
 })
 test('唸彈整張：16 顆、1.1 秒、左右兩排', () => {

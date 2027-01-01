@@ -459,7 +459,7 @@ async function play(mode, page, context, errors) {
   }
 
   async function result() {
-    await page.evaluate(() => { __nt.save.data.seen = { relics: { rod: 2, mask: 1, fork: 1 }, combos: { 'fork+rod': 1 }, kinds: {}, rooms: {}, cores: {} }; });
+    await page.evaluate(() => { __nt.save.data.seen = { relics: { rod: 2, mask: 1, fork: 1 }, combos: { 'fork+rod': 1 }, kinds: {}, rooms: {}, cores: {}, torn: {}, omens: {} }; });
     for (const end of ['dead', 'win']) {
       await page.evaluate((how) => {
         const { step } = __nt;
@@ -775,7 +775,7 @@ async function play(mode, page, context, errors) {
     check('記仇的人：挨打放雷', await count('spite') >= 1);
     await shot('98-spite');
     await setMeta({});
-    await page.evaluate(() => { __nt.save.data.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; __nt.save.data.lessons = []; __nt.save.data.last = []; __nt.save.data.seen = { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {} }; __nt.save.write(); }); // 後面的段落從乾淨的存檔開始
+    await page.evaluate(() => { __nt.save.data.best = { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }; __nt.save.data.lessons = []; __nt.save.data.last = []; __nt.save.data.seen = { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {}, torn: {}, omens: {} }; __nt.save.write(); }); // 後面的段落從乾淨的存檔開始
     await page.reload();
     await ready();
     await take();
@@ -873,7 +873,7 @@ async function play(mode, page, context, errors) {
     // 開場大字、暫停查得到
     await page.evaluate(() => { __nt.save.data.meta.start = null; __nt.start({ names: [], seed: 5 }); __nt.step(6, {}); });
     await holdShout();
-    check('開場大字第一行寫第幾層', await page.evaluate(() => __nt.g.oath) === 3 && (await page.textContent('#shout small')) === '墓誌・第三層' && /第一間/.test(await page.textContent('#shout p')), await page.textContent('#shout'));
+    check('開場大字第一行寫第幾層', await page.evaluate(() => __nt.g.oath) === 3 && (await page.textContent('#shout small')) === '墓誌・第三層' && (await page.evaluate(() => !!__nt.g.omen) ? /墓相・/ : /第一間/).test(await page.textContent('#shout p')), await page.textContent('#shout'));
     await tidy('開場大字（墓誌）');
     await shot('124-shout-oath');
     if (touch) await press('#pause'); else await page.keyboard.press('Escape');
@@ -1961,7 +1961,7 @@ async function play(mode, page, context, errors) {
     check('餓與念：血條脈動、血在掉、牆邊有人唸', two.life && /餓/.test(two.icons) && /念/.test(two.icons) && two.ev === 'grudgeHunger,grudgeCast' && two.hp < 70, two);
     check('唸的人在畫面外：邊緣指方向', await page.evaluate(() => window.wayOn === 'grudge'), await page.evaluate(() => window.wayOn)); await noShout(); await frames(4); await tidy('餓與念'); await shot('180-grudge'); await free();
     await held(`async () => { const g = crowdT('', { torn: ['bulwark'], wholes: ['bulwark'], whole: true }); await goT(20); }`);
-    check('不退：翻滾鈕上鎖，只剩一格', await page.evaluate(() => !!document.querySelector('.slot[data-act=roll] .rust') && document.querySelectorAll('.slot[data-act=roll] .pips i').length === 1)); await frames(2); await tidy('不退'); await shot('181-grudge-roll'); await free();
+    check('不退：翻滾鈕上鎖，格數跟規則一致', await page.evaluate(() => !!document.querySelector('.slot[data-act=roll] .rust') && document.querySelectorAll('.slot[data-act=roll] .pips i').length === __nt.g.player.cd.roll.max)); await frames(2); await tidy('不退'); await shot('181-grudge-roll'); await free();
     // 四、六條墓相各進一間：先看揭曉的大字，再看場上
     const LOOK = {
       bones: [1, 'hall', `async (g) => { const L = g.enemies.filter((e) => !e.elite).slice(0, 5); L.forEach((e, i) => { Object.assign(e, { kind: 'ghoul', x: -3.4 + i * 1.7, z: -2.4 + (i % 2), px: -3.4 + i * 1.7, pz: -2.4 + (i % 2), hp: i < 3 ? 1 : 500, hpMax: 500 }); }); __nt.step(1, { bolt: true, tx: -3.4, tz: -2.4 }); await goT(50, { tx: 0, tz: -3 }); if (!g.warns.some((w) => w.bones)) g.enemies.slice(0, 3).forEach((e) => { e.hp = 0.1; }); await goT(10); }`],
@@ -1969,7 +1969,7 @@ async function play(mode, page, context, errors) {
       shade: [2, 'bells', `async (g) => { for (let i = 0; i < 90 && !g.enemies.some((e) => e.veiled && e.act !== 'spawn'); i++) __nt.step(4, {}); Object.assign(g.player, { x: -3.5, px: -3.5 }); await goT(30); __nt.step(1, { rain: true, tx: -3, tz: -3 }); await goT(40); }`],
       dark: [2, 'hall', `async (g) => { await goT(120); warnT(g); await goT(4); }`],
       coffin: [6, 'shelves', `async (g) => { await goT(40); const q = g.arena.props.find((o) => o.kind === 'coffin'); Object.assign(g.player, { x: q.x + 2.6, z: q.z + 2, px: q.x + 2.6, pz: q.z + 2 }); g.enemies = g.enemies.slice(0, 6); q.hp = 1; __nt.step(1, { dash: true, tx: q.x, tz: q.z }); await goT(60, {}, 'coffinBreak'); await goT(26); }`],
-      guard: [1, 'hall', `async (g) => { for (let i = 0; i < 900 && !g.enemies.some((e) => e.elite && e.act !== 'spawn'); i++) __nt.step(4, {}); const e = g.enemies.find((o) => o.elite); if (e) g.enemies = [e, ...g.enemies.filter((o) => o !== e && o.kind === 'crawler').slice(0, 5)]; g.shots = []; g.warns = []; if (e) Object.assign(g.player, { x: e.x * 0.5, z: e.z * 0.5 + 2, px: e.x * 0.5, pz: e.z * 0.5 + 2 }); await goT(20); }`],
+      guard: [1, 'hall', `async (g) => { for (let i = 0; i < 900 && !g.enemies.some((e) => e.elite && e.act !== 'spawn'); i++) { if (g.enemies.length > 8) g.enemies = g.enemies.filter((e, k) => e.elite || k < 2); __nt.step(4, {}); } const e = g.enemies.find((o) => o.elite); if (e) g.enemies = [e, ...g.enemies.filter((o) => o !== e && o.kind === 'crawler').slice(0, 5)]; g.shots = []; g.warns = []; if (e) Object.assign(g.player, { x: e.x * 0.5, z: e.z * 0.5 + 2, px: e.x * 0.5, pz: e.z * 0.5 + 2 }); await goT(20); }`],
     };
     n = 182;
     for (const id in LOOK) {

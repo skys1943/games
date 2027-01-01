@@ -132,7 +132,7 @@ export function createScreens(root, api) {
       <nav class="row"><button class="key main" data-tear="go">撕下</button><button class="key main whole" data-tear="whole" hidden>整張撕下</button><button class="key" data-tear="back">先不撕</button></nav>
     </div></section>
     <section data-screen="dead" class="dim blood"><div class="result">
-      <p class="vow"></p>
+      <div class="crest"><p class="vow"></p><p class="omens"></p></div>
       <h2></h2>
       <p class="hint"></p>
       <div class="haul"></div>
@@ -144,7 +144,7 @@ export function createScreens(root, api) {
       <nav class="row"><button class="key main" data-do="camp" hidden></button><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="stone">刻碑</button><button class="key" data-do="title">回標題</button></nav>
     </div></section>
     <section data-screen="win" class="dim"><div class="result">
-      <p class="vow"></p>
+      <div class="crest"><p class="vow"></p><p class="omens"></p></div>
       <div class="seal"></div>
       <h2></h2>
       <p class="hint"></p>
@@ -588,7 +588,8 @@ export function createScreens(root, api) {
     if (name === 'dead' || name === 'win') {
       const { g, by, broke, trip, vow = {} } = data;
       const walked = (g.omens ?? []).filter(omenOf);
-      el.querySelector('.vow').innerHTML = `${g.oath ? `<span>${vowOf(g.oath)}${vow.first ? '　破了' : ''}</span>` : ''}${walked.length ? `<span class="omens"><small>墓相</small>${walked.map((id) => `<i${trip.omens?.has(id) ? ' class="new"' : ''}>${omenIcon(id)}${omenOf(id).name}</i>`).join('')}</span>` : ''}`;
+      el.querySelector('.vow').textContent = g.oath ? `${vowOf(g.oath)}${vow.first ? '　破了' : ''}` : '';
+      el.querySelector('.omens').innerHTML = walked.length ? `<small>墓相</small>${walked.map((id) => `<i${trip.omens?.has(id) ? ' class="new"' : ''}>${omenIcon(id)}${omenOf(id).name}</i>`).join('')}` : '';
       fillEarn(el, data.earn, g.kills - (trip.before ?? 0));
       dot(el);
       const p = g.player;

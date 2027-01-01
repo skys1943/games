@@ -90,7 +90,7 @@ async function main() {
   /** 刻碑刻開的裝備與「還沒撿過」的那幾件，從頭打與接著打都要帶。 */
   const carved = () => ({ gear: META.gearOf(save.data.meta), fresh: save.fresh?.() ?? [], unseen: save.unseen() });
   /** 破過三座墓，每座墓才有墓相；撕過菁英的名，才能整張撕下。 */
-  const opened = () => ({ omen: save.data.oath.free ? 'roll' : null, lately: [...save.data.lately], whole: Object.keys(save.data.seen.torn).length > 0 });
+  const opened = () => ({ omen: save.data.oath.free ? 'roll' : null, lately: [...save.data.lately], whole: Object.keys(save.data.seen.torn ?? {}).length > 0 });
   let g = idleGame();
   let state = 'title'; // title | play | pause | swap | tear | dead | win | cine
   let acc = 0;

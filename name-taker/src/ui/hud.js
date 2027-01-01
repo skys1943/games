@@ -232,6 +232,7 @@ export function createHud(root, api) {
     put('rust', grudges.includes('shield'), (v) => { // 不退：翻滾鈕被鏽鏈鎖著
       const { el } = slots.roll;
       el.classList.toggle('rusty', v);
+      el.classList.toggle('short', v && g.player.rust?.cut > 0); // 有少一格才畫那個空格
       el.querySelector('.rust')?.remove();
       if (v) el.querySelector('.face').insertAdjacentHTML('beforeend', RUST);
     });
@@ -659,9 +660,10 @@ export function createHud(root, api) {
     omen: (e, g) => {
       const o = omenOf(e.id);
       if (!o) return;
+      const first = shoutQueue.find((q) => q.cls === 'room' && q.small.startsWith('墓誌'))?.small; // 房名先到，第幾層寫在它那裡，接過來
       shoutQueue = shoutQueue.filter((q) => q.cls !== 'room' && q.cls !== 'boss');
       shoutLeft = 0;
-      shout(vow(g) || `第${CN[g.tomb ?? 1]}座墓`, TOMBS[g.tomb ?? 1], '', { cls: 'omen', time: 3.4, html: `<b>${omenIcon(o.id)}墓相・${o.name}</b><span class="bad">${o.bad}</span><span class="good">${o.good}</span>` });
+      shout(first || vow(g) || `第${CN[g.tomb ?? 1]}座墓`, TOMBS[g.tomb ?? 1], '', { cls: 'omen', time: 3.4, html: `<b>${omenIcon(o.id)}墓相・${o.name}</b><span class="bad">${o.bad}</span><span class="good">${o.good}</span>` });
     },
     tomb: (e, g) => !omenOf(g.omen) && shout(vow(g) || `第${CN[e.n ?? g.tomb]}座墓`, TOMBS[e.n ?? g.tomb], TOMB_LINE[e.n ?? g.tomb], { cls: 'boss', time: 3 }),
     lampOut: () => shout('', '燈滅了', '黑暗裡的東西變快了，清光他們', { cls: 'dark', time: 2.6 }),
@@ -805,7 +807,7 @@ export function createHud(root, api) {
       tags.clear();
       for (const s of Object.values(slots)) {
         s.was = {};
-        s.el.classList.remove('flash', 'born', 'no', 'lit', 'full', 'sealed', 'stolen', 'robbed', 'free', 'ripped', 'torn', 'whole', 'rusty');
+        s.el.classList.remove('flash', 'born', 'no', 'lit', 'full', 'sealed', 'stolen', 'robbed', 'free', 'ripped', 'torn', 'whole', 'rusty', 'short');
         s.el.querySelector('.rust')?.remove();
       }
     },

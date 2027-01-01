@@ -32,9 +32,9 @@ export const TEAR = {
     phalanx: { n: 6, max: 10, rows: 2, rowGap: 1.1, mirror: 6 },
   },
   grudge: {
-    ghoul: { lose: 0.8, low: 25, eat: 0.5 },
+    ghoul: { lose: 0.8, king: 0.5, low: 25, eat: 0.5 },
     shield: { roll: 0, slow: 1.35 },
-    caster: { every: 8, warn: 0.9, n: 3, fan: 0.26, in: 0.6 },
+    caster: { every: 6.5, warn: 0.9, n: 3, fan: 0.26, in: 0.6 },
   },
 }
 /** 都算「斬行」的：破鐘罩、打斷抄錄、搶回名、撞開假身、打裂無面像 */
@@ -404,7 +404,7 @@ function stepGrudge(g) {
   const L = grudgeOf(g), S = g.grudge || (g.grudge = { kills: g.kills, debt: 0, hungry: false, at: TEAR.grudge.caster.every, cast: null })
   if (L.includes('ghoul')) { // 血一直用整數：攢滿一點才扣或補
     const G = TEAR.grudge.ghoul; S.debt -= (g.kills - S.kills) * G.eat
-    if (p.hp > G.low) { S.debt += G.lose * STEP; if (!S.hungry) { S.hungry = true; emit(g, 'grudgeHunger', p.x, p.z) } } else S.debt = Math.min(0, S.debt)
+    if (p.hp > G.low) { S.debt += G.lose * (g.phase === 'boss' ? G.king : 1) * STEP; if (!S.hungry) { S.hungry = true; emit(g, 'grudgeHunger', p.x, p.z) } } else S.debt = Math.min(0, S.debt)
     while (S.debt >= 1) { S.debt--; if (p.hp > G.low) p.hp = Math.max(G.low, p.hp - 1) }
     while (S.debt <= -1) { S.debt++; if (p.hp < p.hpMax) p.hp = Math.min(p.hpMax, p.hp + 1) }
   }
