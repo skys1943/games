@@ -5,7 +5,7 @@ import { strike } from './foes.js'
 import { MIRROR } from './tomb3.js'
 import { clearSpot } from './rooms.js'
 import { GEAR4, owe, payBack, burnFall } from './gear4.js'
-import { CORE, core, wardenStone, linkMax, fanOf } from './cores.js'
+import { CORE, core, wardenStone, linkMax, fanOf, pow } from './cores.js'
 
 const READY = 0.3 // 站起來幾秒後才推得倒
 const ready = (g) => (core(g, 'warden') ? CORE.warden.ready : READY)
@@ -13,7 +13,7 @@ const setAct = (s, act, dur) => { s.act = act; s.actT = 0; s.actDur = dur }
 const mine = (g, slot) => g.steles.find((s) => !s.hostile && !s.mirror && s.act !== 'fall' && (!slot || s.slot === slot))
 function put(g, x, z, a, more) {
   const S = SKILLS.stele, o = { x, z }; confine(g, o, S.r); confine(g, o, S.r)
-  const s = { id: id(g), x: o.x, z: o.z, px: o.x, pz: o.z, a, t: 0, dur: S.rise + S.stand, act: 'rise', actT: 0, actDur: S.rise, len: S.len, w: S.w, hostile: false, owed: 0, link: 1, ...(more.hostile ? null : wardenStone(g)), ...more }
+  const s = { id: id(g), x: o.x, z: o.z, px: o.x, pz: o.z, a, t: 0, dur: S.rise + S.stand, act: 'rise', actT: 0, actDur: S.rise, len: S.len, w: S.w, hostile: false, owed: 0, link: 1, pow: pow(g, 'warden'), ...(more.hostile ? null : wardenStone(g)), ...more }
   g.steles.push(s); emit(g, 'steleRise', s.x, s.z, { id: s.id, r: S.push, hostile: s.hostile, link: s.link }); return s
 }
 function end(g, s) { if (s.gone) return; s.gone = true; emit(g, 'steleEnd', s.x, s.z, { id: s.id }) }
@@ -27,7 +27,7 @@ export function castStele(g, slot) {
   if (g.mirror) up(g, put(g, -p.x - dx * k, p.z + dz * k, -a, { slot, mirror: true })) // 倒影也立一塊
 }
 /** 倒影與第二、三座骨牌打得輕 */
-const soft = (s) => (s.mirror ? MIRROR : 1) * (s.link > 1 ? GEAR4.domino.mul : 1) * (s.side ? CORE.warden.side : 1)
+const soft = (s) => (s.mirror ? MIRROR : 1) * (s.link > 1 ? GEAR4.domino.mul : 1) * (s.side ? CORE.warden.side : 1) * s.pow
 function up(g, s) {
   const S = SKILLS.stele; let n = 0
   for (const e of g.enemies) if (alive(e) && !isBoss(e) && dist(e, s) <= S.push + e.r) if (damage(g, e, S.riseDmg * soft(s), { source: 'steleRise', sx: s.x, sz: s.z, push: 9, power: 1.6, mirror: s.mirror }) > 0) n++

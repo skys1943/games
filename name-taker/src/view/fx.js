@@ -393,7 +393,7 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
 
     // 起屍的手與墳口；亡僕腳下綠光
     for (let i = graves.length - 1; i >= 0; i--) { const h = graves[i]; h.t += dt; if (h.t > h.dur) { graves.splice(i, 1); continue; } if (h.t < 0) continue; const u = sm(0, 0.22, h.t) * sm(0, 0.3, h.dur - h.t); gnd.put(G.GRAVE, h.x, h.z, h.a, 0.85, 0.7, u, 0, GREEN[0], GREEN[1], GREEN[2], 1, 0.032, 0, h.s * 5); hands.put(h.x, -1.05 * h.s + u * 1.05 * h.s, h.z, 0.25 + Math.sin(h.t * 17) * 0.14, h.a, Math.sin(h.t * 13) * 0.16, h.s * 1.25); }
-    for (const th of g.thralls) { gnd.put(G.GLOW, ix(th), iz(th), 0, 1.05, 1.05, 0, 0, GREEN[0], GREEN[1], GREEN[2], 0.42); if (th.act === 'spawn') gnd.put(G.GRAVE, th.x, th.z, th.id, 1.1, 0.9, clamp(th.actT / 0.15), 0, GREEN[0], GREEN[1], GREEN[2], 1, 0.032, 0, th.id % 9); if (dt > 0 && R() < dt * 4) parts.emit(ix(th) + rr(-0.3, 0.3), rr(0.3, 1.4), iz(th) + rr(-0.3, 0.3), 0, 0.9, 0, 0.8, 0.09, 0.02, CELL.GLOW, 0.5, 2.2, 0.8, 0.9, 1, 0, 0.5); }
+    for (const th of g.thralls) { gnd.put(G.GLOW, ix(th), iz(th), 0, 1.05, 1.05, 0, 0, GREEN[0], GREEN[1], GREEN[2], g.thralls.length > 5 ? 0.22 : 0.42); if (th.act === 'spawn') gnd.put(G.GRAVE, th.x, th.z, th.id, 1.1, 0.9, clamp(th.actT / 0.15), 0, GREEN[0], GREEN[1], GREEN[2], 1, 0.032, 0, th.id % 9); if (dt > 0 && R() < dt * 4) parts.emit(ix(th) + rr(-0.3, 0.3), rr(0.3, 1.4), iz(th) + rr(-0.3, 0.3), 0, 0.9, 0, 0.8, 0.09, 0.02, CELL.GLOW, 0.5, 2.2, 0.8, 0.9, 1, 0, 0.5); }
 
     // 斬行途中的尾光
     if (p.act !== 'dash') ghostT = 0; swingT = p.act === 'dash' ? 0.1 : swingT - dt;
@@ -455,9 +455,11 @@ void main(){ float n = fbm(vP * 0.2 + vec2(time * 0.05, time * 0.02)), m = fbm(v
     for (let i = nums.length - 1; i >= 0; i--) { const n = nums[i]; n.t += dt; const k = n.t / n.dur; if (k >= 1) { nums.splice(i, 1); continue; } const pop = 1 + Math.max(0, 0.12 - n.t) * 6; const m = 0.45; digits.num(n.n, n.x, n.y + n.v * n.t - 1.4 * n.t * n.t, n.z, n.s * pop, lerp(1.1, n.c[0], m), lerp(1.05, n.c[1], m), lerp(1, n.c[2], m), 1 - k * k * k); }
 
     // 預警：自己一批，疊在所有特效上面，後期滿場都在炸也看得清楚
+    const under = p.core ? 0.2 + 0.13 * Math.min(3, g.tomb) : 0; // 有流派之後場上很滿：預警底下先墊一塊黑
     for (const w of g.warns) {
       if (w.glyph || w.grave) continue; // 字的預警在 fx-tomb2.js，屍體的在 fx-oath.js
       const two = g.tomb === 2, c = two ? FOE2 : FOE, k = clamp(w.t / w.dur), a = Math.min(1, w.t * 9), fill = two ? 0.3 : 1; // fill：圈內花紋的份量，框線與進度不減
+      if (under) { if (w.shape === 'circle') top.put(G.SCORCH, w.x, w.z, 0, w.r * 1.25, w.r * 1.25, 0, 0, 0, 0, 0, under * a, 0.043); else if (w.shape === 'cone') top.put(G.CONE, w.x, w.z, w.a, w.r, w.r, 1, w.arc, 0, 0, 0, a, 0.043, 0, 1, 0); else top.put(G.LINE, w.x + Math.sin(w.a) * w.len / 2, w.z + Math.cos(w.a) * w.len / 2, w.a, w.w / 2, w.len / 2, 1, 0, 0, 0, 0, a, 0.043, 0, 1, 0); }
       if (w.shape === 'circle') top.put(G.WARN, w.x, w.z, 0, w.r, w.r, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
       else if (w.shape === 'cone') top.put(G.CONE, w.x, w.z, w.a, w.r, w.r, k, w.arc, c[0], c[1], c[2], a, 0.045, 0, 1, fill);
       else top.put(G.LINE, w.x + Math.sin(w.a) * w.len / 2, w.z + Math.cos(w.a) * w.len / 2, w.a, w.w / 2, w.len / 2, k, 0, c[0], c[1], c[2], a, 0.045, 0, 1, fill);

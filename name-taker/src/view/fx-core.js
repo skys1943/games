@@ -128,7 +128,7 @@ export function createCoreFx(X, heroGhost) {
       if (!d.core) continue;
       const c = CORE_COLOR[d.core], u = 1 - (1 - clamp(d.t / 0.55)) ** 3, near = clamp(d.near || 0), y = -1.4 + u * 3.05 + Math.sin(t * 1.7 + d.id) * 0.07, tilt = -0.42, ry = Math.sin(t * 0.9 + d.id) * 0.12, s = 0.82 + near * 0.12, pul = 0.85 + 0.15 * Math.sin(t * 3 + d.id);
       tablets.put(d.x, y, d.z, tilt, ry, 0, s, s, s);
-      glyph(d.core, d.x + Math.sin(ry) * 0.2, y + 0.1, d.z + 0.24, 0.72 * s, 0.085 + near * 0.03, c, (1.25 + near * 0.9) * pul * u);
+      glyph(d.core, d.x + Math.sin(ry) * 0.2, y + 0.1, d.z + 0.24, 0.72 * s, 0.085 + near * 0.03, c, (1.5 + near * 0.9) * pul * u, 0.35);
       for (const [w, h, a, o] of [[2.6, 11, 0.5, 0], [1.1, 14, 0.75, 3]]) cards.put(C.PILLAR, d.x, 0, d.z - 0.45, w, h * u, c[0], c[1], c[2], a + near * 0.3, 0.6, (d.id + o) % 7);
       gnd.put(G.RUNE, d.x, d.z, 0, 2.1, 2.1, 0, 0, c[0], c[1], c[2], 0.8, 0.045, 0, d.id % 5); gnd.put(G.GLOW, d.x, d.z, 0, 3.4, 3.4, 0, 0, c[0], c[1], c[2], 0.4);
       if (near > 0) gnd.put(G.WARN, d.x, d.z, 0, 1.6, 1.6, near, 0, c[0], c[1], c[2], 1, 0.05);
@@ -137,8 +137,8 @@ export function createCoreFx(X, heroGhost) {
     // 選下去：字形從頭上撐開，蓋過全場再散掉
     for (let i = picks.length - 1; i >= 0; i--) {
       const o = picks[i], c = CORE_COLOR[o.id]; o.t += dt; const k = o.t / o.dur; if (k >= 1) { picks.splice(i, 1); continue; }
-      const s = (1.2 + 1.9 * (1 - (1 - clamp(k * 2.2)) ** 3) + k * 0.5) * (0.45 + o.big * 0.55), a = (k < 0.1 ? k / 0.1 : 1 - sm(0.5, 1, k)) * (X.fk() < 1 ? 0.5 : 1); // 關掉閃光：字形淡一點
-      glyph(o.id, px, 3.3 + k * 0.5, pz - 0.6, s, 0.13 * s * 0.5 + 0.05, c, a * 1.7, 1, clamp(k * 4)); glyph(o.id, px, 3.3 + k * 0.5, pz - 0.65, s * (1.06 + k * 0.25), 0.05, c, a * 0.8, 0.5);
+      const s = (1.2 + 1.9 * (1 - (1 - clamp(k * 2.2)) ** 3) + k * 0.5) * (0.45 + o.big * 0.55), a = (k < 0.1 ? k / 0.1 : 1 - sm(0.35, 1, k)) * (X.fk() < 1 ? 0.5 : 1); // 關掉閃光：字形淡一點
+      glyph(o.id, px, 3.3 + k * 0.5, pz - 0.6, s, 0.1 * s * 0.5 + 0.05, c, a * 1.15, 0.28, clamp(k * 4)); glyph(o.id, px, 3.3 + k * 0.5, pz - 0.65, s * (1.06 + k * 0.25), 0.05, c, a * 0.7, 0.3);
     }
     // 腳下一圈自己的顏色：走到哪都看得出是哪一流，一級比一級寬
     if (id && g.phase !== 'taking' && g.phase !== 'dead') { const c = CORE_COLOR[id], r = 1.18 + lv * 0.17; gnd.put(G.RUNE, px, pz, 0, r, r, 0, 0, c[0], c[1], c[2], 0.3 + lv * 0.09, 0.042, 0, 2); if (lv >= 3 && dt > 0 && R() < dt * 9) { const a = R() * TAU; parts.emit(px + Math.cos(a) * r, 0.1, pz + Math.sin(a) * r, 0, rr(0.8, 2), 0, rr(0.6, 1), 0.07, 0.02, CELL.GLOW, c[0] * 2.2, c[1] * 2.2, c[2] * 2.2, 1, 1, -0.3, 0.4); } }
@@ -161,7 +161,7 @@ export function createCoreFx(X, heroGhost) {
     for (let i = statics.length - 1; i >= 0; i--) {
       const s = statics[i]; s.t += dt; const k = s.t / s.dur; if (k >= 1) { statics.splice(i, 1); continue; }
       if (hash(frame + s.s) < 0.25) continue; const f = (1 - k) * 0.95, a = hash(frame * 0.7 + s.s) * TAU, r = s.r * 0.85;
-      zag(s.x + Math.cos(a) * r, 0.08, s.z + Math.sin(a) * r, s.x - Math.cos(a + 0.5) * r * 0.8, 0.1, s.z - Math.sin(a + 0.5) * r * 0.8, 0.055, BOLT, f, frame * 2.7 + s.s, 0.3);
+      zag(s.x + Math.cos(a) * r, 0.08, s.z + Math.sin(a) * r, s.x - Math.cos(a + 0.5) * r * 0.8, 0.1, s.z - Math.sin(a + 0.5) * r * 0.8, 0.085, BOLT, f * 1.2, frame * 2.7 + s.s, 0.3);
       if (!low && i > 0) { const q = statics[i - 1]; if (Math.hypot(q.x - s.x, q.z - s.z) < 4.5 && hash(frame * 1.7 + i) > 0.45) zag(s.x, 0.12, s.z, q.x, 0.12, q.z, 0.06, BOLT, f, frame * 4.1 + i * 9, 0.34); }
     }
 
@@ -171,7 +171,7 @@ export function createCoreFx(X, heroGhost) {
       if (r.core) {
         const u = clamp((r.r - 2.6) / 2.4), n = Math.round(r.r * (low ? 2.4 : 4.6)), top = u > 0.97;
         for (let i = 0; i < n; i++) { const h = hash(i * 3.7), a = i * TAU / n + h * 0.3, d = r.r * (0.93 + 0.06 * Math.sin(t * 2 + i)), fx = x + Math.cos(a) * d, fz = z + Math.sin(a) * d; cards.put(C.FLAME, fx, -0.05, fz, 0.7 + h * 0.35, (0.75 + u * 0.75) * (0.7 + h * 0.6) * fade, FIRE[0], FIRE[1], FIRE[2], 0.8 * fade, 0.75, h * 9 + i); }
-        const m = low ? 4 : Math.round(r.r * r.r * 0.62); for (let i = 0; i < m; i++) { const h = hash(i * 7.1 + 2), a = i * 2.4 + Math.floor(t * 0.8 + h) * 1.7, d = Math.sqrt((i + 0.6) / m) * r.r * 0.85, fx = x + Math.cos(a) * d, fz = z + Math.sin(a) * d, life = (t * 0.8 + h) % 1; if (d < 1 || clear(g, fx, fz)) continue; cards.put(C.FLAME, fx, -0.05, fz, 0.8, (0.7 + h * 0.8) * Math.sin(life * Math.PI) * fade, FIRE[0], FIRE[1], FIRE[2], 0.75 * fade, 0.7, h * 9 + i); }
+        const m = low ? 4 : Math.round(r.r * r.r * 0.62); for (let i = 0; i < m; i++) { const h = hash(i * 7.1 + 2), a = i * 2.4 + Math.floor(t * 0.8 + h) * 1.7, d = Math.sqrt((i + 0.6) / m) * r.r * 0.85, fx = x + Math.cos(a) * d, fz = z + Math.sin(a) * d, life = (t * 0.8 + h) % 1; if (d < 1.7 || clear(g, fx, fz)) continue; cards.put(C.FLAME, fx, -0.05, fz, 0.8, (0.7 + h * 0.8) * Math.sin(life * Math.PI) * fade, FIRE[0], FIRE[1], FIRE[2], 0.75 * fade, 0.7, h * 9 + i); }
         gnd.put(G.RING, x, z, 0, r.r * 1.04, r.r * 1.04, 0, 0.045 + u * 0.03, FIRE[0], FIRE[1], FIRE[2], (0.55 + u * 0.4) * fade, 0.045);
         if (top) { const a = t * 2.2; for (let i = 0; i < 6; i++) { const b = a + i * TAU / 6, q = r.r * 1.12; rib.seg(x + Math.cos(b - 0.34) * q, 0.3, z + Math.sin(b - 0.34) * q, x + Math.cos(b) * q, 0.3, z + Math.sin(b) * q, 0.02, 0.2, FIRE[0], FIRE[1], FIRE[2], 0, 1.3 * fade, 0.6); } }
         if (dt > 0 && R() < dt * (10 + u * 26) * (low ? 0.4 : 1)) { const a = R() * TAU, d = Math.sqrt(R()) * r.r; parts.emit(x + Math.cos(a) * d, 0.3, z + Math.sin(a) * d, rr(-0.4, 0.4), rr(1.4, 3.4), rr(-0.4, 0.4), rr(0.6, 1.3), 0.09, 0.02, CELL.GLOW, 4.5, 1.4, 0.25, 1, 1, -0.5, 0.4); }
@@ -184,11 +184,12 @@ export function createCoreFx(X, heroGhost) {
     }
 
     // ── 領屍：發狂的亡僕眼裡、背上都在冒光，跑過去留一道綠
+    const thin = 1 / Math.max(1, Math.sqrt((g.thralls || []).length / 3)); // 擠在一起時每個都淡一點，才看得出是一群人
     if (id === 'lead') for (const th of g.thralls || []) {
       const x = ix(th), z = iz(th), s = th.scale || 1, mad = th.rage > 0 ? clamp(th.rage * 2) : 0; gnd.put(G.RING, x, z, 0, 0.72 * s, 0.72 * s, 0, 0.12, GREEN[0], GREEN[1], GREEN[2], 0.55, 0.045);
       if (!mad) continue;
-      gnd.put(G.GLOW, x, z, 0, 1.7 * s, 1.7 * s, 0, 0, RAGE[0], RAGE[1], RAGE[2], 0.55 * mad); cards.put(C.FLAME, x, 1.15 * s, z - 0.22, 0.95 * s, 1.35 * s, RAGE[0] * 0.8, RAGE[1] * 0.8, RAGE[2] * 0.8, 0.75 * mad, 0.7, th.id % 9);
-      const vx = th.x - (th.px ?? th.x), vz = th.z - (th.pz ?? th.z), v = Math.hypot(vx, vz); if (v > 0.02) for (const y of low ? [1] : [0.6, 1.25]) rib.seg(x - vx / v * 1.5, y * s, z - vz / v * 1.5, x, y * s, z, 0.01, 0.16, RAGE[0], RAGE[1], RAGE[2], 0, 1.1 * mad, 0.4);
+      gnd.put(G.GLOW, x, z, 0, 1.7 * s, 1.7 * s, 0, 0, RAGE[0], RAGE[1], RAGE[2], 0.5 * mad * thin); cards.put(C.FLAME, x, 1.3 * s, z - 0.25, 0.7 * s, 1.1 * s, RAGE[0] * 0.7, RAGE[1] * 0.7, RAGE[2] * 0.7, 0.9 * mad * thin, 0.35, th.id % 9);
+      const vx = th.x - (th.px ?? th.x), vz = th.z - (th.pz ?? th.z), v = Math.hypot(vx, vz); if (v > 0.02) for (const y of low ? [1] : [0.6, 1.25]) rib.seg(x - vx / v * 1.5, y * s, z - vz / v * 1.5, x, y * s, z, 0.01, 0.16, RAGE[0], RAGE[1], RAGE[2], 0, 1.3 * mad * thin, 0.3);
       if (!low && hash(frame + th.id) > 0.4) { const a = hash(frame * 1.3 + th.id) * TAU; zag(x + Math.cos(a) * 0.55, 0.2, z + Math.sin(a) * 0.5, x - Math.cos(a) * 0.3, 1.7 * s, z, 0.04, RAGE, 0.9 * mad, frame * 3 + th.id, 0.2); }
     }
 
@@ -201,9 +202,9 @@ export function createCoreFx(X, heroGhost) {
 
     // ── 滾骨：殘影站在原地抖，圈收到腳下就炸
     for (const o of g.afters || []) {
-      const k = clamp(o.t / (o.dur || 0.6)), r = o.r || 2.2, j = k * k * 0.14, jx = (hash(frame + o.id) - 0.5) * j, hot = 0.7 + k * 0.8;
-      cards.put(C.GHOST, o.x + jx, 0, o.z, 1.45, 2.15, VIO[0] * hot, VIO[1] * hot, VIO[2] * hot, 0.9, 1, o.id % 7); cards.put(C.GHOST, o.x - jx * 2, 0, o.z - 0.05, 1.65 + k * 0.4, 2.3 + k * 0.2, VIO[0], VIO[1], VIO[2], 0.35, 1, o.id % 5);
-      gnd.put(G.RING, o.x, o.z, 0, r, r, 0, 0.04, VIO[0], VIO[1], VIO[2], 0.5, 0.046); const s = lerp(r, 0.5, k); gnd.put(G.RING, o.x, o.z, 0, s, s, 0, 0.12, VIO[0], VIO[1], VIO[2], 0.5 + k * 0.5, 0.048); gnd.put(G.GLOW, o.x, o.z, 0, 1.6, 1.6, 0, 0, VIO[0], VIO[1], VIO[2], 0.3 + k * 0.4);
+      const k = clamp(o.t / (o.dur || 0.6)), r = o.r || 2.2, j = k * k * 0.14, jx = (hash(frame + o.id) - 0.5) * j, hot = 0.42 + k * 0.5;
+      cards.put(C.GHOST, o.x + jx, 0, o.z, 1.5, 2.2, VIO[0] * hot, VIO[1] * hot, VIO[2] * hot, 1, 1, o.id % 7); cards.put(C.GHOST, o.x - jx * 2, 0, o.z - 0.05, 1.75 + k * 0.4, 2.4 + k * 0.2, VIO[0], VIO[1], VIO[2], 0.16, 1, o.id % 5);
+      gnd.put(G.RING, o.x, o.z, 0, r, r, 0, 0.04, VIO[0], VIO[1], VIO[2], 0.5, 0.046); const s = lerp(r, 0.5, k); gnd.put(G.RING, o.x, o.z, 0, s, s, 0, 0.12, VIO[0], VIO[1], VIO[2], 0.5 + k * 0.5, 0.048); gnd.put(G.GLOW, o.x, o.z, 0, 1.6, 1.6, 0, 0, VIO[0], VIO[1], VIO[2], 0.16 + k * 0.3);
     }
     for (let i = pops.length - 1; i >= 0; i--) { const o = pops[i]; o.t += dt; const k = o.t / o.dur; if (k >= 1) { pops.splice(i, 1); continue; } const f = (1 - k) ** 1.5, s = 1 + k * 1.3; if (!clear(g, o.x, o.z)) cards.put(C.GHOST, o.x, 0, o.z, 1.5 * s, 2.2 * s, VIO[0] * 1.5, VIO[1] * 1.5, VIO[2] * 1.5, f, 1, i); gnd.put(G.GLOW, o.x, o.z, 0, o.r, o.r, 0, 0, VIO[0], VIO[1], VIO[2], f * 0.7 * X.fk()); }
     for (const s of slams) s.t += dt;

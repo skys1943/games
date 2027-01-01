@@ -94,7 +94,7 @@ export function castBeam(g, quiet) { // quiet：獨雷蓄滿，鏈雷已經算�
 export function afterSlash(g, seg, hit, back, isEcho) {
   if (has(g, 'hook') && hit.size) dragAll(g, seg, hit)
   if (has(g, 'moon') && (!isEcho || combo(g, 'echo+moon'))) throwMoon(g, seg.x1, seg.z1, seg.a)
-  if (!isEcho) coreMoon(g, seg)
+  coreMoon(g, seg, isEcho)
   if (has(g, 'seam') && (!isEcho || combo(g, 'echo+seam'))) cutSeam(g, seg)
   if (isEcho) return
   const mul = back ? 0 : echoMul(g); if (mul) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back, mul }, GEAR.echo.max)

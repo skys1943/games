@@ -21,7 +21,7 @@ export function swapChoice(g) {
 }
 /** 滾骨：留一次保命，往人多的地方滾；起點的殘影也算 */
 function rollBones(g, E) {
-  const p = g.player, C = CORE.tumble, len = rollLen(g); if (p.cd.roll.n < 2) return null
+  const p = g.player, C = CORE.tumble, len = rollLen(g); if (p.cd.roll.n < (g.scrolls.length || g.tide || (g.boss && g.player.hp < 45) ? 3 : 2)) return null
   const here = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < C.r + 0.6).length * 0.5; let best = null, bn = 1.4
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * 6.283, x = p.x + Math.sin(a) * len, z = p.z + Math.cos(a) * len; let n = here
@@ -291,7 +291,7 @@ export function makeBot(kind, seed = 1, react = 0.22) {
     if (!E.length && cof && !p.dash && !p.roll) { if (CD.rain.t <= 0 && cd0 < 8 && kind !== 'dash') { aim(cmd, cof); cmd.rain = true } else if (CD.dash.t <= 0 && cd0 < 6) { aim(cmd, cof); cmd.dash = true } return cmd }
     if (m.hold > 0) { m.hold--; const n = E.filter((e) => !(e.dome > 0)).sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; if (n) aim(cmd, n); cmd.bolt = m.hold > 0 && p.cd.bolt.n > 0; return cmd }
     if (m.load) { // 獨雷：按住蓄到滿；被貼身或封住就提早放
-      const near = E.reduce((a, b) => (a && hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b), null), no = !near || [p.sealed, p.stolen].some((q) => q?.skill === 'bolt') || p.cd.bolt.n <= 0
+      const near = E.reduce((a, b) => (a && hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b), null), no = !near || [p.sealed, p.stolen].some((q) => q?.skill === 'bolt') || p.cd.bolt.n <= 0 || boss?.dome > 0 || boss?.copying > 0
       if (no) { m.load = false; return cmd }
       const T = E.filter((e) => !front(e, p) && !(e.dome > 0) && !blocked(g, p, e) && hyp(e.x - p.x, e.z - p.z) < 11.5), val = (e) => (isBoss(e) ? 8 : 0) + E.filter((o) => hyp(o.x - e.x, o.z - e.z) < 4.5).length - hyp(e.x - p.x, e.z - p.z) * 0.3, t = T.length ? T.reduce((a, b) => (val(b) > val(a) ? b : a)) : near
       aim(cmd, t); const hurry = p.charge > 0.25 && E.some((e) => e.act === 'windup' && hyp(e.x - p.x, e.z - p.z) < 2)

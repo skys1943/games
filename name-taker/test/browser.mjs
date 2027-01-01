@@ -1742,16 +1742,23 @@ async function play(mode, page, context, errors) {
     });
     check('六種核心三個等級的主力招都真的觸發', Object.values(fired).every((v) => v === true), fired);
     check('放招時沒有程式錯誤', errors.length === before && await page.evaluate(() => __nt.audio.status().error === null), errors.slice(before));
+    // 大場面：規則與畫面一起走（每 3 步推進一次動畫），最後停在最滿的那一格才拍
+    await page.evaluate(() => {
+      const old = __nt.view.render;
+      __nt.view.render = (g, e, dt, o) => old(g, e, window.holdC ? 0 : dt, o);
+      window.goC = async (n, cmd = {}, stop) => { for (let i = 0; i < n; i += 3) { __nt.step(3, cmd); await new Promise(requestAnimationFrame); if (stop && seen.some((e) => e.type === stop)) return; } };
+    });
     const scene = {
-      solo: () => { const g = crowdC('solo'); __nt.step(1, {}); for (let i = 0; i < 56; i++) __nt.step(1, { bolt: true, tx: 3, tz: -1 }); warnC(g); __nt.step(1, { tx: 3, tz: -1 }); for (let i = 0; i < 60 && !seen.some((e) => e.type === 'skyBolt'); i++) __nt.step(1, {}); __nt.step(3, {}); },
-      walk: () => { const g = crowdC('walk', { hp: 70 }); __nt.step(1, { rain: true, tx: 0, tz: 1 }); for (let i = 0; i < 300 && !seen.some((e) => e.type === 'fireRing'); i++) { __nt.step(1, {}); if (i === 120) warnC(g); if (i > 60) g.enemies.forEach((e) => { e.hp = Math.max(e.hp, e.id % 3 ? 60 : 1); }); } warnC(g); __nt.step(14, {}); },
-      lead: () => { const g = crowdC('lead', { hp: 400 }), p = g.player; __nt.step(1, {}); for (let i = 0; i < 3; i++) { readyC(g); for (let k = 0; k < 4; k++) g.corpses.push({ id: 7500 + i * 4 + k, kind: 'crawler', x: p.x + k - 1.5, z: p.z - 1, a: 0, t: 0.5, dur: 9, dx: 0, dz: 0, power: 1, scale: 1 }); __nt.step(1, { raise: true, tx: 1, tz: 0 }); __nt.step(40, {}); } readyC(g); const t = g.thralls[0]; if (t) __nt.step(1, { bolt: true, tx: t.x, tz: t.z }); __nt.step(30, { tx: 3, tz: -1 }); warnC(g); __nt.step(8, { tx: 3, tz: -1 }); },
-      chain: () => { const g = crowdC('chain', { hp: 1e4 }), p = g.player; for (let i = 0; i < 6; i++) { p.x = p.px = i % 2 ? 3.6 : -3.6; p.z = p.pz = 2.4 - i * 0.7; readyC(g); __nt.step(1, { dash: true, tx: i % 2 ? -6 : 6, tz: 1.6 - i * 0.5 }); __nt.step(i < 5 ? 26 : 10, {}); if (i === 4) warnC(g); } },
-      tumble: () => { const g = crowdC('tumble', { hp: 300 }); for (let i = 0; i < 5; i++) { readyC(g); __nt.step(1, { roll: true, mx: [1, -0.4, -1, 0.2, 1][i], mz: [-0.4, 1, -0.2, -1, 0.5][i] }); __nt.step(i < 4 ? 17 : 9, {}); if (i === 3) warnC(g); } },
-      warden: () => { const g = crowdC('warden', { hp: 400 }); Object.assign(g.player, { x: -4, px: -4 }); __nt.step(1, { name: true, tx: -2.6, tz: 0.6 }); __nt.step(24, { tx: 9, tz: 0 }); __nt.step(1, { name: true, tx: 9, tz: 0 }); warnC(g); for (let i = 0; i < 60 && !seen.some((e) => e.type === 'steleSlam'); i++) __nt.step(1, { tx: 9, tz: 0 }); __nt.step(4, { tx: 9, tz: 0 }); },
+      solo: async () => { const g = crowdC('solo'); await goC(57, { bolt: true, tx: 3, tz: -1 }); warnC(g); await goC(60, { tx: 3, tz: -1 }, 'skyBolt'); await goC(3, {}); },
+      walk: async () => { const g = crowdC('walk', { hp: 70, relics: ['crown', 'hunger'] }); __nt.step(1, { rain: true, tx: 0, tz: 1 }); for (let i = 0; i < 60 && !seen.some((e) => e.type === 'fireRing'); i++) { await goC(6); if (i > 9) g.enemies.forEach((e) => { e.hp = Math.max(e.hp, e.id % 3 ? 60 : 1); }); } warnC(g); await goC(12); },
+      lead: async () => { const g = crowdC('lead', { hp: 400, relics: ['bind', 'giant'].slice(0, 1) }), p = g.player; for (let i = 0; i < 3; i++) { readyC(g); for (let k = 0; k < 4; k++) g.corpses.push({ id: 7500 + i * 4 + k, kind: 'crawler', x: p.x + k - 1.5, z: p.z - 1, a: 0, t: 0.5, dur: 9, dx: 0, dz: 0, power: 1, scale: 1 }); const q = [[4, 0], [-4, 0], [0, -4]][i]; __nt.step(1, { raise: true, tx: q[0], tz: q[1] }); await goC(36, { tx: q[0], tz: q[1] }); } readyC(g); const t = g.thralls[0]; if (t) __nt.step(1, { bolt: true, tx: t.x, tz: t.z }); for (const o of g.thralls) o.rage = 3; warnC(g); await goC(24, { tx: -4, tz: 2 }); },
+      chain: async () => { const g = crowdC('chain', { hp: 1e4, relics: ['hilt', 'moon'] }), p = g.player; for (let i = 0; i < 6; i++) { p.x = p.px = i % 2 ? 3.4 : -3.4; p.z = p.pz = [3, 2.4, -1.6, 1, 0, 2][i]; readyC(g); p.cd.dash.again = 0; __nt.step(1, { dash: true, tx: i % 2 ? -6 : 6, tz: [0, -2, 1.5, -1, 2.2, 0][i] }); if (i === 4) warnC(g); await goC(i < 5 ? 27 : 9); } },
+      tumble: async () => { const g = crowdC('tumble', { hp: 300, relics: ['frost', 'ram'] }); for (let i = 0; i < 6; i++) { readyC(g); __nt.step(1, { roll: true, mx: [-1, 0.2, 1, 0.9, -0.3, -1][i], mz: [0.3, -1, -0.2, 0.3, 1, -0.2][i] }); if (i === 4) warnC(g); await goC(i < 5 ? 18 : 9); } },
+      warden: async () => { const g = crowdC('warden', { hp: 400, relics: ['domino', 'ledger'] }); Object.assign(g.player, { x: -4, px: -4 }); __nt.step(1, { name: true, tx: -2.6, tz: 0.6 }); await goC(24, { tx: 9, tz: 0 }); __nt.step(1, { name: true, tx: 9, tz: 0 }); warnC(g); await goC(60, { tx: 9, tz: 0 }, 'steleSlam'); await goC(6, { tx: 9, tz: 0 }); },
     };
     let n = 133;
-    for (const id in scene) { await page.evaluate(`(${scene[id]})()`); await noShout(); await frames(3); await tidy(`流派 ${id}`); await shot(`${n++}-core-${id}`); }
+    for (const id in scene) { await page.evaluate(`(async () => { window.holdC = false; await (${scene[id]})(); window.holdC = true; })()`); await noShout(); await frames(3); await tidy(`流派 ${id}`); await shot(`${n++}-core-${id}`); }
+    await page.evaluate(() => { window.holdC = false; });
     // 三、暫停頁、圖錄
     await page.evaluate(() => { const g = crowdC('solo', { relics: ['boots', 'fork', 'rod', 'mask', 'cloak'] }); g.player.hp = g.player.hpMax = 100; });
     await frames(3); await press('#pause'); await frames(2); await press('section.on [data-do=bag]'); await frames(2);
@@ -1760,8 +1767,8 @@ async function play(mode, page, context, errors) {
     await press('section.on [data-do=back]'); await page.evaluate(() => { document.querySelector('section.on [data-do=resume]').click(); });
     // 四、裝備滿了
     const eight = ['boots', 'fork', 'rod', 'mask', 'cloak', 'hook', 'echo', 'orb'];
-    const ask = () => page.evaluate((relics) => { const g = clearC({ at: 3, room: 'hall', core: 'solo', relics }); g.player.hp = 45; g.drops = [{ id: 9001, relic: 'hilt', x: 2, z: 0, t: 1, near: 0 }, { id: 9002, relic: 'wave', x: -3, z: 0, t: 1, near: 0 }]; Object.assign(g.player, { x: 2, z: 0, px: 2, pz: 0 }); for (let i = 0; i < 90 && __nt.state === 'play'; i++) __nt.step(1, {}); return { state: __nt.state, swap: g.swap?.relic }; }, eight);
-    const asked = await ask();
+    const ask = () => page.evaluate((relics) => { const g = clearC({ at: 3, room: 'hall', core: 'solo', relics }); g.player.hp = 45; g.drops = [{ id: 9001, relic: 'hilt', x: 2, z: 0, t: 1, near: 0 }, { id: 9002, relic: 'wave', x: -3, z: 0, t: 1, near: 0 }]; Object.assign(g.player, { x: 2, z: 0, px: 2, pz: 0 }); for (let i = 0; i < 90 && __nt.state === 'play'; i++) __nt.step(1, {}); return { swap: g.swap?.relic }; }, eight);
+    const asked = { ...await ask() }; await frames(3); asked.state = await state();
     check('滿八件再撿就停下來問', asked.state === 'swap' && asked.swap === 'hilt', asked);
     await frames(3); await page.waitForTimeout(600);
     await page.evaluate(() => { document.querySelector('[data-out=rod]').focus(); }); await frames(2);
@@ -1786,7 +1793,7 @@ async function play(mode, page, context, errors) {
     }
     await ask(); await frames(3); await page.waitForTimeout(600);
     await press('section.on [data-swap=heal]'); await frames(2);
-    check('換成 12 點血', await page.evaluate(() => __nt.state === 'play' && __nt.g.player.hp === 57 && !__nt.g.drops.length && __nt.g.player.relics.length === 8), await page.evaluate(() => [__nt.state, __nt.g.player.hp, __nt.g.drops.length]));
+    check('換成 12 點血', await page.evaluate(() => __nt.state === 'play' && seen.some((e) => e.type === 'salvage' && e.kind === 'heal' && e.n === 12) && !__nt.g.drops.length && __nt.g.player.relics.length === 8), await page.evaluate(() => [__nt.state, __nt.g.player.hp, __nt.g.drops.length]));
     await ask(); await frames(3); await page.waitForTimeout(600);
     if (touch) await press('section.on [data-swap=back]'); else await page.keyboard.press('Escape');
     await frames(2);

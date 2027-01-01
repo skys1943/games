@@ -103,7 +103,7 @@ function stepMoons(g) {
     for (const e of g.enemies) {
       if (!alive(e) || m.hit.has(e.id)) continue
       const dx = e.x - m.x, dz = e.z - m.z, f = dx * s + dz * c; if (f < -d - e.r - 0.2 || f > e.r + 0.3 || Math.abs(dx * c - dz * s) > m.w / 2 + e.r * 0.5) continue
-      m.hit.add(e.id); if (damage(g, e, M.dmg, { source: 'moon', sx: e.x - s, sz: e.z - c, push: 6, power: 2 }) > 0) m.n++
+      m.hit.add(e.id); if (damage(g, e, M.dmg * (m.mul ?? 1), { source: 'moon', sx: e.x - s, sz: e.z - c, push: 6, power: 2 }) > 0) m.n++
     }
     if (g.links.length) cutLinks(g, m.px, m.pz, m.x, m.z)
     hitProps(g, { x0: m.x - hx, z0: m.z - hz, x1: m.x + hx, z1: m.z + hz, w: 0.3 }, 'moon', M.dmg)

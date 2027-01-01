@@ -12,7 +12,7 @@ import { stepGear2 } from './gear2.js'
 import { stepGear3 } from './gear3.js'
 import { stepGear4 } from './gear4.js'
 import { stepSteles } from './stele.js'
-import { coreLv, coreDue, pickCores, gainCore, nameCd, full, askSwap, stepSwap, stepCores, fillDash } from './cores.js'
+import { coreLv, coreDue, pickCores, gainCore, nameCd, coreGrown, full, askSwap, stepSwap, stepCores, fillDash } from './cores.js'
 import { fightStart } from './boons.js'
 import { clampOath } from '../oath.js'
 import { OATH, newOath, sworn, stepOath, strikeOut, hunters, dropHunters } from './oath.js'
@@ -66,7 +66,7 @@ const FIELDS = ['enemies', 'thralls', 'corpses', 'rains', 'walls', 'rings', 'bel
 function setRoom(g, room, n) {
   const p = g.player
   for (const k of FIELDS) g[k] = []
-  if (tombOf(n) > g.tomb) { g.tomb = tombOf(n); g.waveMax = LAST[g.tomb]; emit(g, 'tomb', 0, 0, { n: g.tomb }); if (p.core) emit(g, 'coreGrow', p.x, p.z, { id: p.core, lv: coreLv(g) }) }
+  if (tombOf(n) > g.tomb) { g.tomb = tombOf(n); g.waveMax = LAST[g.tomb]; emit(g, 'tomb', 0, 0, { n: g.tomb }); if (p.core) { coreGrown(g); emit(g, 'coreGrow', p.x, p.z, { id: p.core, lv: coreLv(g) }) } }
   g.water = room === 'flood' ? newWater() : null; g.tide = null; p.write = p.sealed = null; p.pall = 0; p.cd.name.again = p.cd.name2.again = 0
   reset3(g, room); g.oathS = newOath(g.oathS.last)
   g.wave = n; g.arena = makeArena(g, room); g.arena.props.forEach((q, i) => { q.next = 2 + i * 1.1 }); g.path.push(room); g.lootAt = null
@@ -86,11 +86,11 @@ function startBoss(g) {
 function ownName(g, q) {
   const p = g.player; if (!g.taken.includes(q)) g.taken.push(q)
   if (!p.names.includes(q)) { if (p.core === 'warden') p.names[1] = q /* 守碑只有 F 放得下，新的頂掉舊的 */; else if (p.names.length < 2) p.names.push(q); else { p.spare = p.names[0]; p.names[0] = q } }
-  nameCds(p, RULES.finaleCd)
+  nameCds(g, RULES.finaleCd)
 }
 /** 屍潮結束：換回原本帶的，冷卻恢復正常 */
-function endNames(p) { if (p.spare) { p.names[0] = p.spare; p.spare = null } p.write = p.blade = null; p.cd.name.again = p.cd.name2.again = 0; nameCds(p) }
-function nameCds(p, dur) { [p.cd.name, p.cd.name2].forEach((c, i) => { const q = p.names[i] || null; if (c.id !== q) c.again = 0; /* 換了名：上一招剩的「再按一次」不算 */ c.id = q; c.t = 0; c.dur = dur || nameCd(p, c.id) }) }
+function endNames(g) { const p = g.player; if (p.spare) { p.names[0] = p.spare; p.spare = null } p.write = p.blade = null; p.cd.name.again = p.cd.name2.again = 0; nameCds(g) }
+function nameCds(g, dur) { const p = g.player; [p.cd.name, p.cd.name2].forEach((c, i) => { const q = p.names[i] || null; if (c.id !== q) c.again = 0; /* 換了名：上一招剩的「再按一次」不算 */ c.id = q; c.t = 0; c.dur = dur || nameCd(g, c.id) }) }
 function startFinale(g) {
   g.phase = 'finale'; g.phaseT = 0; g.phaseDur = 0; g.finaleLeft = RULES.finaleN; g.batchIn = 0.4; emit(g, 'finale', 0, 0)
 }
@@ -253,8 +253,8 @@ function director(g) {
       for (let i = 0; i < 12 && g.finaleLeft > 0; i++) { g.finaleLeft--; const s = spot(g, i % 4); g.queue.push({ t: i * 0.03, kind: i % 5 === 4 ? 'ghoul' : g.tomb === 2 ? 'inkling' : 'crawler', x: s.x, z: s.z }) }
     }
     if (g.finaleLeft <= 0 && !g.enemies.length && !g.queue.length) { g.winT = (g.winT || 0) + STEP; if (g.winT > 0.9 && g.tomb < TOMBS) { // 前兩座打完：開一扇門往下走
-      g.winT = 0; g.phase = 'door'; g.phaseT = 0; g.doors = tombDoor(g); endNames(p); const n = p.hpMax - p.hp; p.hp = p.hpMax; if (n > 0) emit(g, 'heal', p.x, p.z, { n }); emit(g, 'doors', p.x, p.z)
-    } else if (g.winT > 0.9) { endNames(p); g.phase = 'win'; g.phaseT = 0; g.phaseDur = 0; emit(g, 'win', p.x, p.z) } }
+      g.winT = 0; g.phase = 'door'; g.phaseT = 0; g.doors = tombDoor(g); endNames(g); const n = p.hpMax - p.hp; p.hp = p.hpMax; if (n > 0) emit(g, 'heal', p.x, p.z, { n }); emit(g, 'doors', p.x, p.z)
+    } else if (g.winT > 0.9) { endNames(g); g.phase = 'win'; g.phaseT = 0; g.phaseDur = 0; emit(g, 'win', p.x, p.z) } }
   }
 }
 

@@ -9,7 +9,7 @@ import { boltShots, wardHits, carve, chorus, initGear3 } from './gear3.js'
 import { castStele, pressStele, hasStele, steleNodes } from './stele.js'
 import { GEAR4, queueRecoil, dropCoffin, orbit, zapThrall, rolling, boneBlast } from './gear4.js'
 import { initBoons, fewer, slashed, rolled } from './boons.js'
-import { CORE, core, boltOf, soloBurst, soloMore, coreRain, growRain, thrallCap, leadTarget, enrage, splash, streakOf, slashEnd, coreRollStart, coreRolling, rollLen, rollInv, raiseN } from './cores.js'
+import { CORE, core, boltOf, soloBurst, soloMore, coreRain, growRain, pow, thrallCap, leadTarget, enrage, splash, streakOf, slashEnd, coreRollStart, coreRolling, rollLen, rollInv, raiseN } from './cores.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
 export function makePlayer(g, names, relics, boons, start) {
@@ -165,7 +165,7 @@ function stepDash(g) {
   p.x = d.x0 + d.dx * d.len * (d.t / S.act); p.z = d.z0 + d.dz * d.len * (d.t / S.act)
   p.x = clamp(p.x, -g.arena.hw + 0.45, g.arena.hw - 0.45); p.z = clamp(p.z, -g.arena.hh + 0.45, g.arena.hh - 0.45)
   if (d.wall) { d.wall.x2 = p.x; d.wall.z2 = p.z }
-  const dmg = (d.back ? S.backDmg : S.dmg) * (1 + d.up * CORE.chain.dmg), wide = d.up * CORE.chain.w
+  const dmg = (d.back ? S.backDmg : S.dmg) * (1 + d.up * CORE.chain.dmg) * pow(g, 'chain'), wide = d.up * CORE.chain.w
   d.n += slash(g, ox, oz, p.x, p.z, d.hit, !d.back, d.back, dmg, wide); if (hitProps(g, { x0: ox, z0: oz, x1: p.x, z1: p.z, w: S.w + wide }, 'dash', dmg)) d.thing = true
   if (combo(g, 'hilt+rod')) for (const t of g.thralls) if (!d.thr.has(t.id) && !t.dead && segDist(t.x, t.z, ox, oz, p.x, p.z) < 1.4) {
     d.thr.add(t.id)
@@ -384,7 +384,7 @@ export function stepThralls(g) {
     if (lead) { e = leadTarget(g, t); if (e) bd = dist(e, t) - e.r } else for (const o of g.enemies) if (alive(o)) { const d = dist(o, t) - o.r; if (d < bd) { bd = d; e = o } }
     const mad = t.rage > 0 ? 0.5 : 1 // 發狂：咬得快一倍
     if (t.act === 'attack' && t.actT < t.actDur && t.giant) { if (!t.bit && t.actT > GEAR.giant.hit) { t.bit = true; giantSlam(g, t) } continue }
-    if (t.act === 'attack' && t.actT < t.actDur) { if (!t.bit && t.actT > 0.2 * mad) { t.bit = true; const o = g.enemies.find((q) => q.id === t.target); if (o && alive(o) && dist(o, t) < o.r + 1.6) { damage(g, o, lead ? L.bite : S.dmg, { source: 'thrall', sx: t.x, sz: t.z, mirror: t.mirror }); if (lead) splash(g, t, o) } } continue }
+    if (t.act === 'attack' && t.actT < t.actDur) { if (!t.bit && t.actT > 0.2 * mad) { t.bit = true; const o = g.enemies.find((q) => q.id === t.target); if (o && alive(o) && dist(o, t) < o.r + 1.6) { damage(g, o, lead ? L.bite * pow(g, 'lead') : S.dmg, { source: 'thrall', sx: t.x, sz: t.z, mirror: t.mirror }); if (lead) splash(g, t, o) } } continue }
     let want = 'idle'
     if (e) {
       t.a = angTo(t, e)

@@ -5,7 +5,7 @@ import { strike } from './foes.js'
 import { addThrall } from './player.js'
 import { GEAR3 } from './gear3.js'
 import { rubbleSlow } from './stele.js'
-import { fillDash } from './cores.js'
+import { CORE, fillDash } from './cores.js'
 
 export const CRUMBLE = { nx: 6, nz: 4, every: 5, first: 3, crack: 1.4, down: 7, rise: 0.8, fall: 15, inv: 0.8 }
 export const MIRROR = 0.6
@@ -148,7 +148,7 @@ export function hit3(g, e, dmg, src, o) {
   if (src === 'seize' && e.shieldUp) { e.shieldUp = false; e.downT = SHIELD_BACK; e.stun = 1.5; setAct(e, 'stun', 1.5); dropWarns(g, e.id); o.noCrit = true; emit(g, 'shieldBreak', e.x, e.z, { id: e.id }) }
   if (e.held) { if (src === 'dash') { takeBack(g, e); o.noCrit = true } else return Math.max(1, dmg * MOVES.held.guard) } // 他拿你的名擋著，斬行才搶得回來
   if (e.kind === 'nameless' && (src === 'dash' || src === 'inferno')) return dmg * 0.4 // 斬行是他的本行，砍不深
-  if (e.kind === 'nameless' && UNDEAD[src]) return dmg * 0.4 // 死人也怕被他撕名：亡僕那一套打他打折
+  if (e.kind === 'nameless' && UNDEAD[src]) return dmg * (g.player.core === 'lead' ? CORE.lead.king : 0.4) // 死人也怕被他撕名：亡僕那一套打他打折
   return dmg
 }
 /** 名字搶回來：冷卻歸零，他暈住 */

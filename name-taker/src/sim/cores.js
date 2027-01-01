@@ -6,18 +6,21 @@ import { dropBlades } from './tomb3.js'
 import { throwMoon } from './gear2.js'
 import { rainEnd } from './gear.js'
 import { FIRE } from './tomb2.js'
+import { GEAR4 } from './gear4.js'
 import { fewer } from './boons.js'
 
-/** 全部數值。[a, b]＝從 a 變到 b */
+/** 全部數值。[a, b]＝從 a 變到 b；pow＝第一、二、三座墓各打幾成：核心越往下越重，第一座不會輕鬆太多 */
 export const CORE = {
   pick: { n: 3, last: 0.5, unseen: 3, heal: 0.55 },
-  solo: { charges: 1, cd: 1.5, hold: 0.9, tap: 0.15, dmg: [42, 130], jumps: [3, 8], jumpR: [4.5, 6], fork: 4, r: 1.7, burst: 22, skyAt: 0.9, skyWait: 0.25, skyR: 1.9, sky: 28, more: 2, moreMul: 0.7 },
-  walk: { dash: 2, dur: 7, r: 2.6, max: 5, grow: 1.5, shrink: 0.5, cloak: 0.8, dmg: [7, 12], ember: { r: 1.4, dur: 2.5, max: 8 }, ring: { every: 1.2, r: 7, dmg: 24, push: 9 } },
-  lead: { more: 2, cap: [10, 10, 14], cd: 6, bite: 14, v: 6.2, seek: 12, bolt: 0.5, rage: 3, rageR: 3, rageV: 1.5, rise: 0.35, life: 6, splash: { r: 1.5, dmg: 10 }, inner: 5, outerR: 3.6 },
-  chain: { n: 3, cd: 2.6, win: 1.8, max: 5, len: 0.6, dmg: 0.25, w: 0.08, shield: 2, moon: 1, echo: 1, echoBoth: 1.5, embers: 5 },
-  tumble: { more: 1, cd: 1.1, inv: 0.17, reach: 0.8, dmg: 34, push: 9, wait: 0.6, r: 2.2, r2: 2.9, after: 30, again: 0.35, max: 6, len: 1 },
-  warden: { cd: 6.5, len: 8.5, ready: 0.15, link: 2, fan: (28 * Math.PI) / 180, side: 0.6 },
+  solo: { pow: [0.6, 0.7, 0.8], charges: 1, cd: 2.6, hold: 0.9, tap: 0.15, dmg: [42, 100], jumps: [3, 8], jumpR: [4.5, 6], fork: 4, r: 1.7, burst: 16, skyAt: 0.9, skyWait: 0.25, skyR: 1.9, sky: 18, more: 2, moreMul: 0.7 },
+  walk: { pow: [0.65, 0.7, 0.75], dash: 2, dur: 7, r: 2.6, max: 5, grow: 1.5, shrink: 0.5, cloak: 0.8, dmg: [5, 8], ember: { r: 1.4, dur: 2.5, max: 8 }, ring: { every: 1.2, r: 7, dmg: 14, push: 9 } },
+  lead: { pow: [0.5, 0.65, 0.8], more: 2, cap: [10, 10, 14], cd: 8, bite: 10, v: 6.2, seek: 12, bolt: 0.5, rage: 3, rageR: 3, rageV: 1.5, rise: 0.35, life: 6, splash: { r: 1.5, dmg: 6 }, inner: 5, outerR: 3.6, king: 0.75 },
+  chain: { pow: [0.5, 0.42, 0.4], n: 3, cd: [2.6, 2.4, 1.9], win: 2.2, max: 5, len: 0.6, dmg: 0.12, w: 0.08, shield: 2, moons: [1, 1, 3], fan: 0.45, moon: 0.5, echo: 1, echoBoth: 1.5, embers: 5 },
+  tumble: { pow: [0.75, 1.1, 1], more: 1, cd: 1.1, inv: 0.17, reach: 0.8, dmg: 22, push: 9, wait: 0.6, r: 2.2, r2: 2.9, after: 16, times: [1, 2, 3], again: 0.35, max: 6, len: 1 },
+  warden: { pow: [0.6, 0.55, 0.45], cd: [6.5, 6, 4.5], len: 8.5, ready: 0.15, link: [0, 2, 3], fan: (28 * Math.PI) / 180, side: 0.5 },
 }
+/** 現在這一級打幾成；沒有這種核心＝1 */
+export const pow = (g, c) => (g.player.core === c ? CORE[c].pow[coreLv(g) - 1] : 1)
 const lerp = ([a, b], k) => a + (b - a) * k
 /** 現在幾級：第幾座墓就是幾級 */
 export const coreLv = (g) => Math.min(3, g.tomb)
@@ -39,18 +42,20 @@ export function gainCore(g, c, quiet) {
   if (c === 'solo') { cd.bolt.max = Math.max(1, cd.bolt.max - SKILLS.bolt.charges + CORE.solo.charges); cd.bolt.n = cd.bolt.max; cd.bolt.t = 0; cd.bolt.dur = CORE.solo.cd }
   else if (c === 'walk') cd.dash.dur = SKILLS.dash.cd + CORE.walk.dash
   else if (c === 'lead') cd.raise.dur = CORE.lead.cd
-  else if (c === 'chain') { Object.assign(cd.dash, { n: CORE.chain.n, max: CORE.chain.n, t: 0, dur: CORE.chain.cd }); cd.rain.t = 0; p.embers = CORE.chain.embers }
+  else if (c === 'chain') { Object.assign(cd.dash, { n: CORE.chain.n, max: CORE.chain.n, t: 0 }); coreGrown(g); cd.rain.t = 0; p.embers = CORE.chain.embers }
   else if (c === 'tumble') { cd.roll.max += CORE.tumble.more; cd.roll.n = cd.roll.max; cd.roll.t = 0; cd.roll.dur = CORE.tumble.cd }
   else if (c === 'warden') {
     const old = p.names.find((q) => q !== 'stele'), w = p.write; dropBlades(g)
     if (w) { p.write = null; g.glyphs = g.glyphs.filter((k) => k.w !== w) } // 寫到一半的落款收掉，不然換了格子就炸不掉
     p.names = old ? ['stele', old] : ['stele']; for (const s of g.steles) if (!s.hostile) s.slot = 'name'
-    ;[cd.name, cd.name2].forEach((o, i) => { o.id = p.names[i] || null; o.again = 0; o.t = 0; o.dur = nameCd(p, o.id) })
+    ;[cd.name, cd.name2].forEach((o, i) => { o.id = p.names[i] || null; o.again = 0; o.t = 0; o.dur = nameCd(g, o.id) })
   }
   if (!quiet) emit(g, 'core', p.x, p.z, { id: c }); return true
 }
-/** 這個名的冷卻：守碑的立碑快一半 */
-export const nameCd = (p, q) => (q === 'stele' && p.core === 'warden' ? CORE.warden.cd : SKILLS[q || 'toll'].cd)
+/** 這個名的冷卻：守碑的立碑快一半，越往下越快 */
+export const nameCd = (g, q) => (q === 'stele' && core(g, 'warden') ? CORE.warden.cd[coreLv(g) - 1] : SKILLS[q || 'toll'].cd)
+/** 換了一級：會隨等級變的冷卻重算 */
+export function coreGrown(g) { const cd = g.player.cd; if (core(g, 'chain')) cd.dash.dur = CORE.chain.cd[coreLv(g) - 1]; else if (core(g, 'warden')) cd.name.dur = nameCd(g, cd.name.id) }
 
 // ── 裝備上限 ──
 const pairs = (L) => Object.values(COMBOS).filter((c) => c.parts.every((q) => L.includes(q))).map((c) => c.id)
@@ -95,7 +100,7 @@ export function stepSwap(g, cmd) {
 /** 這一發鏈雷的數值；k＝蓄力 0～1 */
 export function boltOf(g, k) {
   const S = SKILLS.bolt, C = CORE.solo; if (!core(g, 'solo')) return S
-  return { ...S, dmg: lerp(C.dmg, k), jumps: Math.round(lerp(C.jumps, k)), jumpR: lerp(C.jumpR, k) }
+  return { ...S, dmg: lerp([C.dmg[0], C.dmg[1] * pow(g, 'solo')], k), jumps: Math.round(lerp(C.jumps, k)), jumpR: lerp(C.jumpR, k) }
 }
 /** 鏈雷打完：打中的每個人（L＝{x,z,id}）身上再炸一圈 */
 export function soloBurst(g, L, k, mul = 1) {
@@ -103,7 +108,7 @@ export function soloBurst(g, L, k, mul = 1) {
   let n = 0
   for (const q of L) {
     emit(g, 'coreBurst', q.x, q.z, { r: C.r, k }); hitProps(g, { x: q.x, z: q.z, r: C.r }, 'burst', C.burst * k)
-    for (const e of g.enemies) if (e.id !== q.id && alive(e) && dist(e, q) <= C.r + e.r && damage(g, e, C.burst * k * mul, { source: 'burst', sx: q.x, sz: q.z, push: 2, power: 1.6 }) > 0) n++
+    for (const e of g.enemies) if (e.id !== q.id && alive(e) && dist(e, q) <= C.r + e.r && damage(g, e, C.burst * k * mul * pow(g, 'solo'), { source: 'burst', sx: q.x, sz: q.z, push: 2, power: 1.6 }) > 0) n++
     if (k >= C.skyAt && at(g, 'solo', 2)) g.skies.push({ id: id(g), x: q.x, z: q.z, r: C.skyR, t: 0, dur: C.skyWait })
   }
   multi(g, n, 'burst', L[0].x, L[0].z)
@@ -131,7 +136,7 @@ export function growRain(g, r) {
     const R = C.ring; r.ring = 0; emit(g, 'fireRing', p.x, p.z, { r: R.r }); hitProps(g, { x: p.x, z: p.z, r: R.r }, 'ember', R.dmg)
     multi(g, areaHit(g, p.x, p.z, R.r, R.dmg, { source: 'ember', push: R.push, power: 2 }), 'ember', p.x, p.z)
   }
-  return lerp(C.dmg, clamp((r.r - C.r) / (C.max - C.r), 0, 1))
+  return pow(g, 'walk') * lerp(C.dmg, clamp((r.r - C.r) / (C.max - C.r), 0, 1))
 }
 
 // ── 領屍 ──
@@ -158,15 +163,15 @@ export function slashEnd(g, met, back) {
   const p = g.player, C = CORE.chain; if (!core(g, 'chain')) return
   if (met) { p.streak = Math.min(C.max, p.streak + 1); p.streakT = C.win; emit(g, 'streak', p.x, p.z, { n: p.streak }) } else if (!back) p.streak = p.streakT = 0
 }
-/** 疊滿的刀氣：沒帶缺月刃也甩；帶著就照缺月刃的 */
-export function coreMoon(g, seg) { if (at(g, 'chain', 2) && g.player.streak >= CORE.chain.max && !has(g, 'moon')) throwMoon(g, seg.x1, seg.z1, seg.a) }
+/** 疊滿的刀氣（3 級連影子也甩）：沒帶缺月刃也甩；帶著就照缺月刃的 */
+export function coreMoon(g, seg, isEcho) { if (at(g, 'chain', isEcho ? 3 : 2) && g.player.streak >= CORE.chain.max && !has(g, 'moon')) { const C = CORE.chain, n = C.moons[coreLv(g) - 1]; for (let i = 0; i < n; i++) throwMoon(g, seg.x1, seg.z1, seg.a + (i - (n - 1) / 2) * C.fan).mul = C.moon } }
 /** 每一刀留影子的傷害倍率；0＝沒有 */
 export const echoMul = (g) => (at(g, 'chain', 3) ? (has(g, 'echo') ? CORE.chain.echoBoth : CORE.chain.echo) : has(g, 'echo') ? 1 : 0)
 
 // ── 滾骨 ──
 export function coreRollStart(g) {
   const p = g.player, C = CORE.tumble; if (!core(g, 'tumble')) return
-  const two = coreLv(g) >= 2; g.afters.push({ id: id(g), x: p.x, z: p.z, a: p.a, t: 0, dur: C.wait, r: two ? C.r2 : C.r, n: two ? 2 : 1 }); while (g.afters.length > C.max) g.afters.shift()
+  const lv = coreLv(g); g.afters.push({ id: id(g), x: p.x, z: p.z, a: p.a, t: 0, dur: C.wait, r: lv > 1 ? C.r2 : C.r, n: C.times[lv - 1] }); while (g.afters.length > C.max) g.afters.shift()
 }
 export const rollLen = (g) => RULES.rollLen + (at(g, 'tumble', 3) ? CORE.tumble.len : 0)
 export const rollInv = (g) => (core(g, 'tumble') ? CORE.tumble.inv : RULES.rollDur + 0.06)
@@ -176,7 +181,7 @@ export function coreRolling(g, r) {
   const hit = r.bump || (r.bump = new Set()); let n = 0
   for (const e of g.enemies) {
     if (!alive(e) || hit.has(e.id) || segDist(e.x, e.z, p.px, p.pz, p.x, p.z) > C.reach + e.r) continue
-    hit.add(e.id); if (damage(g, e, C.dmg, { source: 'roll', sx: e.x - r.dx, sz: e.z - r.dz, push: C.push, power: 2 }) > 0) n++; emit(g, 'rollHit', e.x, e.z, { id: e.id })
+    hit.add(e.id); if (damage(g, e, C.dmg * pow(g, 'tumble'), { source: 'roll', sx: e.x - r.dx, sz: e.z - r.dz, push: C.push, power: 2 }) > 0) n++; emit(g, 'rollHit', e.x, e.z, { id: e.id })
     if (e.dead && !r.back && coreLv(g) >= 3 && p.cd.roll.n < p.cd.roll.max) { r.back = true; if (++p.cd.roll.n >= p.cd.roll.max) p.cd.roll.t = 0 }
   }
   if (n) freeze(g, 0.03); hitProps(g, { x0: p.px, z0: p.pz, x1: p.x, z1: p.z, w: C.reach }, 'roll', C.dmg)
@@ -186,7 +191,7 @@ function stepAfters(g) {
   for (const o of g.afters) {
     o.t += STEP; if (o.t < o.dur - 1e-6) continue
     emit(g, 'afterBurst', o.x, o.z, { id: o.id, r: o.r }); hitProps(g, { x: o.x, z: o.z, r: o.r }, 'after', C.after)
-    multi(g, areaHit(g, o.x, o.z, o.r, C.after, { source: 'after', push: 4, power: 2.2 }), 'after', o.x, o.z); if (--o.n > 0) { o.t = 0; o.dur = C.again }
+    multi(g, areaHit(g, o.x, o.z, o.r, C.after * pow(g, 'tumble'), { source: 'after', push: 4, power: 2.2 }), 'after', o.x, o.z); if (--o.n > 0) { o.t = 0; o.dur = C.again }
   }
   g.afters = g.afters.filter((o) => o.n > 0)
 }
@@ -194,7 +199,7 @@ function stepAfters(g) {
 // ── 守碑 ──
 export const wardenStone = (g) => (core(g, 'warden') ? { len: CORE.warden.len } : null)
 /** 一座接一座最多幾座；0＝不接 */
-export const linkMax = (g, domino) => (at(g, 'warden', 2) ? CORE.warden.link : domino ? 1 : 0) + (domino ? 2 : 0)
+export const linkMax = (g, domino) => { const n = core(g, 'warden') ? CORE.warden.link[coreLv(g) - 1] : 0, D = GEAR4.domino.max; return domino ? (n ? Math.min(D + 1, n + 2) : D) : n }
 export const fanOf = (g) => (at(g, 'warden', 3) ? CORE.warden : null)
 
 // ── 共用掛鉤 ──

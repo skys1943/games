@@ -306,7 +306,7 @@ export function createHud(root, api) {
   function boards(g, view) {
     const p = g.player;
     const things = [
-      ...(g.drops ?? []).map((d) => ({ d, id: `d${d.id}`, y: 1.5, reach: d.core ? 4.2 : 3.4, make: () => (d.core ? coreTag(d.core) : dropTag(d.relic, p.relics)) })),
+      ...(g.drops ?? []).map((d) => ({ d, id: `d${d.id}`, y: d.core ? 3.5 : 1.5, reach: d.core ? 4.2 : 3.4, make: () => (d.core ? coreTag(d.core) : dropTag(d.relic, p.relics)) })),
       ...(g.phase === 'door' ? g.doors ?? [] : []).map((d) => ({ d, id: `o${d.id}`, y: 3.6, reach: 5.5, make: () => doorTag({ ...d, tomb: g.doors.length === 1 ? (g.tomb ?? 1) + 1 : 0 }) })),
     ];
     if (!things.length && !tags.size) return;
