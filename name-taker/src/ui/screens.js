@@ -192,7 +192,7 @@ export function createScreens(root, api) {
     const { oath } = api.save.data;
     const top = openOf(oath);
     el.querySelector('.vows h3 b').textContent = !top ? '破了三座墓，才有資格刻墓誌' : oath.on ? vowOf(oath.on) : '沒帶墓誌';
-    el.querySelector('.vows h3 small').textContent = oath.on ? `殘字 +${Math.round((oathRate(oath.on) - 1) * 100)}%` : '每往上一層，多一條規則，殘字多 15%。敵人的血不會變厚';
+    el.querySelector('.vows h3 small').textContent = oath.on ? `殘字 +${Math.round((oathRate(oath.on) - 1) * 100)}%` : '每層多一條規則，殘字多 15%，敵人的血不變';
     for (const row of el.querySelectorAll('[data-layer]')) {
       const n = Number(row.dataset.layer);
       const done = n <= oath.done;
@@ -432,7 +432,8 @@ export function createScreens(root, api) {
         const id = trip.names.at(-1) ?? g.taken?.at(-1) ?? p.cd.name2?.id ?? p.cd.name.id ?? save.data.names.at(-1);
         el.querySelector('.seal').innerHTML = nameIcon(id);
         el.querySelector('h2').textContent = nameOf(id);
-        el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上，${save.data.carry.includes(id) || !save.data.names.includes(id) ? '下一場開始就能用' : '在標題選了就能帶'}。${vow.opened ? '碑上可以刻墓誌了。' : ''}`;
+        const use = save.data.carry.includes(id) || !save.data.names.includes(id) ? '下一場開始就能用' : '在標題選了就能帶';
+        el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上${vow.opened ? '。碑上可以刻墓誌了' : `，${use}`}。`;
         el.classList.toggle('broke', !!vow.first);
         if (vow.first) { // 新破一層：碑上多的那一句大大刻出來
           const { line } = OATHS[vow.first - 1];

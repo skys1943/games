@@ -198,8 +198,8 @@ function stepRoom(g) {
     if ((!prev || (n <= prev.next && g.batchT > 1.2) || g.batchT > prev.wait) && n < MAX_ALIVE - 15) { sendBatch(g, L[g.batch++].at); g.batchT = 0; if (g.batch === L.length) R.tail = R.t; if (due && g.batch === L.length) sendElite(g) }
     return false
   }
-  // 收尾：菁英（第一間是盾屍）還站著，墓裡就一直爬出來
-  if (M && g.batchT > M.every && n < MAX_ALIVE - 20 && g.enemies.some((e) => (R.elite && e.elite) || ((!R.elite || !i) && e.kind === 'shield'))) { sendBatch(g, M.late && R.t - R.tail > M.late ? M.lateAt : M.at); g.batchT = 0 }
+  // 收尾：菁英（第一間是盾屍；墓誌的〈守門〉讓第一間也有菁英，照樣只看盾屍，不然湧得太久，一半的人死在這裡）還站著，墓裡就一直爬出來
+  if (M && g.batchT > M.every && n < MAX_ALIVE - 20 && g.enemies.some((e) => R.elite && i ? e.elite : e.kind === 'shield')) { sendBatch(g, M.late && R.t - R.tail > M.late ? M.lateAt : M.at); g.batchT = 0 }
   return true
 }
 function director(g) {

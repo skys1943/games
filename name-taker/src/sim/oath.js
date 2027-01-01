@@ -5,12 +5,13 @@ import { MOVES, STEP } from './data.js'
 import { dist, hyp, emit, id, rnd, addWarn, inWarn, hurtPlayer, kill } from './core.js'
 export { sworn }
 
+// 量測結果：這幾個數值壓的是慢 0.1 秒的熟手；閃躲準到一格不差的快手，數值再重也壓不下來
 export const OATH = {
-  grave: { dur: 1.1, r: 1.5, dmg: 12, max: 8, kinds: ['ghoul', 'shield', 'caster', 'binder', 'statue', 'thief'] },
-  knell: { first: 6, every: 9, dur: 1.2, dmg: 16 },
-  veil: { at: 12, kind: 'ghoul' },
+  grave: { dur: 1.1, r: 1.8, dmg: 12, max: 8, kinds: ['ghoul', 'shield', 'caster', 'binder', 'statue', 'thief'] },
+  knell: { first: 6, every: 6, dur: 1.2, dmg: 16 },
+  veil: { at: 8, kind: 'ghoul' },
   strike: { dur: 10, skills: ['bolt', 'dash', 'rain', 'raise'] },
-  echo: { every: 11, warn: 1.2, dmg: 14, v: 7.6, w: 0.7 },
+  echo: { every: 10, warn: 1.2, dmg: 14, v: 7.6, w: 0.7 },
 }
 
 /** 每間房的計時：t＝這間打了幾秒（只算 wave、boss）、echo＝牆邊正在亮的預警、last＝上次封了哪一招（跨房間留著） */
