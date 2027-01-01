@@ -57,3 +57,12 @@
 - A：`src/sim/**`（不含 `rooms.js`、`data.js` 的文字）、`test/*.test.mjs`（不含 audio、hit、armor、detail、veil、save、meta）、`test/bot.mjs`、`dev/income.mjs`
 - B：`src/view/**`（不含 `stage*`、`fx-blade.js`、主角與喪鐘王造型）、`src/ui/**`、`src/audio/**`、`test/browser.mjs`、`test/audio.test.mjs`、`test/hit.test.mjs`、`tools/font-chars.txt`、`dev/view.js`、字型產物
 - 老闆：`src/sim/rooms.js`、`createGame` 的參數、`src/save.js`、`src/meta.js`、`src/main.js`、`dev/fresh.mjs`、`test/save.test.mjs`、`test/meta.test.mjs`、`docs/**`、`index.html`（建置產物）
+
+## 定案與偏離規格的地方（以 `src/sim/gear4.js` 的 `GEAR4` 為準）
+- 縫裂刀傷害 60→34；墜棺半徑 2、傷害 36、暈 0.5 秒、火少燒 2 秒；踏骨靴半徑 2、傷害 22；撞棺肩連撞 50、撞人的自己也受 15；棺裡有人爬出的亡僕只活 5 秒
+- **守靈圈多一條：重擊只受一半，離得近的亡僕替你碎掉（巨屍改成扣血）。** 沒有這條時亡僕不再引開王，一般人打贏喪鐘王只剩約 2%；加了之後 22.5%（素 23.3%，各 120 場）
+- `seam`、`coffin`、`grave`、`ram`、`domino` 不進陪葬品（`NOT_OPENING`）
+- 刻碑改成四頁，第四批在「更多裝備」
+- 修了舊 bug：碑立著時被王的名頂掉，「再按一次」會殘留，屍潮期間落款按不出來
+- 量測（一般人打贏喪鐘王，兩組種子各約 45 場）：素 27%、縫裂刀 35%、墜棺 43%、撞棺肩 15%；墜棺剛好多約 15 點，撞棺肩偏弱但沒有調（場數少，而且機器人不太會撞）
+- 新鮮感（`node dev/fresh.mjs`，只走掉落規則、不打架；舊＝32 件、沒有「沒撿過優先」）：第十場撿到沒拿過的裝備或湊成沒見過的共鳴，一般人 65→83%；每場都打到喪鐘王以後的人 50→91%，但第二十場仍只有 25%
