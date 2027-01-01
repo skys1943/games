@@ -96,7 +96,7 @@ export function createScreens(root, api) {
       ${back}
     </div></section>
     <section data-screen="pause" class="dim"><div class="plate">
-      <h2>暫停</h2>
+      <h2>暫停<small></small></h2>
       <nav class="column">
         <button class="key main" data-do="resume" data-first>繼續</button>
         <button class="key" data-do="bag">身上的裝備</button>
@@ -206,7 +206,7 @@ export function createScreens(root, api) {
       row.querySelector('.act small').textContent = oath.best[n] ? `最快 ${clock(oath.best[n])}` : '';
       const b = row.querySelector('button');
       b.className = `key ${shut ? 'poor need' : n === oath.on ? 'worn' : lit ? 'kept' : done ? '' : 'main'}`;
-      b.textContent = shut ? (top || n > 1 ? `先破${layerOf(n - 1)}` : '還不能刻') : n === oath.on ? '放下' : lit ? '帶著' : '刻上';
+      b.textContent = shut ? (top || n > 1 ? `先破${layerOf(n - 1)}` : '還不能刻') : n === oath.on ? '放下' : lit ? '退到這' : '刻上';
       b.setAttribute('aria-label', `${layerOf(n)}〈${OATHS[n - 1].name}〉，${b.textContent}`);
       b.setAttribute('aria-pressed', lit);
     }
@@ -379,6 +379,7 @@ export function createScreens(root, api) {
       openSide(affordable(0) ? 0 : affordable(1) ? 1 : newVow() ? VOW : 0); // 第一頁沒有買得起的，就翻到有東西可刻的那頁
     }
     if (name === 'bag') fillBag();
+    if (name === 'pause') el.querySelector('h2 small').textContent = api.game.oath ? vowOf(api.game.oath) : '';
     if (name === 'title') {
       const all = (save.pool?.() ?? [...save.data.names, ...artsOf(save.data.meta)]).filter((n) => NAMES[n] || ARTS[n]);
       const id = all.at(-1);
@@ -398,6 +399,7 @@ export function createScreens(root, api) {
       el.querySelector('.record').textContent = three && b.time ? `破三座墓最快 ${clock(b.time)}　勝 ${b.wins} 場` : b.two ? `破兩座墓最快 ${clock(b.two)}　${three ? '還有一座墓沒破' : `勝 ${b.wins} 場`}` : b.bell ? `喪鐘王最快 ${clock(b.bell)}　還有${three ? '兩' : '一'}座墓沒破` : b.runs ? `已闖 ${b.runs} 場　最多擊殺 ${b.kills}` : '';
       const start = STARTS[save.data.meta.start]?.name;
       if (start) el.querySelector('.record').insertAdjacentHTML('afterbegin', `<b class="start">起手・${start}</b>`);
+      if (newVow()) el.querySelector('.record').insertAdjacentHTML('afterbegin', '<b class="start">刻碑裡可以刻墓誌了</b>');
       if (save.data.oath.on) el.querySelector('.record').insertAdjacentHTML('afterbegin', `<b class="start">${vowOf(save.data.oath.on)}</b>`);
     }
     if (name === 'how') {

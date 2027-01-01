@@ -809,7 +809,7 @@ async function play(mode, page, context, errors) {
     await openPage();
     check('破過的寫碑上那一句與最快時間', await rows('own') === 4 && await page.evaluate((l) => l.every((o, i) => (document.querySelector(`[data-layer="${i + 1}"] .line`).textContent === (i < 4 ? o.line : ''))), OATHS) && /最快 15:05/.test(await page.textContent('[data-layer="1"]')));
     await press(btn(5));
-    check('選第五層，一到五都亮', await rows('worn') === 5 && await rows('now') === 1 && (await texts()).join() === '帶著,帶著,帶著,帶著,放下,先破第五層,先破第六層,先破第七層', await texts());
+    check('選第五層，一到五都亮', await rows('worn') === 5 && await rows('now') === 1 && (await texts()).join() === '退到這,退到這,退到這,退到這,放下,先破第五層,先破第六層,先破第七層', await texts());
     check('標頭寫第幾層與多多少殘字', /墓誌・第五層.*殘字 \+75%/.test(await page.textContent('.vows h3')), await page.textContent('.vows h3'));
     await press(btn(5));
     check('再按一次退一層', (await kept()).on === 4 && await rows('worn') === 4);
@@ -841,6 +841,15 @@ async function play(mode, page, context, errors) {
     await tidy('墓誌（八層全破）');
     await shot('122-oath-full');
     await home();
+    await setOath({ free: true });
+    await page.evaluate(() => { const { data } = __nt.save; data.lessons = data.lessons.filter((l) => l !== 'oath'); __nt.save.write(); });
+    await page.reload();
+    await ready();
+    await take();
+    check('剛能刻、還沒選過：標題說在哪裡', (await page.textContent('.record')).startsWith('刻碑裡可以刻墓誌了'), await page.textContent('.record'));
+    await page.waitForTimeout(1800);
+    await tidy('標題（剛能刻墓誌）');
+    await page.evaluate(() => __nt.save.lesson('oath'));
     await setOath({ free: true, done: 4, on: 3 });
     await page.evaluate(() => { __nt.save.data.meta.owned.headsman = 1; __nt.save.data.meta.start = 'headsman'; __nt.save.data.best.time = 1234; __nt.save.data.best.wins = 5; __nt.save.write(); });
     await page.reload();
@@ -858,6 +867,8 @@ async function play(mode, page, context, errors) {
     await tidy('開場大字（墓誌）');
     await shot('124-shout-oath');
     if (touch) await press('#pause'); else await page.keyboard.press('Escape');
+    check('暫停寫這場第幾層', (await page.textContent('section.on h2')) === '暫停墓誌・第三層', await page.textContent('section.on h2'));
+    await tidy('暫停（墓誌）');
     await press('[data-screen=pause] [data-do=bag]');
     check('身上的裝備列出這場有哪三條', await page.evaluate((l) => { const t = document.querySelector('section.on .list').textContent; return l.every((o, i) => t.includes(o.desc) === i < 3); }, OATHS));
     await tidy('身上的裝備（墓誌）');
@@ -914,6 +925,18 @@ async function play(mode, page, context, errors) {
     await page.evaluate(() => { for (let i = 0; i < 400 && !__nt.g.rings.some((r) => r.by === 'echo'); i++) { __nt.g.player.hp = 1e6; __nt.step(1, {}); } __nt.step(20, {}); });
     check('餘響：音波從牆邊來', await page.evaluate(() => __nt.g.rings.some((r) => r.by === 'echo')));
     await paint('139-echo-ring');
+    // 一閃就過的規則，第一次遇到都有一句話
+    for (const [id, at, word] of [['grave', 1, '屍體就炸'], ['knell', 1, '腳下'], ['echo', 'boss', '牆邊'], ['nomercy', 'finale', '不再留情']]) {
+      const known = await page.evaluate((skip) => { const old = __nt.save.data.lessons; __nt.save.data.lessons = ['strike', 'veiled', 'grave', 'knell', 'echo', 'nomercy', 'toll', 'seize', 'ghoul', 'move', 'rain', 'dash', 'raise', 'dome', 'roll'].filter((l) => l !== skip); return old; }, id);
+      await arena({ at, seed: 3 });
+      const got = await page.evaluate((want) => { for (let i = 0; i < 2400 && __nt.lesson !== want && __nt.state === 'play'; i++) { const { g } = __nt; g.player.hp = 1e6; g.player.sealed = null; g.player.cd.bolt.n = 3; if (want === 'grave') for (const e of g.enemies) if (!e.veiled) e.hp = Math.min(e.hp, 1); const e = g.enemies.find((o) => !o.veiled); __nt.step(1, { bolt: want === 'grave' && !!e, tx: e?.x ?? 0, tz: e?.z ?? 0 }); } return __nt.lesson; }, id);
+      await noShout();
+      await frames(3);
+      check(`第一次遇到 ${id}：有一句話`, got === id && (await page.textContent('#lesson')).includes(word), [got, await page.textContent('#lesson')]);
+      await tidy(`教學 ${id}`);
+      await shot(`145-lesson-${id}`);
+      await page.evaluate((old) => { __nt.save.data.lessons = old; }, known);
+    }
     // 無赦：屍潮會死人，照樣算撕到名
     await page.evaluate(() => { __nt.start({ at: 'finale', seed: 3, oath: 8 }); const { g } = __nt; g.player.hp = 1; g.player.hpMax = 100; for (let i = 0; i < 4000 && __nt.state === 'play'; i++) __nt.step(1, {}); });
     check('無赦：屍潮會死人', await state() === 'dead');
