@@ -81,8 +81,8 @@ export function createScreens(root, api) {
       <div class="leaf"><div class="side"><h3>起手<small>一次帶一種，再按一下放下</small></h3>${Object.keys(STARTS).map(steleRow).join('')}</div>
       <div class="side"><h3>強化<small>刻了就一直有</small></h3>${Object.keys(UPGRADES).map(steleRow).join('')}</div></div>
       <div class="leaf second"><div class="side newart"><h3>新招<small>佔一格「名」，能帶出門</small></h3>${Object.keys(ARTS).map(steleRow).join('')}</div>
-      <div class="side lots"><h3>裝備<small>刻了之後，打的時候才會掉</small></h3>${FEW.map(lotRow).join('')}</div></div>
-      <div class="leaf second late"><div class="side lots"><h3>裝備<small>刻了之後，打的時候才會掉</small></h3>${MORE.map(lotRow).join('')}</div></div>
+      <div class="side lots"><h3>裝備<small>一次刻兩件，刻了才會掉</small></h3>${FEW.map(lotRow).join('')}</div></div>
+      <div class="leaf second late"><div class="side lots"><h3>裝備<small>一次刻兩件，刻了才會掉</small></h3>${MORE.map(lotRow).join('')}</div></div>
       <div class="leaf vows"><h3><b></b><small></small></h3>${OATHS.map(oathRow).join('')}</div>
       <nav class="row"><button class="key" data-do="back">返回</button></nav>
     </div></section>

@@ -110,7 +110,7 @@ export function createGear4Fx(X) {
       case 'coffinDrop': X.decal(G.RUNE, x, z, { sx: (e.r || 2.2) * 1.05, c: FIRE, dur: Math.max(0.4, e.dur || 0.6), y: 0.05 }); break;
       case 'coffinSlam': {
         const r = e.r || 2.2, near = Math.hypot(x - p.x, z - p.z) < 1.5, o = R() * TAU, s = R() < 0.5 ? -1 : 1;
-        wrecks.push({ x, z, t: 0, dur: 1.75, ry: s * rr(0.18, 0.34), rz: -s * rr(0.1, 0.2), rx: rr(-0.92, -0.8), n: R() * 9, near, lid: { x: x + s * 0.3, y: 1.9, z: z + 0.5, vx: s * rr(3.6, 5), vy: rr(7.5, 9), vz: rr(0.8, 2), rx: -0.3, ry: 0, rz: 0, wx: rr(6, 9), wy: s * rr(3, 5), wz: s * rr(-4, -2), down: 0 } }); if (wrecks.length > 8) wrecks.shift();
+        wrecks.push({ x, z, t: 0, dur: near ? 0.8 : 1.75, big: near ? BIG * 0.72 : BIG, /* 砸在自己身邊：小一點、快點沉，不擋主角 */ ry: s * rr(0.18, 0.34), rz: -s * rr(0.1, 0.2), rx: rr(-0.92, -0.8), n: R() * 9, near, lid: { x: x + s * 0.3, y: 1.9, z: z + 0.5, vx: s * rr(3.6, 5), vy: rr(7.5, 9), vz: rr(0.8, 2), rx: -0.3, ry: 0, rz: 0, wx: rr(6, 9), wy: s * rr(3, 5), wz: s * rr(-4, -2), down: 0 } }); if (wrecks.length > 8) wrecks.shift();
         X.decal(G.SCORCH, x, z, { sx: r * 1.25, c: FIRE, p: 0.5, dur: 4.5 }); X.decal(G.CRACK, x, z, { sx: r * 1.5, c: FIRE, dur: 4, p: 14, ember: 1, a: 0.9 }); X.decal(G.GLOW, x, z, { sx: r * 1.8, c: FIRE, dur: 0.16, a: 0.4 });
         for (let i = 0; i < 5; i++) { const a = o + i * TAU / 5 + rr(-0.25, 0.25), d = r * rr(0.85, 1.1); X.decal(G.CUT, x + Math.sin(a) * d, z + Math.cos(a) * d, { rot: a, sx: rr(0.24, 0.36), sz: d * 0.6, c: FIRE, a: 0.8, dur: 3.4, ember: 1 }); }
         X.wave(x, z, 0.5, r * 1.5, 0.36, FIRE, 1.6, 0.85); X.decal(G.RING, x, z, { sx: r * 1.7, c: FIRE, dur: 0.36, p: 0.22, grow: 1 });
@@ -186,7 +186,8 @@ export function createGear4Fx(X) {
       gnd.put(G.SCORCH, x, z, 0, r * (0.5 + 0.5 * k), r * (0.5 + 0.5 * k), 0, 0, 0, 0, 0, 0.25 + 0.6 * k, 0.035, 0, q.id % 9); gnd.put(G.RING, x, z, 0, r, r, 0, 0.07, c[0], c[1], c[2], 0.95, 0.05); { const s = r * (1.9 - 0.95 * k); gnd.put(G.RING, x, z, 0, s, s, 0, 0.13, c[0], c[1], c[2], k, 0.052); }
       if (has(g, 'coffin+crown') && q.dur - q.t < 0.4) { for (let i = 0; i < 12; i++) { const a = i * TAU / 12 + t, v = (t * 3.2 + hash(i)) % 1, d = 5 * (1 - v) + 0.5; rib.seg(x + Math.cos(a) * (d + 1.1), 0.4, z + Math.sin(a) * (d + 1.1), x + Math.cos(a) * d, 0.4, z + Math.sin(a) * d, 0.02, 0.1, c[0], c[1], c[2], 0, 1.3 * v, 0.5); } gnd.put(G.RING, x, z, 0, 5 * (1 - k * 0.6), 5 * (1 - k * 0.6), 0, 0.1, c[0], c[1], c[2], 0.7, 0.05); }
       const ry = Math.sin(q.id) * 0.3, rx = -0.86 + (1 - k) * 0.5, rz = Math.sin(q.id * 3) * 0.16 + Math.sin(t * 50) * 0.02;
-      bodies.put(x, y, zb, rx, ry, rz, BIG, BIG, BIG, 0.6 + 0.4 * b); { const q1 = lidAt(x, y, zb, rx, ry, rz); lids.put(q1.x, q1.y, q1.z, rx, ry, rz, BIG, BIG, BIG, 0.6 + 0.4 * b); }
+      const B = BIG * lerp(0.72, 1, sm(1, 3, Math.hypot(x - g.player.x, z - g.player.z)));
+      bodies.put(x, y, zb, rx, ry, rz, B, B, B, 0.6 + 0.4 * b); { const q1 = lidAt(x, y, zb, rx, ry, rz, B); lids.put(q1.x, q1.y, q1.z, rx, ry, rz, B, B, B, 0.6 + 0.4 * b); }
       for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5, ox = Math.cos(a) * 0.5, oz = Math.sin(a) * 0.4; rib.seg(x + ox * 0.7, y + 6, zb - 2.4 + oz, x + ox * 1.6, y + 2, zb + oz - 1.8, 0.04, 0.2, c[0], c[1], c[2], 0, 0.95, 0.35); }
       parts.emit(x, y + 1.5, zb - 2.4, 0, 0, 0, 0.02 + dt, 3.6, 3.6, CELL.GLOW, 1.6, 0.42, 0.07, 0.35, 1, 0, 0); for (let i = -1; i < 2; i++) cards.put(C.FLAME, x + i * 0.45, y + 2.3 - Math.abs(i) * 0.5, zb - 2.5, 1.2, 2.6, c[0], c[1], c[2], 0.8, 1, q.id % 7 + i * 3);
       if (dt > 0) for (let i = X.n_(2); i > 0; i--) parts.emit(x + rr(-0.5, 0.5), y + rr(0.5, 2.8), zb, rr(-1, 1), rr(0, 3), rr(-1, 0.5), rr(0.3, 0.6), 0.12, 0.02, CELL.SPARK, 5, 1.6, 0.3, 1, 1, 2, 1, 0, 0.12);
@@ -196,11 +197,11 @@ export function createGear4Fx(X) {
     for (let i = wrecks.length - 1; i >= 0; i--) {
       const w = wrecks[i], zs = w.z + SIT; w.t += dt; if (w.t > w.dur) { wrecks.splice(i, 1); continue; }
       const jolt = Math.exp(-w.t * 9) * Math.sin(w.t * 60) * 0.06, sink = sm(w.dur - 0.55, w.dur, w.t), y = -0.32 - sink * 2.8, heat = 0.3 + 0.6 * Math.exp(-w.t * 1.3), rx = w.rx + jolt;
-      bodies.put(w.x, y, zs, rx, w.ry, w.rz + jolt, BIG, BIG, BIG, heat);
-      for (let j = 0; j < 3; j++) cards.put(C.FLAME, w.x + (j - 1) * 0.62, y + 1.5, zs - 2.5, 0.9, 1.5 * (1 - sink), FIRE[0], FIRE[1], FIRE[2], 0.75 * (1 - sm(0.9, w.dur, w.t)), 0.9, w.n + j * 3); // 火從棺頭後面冒
+      bodies.put(w.x, y, zs, rx, w.ry, w.rz + jolt, w.big, w.big, w.big, heat);
+      if (!w.near) for (let j = 0; j < 3; j++) cards.put(C.FLAME, w.x + (j - 1) * 0.62, y + 1.5, zs - 2.5, 0.9, 1.5 * (1 - sink), FIRE[0], FIRE[1], FIRE[2], 0.75 * (1 - sm(0.9, w.dur, w.t)), 0.9, w.n + j * 3); // 火從棺頭後面冒
       gnd.put(G.GLOW, w.x, w.z, 0, 2.2, 2.2, 0, 0, FIRE[0], FIRE[1], FIRE[2], 0.14 * (1 - sink));
       const l = w.lid; if (!l.down) { l.vy -= 20 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt; l.rx += l.wx * dt; l.ry += l.wy * dt; l.rz += l.wz * dt; if (l.y < 0.16 && l.vy < 0) { l.down = 1e-4; l.y = 0.14; l.fx = Math.round((l.rx - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; X.dust(l.x, l.z, 0.6, 8, 3, [0.16, 0.13, 0.11], 0.5, 0.8); X.sparks(l.x, 0.2, l.z, FIRE, 10, 5, 0.09, 0.45); X.decal(G.SCORCH, l.x, l.z, { sx: 1.1, c: FIRE, p: 1, dur: 2 }); } else if (dt > 0 && R() < dt * 50) parts.emit(l.x, l.y, l.z, 0, 0.6, 0, 0.4, 0.3, 0.9, CELL.SMOKE, ...ASH, 0.45, 0, 0, 1); } else { l.down += dt; l.rx += (l.fx - l.rx) * Math.min(1, dt * 22); l.rz *= Math.exp(-dt * 6); }
-      lids.put(l.x, l.y + (l.down ? Math.abs(Math.sin(Math.min(1, l.down * 4) * Math.PI)) * 0.14 : 0) - sink * 0.5, l.z, l.rx, l.ry, l.rz, BIG, BIG, BIG, heat * 0.9);
+      lids.put(l.x, l.y + (l.down ? Math.abs(Math.sin(Math.min(1, l.down * 4) * Math.PI)) * 0.14 : 0) - sink * 0.5, l.z, l.rx, l.ry, l.rz, w.big, w.big, w.big, heat * 0.9);
     }
     for (let i = chips.length - 1; i >= 0; i--) {
       const f = chips[i]; f.t += dt; const k = f.t / f.dur; if (k >= 1) { chips.splice(i, 1); continue; }
@@ -236,6 +237,6 @@ export function createGear4Fx(X) {
     bodies.end(); lids.end(); planks.end(); spikes.end();
   }
   // 蓋子蓋在棺身前面：跟著棺身的傾斜算位置
-  const V = new THREE.Vector3(), E = new THREE.Euler(), lidAt = (x, y, z, rx, ry, rz) => { V.set(0, 1.3 * BIG, 0.27 * BIG).applyEuler(E.set(rx, ry, rz, 'YXZ')); V.x += x; V.y += y; V.z += z; return V; };
+  const V = new THREE.Vector3(), E = new THREE.Euler(), lidAt = (x, y, z, rx, ry, rz, B = BIG) => { V.set(0, 1.3 * B, 0.27 * B).applyEuler(E.set(rx, ry, rz, 'YXZ')); V.x += x; V.y += y; V.z += z; return V; };
   return { event, update, clear() { wrecks.length = chips.length = bursts.length = shoves.length = marks.length = 0; marks.last = null; ownSeam.clear(); zaps = recoilN = boneN = 0; echoLine = null; lastBlast.t = 9; } };
 }
