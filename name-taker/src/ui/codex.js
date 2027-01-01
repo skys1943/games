@@ -1,8 +1,8 @@
-// 圖錄的內容：五頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
+// 圖錄的內容：六頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
 import { COMBOS, KINDS, RELICS, ROOMS } from '../sim/index.js';
 import { ARTS, artsOf, gearOf } from '../meta.js';
-import { comboIcon, kindIcon, nameIcon, relicIcon, roomIcon } from './icons.js';
-import { NAMES, comboOf, playable, relicOf, roomOf, sealedOff, skillOf } from './names.js';
+import { comboIcon, coreIcon, kindIcon, nameIcon, relicIcon, roomIcon } from './icons.js';
+import { CORE_IDS, NAMES, comboOf, coreOf, playable, relicOf, roomOf, sealedOff, skillOf } from './names.js';
 
 const BOSS = { bellking: '王', scribe: '王', nameless: '王' };
 
@@ -26,5 +26,9 @@ export function codexPages(seen, names, meta) {
       ...Object.values(ARTS).map((o) => item(o.id, arts.includes(o.id), nameIcon(o.id), o.name, o.desc, '刻在自己碑上的招', '一個新招，在刻碑裡刻開。'))]),
     page('kinds', '敵人', '種', Object.keys(KINDS).filter(playable).map((id) => item(id, seen.kinds?.[id], kindIcon(id), KINDS[id].name, KINDS[id].desc, BOSS[id] ?? '', BOSS[id] ? '一位王，還沒見過。' : '還沒遇過。'))),
     page('rooms', '房間', '間', Object.keys(ROOMS).filter(playable).map((id) => item(id, seen.rooms?.[id], roomIcon(id), roomOf(id).name, roomOf(id).desc, '', '還沒走進去過。'))),
+    page('cores', '流派', '種', CORE_IDS.map((id) => {
+      const o = coreOf(id);
+      return item(id, seen.cores?.[id], coreIcon(id), o.name, `${o.desc}${o.cost}`, `主力：${o.skill.name}`, '清完第一間，三種流派選一種。這種還沒選過。');
+    })),
   ];
 }

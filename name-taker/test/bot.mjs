@@ -1,9 +1,60 @@
 // 機器人：共用走位（躲預警、保持距離、撿裝備），差別只在用哪些招
-import { createGame, step, drain, SKILLS, COMBOS, KINDS, isBoss } from '../src/sim/index.js'
+import { createGame, step, drain, SKILLS, COMBOS, KINDS, CORES, isBoss } from '../src/sim/index.js'
 import { steer, inPit } from '../src/sim/core.js'
 import { skillOf, pickLoot } from '../src/sim/rooms.js'
 import { wet, blocked } from '../src/sim/tomb2.js'
 import { crossAt } from '../src/sim/gear4.js'
+import { CORE, rollLen } from '../src/sim/cores.js'
+
+// ── 流派核心 ──
+/** 存好幾刀的斬行：還有刀就當作好了。沒有這種冷卻時原樣回傳 */
+const stock = (cd) => (cd.dash.max ? { ...cd, dash: { ...cd.dash, t: cd.dash.n > 0 ? 0 : cd.dash.t } } : cd)
+/** 哪種打法愛哪種核心；mix 隨便選 */
+const LOVE = { thunder: 'solo', fire: 'walk', thrall: 'lead', bolt: 'solo', dash: 'chain', rain: 'walk', raise: 'lead', stele: 'warden' }
+const pickCore = (kind, list, r) => (list.includes(LOVE[kind]) ? LOVE[kind] : list[Math.floor(r() * list.length)])
+const pairsOf = (own, q) => Object.values(COMBOS).filter((c) => c.parts.includes(q) && c.parts.some((k) => k !== q && own.includes(k))).length
+/** 裝備滿了：換掉對核心最沒用的那件，都比新的好就拿血或殘字 */
+export function swapChoice(g) {
+  const p = g.player, L = p.relics, main = CORES[p.core]?.skill, val = (q, own) => (skillOf(q) === main ? 4 : 0) + pairsOf(own, q) * 3
+  const worst = L.reduce((a, b) => (val(b, L) < val(a, L) ? b : a)); if (val(g.swap.relic, L.filter((q) => q !== worst)) > val(worst, L)) return worst
+  return p.hp < p.hpMax * 0.6 ? 'heal' : 'ink'
+}
+/** 滾骨：留一次保命，往人多的地方滾；起點的殘影也算 */
+function rollBones(g, E) {
+  const p = g.player, C = CORE.tumble, len = rollLen(g); if (p.cd.roll.n < (g.scrolls.length || g.tide || g.boss?.kind === 'scribe' || (g.boss && p.hp < 45) ? 3 : 2)) return null
+  const here = E.filter((e) => hyp(e.x - p.x, e.z - p.z) < C.r + 0.6).length * 0.5; let best = null, bn = 1.4
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * 6.283, x = p.x + Math.sin(a) * len, z = p.z + Math.cos(a) * len; let n = here
+    if (Math.abs(x) > g.arena.hw - 0.6 || Math.abs(z) > g.arena.hh - 0.6 || inPit(g, x, z, -0.5) || g.warns.some((w) => inShape(w, x, z, 0.5))) continue
+    for (const e of E) { if (segDist(e.x, e.z, p.x, p.z, x, z) < C.reach + e.r) n += isBoss(e) ? 2.5 : 1; if (hyp(e.x - x, e.z - z) < 1.7) n -= e.act === 'windup' ? 1 : 0.4 }
+    if (n > bn) { bn = n; best = { mx: Math.sin(a), mz: Math.cos(a) } }
+  }
+  return best
+}
+/** 每種核心的主力招；回傳 true＝這一步已經決定出什麼 */
+function playCore(g, m, cmd, E, cd, boss, nd, act) {
+  const p = g.player, c = p.core, d = (e) => hyp(e.x - p.x, e.z - p.z), near = E.reduce((a, b) => (d(a) < d(b) ? a : b))
+  if (c === 'solo') {
+    if (cd.bolt.n > 0 && nd < 11.5 && !wet(g, p) && E.some((e) => d(e) < 11.5 && !front(e, p) && !blocked(g, p, e))) { m.load = true; cmd.bolt = true; return true }
+  } else if (c === 'walk') {
+    if (cd.rain.t <= 0 && nd < 9) { act('rain', near); return true }
+  } else if (c === 'lead') {
+    const q = cluster(E, 3); aim(cmd, boss && boss.act !== 'spawn' ? boss : q.e)
+    if (cd.raise.t <= 0 && nd < 13) { const k = g.corpses.find((o) => !o.used && d(o) < 9); act('raise', k || { x: (p.x + near.x) / 2, z: (p.z + near.z) / 2 }); return true }
+    if (cd.bolt.n > 0 && !wet(g, p) && m.think <= 0) { // 打亡僕：還沒發狂、咬得到人的
+      let t = null, bn = 1; for (const o of g.thralls) if (!o.dead && o.act !== 'spawn' && !(o.rage > 0.4) && d(o) < 11 && !blocked(g, p, o)) { const n = g.thralls.filter((u) => !u.dead && !(u.rage > 0.4) && hyp(u.x - o.x, u.z - o.z) < 3).length + (E.some((e) => hyp(e.x - o.x, e.z - o.z) < 5) ? 0.5 : -1); if (n > bn) { bn = n; t = o } }
+      if (t) { act('bolt', t, 0.3); return true }
+    }
+  } else if (c === 'chain') {
+    if (cd.dash.t <= 0 && m.think <= 0) {
+      const len = SKILLS.dash.len + p.streak * CORE.chain.len, l = dashLine(g, E, p, len), soon = p.streak && p.streakT < 0.7
+      if (l.at && !(boss && boss.dome > 0) && (l.n >= (cd.dash.n > 1 ? 1 : 1.6) || soon || boss)) { act('dash', l.at, boss ? 0.45 : 0.18); return true }
+    }
+  } else if (c === 'tumble') {
+    if (!cmd.roll && !p.write) { const q = rollBones(g, E); if (q) { Object.assign(cmd, q); cmd.roll = true; return true } }
+  }
+  return false
+}
 
 // ── 第三座墓 ──
 const other = (p, e) => ({ x: -e.x, z: e.z, p }) // 倒影要打 e，準心就對著他的鏡像
@@ -50,7 +101,7 @@ const PREF = { bolt: ['fork', 'rod', 'orb', 'beam', 'nail'], dash: ['hilt', 'ech
   thunder: ['fork', 'rod', 'beam', 'orb', 'tongue', 'frost', 'nail', 'wave'], fire: ['cloak', 'boots', 'moon', 'wave', 'crown', 'loop', 'coal', 'hilt', 'echo'], thrall: ['mask', 'giant', 'rod', 'bind', 'leash', 'pall', 'decoy', 'margin', 'crown'] }
 /** 立碑：第一下立在人堆靠主角這側，第二下朝一條線上最多人的方向倒。回傳 true＝這一步用來按了 */
 function useStele(g, m, cmd, k, E, c, boss, solo) {
-  const p = g.player, S = SKILLS.stele, s = g.steles.find((o) => !o.hostile && !o.mirror)
+  const p = g.player, S = { ...SKILLS.stele, ...(p.core === 'warden' ? { len: CORE.warden.len } : null) }, keen = p.core === 'warden', s = g.steles.find((o) => !o.hostile && !o.mirror)
   if (c.again > 0 && s) {
     if (m.fell === s.id) return false
     let b = null, bn = 0
@@ -60,12 +111,12 @@ function useStele(g, m, cmd, k, E, c, boss, solo) {
       for (const o of E) if (segDist(o.x, o.z, s.x, s.z, s.x + ux * S.len, s.z + uz * S.len) < S.w + o.r * 0.5) n += isBoss(o) ? 4 : o.shieldUp || o.elite ? 1.5 : 1
       if (n > bn) { bn = n; b = e }
     }
-    if (!b || (bn < (s.link > 1 ? 2 : 4) && c.again > 1)) return false // 骨牌的第二、三座：有兩個就接著推
+    if (!b || (bn < (s.link > 1 ? 2 : keen ? 2.5 : 4) && c.again > (keen ? 4.5 : 1))) return false // 骨牌的第二、三座：有兩個就接著推
     m.fell = s.id; aim(cmd, b); cmd[k] = true; return true
   }
   if (c.again > 0 || c.t > 0 || s) return false
   const q = boss && boss.act !== 'spawn' ? { e: boss, n: 9 } : cluster(E, 3), d = q.e ? hyp(q.e.x - p.x, q.e.z - p.z) : 99
-  if (!q.e || q.n < (solo ? 2 : 4) || d > 11) return false
+  if (!q.e || q.n < (solo || keen ? 2 : 4) || d > 11) return false
   const f = Math.min(1, Math.max(0.35, (d - 2) / (d || 1))); aim(cmd, { x: p.x + (q.e.x - p.x) * f, z: p.z + (q.e.z - p.z) * f }); cmd[k] = true; return true
 }
 /** 縫裂刀：挑一個會跟舊裂痕交叉的方向，交點附近人越多越好；回傳 {at, n} */
@@ -104,9 +155,9 @@ const WANT = { thunder: { bolt: 5, raise: 2 }, fire: { rain: 5, dash: 4 }, thral
 export const SOLO = ['bolt', 'dash', 'rain', 'raise', 'mash', 'stele'], STYLES = ['thunder', 'fire', 'thrall']
 
 /** 撿哪件（想好就不改）：打法喜好＋能湊幾個共鳴＋一點隨興 */
-export function pickRelic(kind, own, list, r) {
+export function pickRelic(kind, own, list, r, core = null) {
   const pref = PREF[kind] || []
-  const val = (q) => (pref.includes(q) ? 9 - pref.indexOf(q) : 0) + Object.values(COMBOS).filter((c) => c.parts.includes(q) && c.parts.some((k) => own.includes(k))).length * 3 + r() * 5
+  const val = (q) => (pref.includes(q) ? 9 - pref.indexOf(q) : 0) + (core && skillOf(q) === CORES[core].skill ? 4 : 0) + Object.values(COMBOS).filter((c) => c.parts.includes(q) && c.parts.some((k) => own.includes(k))).length * 3 + r() * 5
   return list.map((q) => [val(q), q]).sort((a, b) => b[0] - a[0])[0][1]
 }
 export function pickDoor(kind, hp, doors, r) {
@@ -115,8 +166,8 @@ export function pickDoor(kind, hp, doors, r) {
 }
 function goalDrop(g, m) {
   if (!g.drops.length) return null
-  const key = g.drops[0].id; if (m.dropKey !== key) { m.dropKey = key; m.drop = pickRelic(m.kind, g.player.relics, g.drops.map((d) => d.relic), m.r) }
-  return g.drops.find((d) => d.relic === m.drop) || g.drops[0]
+  const key = g.drops[0].id; if (m.dropKey !== key) { m.dropKey = key; m.drop = g.drops[0].core ? pickCore(m.kind, g.drops.map((d) => d.core), m.r) : pickRelic(m.kind, g.player.relics, g.drops.map((d) => d.relic), m.r, g.player.core) }
+  return g.drops.find((d) => (d.relic || d.core) === m.drop) || g.drops[0]
 }
 function goalDoor(g, m) {
   const key = g.doors[0].id; if (m.doorKey !== key) { m.doorKey = key; m.door = pickDoor(m.kind, g.player.hp, g.doors, m.r).id }
@@ -167,7 +218,7 @@ function move(g, m, react, keep) {
     if (tide) { let q = 99; for (const k of g.tide.pages) q = Math.min(q, hyp(k.x - x, k.z - z) - k.r + 0.3); if (q > 0) c += 8 + q * 6 }
     return c
   }
-  let goal = null
+  let goal = null; const still = p.core === 'walk' && m.brk && E.length && g.rains.some((r) => r.core) ? 3.2 : 0
   if (drop && (safe || (g.phase === 'relic'))) goal = drop
   else if (E.length) { const n = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), d = hyp(n.x - p.x, n.z - p.z); const w = keep; goal = { x: n.x + ((p.x - n.x) / (d || 1)) * w, z: n.z + ((p.z - n.z) / (d || 1)) * w } }
   else goal = { x: 0, z: 1 }
@@ -187,6 +238,7 @@ function move(g, m, react, keep) {
     const a = (i / 14) * 6.283, k = i === 14 ? 0 : 1, mx = Math.sin(a) * k, mz = Math.cos(a) * k
     let c = cost(p.x + mx * 1.3, p.z + mz * 1.3, 0.22) + cost(p.x + mx * 2.8, p.z + mz * 2.8, 0.45) * 0.6
     c += hyp(goal.x - p.x - mx * 1.3, goal.z - p.z - mz * 1.3) * (drop && goal === drop ? 4 : pull) - (mx * (m.lx || 0) + mz * (m.lz || 0)) * 0.7
+    if (still && !k) c -= still // 走火：不危險就站著
     if (c < best) { best = c; bx = mx; bz = mz }
   }
   if (goal === drop && drop && hyp(drop.x - p.x, drop.z - p.z) < 0.5) bx = bz = 0
@@ -208,37 +260,48 @@ function move(g, m, react, keep) {
 const coffin = (g) => { const p = g.player; let b = null, bd = 1e9; for (const q of g.arena.props) if (q.kind === 'coffin' && !q.dead) { const d = hyp(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = q } } return b }
 const front = (e, p) => e.shieldUp && Math.abs(wrap(Math.atan2(p.x - e.x, p.z - e.z) - e.a)) < 1.25
 function cluster(E, r) { let b = null, n = 0; for (const e of E) { let k = 0; for (const o of E) if (hyp(o.x - e.x, o.z - e.z) < r) k++; if (k > n) { n = k; b = e } } return { e: b, n } }
-function dashLine(g, E, from) { // 哪個方向一刀砍最多
+function dashLine(g, E, from, len = 6.5) { // 哪個方向一刀砍最多
   let best = null, bn = 0
   for (const e of E) {
-    const d = hyp(e.x - from.x, e.z - from.z); if (d > 6.6 || d < 0.1) continue
+    const d = hyp(e.x - from.x, e.z - from.z); if (d > len + 0.1 || d < 0.1) continue
     const ux = (e.x - from.x) / d, uz = (e.z - from.z) / d; let n = 0
-    for (const o of E) if (segDist(o.x, o.z, from.x, from.z, from.x + ux * 6.5, from.z + uz * 6.5) < 1.3) n += o.shieldUp ? 2.5 : o.hp <= 30 ? 1.1 : 0.8
-    if (n > bn) { bn = n; best = { x: from.x + ux * 6.5, z: from.z + uz * 6.5, e } }
+    for (const o of E) if (segDist(o.x, o.z, from.x, from.z, from.x + ux * len, from.z + uz * len) < 1.3) n += o.shieldUp ? 2.5 : o.hp <= 30 ? 1.1 : 0.8
+    if (n > bn) { bn = n; best = { x: from.x + ux * len, z: from.z + uz * len, e } }
   }
   return { at: best, n: bn }
 }
 const aim = (c, o) => { c.tx = o.x; c.tz = o.z }
 
+/** 各種核心想離敵人多遠：[小怪, 頭目] */
+const KEEP = { walk: [3.6, 3.8], chain: [4.2, 4.2], tumble: [3.8, 4.2], lead: [5.6, 6] }
 /** react＝看到預警後幾秒才動：0.22 是快手，0.45 接近一般人 */
 export function makeBot(kind, seed = 1, react = 0.22) {
   const r = rng(seed * 7919 + 13), m = { kind, r, slip: 1, miss: 0, think: 0 }
   const solo = SOLO.includes(kind) || kind === 'roll', smart = !solo
   m.miss = 0.1; m.brk = !solo && kind !== 'mono' && kind !== 'stubborn' // mono 只用鏈雷；stubborn 什麼都會，就是不打斷抄錄
   return (g) => {
-    const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }
+    const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }; if (g.swap) { cmd.swap = swapChoice(g); return cmd }
+    const CD = stock(p.cd)
     const E = ups(g).filter((e) => !e.hunter && (!e.veiled || kind === 'plain' || solo)), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null // hunter：墓誌的蒙面追兵，打不傷，誰都不打他
-    const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : smart && p.relics.includes('vigil') && g.thralls.length > 1 ? boss ? 5 : 3.2 : boss ? 5 : 4.8
+    const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : smart && p.relics.includes('vigil') && g.thralls.length > 1 ? boss ? 5 : 3.2 : smart && KEEP[p.core] ? KEEP[p.core][boss ? 1 : 0] : boss ? 5 : 4.8
     const mv = move(g, m, react, keep); cmd.mx = mv.mx; cmd.mz = mv.mz; cmd.roll = mv.roll
     if (g.phase === 'take' || g.phase === 'door' || g.phase === 'enter') return cmd
     const cof = coffin(g), cd0 = hyp((cof?.x ?? 99) - p.x, (cof?.z ?? 99) - p.z)
-    if (!E.length && g.mirror && smart && kind !== 'plain' && g.enemies.length && !p.dash && !p.roll) { m.think -= 1 / 60; tomb3(g, m, cmd, E, p.cd, null, (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait }); return cmd }
-    if (!E.length && cof && !p.dash && !p.roll) { if (p.cd.rain.t <= 0 && cd0 < 8 && kind !== 'dash') { aim(cmd, cof); cmd.rain = true } else if (p.cd.dash.t <= 0 && cd0 < 6) { aim(cmd, cof); cmd.dash = true } return cmd }
+    if (!E.length && g.mirror && smart && kind !== 'plain' && g.enemies.length && !p.dash && !p.roll) { m.think -= 1 / 60; tomb3(g, m, cmd, E, CD, null, (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait }); return cmd }
+    if (!E.length && cof && !p.dash && !p.roll) { if (CD.rain.t <= 0 && cd0 < 8 && kind !== 'dash') { aim(cmd, cof); cmd.rain = true } else if (CD.dash.t <= 0 && cd0 < 6) { aim(cmd, cof); cmd.dash = true } return cmd }
     if (m.hold > 0) { m.hold--; const n = E.filter((e) => !(e.dome > 0)).sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; if (n) aim(cmd, n); cmd.bolt = m.hold > 0 && p.cd.bolt.n > 0; return cmd }
+    if (m.load) { // 獨雷：按住蓄到滿；被貼身或封住就提早放
+      const near = E.reduce((a, b) => (a && hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b), null), no = !near || [p.sealed, p.stolen].some((q) => q?.skill === 'bolt') || p.cd.bolt.n <= 0 || boss?.dome > 0 || boss?.copying > 0
+      if (no) { m.load = false; return cmd }
+      const T = E.filter((e) => !front(e, p) && !(e.dome > 0) && !blocked(g, p, e) && hyp(e.x - p.x, e.z - p.z) < 11.5), val = (e) => (isBoss(e) ? 8 : 0) + E.filter((o) => hyp(o.x - e.x, o.z - e.z) < 4.5).length - hyp(e.x - p.x, e.z - p.z) * 0.3, t = T.length ? T.reduce((a, b) => (val(b) > val(a) ? b : a)) : near
+      aim(cmd, t); const hurry = p.charge > 0.25 && E.some((e) => e.act === 'windup' && hyp(e.x - p.x, e.z - p.z) < 2)
+      if (p.charge >= 1 || hurry || !T.length) m.load = false; else cmd.bolt = true
+      return cmd
+    }
     if (kind === 'roll') { if (E.length && p.cd.roll.n > 0 && !p.roll) { const n = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)); if (hyp(n.x - p.x, n.z - p.z) < 5) cmd.roll = true } return cmd } // 只會翻滾（配縱火者）
     if (!E.length || p.dash || p.roll || ((m.k = (m.k || 0) + 1) & 1 && kind !== 'mash')) return cmd
     const stay = g.tide && g.tide.t > 0.8 && !(boss && boss.copying > 0.2)
-    let cd = stay ? { ...p.cd, dash: { t: 9, again: 0 }, ...(p.sealed && p.sealed.skill !== 'dash' ? { [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : null) } : p.sealed ? { ...p.cd, [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : p.cd, near = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), nd = hyp(near.x - p.x, near.z - p.z)
+    let cd = stay ? { ...CD, dash: { t: 9, again: 0 }, ...(p.sealed && p.sealed.skill !== 'dash' ? { [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : null) } : p.sealed ? { ...CD, [p.sealed.skill]: { n: 0, max: 3, t: 9, again: 0 } } : CD, near = E.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)), nd = hyp(near.x - p.x, near.z - p.z)
     if (kind === 'mash') { aim(cmd, near); const k = ['bolt', 'dash', 'rain', 'raise', 'name'][Math.floor(r() * 5)]; cmd.roll = r() < 0.03; if (r() < 0.12) cmd[k] = true; return cmd }
     if (kind === 'bolt' || kind === 'mono') { const c = E.filter((e) => !front(e, p) && !blocked(g, p, e) && hyp(e.x - p.x, e.z - p.z) < 12); const t = c.sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z))[0]; aim(cmd, t || near); if (t && cd.bolt.n > 0) cmd.bolt = true; return cmd }
     if (kind === 'dash') { const l = dashLine(g, E, p); if (cd.dash.again > 0) { cmd.dash = cd.dash.again < 0.9 } else if (l.at && cd.dash.t <= 0 && (l.n > 1 || nd < 5)) { aim(cmd, l.at); cmd.dash = true } return cmd }
@@ -267,6 +330,11 @@ export function makeBot(kind, seed = 1, react = 0.22) {
     }
     if (cd.name.id === 'toll' && cd.name.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 6).length >= 5 || (boss && (boss.dome > 0 || boss.stun > 0 || g.tomb >= 2) && hyp(boss.x - p.x, boss.z - p.z) < 6) || (g.phase === 'finale' && nd < 3))) { cmd.name = true; return cmd }
     for (const k of ['name', 'name2']) if (cd[k].id === 'stele' && !(boss && boss.held) && useStele(g, m, cmd, k, E, cd[k], boss, false)) return cmd
+    if (p.core) { // 王的名也可能在 F 格
+      if (cd.name2.id === 'toll' && cd.name2.t <= 0 && (E.filter((e) => hyp(e.x - p.x, e.z - p.z) < 6).length >= 5 || (boss && hyp(boss.x - p.x, boss.z - p.z) < 6))) { cmd.name2 = true; return cmd }
+      const keep = m.think; m.think -= 1 / 60; if (!(boss && boss.dome > 0.5) && playCore(g, m, cmd, E, cd, boss, nd, (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait + r() * 0.12 })) return cmd
+      m.think = keep
+    }
     if (boss && boss.dome > 0.5) {
       const d = hyp(boss.x - p.x, boss.z - p.z)
       if (boss.actT > 0.45 && d < 7 && (cd.dash.t <= 0 || cd.dash.again > 0)) { aim(cmd, boss); cmd.dash = true; return cmd }

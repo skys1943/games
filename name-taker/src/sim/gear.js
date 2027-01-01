@@ -5,6 +5,7 @@ import { slash, touchWalls, addRain, endThrall } from './player.js'
 import { nail, throwMoon, decoyScript, decoyScriptEnd } from './gear2.js'
 import { boltShots, wardHits, shellBlast } from './gear3.js'
 import { queueRecoil, cutSeam, zapThrall, dragged } from './gear4.js'
+import { coreMoon, echoMul, enrage, core } from './cores.js'
 
 export const GEAR = {
   orb: { r: 2.7, dur: 2.5, durOn: 5, tick: 0.5, dmg: 8, hits: 3, max: 4 },
@@ -59,12 +60,12 @@ export function leaveOrb(g, at) {
   const O = GEAR.orb, o = push(g.orbs, { id: id(g), x: at.x, z: at.z, px: at.x, pz: at.z, r: O.r, t: 0, dur: O.dur, on: null, tk: 0.25 }, O.max)
   emit(g, 'orb', o.x, o.z, { id: o.id })
 }
-export function castBeam(g) {
+export function castBeam(g, quiet) { // quiet：獨雷蓄滿，鏈雷已經算過出招
   const p = g.player, B = GEAR.beam, S = SKILLS.bolt, c = p.cd.bolt
   c.n = 0; c.t = c.dur; p.boltGap = S.gap
   p.a = angTo(p, { x: p.tx, z: p.tz }); p.act = 'bolt'; p.actT = 0; p.actDur = S.act + 0.1
   const dx = Math.sin(p.a), dz = Math.cos(p.a), x0 = p.x + dx * 0.6, z0 = p.z + dz * 0.6, end = LOS(g, x0, z0, x0 + dx * B.len, z0 + dz * B.len), x1 = end.x, z1 = end.z
-  cast(g, 'bolt'); emit(g, 'beam', p.x, p.z, { x0, z0, x1, z1, w: B.w * 2 })
+  if (!quiet) cast(g, 'bolt'); emit(g, 'beam', p.x, p.z, { x0, z0, x1, z1, w: B.w * 2 })
   p.kx -= dx * 4; p.kz -= dz * 4
   const on = (o, r) => segDist(o.x, o.z, x0, z0, x1, z1) <= B.w + r
   const line = g.enemies.filter((e) => alive(e) && on(e, e.r)).sort((a, b) => dist(a, p) - dist(b, p)), hit = new Set(line.map((e) => e.id)), tips = line.slice(-1); let n = 0
@@ -81,6 +82,7 @@ export function castBeam(g) {
     }
   }
   const rung = new Set(); if (has(g, 'rod')) for (const t of [...g.thralls]) if (!t.dead && on(t, 0.5)) zapThrall(g, t, rung)
+  if (core(g, 'lead')) for (const t of g.thralls) if (!t.dead && on(t, 0.5)) enrage(g, t)
   if (n && has(g, 'recoil')) queueRecoil(g, combo(g, 'fork+recoil') ? tips : tips.slice(0, 1))
   hitProps(g, { x0, z0, x1, z1, w: B.w }, 'beam', B.dmg); touchWalls(g, [{ x: x0, z: z0 }, { x: x1, z: z1 }]); boltShots(g, [{ x: x0, z: z0 }, { x: x1, z: z1 }]); wardHits(g, n)
   if (has(g, 'orb') && line.length) leaveOrb(g, line[line.length - 1])
@@ -92,9 +94,10 @@ export function castBeam(g) {
 export function afterSlash(g, seg, hit, back, isEcho) {
   if (has(g, 'hook') && hit.size) dragAll(g, seg, hit)
   if (has(g, 'moon') && (!isEcho || combo(g, 'echo+moon'))) throwMoon(g, seg.x1, seg.z1, seg.a)
+  coreMoon(g, seg, isEcho)
   if (has(g, 'seam') && (!isEcho || combo(g, 'echo+seam'))) cutSeam(g, seg)
   if (isEcho) return
-  if (has(g, 'echo') && !back) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back }, GEAR.echo.max)
+  const mul = back ? 0 : echoMul(g); if (mul) push(g.echoes, { id: id(g), x: seg.x0, z: seg.z0, ...seg, t: 0, dur: GEAR.echo.delay, back, mul }, GEAR.echo.max)
   if (combo(g, 'crown+hook')) {
     for (const r of g.rains) if (!r.small && !r.hostile) { r.x = r.px = seg.x1; r.z = r.pz = seg.z1 }
     for (const w of g.waves) {
@@ -116,8 +119,8 @@ function dragAll(g, seg, hit) {
 function stepEchoes(g) {
   for (const s of g.echoes) {
     s.t += STEP; if (s.t < s.dur) continue
-    const hit = new Set(), n = slash(g, s.x0, s.z0, s.x1, s.z1, hit, false, false, GEAR.echo.dmg)
-    emit(g, 'echoDash', s.x0, s.z0, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1 }); hitProps(g, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, w: SKILLS.dash.w }, 'dash', GEAR.echo.dmg)
+    const hit = new Set(), dmg = GEAR.echo.dmg * s.mul, n = slash(g, s.x0, s.z0, s.x1, s.z1, hit, false, false, dmg)
+    emit(g, 'echoDash', s.x0, s.z0, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1 }); hitProps(g, { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, w: SKILLS.dash.w }, 'dash', dmg)
     if (combo(g, 'boots+echo')) for (const k of [-1.3, 1.3]) {
       const ox = Math.cos(s.a) * k, oz = -Math.sin(s.a) * k
       push(g.walls, { id: id(g), x1: s.x0 + ox, z1: s.z0 + oz, x2: s.x1 + ox, z2: s.z1 + oz, t: 0, dur: 4, charged: 0 }, 14)

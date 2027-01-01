@@ -5,6 +5,7 @@ import { dist, angTo, emit, id, has, combo, freeze, segDist, damage, multi, area
 import { addRain } from './player.js'
 import { GEAR, implode } from './gear.js'
 import { blocked } from './tomb2.js'
+import { fillDash } from './cores.js'
 
 export const COUNTER = { on: true, bolt: 0.9, orbV: 5.4, orb: 18 } // bolt：離鏈雷折線多近的魂彈會被打掉。orbV、orb：魂彈現在打得掉，所以咒祭放得比 KINDS 寫的快一點、痛一點，不然一般人太容易走到喪鐘王。on 只給測試關掉，用來對照加入之前的結果
 export const GEAR3 = {
@@ -56,7 +57,7 @@ export const dry = (g, o) => COUNTER.on && g.rains.some((r) => lit(r) && dist(r,
 /** 無敵擋下的那一刻：閃骨 */
 export function dodged(g, dot) {
   const p = g.player, F = GEAR3.flash; if (dot || !p.roll || !(p.flashT <= 0) || !has(g, 'flash')) return
-  p.flashT = F.rest; g.slowT = F.slow; p.cd.bolt.n = p.cd.bolt.max; p.cd.bolt.t = 0; p.cd.dash.t = 0
+  p.flashT = F.rest; g.slowT = F.slow; p.cd.bolt.n = p.cd.bolt.max; p.cd.bolt.t = 0; fillDash(p)
   emit(g, 'flash', p.x, p.z); freeze(g, 0.05)
   if (combo(g, 'flash+ward') && !p.ward) wardUp(g) // 迅雷
 }
@@ -89,7 +90,7 @@ function breakShell(g) {
 export function shellBlast(g, x, z, r, dmg) { hitProps(g, { x, z, r }, 'shell', dmg); multi(g, areaHit(g, x, z, r, dmg, { source: 'shell', push: 7, power: 3 }), 'shell', x, z) }
 
 // ── 刻名刀 ──
-const SPARK = { bolt: 1, recoil: 1, coffin: 1, beam: 1, tree: 1, rain: 1, wave: 1, storm: 1 }
+const SPARK = { bolt: 1, recoil: 1, coffin: 1, beam: 1, tree: 1, rain: 1, wave: 1, storm: 1, burst: 1, ember: 1 }
 export function carve(g, e, s = GEAR3.sigil.dur) { if (!alive(e)) return; if (!(e.sigil > 0)) emit(g, 'sigil', e.x, e.z, { id: e.id }); e.sigil = s }
 /** 傷害算完後呼叫：刻著名字的被雷或火打到就引爆 */
 export function popSigil(g, e, src) {
@@ -128,7 +129,7 @@ function stepChoir(g) {
   if (g.chorusT > 0) g.chorusT = Math.max(0, g.chorusT - STEP)
   if (has(g, 'choir')) {
     g.chantT = Math.max(0, g.chantT - STEP)
-    if (g.chantT <= 0 && g.thralls.some((t) => !t.dead && t.act !== 'spawn') && (g.enemies.some(alive) || g.arena.props.some((q) => q.kind === 'coffin' && !q.dead))) { chorus(g); g.chantT = GEAR3.choir.every }
+    if (g.chantT <= 0 && g.thralls.some((t) => !t.dead && t.act !== 'spawn') && (g.enemies.some(alive) || g.arena.props.some((q) => q.kind === 'coffin' && !q.dead))) { chorus(g); g.chantT = GEAR3.choir.every * (g.thralls.some((t) => t.rage > 0) ? 0.5 : 1) }
   }
   if (!g.chants.length) return
   for (const c of g.chants) {

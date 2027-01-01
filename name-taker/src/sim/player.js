@@ -9,13 +9,14 @@ import { boltShots, wardHits, carve, chorus, initGear3 } from './gear3.js'
 import { castStele, pressStele, hasStele, steleNodes } from './stele.js'
 import { GEAR4, queueRecoil, dropCoffin, orbit, zapThrall, rolling, boneBlast } from './gear4.js'
 import { initBoons, fewer, slashed, rolled } from './boons.js'
+import { CORE, core, boltOf, soloBurst, soloMore, coreRain, growRain, pow, thrallCap, leadTarget, enrage, splash, streakOf, slashEnd, coreRollStart, coreRolling, rollLen, rollInv, raiseN } from './cores.js'
 
 const slot = (n = null) => ({ t: 0, dur: SKILLS[n || 'toll'].cd, id: n, again: 0 })
 export function makePlayer(g, names, relics, boons, start) {
   const S = SKILLS
   g.player = {
     x: 0, z: 3, px: 0, pz: 3, a: Math.PI, vx: 0, vz: 0, hp: RULES.hp, hpMax: RULES.hp, act: 'idle', actT: 0, actDur: 0, inv: 0,
-    tx: 0, tz: -2, relics: [], combos: [], names: [...names], kx: 0, kz: 0, hurtT: 0, sealed: null, stolen: null, robbed: null, blade: null, log: [], write: null,
+    tx: 0, tz: -2, relics: [], combos: [], names: [...names], kx: 0, kz: 0, hurtT: 0, sealed: null, stolen: null, robbed: null, blade: null, log: [], write: null, core: null, streak: 0, streakT: 0, embers: 0,
     cd: {
       bolt: { n: S.bolt.charges, max: S.bolt.charges, t: 0, dur: S.bolt.cd },
       dash: { t: 0, dur: S.dash.cd, again: 0 }, rain: { t: 0, dur: S.rain.cd }, raise: { t: 0, dur: S.raise.cd, again: 0 },
@@ -44,7 +45,7 @@ export function readInput(g, cmd) {
     if (cmd[k] && !(picking && k === 'name2')) {
       const c = p.cd[k], fresh = !p.held[k]
       if (fresh && c && fighting(g)) {
-        const empty = isSealed(p, k) || (k === 'name2' && !c.id) ? isSealed(p, k) : k === 'bolt' || k === 'roll' ? c.n <= 0 && !(k === 'bolt' && p.free) && c.t > RULES.buffer : k === 'name' || k === 'name2' ? !c.id || (c.t > RULES.buffer && !(c.again > 0)) : c.t > RULES.buffer && !((k === 'dash' || k === 'raise') && c.again > 0)
+        const empty = isSealed(p, k) || (k === 'name2' && !c.id) ? isSealed(p, k) : c.max ? c.n <= 0 && !(k === 'bolt' && p.free) && !(c.again > 0) && c.t > RULES.buffer : k === 'name' || k === 'name2' ? !c.id || (c.t > RULES.buffer && !(c.again > 0)) : c.t > RULES.buffer && !((k === 'dash' || k === 'raise') && c.again > 0)
         if (fresh && !(c.id === 'stele' && pressStele(g, k)) && empty) emit(g, 'noCd', p.x, p.z, { skill: k })
       }
       p.buf[k] = RULES.buffer
@@ -65,8 +66,8 @@ export function stepPlayer(g, cmd) {
   const p = g.player, cd = p.cd
   let mx = +cmd.mx || 0, mz = +cmd.mz || 0; const ml = hyp(mx, mz); if (ml > 1) { mx /= ml; mz /= ml }
   if (Number.isFinite(cmd.tx) && Number.isFinite(cmd.tz)) { p.tx = cmd.tx; p.tz = cmd.tz }
-  for (const k of ['dash', 'rain', 'raise', 'name', 'name2']) cd[k].t = Math.max(0, cd[k].t - STEP)
-  for (const k of ['bolt', 'roll']) { const c = cd[k]; if (c.n < c.max) { c.t -= STEP; if (c.t <= 0) { c.n++; c.t = c.n < c.max ? c.t + c.dur : 0 } } }
+  for (const k of ['dash', 'rain', 'raise', 'name', 'name2']) if (!cd[k].max && !(k === 'rain' && p.core === 'chain')) cd[k].t = Math.max(0, cd[k].t - STEP)
+  for (const k of cd.dash.max ? ['bolt', 'roll', 'dash'] : ['bolt', 'roll']) { const c = cd[k]; if (c.n < c.max) { c.t -= STEP; if (c.t <= 0) { c.n++; c.t = c.n < c.max ? c.t + c.dur : 0 } } }
   cd.dash.again = Math.max(0, cd.dash.again - STEP); cd.raise.again = g.thralls.some((t) => !t.dead) ? Math.max(0, cd.raise.again - STEP) : 0
   p.inv = Math.max(0, p.inv - STEP); p.boltGap = Math.max(0, p.boltGap - STEP); p.hurtT = Math.max(0, p.hurtT - STEP); p.spiteT = Math.max(0, p.spiteT - STEP)
   p.actT += STEP
@@ -74,8 +75,8 @@ export function stepPlayer(g, cmd) {
   let landed = false
   if (p.dash) stepDash(g)
   else if (p.roll) {
-    const r = p.roll, v = RULES.rollLen / RULES.rollDur
-    p.vx = r.dx * v; p.vz = r.dz * v; p.x += p.vx * STEP; p.z += p.vz * STEP; rollTrail(g); rolling(g)
+    const r = p.roll, v = rollLen(g) / RULES.rollDur
+    p.vx = r.dx * v; p.vz = r.dz * v; p.x += p.vx * STEP; p.z += p.vz * STEP; rollTrail(g); rolling(g); coreRolling(g, r)
     if (p.actT >= RULES.rollDur - 1e-6) { p.roll = null; setAct(p, 'idle', 0); landed = true }
   } else {
     const busy = p.charge > 0 ? 0.6 : p.act === 'rain' || p.act === 'raise' || p.act === 'name' ? 0.45 : p.act === 'bolt' ? 0.85 : 1
@@ -97,16 +98,16 @@ export function stepPlayer(g, cmd) {
     if (b.roll > 0 && cd.roll.n > 0) {
       const l = hyp(mx, mz), a = l > 0.1 ? Math.atan2(mx, mz) : p.a
       cd.roll.n--; if (cd.roll.n === cd.roll.max - 1) cd.roll.t = cd.roll.dur
-      p.roll = { dx: Math.sin(a), dz: Math.cos(a) }; p.a = a; p.inv = Math.max(p.inv, RULES.rollDur + 0.06); b.roll = 0
-      setAct(p, 'roll', RULES.rollDur); emit(g, 'roll', p.x, p.z); rollStart(g)
+      p.roll = { dx: Math.sin(a), dz: Math.cos(a) }; p.a = a; p.inv = Math.max(p.inv, rollInv(g)); b.roll = 0
+      setAct(p, 'roll', RULES.rollDur); emit(g, 'roll', p.x, p.z); rollStart(g); coreRollStart(g)
     } else if (b.dash > 0 && has(g, 'hilt') && cd.dash.again > 0 && p.home) { b.dash = 0; cd.dash.again = 0; startDash(g, p.home, true) }
-    else if (b.dash > 0 && cd.dash.t <= 0) { b.dash = 0; cd.dash.t = cd.dash.dur; startDash(g, null, false) }
+    else if (b.dash > 0 && (cd.dash.max ? cd.dash.n > 0 : cd.dash.t <= 0)) { b.dash = 0; if (!cd.dash.max || cd.dash.n-- === cd.dash.max) cd.dash.t = cd.dash.dur; startDash(g, null, false) }
     else if (p.act !== 'name' && p.act !== 'rain' && p.act !== 'raise') {
       if (tryName(g, 'name') || tryName(g, 'name2')) { /* 已出招 */ }
-      else if (b.rain > 0 && cd.rain.t <= 0) { b.rain = 0; cd.rain.t = cd.rain.dur; castRain(g) }
+      else if (b.rain > 0 && cd.rain.t <= 0) { b.rain = 0; cd.rain.t = cd.rain.dur; p.embers = 0; castRain(g) }
       else if (b.raise > 0 && cd.raise.again > 0 && cd.raise.again <= GEAR.leash.win - GEAR.leash.wait) { b.raise = 0; castLeash(g, limitAim(p, GEAR.leash.range)) }
       else if (b.raise > 0 && cd.raise.t <= 0) { b.raise = 0; cd.raise.t = cd.raise.dur; castRaise(g) }
-      else if (p.charge > 0 || (has(g, 'beam') && b.bolt > 0 && cd.bolt.n >= cd.bolt.max && p.boltGap <= 0)) chargeBolt(g)
+      else if (p.charge > 0 || ((has(g, 'beam') || p.core === 'solo') && b.bolt > 0 && (cd.bolt.n >= cd.bolt.max || (p.free && p.core === 'solo')) && p.boltGap <= 0)) chargeBolt(g)
       else if (b.bolt > 0 && (cd.bolt.n > 0 || p.free) && p.boltGap <= 0) { b.bolt = 0; castBolt(g) }
     }
   }
@@ -137,17 +138,17 @@ function tryName(g, k) {
 // ── 斬行 ──
 function startDash(g, home, back) {
   const p = g.player, S = SKILLS.dash
-  let a = Math.hypot(p.tx - p.x, p.tz - p.z) > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a, len = S.len
+  let a = Math.hypot(p.tx - p.x, p.tz - p.z) > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a, len = S.len + streakOf(g) * CORE.chain.len
   if (back) { len = Math.max(0.5, dist(p, home)); if (dist(p, home) > 0.05) a = angTo(p, home) }
-  p.dash = { x0: p.x, z0: p.z, dx: Math.sin(a), dz: Math.cos(a), len, t: 0, back, hit: new Set(), n: 0, thr: new Set(), wall: null }
+  p.dash = { x0: p.x, z0: p.z, dx: Math.sin(a), dz: Math.cos(a), len, t: 0, back, hit: new Set(), n: 0, thr: new Set(), wall: null, up: streakOf(g) }
   p.back = 0; p.a = a; p.inv = Math.max(p.inv, S.act + 0.14); setAct(p, 'dash', S.act)
   cast(g, 'dash'); emit(g, 'dashStart', p.x, p.z)
   if (has(g, 'boots')) { p.dash.wall = { id: id(g), x1: p.x, z1: p.z, x2: p.x, z2: p.z, t: 0, dur: 4, charged: 0 }; g.walls.push(p.dash.wall) }
 }
-export function slash(g, ax, az, bx, bz, hit, refund, noCrit, dmg) {
+export function slash(g, ax, az, bx, bz, hit, refund, noCrit, dmg, wide = 0) {
   const S = SKILLS.dash; let n = 0, met = false
   if (g.links.length) cutLinks(g, ax, az, bx, bz)
-  for (const e of g.enemies) if (alive(e) && !hit.has(e.id) && segDist(e.x, e.z, ax, az, bx, bz) <= S.w + e.r * 0.8) {
+  for (const e of g.enemies) if (alive(e) && !hit.has(e.id) && segDist(e.x, e.z, ax, az, bx, bz) <= S.w + wide + e.r * 0.8) {
     hit.add(e.id); const up = e.shieldUp
     if (damage(g, e, dmg ?? (noCrit ? S.backDmg : S.dmg), { source: 'dash', sx: ax, sz: az, push: 4, power: 2, noCrit }) > 0) n++; else if (!up || e.shieldUp) continue
     met = true; if (has(g, 'sigil')) carve(g, e)
@@ -164,7 +165,8 @@ function stepDash(g) {
   p.x = d.x0 + d.dx * d.len * (d.t / S.act); p.z = d.z0 + d.dz * d.len * (d.t / S.act)
   p.x = clamp(p.x, -g.arena.hw + 0.45, g.arena.hw - 0.45); p.z = clamp(p.z, -g.arena.hh + 0.45, g.arena.hh - 0.45)
   if (d.wall) { d.wall.x2 = p.x; d.wall.z2 = p.z }
-  d.n += slash(g, ox, oz, p.x, p.z, d.hit, !d.back, d.back); hitProps(g, { x0: ox, z0: oz, x1: p.x, z1: p.z, w: S.w }, 'dash', d.back ? S.backDmg : S.dmg)
+  const dmg = (d.back ? S.backDmg : S.dmg) * (1 + d.up * CORE.chain.dmg) * pow(g, 'chain'), wide = d.up * CORE.chain.w
+  d.n += slash(g, ox, oz, p.x, p.z, d.hit, !d.back, d.back, dmg, wide); if (hitProps(g, { x0: ox, z0: oz, x1: p.x, z1: p.z, w: S.w + wide }, 'dash', dmg)) d.thing = true
   if (combo(g, 'hilt+rod')) for (const t of g.thralls) if (!d.thr.has(t.id) && !t.dead && segDist(t.x, t.z, ox, oz, p.x, p.z) < 1.4) {
     d.thr.add(t.id)
     const x0 = t.x, z0 = t.z; t.x += d.dx * S.len; t.z += d.dz * S.len; confine(g, t, 0.4)
@@ -176,6 +178,7 @@ function stepDash(g) {
   p.dash = null; p.vx *= 0.15; p.vz *= 0.15; setAct(p, 'idle', 0); confine(g, p, 0.45)
   emit(g, 'dashEnd', p.x, p.z, { x0: d.x0, z0: d.z0, back: d.back })
   if (!d.back) { p.home = { x: d.x0, z: d.z0 }; if (has(g, 'hilt')) p.cd.dash.again = 1.2; p.far = { x: p.x, z: p.z } }
+  slashEnd(g, d.hit.size > 0 || d.thing, d.back)
   afterSlash(g, { x0: d.x0, z0: d.z0, x1: p.x, z1: p.z, a: Math.atan2(d.dx, d.dz) }, d.hit, d.back, false)
   if (combo(g, 'cloak+boots') && (g.rains.some((r) => !r.small && !r.hostile) || g.waves.length || g.pulses.length)) {
     emit(g, 'fireball', p.x, p.z, { r: 3 }); hitProps(g, { x: p.x, z: p.z, r: 3 }, 'fireball', 45); multi(g, areaHit(g, p.x, p.z, 3, 45, { source: 'fireball', push: 6, power: 3 }), 'fireball', p.x, p.z)
@@ -196,20 +199,20 @@ function inferno(g, a, b, c) { // 起點、遠端、回斬出發點圍成的一�
 
 // ── 鏈雷 ──
 const node = (o, y = 1) => ({ x: o.x, z: o.z, y })
-/** 吞雷管：三格滿時按住蓄力；沒蓄滿就放開＝普通鏈雷 */
+/** 吞雷管、獨雷：按住蓄力。吞雷管沒蓄滿就放開＝普通鏈雷；獨雷蓄多久就多重 */
 function chargeBolt(g) {
-  const p = g.player, was = p.charge
+  const p = g.player, was = p.charge, solo = p.core === 'solo'
   p.buf.bolt = 0
-  if (p.held.bolt) { p.charge = Math.min(1, was + STEP / GEAR.beam.hold); if (p.charge > 0.999) p.charge = 1; setAct(p, 'bolt', SKILLS.bolt.act); return }
-  p.charge = 0; if (was >= 1) castBeam(g); else castBolt(g)
+  if (p.held.bolt) { p.charge = Math.min(1, was + STEP / (solo ? CORE.solo.hold : GEAR.beam.hold)); if (p.charge > 0.999) p.charge = 1; setAct(p, 'bolt', SKILLS.bolt.act); return }
+  p.charge = 0; if (solo) { castBolt(g, was < CORE.solo.tap ? 0 : was); if (was >= 1 && has(g, 'beam')) castBeam(g, true) } else if (was >= 1) castBeam(g); else castBolt(g)
 }
-function castBolt(g) {
-  const p = g.player, S = SKILLS.bolt, c = p.cd.bolt
+function castBolt(g, power = 0) {
+  const p = g.player, S = boltOf(g, power), c = p.cd.bolt, lead = core(g, 'lead')
   if (p.free) p.free = 0; else { c.n--; if (c.n === c.max - 1) c.t = c.dur }
   p.boltGap = S.gap; p.a = angTo(p, { x: p.tx, z: p.tz }); setAct(p, 'bolt', S.act)
   cast(g, 'bolt')
   const rod = has(g, 'rod'), fork = has(g, 'fork'), ice = combo(g, 'fork+frost'), aim = { x: p.tx, z: p.tz }
-  const cand = [...g.enemies.filter(alive), ...(rod ? g.thralls.filter((t) => !t.dead) : []), ...boltProps(g), ...tollNodes(g), ...steleNodes(g)], thunder = combo(g, 'rod+tongue')
+  const cand = [...g.enemies.filter(alive), ...(rod || lead ? g.thralls.filter((t) => !t.dead) : []), ...boltProps(g), ...tollNodes(g), ...steleNodes(g)], thunder = combo(g, 'rod+tongue')
   const pinned = new Set(has(g, 'nail') ? g.enemies.filter((e) => e.nail > 0).map((e) => e.id) : []) // 上一發釘住的：必經、不算次數，還多跳一個
   const start = { x: p.x + Math.sin(p.a) * 0.6, z: p.z + Math.cos(p.a) * 0.6, y: 1.35 }
   let best = null, bs = 1e9
@@ -223,23 +226,23 @@ function castBolt(g) {
     const end = { ...LOS(g, p.x, p.z, p.x + Math.sin(p.a) * S.range, p.z + Math.cos(p.a) * S.range), y: 1 }
     emit(g, 'bolt', p.x, p.z, { pts: [start, end], source: 'player' }); touchWalls(g, [start, end]); boltShots(g, [start, end]); hitProps(g, { x0: start.x, z0: start.z, x1: end.x, z1: end.z, w: 0.1 }, 'bolt', S.dmg); return
   }
-  const seen = new Set(), thr = new Set(), rung = new Set(); let tips = []; let n = 0, last = best, first = true
+  const seen = new Set(), thr = new Set(), rung = new Set(); let tips = [], mul = lead ? CORE.lead.bolt : 1, met = [], n = 0, last = best, first = true
   const strike = (from, e) => {
     last = { x: e.x, z: e.z }
     if (e.prop) { thr.add(e.id); hitProps(g, { x: e.x, z: e.z, r: 0.1 }, 'bolt', S.dmg); return true }
-    if (e.kind) { seen.add(e.id); const r = damage(g, e, S.dmg, { source: 'bolt', sx: from.x, sz: from.z, power: 1.2 }); if (r > 0) n++; if (pinned.has(e.id)) burstNail(g, e); if (r >= 0 && first) nail(g, e); first = false; return r >= 0 }
-    thr.add(e.id); if (!rung.has(e.id)) zapThrall(g, e, rung); return true
+    if (e.kind) { seen.add(e.id); const r = damage(g, e, S.dmg * mul, { source: 'bolt', sx: from.x, sz: from.z, power: 1.2 }); if (r > 0) n++; if (r >= 0) met.push({ id: e.id, x: e.x, z: e.z }); if (pinned.has(e.id)) burstNail(g, e); if (r >= 0 && first) nail(g, e); first = false; return r >= 0 }
+    thr.add(e.id); if (rod && !rung.has(e.id)) zapThrall(g, e, rung); if (lead) enrage(g, e); return true
   }
   const near = (from, k) => {
     const out = cand.filter((e) => alive(e) && !e.gone && (thunder || !e.toll) && !seen.has(e.id) && !thr.has(e.id) && dist(e, from) <= (pinned.has(e.id) ? GEAR2.nail.reach : S.jumpR) + (e.r || 0.4) * 0.5 && !blocked(g, from, e))
     out.sort((a, b) => pinned.has(b.id) - pinned.has(a.id) || dist(a, from) - dist(b, from)); return out.slice(0, k)
   }
-  if (!fork) {
-    const pts = [start]; let from = p, e = best, left = S.jumps
+  const run = (start, fp, best) => { if (!fork) {
+    const pts = [start]; let from = fp, e = best, left = S.jumps
     while (e && left > 0) { pts.push(node(e)); if (!strike(from, e) || (e.toll && !thunder)) break; if (pinned.has(e.id)) left++; else if (e.kind && !e.prop) left--; from = { x: e.x, z: e.z }; e = near(from, 1)[0] }
     emit(g, 'bolt', best.x, best.z, { pts, source: 'player' }); touchWalls(g, pts); boltShots(g, pts)
   } else {
-    let front = [{ from: start, fp: p, e: best, left: S.jumps, up: {} }]
+    let front = [{ from: start, fp, e: best, left: core(g, 'solo') ? Math.min(S.jumps, CORE.solo.fork) : S.jumps, up: {} }]
     while (front.length) {
       const next = []
       for (const f of front) {
@@ -252,6 +255,11 @@ function castBolt(g) {
       }
       front = next
     }
+  } }
+  run(start, p, best); soloBurst(g, met, power)
+  for (let i = soloMore(g, power); i > 0; i--) { // 獨雷三級：另外兩道
+    const e = g.enemies.filter((o) => alive(o) && !seen.has(o.id) && dist(o, p) <= S.range && !blocked(g, p, o)).sort((a, b) => dist(a, p) - dist(b, p))[0]; if (!e) break
+    mul = CORE.solo.moreMul; met = []; run(start, p, e); soloBurst(g, met, power, mul)
   }
   if (has(g, 'orb')) leaveOrb(g, last)
   if (n && has(g, 'recoil')) { tips = combo(g, 'fork+recoil') ? tips.filter((q) => !q.kid) : [last]; queueRecoil(g, tips) }
@@ -288,11 +296,13 @@ export function touchWalls(g, pts) {
 
 // ── 火雨 ──
 function castRain(g) {
-  const p = g.player, S = SKILLS.rain, f = has(g, 'cloak'), at = f ? p : limitAim(p, S.range)
+  const p = g.player, S = SKILLS.rain, walk = core(g, 'walk'), f = walk || has(g, 'cloak'), at = f ? p : limitAim(p, S.range)
   setAct(p, 'rain', S.act); cast(g, 'rain')
   const box = has(g, 'coffin')
   if (box) { const w = has(g, 'wave') && !f, a = angTo(p, { x: p.tx, z: p.tz }), k = GEAR4.coffin.ahead; dropCoffin(g, w ? p.x + Math.sin(a) * k : at.x, w ? p.z + Math.cos(a) * k : at.z, f) }
+  if (walk) coreRain(g, box ? GEAR4.coffin.less : 0) // 走火：一律跟著自己，傾火壺的浪另外加
   if (has(g, 'wave')) return castWave(g)
+  if (walk) return
   addRain(g, at.x, at.z, S.r, (f ? 6 : S.dur) - (box ? GEAR4.coffin.less : 0), f, false)
 }
 export function addRain(g, x, z, r, dur, follow, small) {
@@ -308,11 +318,12 @@ export function stepFields(g) {
     if (r.follow) { r.x = p.x; r.z = p.z }
     const delay = r.small ? 0 : S.delay
     if (r.t < delay) continue
+    const dmg = r.small ? 5 : r.core ? growRain(g, r) : S.dmg, src = r.ember ? 'ember' : 'rain'
     r.tk -= STEP; r.zap -= STEP
     if (r.tk <= 0) {
       r.tk += S.tick
-      for (const e of g.enemies) if (alive(e) && dist(e, r) <= r.r + e.r * 0.5) { e.burn = 0.8; damage(g, e, r.small ? 5 : S.dmg, { source: 'rain', sx: r.x, sz: r.z }) }
-      hitProps(g, r, 'rain', r.small ? 5 : S.dmg)
+      for (const e of g.enemies) if (alive(e) && dist(e, r) <= r.r + e.r * 0.5) { e.burn = 0.8; damage(g, e, dmg, { source: src, sx: r.x, sz: r.z }) }
+      hitProps(g, r, src, dmg)
     }
     if (r.zap <= 0 && combo(g, 'cloak+rod')) {
       const c = g.enemies.filter((e) => alive(e) && dist(e, r) <= r.r + 1); r.zap = 0.5
@@ -333,20 +344,21 @@ function castRaise(g) {
   const p = g.player, S = SKILLS.raise, at = limitAim(p, S.range)
   setAct(p, 'raise', S.act); cast(g, 'raise')
   const near = g.corpses.filter((c) => !isBoss(c) && !c.used && c.t < c.dur - 0.5 && dist(c, at) < 4).sort((a, b) => dist(a, at) - dist(b, at)).slice(0, has(g, 'giant') ? GEAR.giant.corpses : S.max - S.n)
-  const less = fewer(p), n = S.n - less + near.length
+  const less = fewer(p), n = raiseN(g) + near.length
   if (has(g, 'leash')) p.cd.raise.again = GEAR.leash.win
   emit(g, 'raise', at.x, at.z, { n })
   if (has(g, 'giant')) {
     for (const c of near) c.used = true
     addThrall(g, at.x, at.z, GEAR.giant.scale + GEAR.giant.grow * (near.length - less))
-    const G = g.thralls.filter((t) => t.giant && !t.dead); if (G.length > GEAR.giant.max) endThrall(g, G[0]); return
+    const G = g.thralls.filter((t) => t.giant && !t.dead); if (G.length > GEAR.giant.max) endThrall(g, G[0]); if (!core(g, 'lead')) return
   }
-  for (let i = 0; i < n; i++) {
-    const c = near[i]; if (c) c.used = true
-    const a = (i / n) * 6.283 + 0.6
+  const some = has(g, 'giant') ? CORE.lead.more : n // 領屍＋縫屍線：巨屍之外，多的兩具照樣爬出來
+  for (let i = 0; i < some; i++) {
+    const c = has(g, 'giant') ? null : near[i]; if (c) c.used = true
+    const a = (i / some) * 6.283 + 0.6
     addThrall(g, c ? c.x : at.x + Math.sin(a) * 1.3, c ? c.z : at.z + Math.cos(a) * 1.3)
   }
-  while (g.thralls.filter((t) => !t.dead).length > 8) endThrall(g, g.thralls.find((t) => !t.dead))
+  while (g.thralls.filter((t) => !t.dead).length > thrallCap(g)) endThrall(g, g.thralls.find((t) => !t.dead))
 }
 export function addThrall(g, x, z, big = 0) { // big＞0：巨屍的大小
   const t = { id: id(g), x, z, px: x, pz: z, a: g.player.a, act: 'spawn', actT: 0, actDur: 0.45, t: 0, dur: SKILLS.raise.life, hp: SKILLS.raise.hp * (big ? big * 2.4 : 1), cool: 0, giant: big > 0, scale: big || 1, leap: null }
@@ -359,7 +371,7 @@ export function endThrall(g, t) {
   const too = buryBoth(g, t), R = t.giant ? [2.4 + t.scale * 0.5, 20 + t.scale * 14] : []; boom(g, t.x, t.z, ...R); boneBlast(g, t, R[0] || GEAR.boom.r); if (too) boom(g, too.x, too.z, ...R)
 }
 export function stepThralls(g) {
-  const S = SKILLS.raise
+  const S = SKILLS.raise, lead = core(g, 'lead'), L = CORE.lead
   for (const t of g.thralls) {
     if (t.dead) continue
     t.t += STEP; t.actT += STEP; t.cool -= STEP
@@ -369,14 +381,15 @@ export function stepThralls(g) {
     if (has(g, 'vigil')) { orbit(g, t); continue } // 守靈圈：繞著主角轉
     if (has(g, 'choir')) { const want = t.act === 'attack' && t.actT < t.actDur ? 'attack' : 'idle'; if (t.act !== want) { t.act = want; t.actT = 0; t.actDur = 0 } confine(g, t, 0.4); continue } // 啞唱班：站在原地，魂彈由 gear3.js 放
     let e = null, bd = 9
-    for (const o of g.enemies) if (alive(o)) { const d = dist(o, t) - o.r; if (d < bd) { bd = d; e = o } }
+    if (lead) { e = leadTarget(g, t); if (e) bd = dist(e, t) - e.r } else for (const o of g.enemies) if (alive(o)) { const d = dist(o, t) - o.r; if (d < bd) { bd = d; e = o } }
+    const mad = t.rage > 0 ? 0.5 : 1 // 發狂：咬得快一倍
     if (t.act === 'attack' && t.actT < t.actDur && t.giant) { if (!t.bit && t.actT > GEAR.giant.hit) { t.bit = true; giantSlam(g, t) } continue }
-    if (t.act === 'attack' && t.actT < t.actDur) { if (!t.bit && t.actT > 0.2) { t.bit = true; const o = g.enemies.find((q) => q.id === t.target); if (o && alive(o) && dist(o, t) < o.r + 1.6) damage(g, o, S.dmg, { source: 'thrall', sx: t.x, sz: t.z, mirror: t.mirror }) } continue }
+    if (t.act === 'attack' && t.actT < t.actDur) { if (!t.bit && t.actT > 0.2 * mad) { t.bit = true; const o = g.enemies.find((q) => q.id === t.target); if (o && alive(o) && dist(o, t) < o.r + 1.6) { damage(g, o, lead ? L.bite * pow(g, 'lead') : S.dmg, { source: 'thrall', sx: t.x, sz: t.z, mirror: t.mirror }); if (lead) splash(g, t, o) } } continue }
     let want = 'idle'
     if (e) {
       t.a = angTo(t, e)
-      if (bd < (t.giant ? 0.6 + t.scale * 0.5 : 1.1)) { if (t.cool <= 0) { t.act = 'attack'; t.actT = 0; t.actDur = t.giant ? GEAR.giant.act : 0.45; t.cool = t.giant ? GEAR.giant.cool : 0.75; t.bit = false; t.target = e.id; continue } }
-      else { want = 'walk'; const to = steer(g, t, e, 0.4), v = t.giant ? 3.8 : 4.6; t.a = angTo(t, to); t.x += Math.sin(t.a) * v * STEP; t.z += Math.cos(t.a) * v * STEP }
+      if (bd < (t.giant ? 0.6 + t.scale * 0.5 : 1.1)) { if (t.cool <= 0) { t.act = 'attack'; t.actT = 0; t.actDur = t.giant ? GEAR.giant.act : 0.45 * mad; t.cool = (t.giant ? GEAR.giant.cool : 0.75) * mad; t.bit = false; t.target = e.id; continue } }
+      else { want = 'walk'; const to = steer(g, t, e, 0.4), v = (t.giant ? 3.8 : lead ? L.v : 4.6) * (mad < 1 ? L.rageV : 1); t.a = angTo(t, to); t.x += Math.sin(t.a) * v * STEP; t.z += Math.cos(t.a) * v * STEP }
     } else if (dist(t, g.player) > 3) { want = 'walk'; t.a = angTo(t, steer(g, t, g.player, 0.4)); t.x += Math.sin(t.a) * 4 * STEP; t.z += Math.cos(t.a) * 4 * STEP }
     for (const o of g.thralls) if (o !== t && !o.dead) { const d = dist(o, t); if (d < 0.8 && d > 1e-4) { t.x += ((t.x - o.x) / d) * 0.02; t.z += ((t.z - o.z) / d) * 0.02 } }
     confine(g, t, 0.4)

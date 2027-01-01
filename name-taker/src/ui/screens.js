@@ -1,11 +1,13 @@
 // 戰鬥以外的畫面：標題、操作、設定、暫停、死亡、勝利。
-import { NAIL, comboIcon, nameIcon, oathIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
+import { CAP, SALVAGE } from '../sim/data.js';
+import { coreLv, previewSwap } from '../sim/cores.js';
+import { NAIL, comboIcon, coreIcon, nameIcon, oathIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
 import { ARTS, EARN, ITEMS, LOTS, STARTS, UPGRADES, artsOf, canBuy, gearOf, levelOf, maxOf, needOf, nextGoal, priceOf } from '../meta.js';
 import { OATHS, oathRate, openOf, rulesOf } from '../oath.js';
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
-import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, goalName, hintOf, killerOf, layerOf, nameOf, nextVow, relicOf, roomOf, skillOf, unseen, vowOf } from './names.js';
+import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, coreOf, goalName, hintOf, killerOf, layerOf, levelName, nameOf, nextVow, relicOf, roomOf, skillOf, unseen, vowOf } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
@@ -27,7 +29,7 @@ const MORE = ['cross', 'wake', 'trample']; // 第四批裝備另開一頁，三�
 const FEW = Object.keys(LOTS).filter((id) => !MORE.includes(id)), part = (ids) => Object.fromEntries(ids.map((id) => [id, LOTS[id]]));
 const STONE = [['起手與強化', { ...STARTS, ...UPGRADES }], ['招與裝備', { ...ARTS, ...part(FEW) }], ['更多裝備', part(MORE)], ['墓誌', {}]];
 const VOW = 3; // 墓誌在第幾頁
-const GUARD = { dead: 350, win: 900 }; // 剛跳出來時擋一下連按，避免誤觸
+const GUARD = { dead: 350, win: 900, swap: 450 }; // 剛跳出來時擋一下連按，避免誤觸
 
 /** 從別的畫面打開、按返回要回到原處的。 */
 const OVER = ['settings', 'how', 'codex', 'bag', 'stone'];
@@ -113,6 +115,13 @@ export function createScreens(root, api) {
       <h2>身上的裝備</h2>
       <div class="list"></div>
       <nav class="row"><button class="key" data-flip hidden></button><button class="key main" data-do="back" data-first>返回</button></nav>
+    </div></section>
+    <section data-screen="swap" class="dim"><div class="plate wide swap">
+      <h2><span>身上滿了，換掉一件</span><small></small></h2>
+      <div class="trade gain"></div>
+      <div class="trade loss"></div>
+      <div class="worn"></div>
+      <nav class="row"><button class="key main" data-swap="go"></button><button class="key" data-swap="heal"></button><button class="key" data-swap="ink"></button><button class="key" data-swap="back">先不拿</button></nav>
     </div></section>
     <section data-screen="dead" class="dim blood"><div class="result">
       <p class="vow"></p>
@@ -326,8 +335,11 @@ export function createScreens(root, api) {
       ...(STARTS[start] ? [{ icon: steleIcon(start), name: STARTS[start].name, desc: `${STARTS[start].desc}${STARTS[start].cost2}`, tag: '起手' }] : []),
       ...(p.revive > 0 || p.revived ? [{ icon: steleIcon('revive'), name: UPGRADES.revive.name, desc: p.revived ? '這場已經站起來過一次。' : UPGRADES.revive.desc, tag: p.revived ? '用掉了' : '還在', spent: p.revived }] : []),
     ];
+    const lv = p.core ? coreLv(api.game) : 0;
+    const core = p.core ? [{ icon: coreIcon(p.core), name: coreOf(p.core).name, tag: `流派・${levelName(lv)}`, desc: [coreOf(p.core).desc, ...coreOf(p.core).grow.slice(0, lv - 1)].join(''), more: `<em>代價：${coreOf(p.core).cost}</em>${lv < 3 ? `<em class="next">下一座墓：${coreOf(p.core).grow[lv - 1]}</em>` : ''}`, core: p.core }, null /* 佔兩格 */] : [];
     const vows = rulesOf(api.game.oath).map((o) => ({ icon: oathIcon(o.id), name: o.name, desc: o.desc, tag: '墓誌' }));
     const all = [
+      ...core,
       ...boons,
       ...p.relics.map((id) => ({ icon: relicIcon(id), ...relicOf(id), tag: skillOf(id) ? `改${skillOf(id).name}` : '' })),
       ...p.combos.map((id) => ({ icon: comboIcon(id), ...comboOf(id), tag: '共鳴', pair: true })),
@@ -336,12 +348,56 @@ export function createScreens(root, api) {
     const per = innerHeight <= 480 ? 6 : innerWidth <= 600 ? 8 : 12;
     bag.turns = Math.max(1, Math.ceil(all.length / per));
     bag.turn = (turn + bag.turns) % bag.turns;
-    el.querySelector('.list').innerHTML = all.slice(bag.turn * per, (bag.turn + 1) * per).map((o) => `<div class="${o.pair ? 'pair' : o.spent ? 'spent' : ''}">${o.icon}<p><b>${o.name}</b><small>${o.tag}</small><span>${o.desc}</span></p></div>`).join('')
+    el.querySelector('.list').innerHTML = all.slice(bag.turn * per, (bag.turn + 1) * per).filter(Boolean).map((o) => `<div class="${o.core ? `core c-${o.core}` : o.pair ? 'pair' : o.spent ? 'spent' : ''}">${o.icon}<p><b>${o.name}</b><small>${o.tag}</small><span>${o.desc}${o.more ?? ''}</span></p></div>`).join('')
       + (p.relics.length ? '' : '<p class="none">還沒撿到裝備。清完一間就會掉。</p>');
     const more = el.querySelector('[data-flip]');
     more.hidden = bag.turns < 2;
     more.textContent = `換頁 ${bag.turn + 1}／${bag.turns}`;
   }
+  /* ---------- 裝備滿了：換掉哪一件 ---------- */
+  const trade = { relic: '', pick: '', held: '' };
+  const look2 = (id) => previewSwap(api.game, id) ?? { lose: [], gain: [] };
+  /** 先幫忙挑一件：斷的共鳴最少、湊的最多、又不是主力招的。 */
+  function weakest() {
+    const { relics, core } = api.game.player;
+    const main = core ? coreOf(core).skill.id : '';
+    const score = (id) => { const { lose, gain } = look2(id); return lose.length * 3 - gain.length * 2 + (main && skillOf(id)?.id === main ? 2 : 0); };
+    return [...relics].sort((a, b) => score(a) - score(b))[0];
+  }
+  const side2 = (cls, label, id, pairs, word, none) => `<h3>${label}</h3><div class="one">${relicIcon(id)}<p><b>${relicOf(id).name}</b>${skillOf(id) ? `<small>改${skillOf(id).name}</small>` : ''}<span>${relicOf(id).desc}</span></p></div>
+    <div class="links">${pairs.length ? pairs.map((c) => `<p class="${cls}">${comboIcon(c)}<span><b>${word}〈${comboOf(c).name}〉</b>${comboOf(c).desc}</span></p>`).join('') : `<p class="none">${none}</p>`}</div>`;
+  function pickSwap(id) {
+    trade.pick = id;
+    const el = section('swap');
+    const { lose, gain } = look2(id);
+    el.querySelector('.gain').innerHTML = side2('pair', '得到', trade.relic, gain, '湊成', '不會湊成新的共鳴');
+    el.querySelector('.loss').innerHTML = side2('broken', '失去', id, lose, '斷掉', '不會斷掉共鳴');
+    for (const k of ['gain', 'loss']) el.querySelector(`.${k}`).dataset.n = Math.min(3, (k === 'gain' ? gain : lose).length); // 條數多就縮字
+    for (const b of el.querySelectorAll('[data-out]')) b.setAttribute('aria-pressed', b.dataset.out === id);
+    el.querySelector('[data-swap=go]').textContent = `換掉${relicOf(id).name}`;
+  }
+  function fillSwap(relic) {
+    const el = section('swap');
+    const p = api.game.player;
+    Object.assign(trade, { relic: relic ?? api.game.swap?.relic, held: '' });
+    el.querySelector('h2 small').textContent = `${p.relics.length}／${CAP}`;
+    el.querySelector('.worn').innerHTML = p.relics.map((id) => {
+      const { lose, gain } = look2(id);
+      return `<button data-out="${id}" aria-label="換掉${relicOf(id).name}">${relicIcon(id)}<span>${relicOf(id).name}</span><i>${gain.length ? `<b class="up">湊${gain.length}</b>` : ''}${lose.length ? `<b class="down">斷${lose.length}</b>` : ''}</i></button>`;
+    }).join('');
+    el.querySelector('[data-swap=heal]').innerHTML = `換成 ${SALVAGE.heal} 點血<small>現在 ${Math.ceil(p.hp)}</small>`;
+    el.querySelector('[data-swap=ink]').textContent = `換成 ${SALVAGE.ink} 殘字`;
+    for (const o of el.querySelectorAll('[data-first]')) o.removeAttribute('data-first');
+    const first = weakest();
+    el.querySelector(`[data-out="${first}"]`)?.setAttribute('data-first', '');
+    pickSwap(first);
+  }
+  function answer(choice) {
+    if (!ready()) return;
+    if (choice === 'back') api.sound('click');
+    api.swap(choice);
+  }
+
   /** Q／E、LB／RB：換一類。 */
   function page(d) {
     if (current === 'bag' && bag.turns > 1) {
@@ -382,6 +438,7 @@ export function createScreens(root, api) {
       openSide(affordable(0) ? 0 : affordable(1) ? 1 : affordable(2) ? 2 : newVow() ? VOW : 0); // 第一頁沒有買得起的，就翻到有東西可刻的那頁
     }
     if (name === 'bag') fillBag();
+    if (name === 'swap') fillSwap(data?.relic);
     if (name === 'pause') el.querySelector('h2 small').textContent = api.game.oath ? vowOf(api.game.oath) : '';
     if (name === 'title') {
       const all = (save.pool?.() ?? [...save.data.names, ...artsOf(save.data.meta)]).filter((n) => NAMES[n] || ARTS[n]);
@@ -448,7 +505,7 @@ export function createScreens(root, api) {
         }
       }
       const fresh = (has) => (has ? '<u>第一次</u>' : '');
-      el.querySelector('.haul').innerHTML = p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
+      el.querySelector('.haul').innerHTML = (p.core ? `<div class="core c-${p.core}">${coreIcon(p.core)}<b>${coreOf(p.core).name}</b>${fresh(trip.core)}</div>` : '') + p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
       el.querySelector('.combos').innerHTML = p.combos.map((c) => `<div class="pair">${comboIcon(c)}<b>${comboOf(c).name}</b>${fresh(trip.combos.has(c))}</div>`).join('');
       el.querySelector('.trip').innerHTML = trip.rooms.map((r) => `<span${r.elite ? ' class="elite"' : ''}>${roomIcon(r.id)}${roomOf(r.id).name}${r.elite ? sign('elite') : ''}</span>`).join('');
       const left = unseen(save.data.seen, gearOf(save.data.meta));
@@ -497,13 +554,26 @@ export function createScreens(root, api) {
   function goBack() {
     if (previous) show(previous);
     else if (current === 'pause') api.resume();
+    else if (current === 'swap') answer('back');
   }
 
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     api.gesture();
-    if (b.dataset.do) act(b.dataset.do);
+    if (b.dataset.swap) answer(b.dataset.swap === 'go' ? trade.pick : b.dataset.swap);
+    else if (b.dataset.out) { // 鍵盤手把：走到哪就看哪。滑鼠手指：第一下看，再點同一件才換
+      if (!e.detail) { // 鍵盤手把：先選好這件，焦點移到「換掉」，再按一次才真的換
+        api.sound('click');
+        pickSwap(b.dataset.out);
+        section('swap').querySelector('[data-swap=go]').focus();
+      } else if (trade.held === b.dataset.out) answer(b.dataset.out);
+      else {
+        api.sound('click');
+        pickSwap(b.dataset.out);
+        trade.held = b.dataset.out;
+      }
+    } else if (b.dataset.do) act(b.dataset.do);
     else if (b.dataset.stele) carve(b);
     else if (b.dataset.oath) swear(b);
     else if (b.dataset.side) {
@@ -538,6 +608,8 @@ export function createScreens(root, api) {
   });
   // 鍵盤手把走到哪一格，就說明哪一格；滑鼠指到也一樣
   const look = (e) => {
+    const out = e.type === 'focusin' && e.target.closest?.('[data-out]');
+    if (out && current === 'swap') pickSwap(out.dataset.out);
     const b = e.target.closest?.('[data-cell]');
     if (!b || Number(b.dataset.cell) === book.pick) return;
     book.pick = Number(b.dataset.cell);
@@ -572,6 +644,7 @@ export function createScreens(root, api) {
       let list = focusables();
       const el = document.activeElement;
       if (!list.length) return;
+      if (el?.dataset?.out && x) list = list.filter((o) => o.dataset.out);
       // 圖錄：分類往下一定進格子；格子左右只在格子與返回之間走
       if (el?.dataset?.tab && y > 0) {
         section(current).querySelector('[data-cell]').focus();

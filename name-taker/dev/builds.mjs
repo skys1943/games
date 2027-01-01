@@ -21,15 +21,16 @@ const OWN = { bolt: 'bolt beam tree recoil orb ward wallbolt shock burst', dash:
 const SKILL = {}; for (const k in OWN) for (const s of OWN[k].split(' ')) SKILL[s] = k
 const NAME = { bolt: '鏈雷', dash: '斬行', rain: '火雨', raise: '亡僕', roll: '翻滾', name: '奪來的名', stele: '立碑', other: '其他' }
 /** 算「畫面多爆」：自己這邊會畫出大特效的事件、場上自己的東西 */
-const BOOM = new Set('bolt beam recoil dashEnd echoDash inferno fireball blast implode giantSlam toll multi seamBoom sigilBoom coffinSlam boneBurst wave2 shatter ramHit steleSlam steleRise debtFire chant shellBreak wardBreak loopBoom glyphBoom bladeFly rainStart coreBurst after moon'.split(' '))
+const BOOM = new Set('bolt beam recoil dashEnd echoDash inferno fireball blast implode giantSlam toll multi seamBoom sigilBoom coffinSlam boneBurst wave2 shatter ramHit steleSlam steleRise debtFire chant shellBreak wardBreak loopBoom glyphBoom bladeFly rainStart coreBurst afterBurst skyBolt fireRing moon'.split(' '))
 const MINE = ['rains', 'walls', 'orbs', 'waves', 'echoes', 'frosts', 'moons', 'thralls', 'steles', 'seams', 'coffins', 'debts', 'afters']
 function play({ kind, who, seed, core, last = [], at }) {
   const [react, lag = 0] = who.split('+').map(Number), opt = { seed, last, gear, boons }
-  if (IDS.length && core !== 'pick') opt.core = core // 沒有核心的舊版不認得這個參數
+  if (IDS.length && core !== 'pick' && (core === 'none' || at)) opt.core = core // 沒有核心的舊版不認得這個參數
   if (at) { opt.at = at; opt.relics = E.KIT ? E.KIT.split('+') : kit(seed, core, at - 1) }
   const g = createGame(opt), bot = makeBot(kind, seed, react), late = [], R = { kind, core, who, dmg: {}, king: false, tomb3: false, n3: 0, boom: 0, mine: 0, kills: 0, by: null }
   const warm = (o) => { let n = 0; for (const k of MINE) for (const q of o[k] || []) if (!q.hostile) n++; return n }
   for (let i = 0; i < 1500 * 60; i++) {
+    if (core !== 'pick') for (const d of g.drops) if (d.core) d.core = core // 跟真的玩一樣第一間之後才拿到，只是三個都換成要量的那種
     late.push({ ...bot(g) }); step(g, late.length > lag * 60 ? late.shift() : {})
     const hot = g.tomb === 3 && (g.phase === 'wave' || g.phase === 'finale'); if (hot) { R.n3++; if (i % 6 === 0) R.mine += warm(g) }
     for (const e of drain(g)) {

@@ -176,6 +176,6 @@ test('契約：第三座的物件與事件都真的出現而且欄位齊全', ()
 })
 test('從第二座屍潮一路打到結算', () => {
   let r = null
-  for (let s = 1; s <= 8 && !r; s++) { const q = run('mix', s, { at: 'finale2', relics: ['fork', 'boots', 'mask', 'rod', 'cloak', 'orb', 'giant', 'echo'] }); assert.equal(q.timeout, false); if (q.win) r = q }
+  for (let s = 1; s <= 8 && !r; s++) { const q = run('mix', s, { at: 'finale2', core: 'none', relics: ['fork', 'boots', 'mask', 'rod', 'cloak', 'orb', 'giant', 'echo'] }); assert.equal(q.timeout, false); if (q.win) r = q }
   assert.ok(r); assert.deepEqual(r.rooms.map((q) => q.n), [9, 10, 11]); assert.ok(r.tomb3.kneel)
 })

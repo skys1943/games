@@ -6,10 +6,11 @@ import { createFx } from './fx.js';
 import { createCamera } from './camera.js';
 import { createPlanner, styleOf } from './hit-plan.js';
 import { Post } from './post.js';
+import { CORE_COLOR } from './fx-core.js';
 import { createVeil } from './stage-veil.js';
 import { warm } from './warm.js';
 
-const SHAKE = { recoil: 0.14, seamBoom: 0.32, coffinSlam: 1, ram: 0.2, ramHit: 0.28, boneBurst: 0.16, debtFire: 0.25, steleRise: 0.45, steleFall: 0.15, steleSlam: 1, steleBlock: 0.12, steleEnd: 0.15, wardBreak: 0.45, shellBreak: 0.65, sigilBoom: 0.2, flash: 0.2, mawPull: 0.35, revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
+const SHAKE = { core: 1, coreGrow: 0.6, skyBolt: 0.3, fireRing: 0.4, afterBurst: 0.28, rollHit: 0.14, risen: 0.06, dropRelic: 0.15, recoil: 0.14, seamBoom: 0.32, coffinSlam: 1, ram: 0.2, ramHit: 0.28, boneBurst: 0.16, debtFire: 0.25, steleRise: 0.45, steleFall: 0.15, steleSlam: 1, steleBlock: 0.12, steleEnd: 0.15, wardBreak: 0.45, shellBreak: 0.65, sigilBoom: 0.2, flash: 0.2, mawPull: 0.35, revive: 1, spite: 0.35, toll: 0.95, tollDrop: 0.15, fireball: 0.6, blast: 0.35, inferno: 0.5, land: 0.45, domeBreak: 0.8, domeBurst: 1, boss: 0.8, bossPhase: 0.7, bossKneel: 0.6, taken: 1, shieldBreak: 0.35, hurt: 0.45, multi: 0.3, bellHit: 0.55, coffinBreak: 0.6, coffinHit: 0.12, lampOut: 0.6, beam: 0.75, giantSlam: 0.6, hook: 0.3, echoDash: 0.25, wave2: 0.3, implode: 0.2, shelfFall: 0.45, shock: 0.4, copyBreak: 0.85, copied: 0.6, erase: 0.6, tide: 0.35, edictEnd: 0.4, loopBoom: 1, pallBreak: 0.5, bellAgain: 0.45, linkCut: 0.25, tileDown: 0.3, crackStone: 0.5, seized: 0.75, takeBack: 0.85, seizeCast: 0.35, bladeFly: 0.3, shadeBreak: 0.25, fallHurt: 0.6 };
 
 function environment(renderer) {
   // 給金屬與濕石板反射：上方冷光、後方暖光、其餘近黑
@@ -114,6 +115,7 @@ export function createView(canvas, { quality = 'high' } = {}) {
         if (e.type === 'steleRise' && !e.hostile) link.set(e.id, e.link || 1); // 骨牌：一座比一座重
         if (e.type === 'steleSlam' && link.get(e.id) > 1) { const n = link.get(e.id) - 1; camera.kick(0.35 * n); flash = Math.max(flash, 0.28 + n * 0.1); ca = Math.max(ca, 0.6 + n * 0.2); }
         if (e.type === 'coffinSlam') { flash = Math.max(flash, 0.24); ca = Math.max(ca, 0.5); camera.punch(1); }
+        if (e.type === 'core' || e.type === 'coreGrow') { const c = CORE_COLOR[e.id] || [1, 1, 1], m = Math.max(...c); post.fx.flashC.value.setRGB(0.35 + 0.65 * c[0] / m, 0.35 + 0.65 * c[1] / m, 0.35 + 0.65 * c[2] / m); flash = Math.max(flash, e.type === 'core' ? 0.85 : 0.4); ca = 1; camera.punch(1); }
         if (e.type === 'copyBreak' || e.type === 'loopBoom' || e.type === 'takeBack') { ca = 0.8; flash = Math.max(flash, 0.3); camera.punch(1); }
         if (e.type === 'glyphBoom' && !e.hostile) flash = Math.max(flash, 0.1);
         if (e.type === 'domeBreak' || e.type === 'domeBurst') { ca = 0.8; flash = Math.max(flash, 0.4); }

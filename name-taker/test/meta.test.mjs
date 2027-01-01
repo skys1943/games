@@ -30,7 +30,7 @@ test('什麼新東西都沒帶時，同種子結果跟加入場外養成之前�
     ['mix', 8, { at: 'boss2' }, '44d27c8cb95c'], ['mix', 9, { at: 9, names: K }, '0870d42136bb'], ['mix', 10, { at: 'boss3', names: K }, '6bc343e46eec'],
     ['mix', 11, { at: 'finale2' }, '3e421de66a4c'], ['mash', 12, {}, 'f544577003df'],
   ]) for (const more of [{}, { boons: { hp: 0, roll: 0, pick: false, revive: 0 }, start: null, gear: [], fresh: [] }]) {
-    const g = createGame({ seed, ...opt, ...more }), b = makeBot(kind, seed), h = createHash('sha1')
+    const g = createGame({ seed, core: 'none', ...opt, ...more }), b = makeBot(kind, seed), h = createHash('sha1')
     for (let i = 0; i < 90 * 60; i++) { step(g, b(g)); h.update(JSON.stringify(drain(g))); if (i % 30 === 0) h.update(JSON.stringify([g.rs, g.nid, g.phase, g.player.x, g.player.z, g.player.hp, g.player.cd, g.enemies.map((e) => [e.kind, e.x, e.z, e.hp])])) }
     assert.equal(h.digest('hex').slice(0, 12), want, `${kind} ${seed}`)
   }
@@ -172,5 +172,14 @@ test('一場的收入：同一間擊殺有上限，領過的不再領', () => {
   assert.equal(t.take(), EARN.killCap); assert.equal(t.take(), 0)
   ev('clear'); ev('room'); ev('die'); ev('taken', { id: 'toll' })
   assert.equal(t.take(), EARN.clear + 1 + EARN.king.toll)
-  assert.deepEqual(t.sum, { kills: EARN.killCap + 1, clears: EARN.clear, kings: EARN.king.toll, total: EARN.killCap + 1 + EARN.clear + EARN.king.toll, bonus: 0 })
+  assert.deepEqual(t.sum, { kills: EARN.killCap + 1, clears: EARN.clear, kings: EARN.king.toll, total: EARN.killCap + 1 + EARN.clear + EARN.king.toll, bonus: 0, salvage: 0 })
 })
+
+test('裝備滿了換成殘字：算進這一場賺的，換血不算', () => {
+  const t = createTally();
+  t.event({ type: 'salvage', kind: 'heal', n: 12 });
+  assert.equal(t.take(), 0);
+  t.event({ type: 'salvage', kind: 'ink', n: 15 });
+  assert.equal(t.sum.salvage, 15);
+  assert.equal(t.take(), 15);
+});

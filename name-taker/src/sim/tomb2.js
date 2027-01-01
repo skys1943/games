@@ -9,7 +9,7 @@ import { burnScroll, inHole, dry } from './gear3.js'
 export const WATER = { low: 7, rise: 1.5, deep: 5, shock: 18, self: 12, r: 7, cd: 0.6 }
 export const SHELF = { burn: 0.6, len: 4, w: 2.2, dmg: 80, stun: 1.5, self: 12 }
 export const LINK = { every: 5, r: 7, dur: 12, stun: 1.5 }
-export const FIRE = { rain: 1, wall: 1, wave: 1, fireball: 1, inferno: 1, implode: 1, shell: 1, coffin: 1 }
+export const FIRE = { rain: 1, wall: 1, wave: 1, fireball: 1, inferno: 1, implode: 1, shell: 1, coffin: 1, ember: 1 }
 const CHILD_HP = 14
 
 // ── 漲水 ──

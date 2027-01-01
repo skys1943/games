@@ -8,7 +8,7 @@ const BONE = [1.35, 1.2, 0.86], PYRE = [0.95, 0.5, 0.2], ASH = [0.17, 0.155, 0.1
 
 /** X 是 fx.js 的工具箱；ghost 是半透明鐘的批次。 */
 export function createOathFx(X, ghost) {
-  const { time, parts, gnd, cards } = X;
+  const { time, parts, gnd, top, cards } = X;
   const ash = (x, z, n, v, c = ASH, a = 0.6, life = 1.3) => { for (let i = X.n_(n); i > 0; i--) { const q = R() * TAU; parts.emit(x + Math.cos(q) * 0.3, rr(0.3, 0.8), z + Math.sin(q) * 0.3, Math.cos(q) * v * rr(0.3, 1), rr(0.6, 2.4), Math.sin(q) * v * rr(0.3, 1), life * rr(0.6, 1.3), rr(0.4, 0.7), rr(1.3, 2.1), CELL.SMOKE, ...c, a, 0, -0.15, 2.6, rr(-0.8, 0.8)); } };
   return {
     event(e, g) {
@@ -33,10 +33,10 @@ export function createOathFx(X, ghost) {
       for (const w of g.warns) {
         if (!w.grave) continue;
         const k = clamp(w.t / w.dur), a = Math.min(1, w.t * 9), seed = (w.corpse ?? 1) % 7;
-        gnd.put(G.ZONE, w.x, w.z, 0, w.r, w.r, 0, 0, RED[0] * 0.5, RED[1], RED[2], a * 0.85, 0.04, 0, seed);
-        gnd.put(G.RING, w.x, w.z, 0, w.r + 0.05, w.r + 0.05, 0, 0.11, BONE[0], BONE[1], BONE[2], a, 0.05, 0, seed);
+        top.put(G.ZONE, w.x, w.z, 0, w.r, w.r, 0, 0, RED[0] * 0.5, RED[1], RED[2], a * 0.85, 0.04, 0, seed);
+        top.put(G.RING, w.x, w.z, 0, w.r + 0.05, w.r + 0.05, 0, 0.11, BONE[0], BONE[1], BONE[2], a, 0.05, 0, seed);
         const r = w.r * (1 - 0.86 * k), pulse = 1 + 0.35 * Math.sin(t * 30) * k;
-        gnd.put(G.RING, w.x, w.z, 0, r, r, 0, Math.min(0.6, 0.17 / r), RED[0] * 1.3 * pulse, RED[1] * 1.3, RED[2] * 1.3, a, 0.055, 0, seed + 3);
+        top.put(G.RING, w.x, w.z, 0, r, r, 0, Math.min(0.6, 0.17 / r), RED[0] * 1.3 * pulse, RED[1] * 1.3, RED[2] * 1.3, a, 0.055, 0, seed + 3);
         const h = (0.45 + 1.05 * k) * (1 + 0.08 * Math.sin(t * 23 + seed));
         cards.put(C.FLAME, w.x, 0.08, w.z + 0.06, 0.5 + 0.45 * k, h, BONE[0] * 0.8, BONE[1] * 0.62, BONE[2] * 0.4, 0.9 * a, 0.5, seed); cards.put(C.FLAME, w.x + 0.24, 0.05, w.z, 0.38, h * 0.62, RED[0], 0.22, 0.06, 0.8 * a, 0.3, seed + 4);
         if (dt > 0 && R() < dt * (X.low() ? 8 : 20)) { const q = R() * TAU; parts.emit(w.x + Math.cos(q) * w.r, 0.1, w.z + Math.sin(q) * w.r, -Math.cos(q) * 2.2, rr(0.2, 0.7), -Math.sin(q) * 2.2, 0.5, 0.09, 0.03, CELL.GLOW, 2.6, 1.7, 0.9, 1, 1, 0, 0.3); }
@@ -46,8 +46,8 @@ export function createOathFx(X, ghost) {
       if (o) {
         const k = clamp(o.t / o.dur), a = sm(0, 0.18, k), L = Math.hypot(o.x, o.z) || 1, x = o.x - o.x / L * 0.7, z = o.z - o.z / L * 0.7, swing = Math.sin(t * 9) * 0.16 * k, s = 2.7, f = a * (0.3 + 0.3 * k + 0.1 * Math.sin(t * 24) * k);
         ghost.put(x, 0.7, z, 0, 0.4, swing, s, s, s, 1.7 * f, 0.34 * f, 0.2 * f);
-        for (let i = 0; i < 3; i++) { const u = (k * 1.6 + i / 3) % 1; gnd.put(G.RING, x, z, 0, 0.8 + u * 3.4, 0.8 + u * 3.4, 0, 0.16, RED[0], RED[1], RED[2], a * (1 - u) * 0.95, 0.05, 0, i); }
-        gnd.put(G.GLOW, x, z, 0, 3.4, 3.4, 0, 0, RED[0], RED[1], RED[2], a * (0.3 + 0.4 * k));
+        for (let i = 0; i < 3; i++) { const u = (k * 1.6 + i / 3) % 1; top.put(G.RING, x, z, 0, 0.8 + u * 3.4, 0.8 + u * 3.4, 0, 0.16, RED[0], RED[1], RED[2], a * (1 - u) * 0.95, 0.05, 0, i); }
+        top.put(G.GLOW, x, z, 0, 3.4, 3.4, 0, 0, RED[0], RED[1], RED[2], a * (0.3 + 0.4 * k));
       }
     },
   };

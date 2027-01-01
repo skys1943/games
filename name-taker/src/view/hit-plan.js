@@ -8,6 +8,7 @@ export const SOURCE = {
   ward: BOLT, shell: FIRE, sigil: NAME, choir: CLAW, steleRise: NAME, stele: { style: 'name', hold: 0.1, heavy: 1, push: 1 }, // 立碑砸下：停得最久
   dash: DASH, moon: DASH, echo: DASH, rain: RAIN, wall: RAIN, burn: RAIN, wave: RAIN, implode: RAIN, coal: RAIN, fireball: FIRE, inferno: FIRE,
   recoil: BOLT, seam: FIRE, coffin: { ...FIRE, hold: 0.1 }, vigil: CLAW, ram: { ...NAME, hold: 0.06 }, bone: { ...NAME, hold: 0.04 }, debt: { ...NAME, hold: 0.03 }, // 第四批
+  burst: { ...BOLT, hold: 0 }, ember: RAIN, roll: { ...NAME, hold: 0.05 }, after: { ...NAME, hold: 0.04 }, // 流派核心
   thrall: CLAW, leash: CLAW, bind: CLAW, blast: BONE, giant: BONE, toll: NAME, edict: NAME, loop: NAME, margin: NAME, seize: NAME, blade: NAME,
 }
 export const styleOf = (source) => SOURCE[source] || ELSE

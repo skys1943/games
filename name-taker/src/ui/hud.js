@@ -1,6 +1,8 @@
 // 戰鬥介面：招式鈕（鍵鼠是底部一排，觸控是右下扇形，同一組元件）、血、第幾間、目標條、身上的裝備、頭目、掉落與門的牌子、教學句、大字。
-import { NAIL, comboIcon, nameIcon, oathIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
-import { isFresh, dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, isBossRoom, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf, vowOf } from './names.js';
+import { CAP } from '../sim/data.js';
+import { CORE, coreLv } from '../sim/cores.js';
+import { NAIL, coreIcon, nameIcon, oathIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon } from './icons.js';
+import { isFresh, dodgeOf, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, coreOf, isBossRoom, levelName, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf, vowOf } from './names.js';
 
 const SLOTS = [
   ['bolt', '鏈雷', '左鍵', 'RT'], ['dash', '斬行', '右鍵', 'RB'], ['rain', '火雨', 'Q', 'X'], ['raise', '起屍', 'E', 'Y'],
@@ -51,8 +53,9 @@ const LESSON = {
   coffin: { mouse: ['雷打不動', '石棺要用斬行或火雨'], touch: ['雷打不動', '石棺要用斬行或火雨'], pad: ['雷打不動', '石棺要用斬行或火雨'] },
   crypt: { mouse: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], touch: ['打破石棺', '用斬行或火雨，不破就一直爬出來'], pad: ['打破石棺', '用斬行或火雨，不破就一直爬出來'] },
 };
+const STREAK = CORE.chain.win, EMBERS = CORE.chain.embers; // 連斬：幾秒沒斬中就歸零、斬死幾個得一次火雨
 const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一'];
-const BIG = new Set(['revive', 'combo', 'boss', 'taken', 'dark', 'warn']);
+const BIG = new Set(['revive', 'core', 'grow', 'combo', 'boss', 'taken', 'dark', 'warn']);
 const LIVE = new Set(['wave', 'door', 'enter', 'relic', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
 
 export function createHud(root, api) {
@@ -73,12 +76,12 @@ export function createHud(root, api) {
     <div id="shout"><small></small><strong></strong><p></p></div>
     <p id="lesson"></p>
     <div id="skills">${SLOTS.map(([id, label, key]) => `
-      <div class="slot" data-act="${id}"><div class="face">${skillIcon(id.startsWith('name') ? 'empty' : id)}<u></u></div><div class="pips"></div><em></em><kbd>${key}</kbd><span>${label}</span><strong class="tip"></strong></div>`).join('')}
+      <div class="slot" data-act="${id}"><div class="face">${skillIcon(id.startsWith('name') ? 'empty' : id)}<u></u></div><div class="pips"></div><em></em><q></q><kbd>${key}</kbd><span>${label}</span><strong class="tip"></strong></div>`).join('')}
       <div class="slot use" data-act="use" hidden><div class="face">${sign('use')}</div><span>撕</span></div>
     </div>`;
   root.append(box, api.input.stickEl);
   const $ = (s) => box.querySelector(s);
-  const slots = Object.fromEntries([...box.querySelectorAll('.slot')].map((el) => [el.dataset.act, { el, u: el.querySelector('u'), num: el.querySelector('em'), pips: el.querySelector('.pips'), was: {} }]));
+  const slots = Object.fromEntries([...box.querySelectorAll('.slot')].map((el) => [el.dataset.act, { el, u: el.querySelector('u'), num: el.querySelector('em'), note: el.querySelector('q'), pips: el.querySelector('.pips'), was: {} }]));
   for (const s of Object.values(slots)) api.input.bindSlot(s.el);
   $('#pause').onclick = () => api.pause();
 
@@ -147,7 +150,7 @@ export function createHud(root, api) {
   }
 
   /* ---------- 招式鈕 ---------- */
-  function slot(id, { t, dur, n, max, lit, off, left, free = 0 }) {
+  function slot(id, { t, dur, n, max, lit, off, left, free = 0, quiet = false }) {
     const s = slots[id];
     // 三種被奪走：封（抄經王除名）、失（拾名鬼偷走）、奪（無名王撕走你的名）。鈕上各蓋一個字
     const hold = [sealedBy, stolenBy].filter((o) => o?.skill === id).sort((a, b) => (b.dur - b.t) - (a.dur - a.t))[0];
@@ -178,17 +181,30 @@ export function createHud(root, api) {
       }
       s.was.ready = ready;
     });
-    put(`${id}.s`, left > 0 ? Math.ceil(left) : !ready && !off && t >= 0.95 ? Math.ceil(t) : '', (v) => { s.num.textContent = v; });
+    put(`${id}.s`, left > 0 ? Math.ceil(left) : !ready && !off && !quiet && t >= 0.95 ? Math.ceil(t) : '', (v) => { s.num.textContent = v; });
     if (max) put(`${id}.n`, `${n}/${max}/${free}`, () => {
       s.pips.innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('') + (free ? '<b>免費</b>' : ''); // 執刑人：斬中之後下一發不扣次數
       s.el.classList.toggle('free', free > 0);
     });
   }
+  /** 鈕上的小牌：連斬疊了幾層、火雨還差幾個。left 0..1＝這個牌還留多久。 */
+  function badge(id, text, { left = 1, top = false } = {}) {
+    const s = slots[id];
+    put(`${id}.q`, text, (v) => {
+      s.note.textContent = v;
+      s.note.classList.remove('pop');
+      void s.note.offsetWidth;
+      s.note.classList.toggle('pop', !!v);
+    });
+    put(`${id}.ql`, Math.round(left * 30), (v) => s.note.style.setProperty('--keep', `${(v / 30) * 100}%`));
+    put(`${id}.qt`, top, (v) => s.note.classList.toggle('top', v));
+  }
   let sealedBy = null;
   let stolenBy = null;
   let robbedOf = null;
   function skills(g) {
-    const { cd } = g.player;
+    const { cd, core } = g.player;
+    put('core', core ?? '', (v) => { box.dataset.core = v; });
     sealedBy = g.player.sealed ?? null;
     stolenBy = g.player.stolen ?? null;
     robbedOf = g.player.robbed ?? null;
@@ -197,7 +213,13 @@ export function createHud(root, api) {
     put('bolt.label', g.player.free ? '免費' : '鏈雷', (v) => { slots.bolt.el.querySelector(':scope > span').textContent = v; }); // 觸控的圓鈕上面塞不下牌子，直接換字
     slot('dash', { ...cd.dash, t: cd.dash.again > 0 ? 0 : cd.dash.t, lit: cd.dash.again > 0 && !['take', 'taking'].includes(g.phase) });
     put('dash.label', cd.dash.again > 0 ? '回斬' : '斬行', (v) => { slots.dash.el.querySelector('span').textContent = v; });
-    slot('rain', cd.rain);
+    const chain = core === 'chain';
+    const streak = chain ? g.player.streak ?? 0 : 0;
+    badge('dash', streak ? `${streak} 層` : '', { left: (g.player.streakT ?? 0) / STREAK, top: streak >= 5 });
+    const need = EMBERS - (g.player.embers ?? 0);
+    const owed = chain && cd.rain.t > 0 && sealedBy?.skill !== 'rain' && stolenBy?.skill !== 'rain';
+    slot('rain', owed ? { ...cd.rain, t: need / EMBERS, dur: 1, quiet: true } : cd.rain);
+    badge('rain', owed ? `斬 ${need}` : '');
     const again = cd.raise.again > 0;
     slot('raise', { ...cd.raise, t: again ? 0 : cd.raise.t, lit: again });
     put('raise.label', again ? '撲擊' : '起屍', (v) => { slots.raise.el.querySelector('span').textContent = v; });
@@ -238,6 +260,16 @@ export function createHud(root, api) {
         <div><p>${desc}</p>${pairs.map((c) => `<p class="with">${seen.combos[c.id] ? '' : '<small>沒見過</small>'}與〈${c.with}〉共鳴：${c.name}。${c.desc}</p>`).join('')}</div><i></i>`,
     };
   }
+  /** 流派核心的牌子：主力招、做什麼、代價、往下走會長出什麼。 */
+  function coreTag(id) {
+    const o = coreOf(id);
+    const fresh = api.save.data.seen.cores?.[id] ? '' : '<small>沒選過</small>';
+    return {
+      cls: `core c-${id}`,
+      html: `<h4>${coreIcon(id)}<b>${o.name}${fresh}</b>${chip(skillIcon(o.skill.id), `主力・${o.skill.name}`)}</h4>
+        <div><p>${o.desc}</p><p class="cost"><small>代價</small>${o.cost}</p>${o.grow.map((v, i) => `<p class="grow"><small>第${CN[i + 2]}座墓</small>${v}</p>`).join('')}</div><i></i>`,
+    };
+  }
   function doorTag(d) {
     const room = roomOf(d.room);
     const next = d.room === FIRST_ROOM[d.tomb]; // 通往下一座墓
@@ -274,7 +306,7 @@ export function createHud(root, api) {
   function boards(g, view) {
     const p = g.player;
     const things = [
-      ...(g.drops ?? []).map((d) => ({ d, id: `d${d.id}`, y: 1.5, reach: 3.4, make: () => dropTag(d.relic, p.relics) })),
+      ...(g.drops ?? []).map((d) => ({ d, id: `d${d.id}`, y: d.core && innerHeight > 480 ? 3.5 : 1.5, reach: d.core ? 4.2 : 3.4, make: () => (d.core ? coreTag(d.core) : dropTag(d.relic, p.relics)) })),
       ...(g.phase === 'door' ? g.doors ?? [] : []).map((d) => ({ d, id: `o${d.id}`, y: 3.6, reach: 5.5, make: () => doorTag({ ...d, tomb: g.doors.length === 1 ? (g.tomb ?? 1) + 1 : 0 }) })),
     ];
     if (!things.length && !tags.size) return;
@@ -318,10 +350,15 @@ export function createHud(root, api) {
       const x0 = fit(beside ? tag.at.x + (tag.side > 0 ? 34 : -34 - w) : tag.at.x - w / 2, w, innerWidth);
       const y0 = fit(beside ? tag.at.y - h * 0.6 : tag.at.y - h - (tag.open ? 30 : 0), h, innerHeight);
       let best = null;
+      if (tag.open && tag.el.classList.contains('core') && (innerWidth <= 600 || innerHeight <= 480)) { // 手機塞不下大牌子：固定停在教學句上方，不跟著石碑跑
+        const floor = $('#lesson.on')?.getBoundingClientRect().top || innerHeight - (innerWidth <= 600 ? 230 : 14);
+        const x = innerWidth <= 600 ? (innerWidth - w) / 2 : 12;
+        best = { x, y: floor - h - 8, dx: 0, dy: 0, cost: -1 };
+      }
       // 完全沒有空位時寧可蓋到介面，也要留在畫面內：先放過介面，再放過主角
       // 高度除了每 22 像素試一次，也試剛好貼著介面上下緣的位置：窄縫塞得下就不必蓋到介面
       const rows = [...Array.from({ length: 25 }, (_, j) => y0 + (j - 12) * 22), ...solid.flatMap((r) => [r.y + r.h + 6, r.y - h - 6])];
-      for (const walls of [solid, solid.slice(-1), []]) for (let i = best ? 7 : -6; i <= 6; i++) for (const row of rows) {
+      if (!best) for (const walls of [solid, solid.slice(-1), []]) for (let i = best ? 7 : -6; i <= 6; i++) for (const row of rows) {
         const x = fit(x0 + i * 40, w, innerWidth);
         const y = fit(row, h, innerHeight);
         const dx = x - x0;
@@ -346,11 +383,11 @@ export function createHud(root, api) {
     const fighting = g.phase === 'wave';
     const lamp = room?.id === 'hold' ? g.arena.props?.find((o) => o.kind === 'lamp') : null;
     const coffins = room?.id === 'crypt' ? (g.arena.props ?? []).filter((o) => o.kind === 'coffin') : [];
-    const kind = g.opening ? 'opening' : !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : g.water && room?.id === 'flood' ? 'flood' : room?.id === 'mirror' ? 'mirror' : room?.id === 'crumble' ? 'crumble' : g.enemies.some((e) => e.veiled && e.act !== 'spawn') ? 'veiled' : ''; // 墓誌〈蒙面〉：鏡廊以外的蒙面人
+    const kind = g.opening ? 'opening' : g.drops?.some((d) => d.core) ? 'core' : !fighting ? '' : lamp ? 'hold' : coffins.length ? 'crypt' : g.water && room?.id === 'flood' ? 'flood' : room?.id === 'mirror' ? 'mirror' : room?.id === 'crumble' ? 'crumble' : g.enemies.some((e) => e.veiled && e.act !== 'spawn') ? 'veiled' : ''; // 墓誌〈蒙面〉：鏡廊以外的蒙面人
     put('goal', kind, () => {
       goalEl.hidden = !kind;
       goalEl.className = kind;
-      if (kind) goalEl.innerHTML = kind === 'opening' ? `${steleIcon('pick')}<div><p><b></b><em></em></p></div>` : `${kind === 'veiled' ? oathIcon('veil') : roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'mirror' || kind === 'veiled' ? '' : kind === 'crumble' ? `<div class="floor">${'<i></i>'.repeat(24)}</div>` : kind === 'flood' ? '<i class="time"><s></s></i>' : kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
+      if (kind) goalEl.innerHTML = kind === 'opening' || kind === 'core' ? `${steleIcon('pick')}<div><p><b></b><em></em></p></div>` : `${kind === 'veiled' ? oathIcon('veil') : roomIcon(kind)}<div><p><b></b><em></em></p>${kind === 'mirror' || kind === 'veiled' ? '' : kind === 'crumble' ? `<div class="floor">${'<i></i>'.repeat(24)}</div>` : kind === 'flood' ? '<i class="time"><s></s></i>' : kind === 'hold' ? '<i class="time"><s></s></i><div class="oil"><small>燈</small><i class="lamp"><s></s></i></div>' : `<span>${'<i></i>'.repeat(coffins.length)}</span>`}</div>`;
       for (const k of ['goal.b', 'goal.n', 'goal.t', 'goal.hp', 'goal.out', 'goal.c', 'goal.f']) last.delete(k);
     });
     if (!kind) {
@@ -363,6 +400,10 @@ export function createHud(root, api) {
     };
     if (kind === 'opening') {
       text('走上去拿一件，拿了就開打', '');
+      return;
+    }
+    if (kind === 'core') {
+      text('選一種流派，這一場都跟著它', '');
       return;
     }
     if (kind === 'veiled') {
@@ -450,11 +491,12 @@ export function createHud(root, api) {
   function charge(g, view) {
     const c = g.player.charge ?? 0;
     put('charge', c > 0, (v) => { chargeEl.hidden = !v; });
+    const solo = g.player.core === 'solo';
     put('charge.b', Math.round(c * 60), (v) => {
       slots.bolt.el.style.setProperty('--charge', `${v * 6}deg`);
       chargeEl.style.setProperty('--charge', `${(v / 60) * 100}%`);
     });
-    put('charge.full', c >= 1, (v) => {
+    put('charge.full', c >= (solo && !g.player.relics.includes('beam') && coreLv(g) < 3 ? 0.9 : 1), (v) => {
       slots.bolt.el.classList.toggle('full', v);
       chargeEl.classList.toggle('full', v);
     });
@@ -534,8 +576,11 @@ export function createHud(root, api) {
   function worn(g) {
     const p = g.player;
     // 只列最近三種共鳴，其餘寫數量；全部的效果在暫停畫面查
-    put('worn', `${p.relics}|${p.combos}`, () => {
-      $('#worn').innerHTML = `<div>${p.relics.map((id) => `<i title="${relicOf(id).name}">${relicIcon(id)}</i>`).join('')}</div>`
+    const lv = p.core ? coreLv(g) : 0;
+    put('worn', `${p.core ?? ''}${lv}|${p.relics}|${p.combos}`, () => {
+      const core = p.core ? `<i class="core c-${p.core}" title="${coreOf(p.core).name}・${levelName(lv)}">${coreIcon(p.core)}<u>${[1, 2, 3].map((n) => `<s${n <= lv ? ' class="on"' : ''}></s>`).join('')}</u></i>` : '';
+      const room = p.relics.length ? `<small${p.relics.length >= CAP ? ' class="full"' : ''}>${p.relics.length}／${CAP}</small>` : '';
+      $('#worn').innerHTML = !core && !room ? '' : `<div>${core}${p.relics.map((id) => `<i title="${relicOf(id).name}">${relicIcon(id)}</i>`).join('')}${room}</div>`
         + (p.combos.length ? `<span>${p.combos.slice(-3).map((id) => `<b>${comboOf(id).name}</b>`).join('')}${p.combos.length > 3 ? `<b class="rest">＋${p.combos.length - 3}</b>` : ''}</span>` : '');
     });
   }
@@ -563,6 +608,15 @@ export function createHud(root, api) {
       // 會湊成共鳴時讓給共鳴大字
       if (!g.player.combos.length || !pairsOf(e.id, g.player.relics).length) shout('到手', relicOf(e.id).name, relicOf(e.id).desc, { cls: 'relic', time: 2.6 });
     },
+    core: (e) => {
+      const o = coreOf(e.id);
+      shout('這一場的流派', o.name, `${o.desc}代價：${o.cost}`, { cls: 'core', time: 4.2 });
+      for (const el of Object.values(slots)) el.el.classList.remove('born');
+      slots[o.skill.id === 'stele' ? 'name' : o.skill.id]?.el.classList.add('born');
+    },
+    coreGrow: (e) => shout(levelName(e.lv), coreOf(e.id).name, coreOf(e.id).grow[e.lv - 2] ?? '', { cls: 'grow', time: 3 }),
+    unpair: (e) => shout('', '', `〈${comboOf(e.id).name}〉斷了`, { cls: 'note', time: 1.8 }),
+    salvage: (e) => shout('', '', e.kind === 'heal' ? `換成 ${Math.round(e.n)} 點血` : `換成 ${e.n} 枚殘字`, { cls: 'note', time: 1.8 }),
     combo: (e) => shout('共鳴', comboOf(e.id).name, comboOf(e.id).desc, { cls: 'combo', time: 3.2 }),
     boss: (e, g) => {
       shoutQueue = []; // 王登場時，還沒播完的墓名直接讓位

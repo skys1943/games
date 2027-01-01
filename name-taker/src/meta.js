@@ -67,7 +67,7 @@ export const boonsOf = (meta) => ({ hp: levelOf(meta, 'hp') * UPGRADES.hp.step, 
 /** 一場賺多少。event 逐一餵規則事件；take 拿走還沒入帳的部分；sum 是這場到目前的明細（total 沒乘倍率，bonus＝倍率多出來的）。
  *  rate＝墓誌的倍率（src/oath.js 的 oathRate）；分幾次拿，總和都是 floor(total × rate)。 */
 export function createTally(rate = 1) {
-  const sum = { kills: 0, clears: 0, kings: 0, total: 0, bonus: 0 };
+  const sum = { kills: 0, clears: 0, kings: 0, total: 0, bonus: 0, salvage: 0 };
   let room = 0;
   let paid = 0;
   const add = (key, n) => { sum[key] += n; sum.total += n; sum.bonus = Math.floor(sum.total * rate + 1e-6) - sum.total; }; // 1e-6：100 × 1.15 在電腦裡是 114.99…
@@ -77,6 +77,7 @@ export function createTally(rate = 1) {
       if (e.type === 'room' || e.type === 'finale' || e.type === 'boss') room = 0;
       else if ((e.type === 'die' || e.type === 'fall') && room < EARN.killCap) { room += 1; add('kills', EARN.kill); }
       else if (e.type === 'clear') add('clears', EARN.clear);
+      else if (e.type === 'salvage' && e.kind === 'ink') add('salvage', e.n); // 裝備滿了，不拿，換成殘字
       else if (e.type === 'taken') add('kings', EARN.king[e.id] ?? 0);
     },
     take() { const all = sum.total + sum.bonus, n = all - paid; paid = all; return n; },

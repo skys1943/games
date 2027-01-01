@@ -53,6 +53,10 @@ const EVENTS = [
   { type: 'recoil', x0: 0, z0: 0, x1: 4, z1: 0, n: 3 }, { type: 'seamCut', x0: 0, z0: 0, x1: 4, z1: 0 }, { type: 'seamBoom', r: 2.6, a: 0, b: 1 }, { type: 'coffinDrop', id: 1, r: 2.2, dur: 0.5 }, { type: 'coffinSlam', id: 1, r: 2.2, n: 4 }, ...['vigilBlock', 'vigilBite', 'debtHit'].map((type) => ({ type, id: 1 })), { type: 'ram', id: 1, a: 0 }, { type: 'ramHit', id: 1, by: 2 }, { type: 'boneBurst', id: 1, r: 2.4 }, { type: 'debtMark', id: 1, owed: 3 }, { type: 'debtFire', id: 1, a: 0, n: 10 }, { type: 'steleRise', id: 3, r: 2, link: 3 },
   ...['recoil', 'seam', 'coffin', 'vigil', 'ram', 'bone', 'debt'].map((source) => ({ type: 'hit', id: 1, kind: 'ghoul', dmg: 40, source })),
   { type: 'seizeCast', n: 3 }, { type: 'seizeCast', n: 8 }, { type: 'bladeFly', n: 8 },
+  // 流派核心與換裝備
+  ...['solo', 'walk', 'lead', 'chain', 'tumble', 'warden'].map((id) => ({ type: 'core', id })), { type: 'coreGrow', id: 'solo', lv: 2 }, { type: 'coreGrow', id: 'warden', lv: 3 }, { type: 'coreBurst', r: 1.7, k: 0.2 }, { type: 'coreBurst', r: 1.7, k: 1 }, { type: 'skyBolt', r: 1.9 }, { type: 'fireRing', r: 7 }, { type: 'ember', id: 1 }, { type: 'rage', n: 1 }, { type: 'rage', n: 8 }, { type: 'risen', id: 1 },
+  ...[1, 2, 3, 4, 5].map((n) => ({ type: 'streak', n })), { type: 'rollHit', id: 1 }, { type: 'afterBurst', id: 1, r: 2.2 }, { type: 'swapAsk', relic: 'fork' }, { type: 'dropRelic', id: 'fork' }, { type: 'unpair', id: 'boots+fork' }, { type: 'salvage', kind: 'heal', n: 12 }, { type: 'salvage', kind: 'ink', n: 15 },
+  ...['burst', 'ember', 'roll', 'after'].map((source) => ({ type: 'hit', id: 1, kind: 'ghoul', dmg: 24, source })),
 ].map((e) => ({ x: 2, z: 1, ...e }));
 const SILENT = new Set(['bossMove', 'mine', 'scrolls']); // 招式聲由同時送出的 warn 負責
 const label = (e) => [e.type, e.skill, e.source, e.move, e.room, e.n, e.hostile && 'boss', e.back && 'back', e.elite && 'elite'].filter(Boolean).join(':');

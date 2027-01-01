@@ -91,8 +91,8 @@ function stepNails(g) {
 }
 
 // ── 缺月刃 ──
-export function throwMoon(g, x, z, a) {
-  const M = GEAR2.moon, m = push(g.moons, { id: id(g), x, z, px: x, pz: z, a, w: M.w, t: 0, dur: M.dur, hit: new Set(), n: 0, wall: combo(g, 'boots+moon') ? addWall(g, x, z, x, z) : null }, M.max)
+export function throwMoon(g, x, z, a, max = GEAR2.moon.max) {
+  const M = GEAR2.moon, m = push(g.moons, { id: id(g), x, z, px: x, pz: z, a, w: M.w, t: 0, dur: M.dur, hit: new Set(), n: 0, wall: combo(g, 'boots+moon') ? addWall(g, x, z, x, z) : null }, max)
   emit(g, 'moon', x, z, { a }); return m
 }
 function stepMoons(g) {
@@ -103,7 +103,7 @@ function stepMoons(g) {
     for (const e of g.enemies) {
       if (!alive(e) || m.hit.has(e.id)) continue
       const dx = e.x - m.x, dz = e.z - m.z, f = dx * s + dz * c; if (f < -d - e.r - 0.2 || f > e.r + 0.3 || Math.abs(dx * c - dz * s) > m.w / 2 + e.r * 0.5) continue
-      m.hit.add(e.id); if (damage(g, e, M.dmg, { source: 'moon', sx: e.x - s, sz: e.z - c, push: 6, power: 2 }) > 0) m.n++
+      m.hit.add(e.id); if (damage(g, e, M.dmg * (m.mul ?? 1), { source: 'moon', sx: e.x - s, sz: e.z - c, push: 6, power: 2 }) > 0) m.n++
     }
     if (g.links.length) cutLinks(g, m.px, m.pz, m.x, m.z)
     hitProps(g, { x0: m.x - hx, z0: m.z - hz, x1: m.x + hx, z1: m.z + hz, w: 0.3 }, 'moon', M.dmg)

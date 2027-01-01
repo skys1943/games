@@ -57,8 +57,10 @@ void main(){ vec4 t = texture2D(map, vUv); float n = fbm(vUv * vec2(3.0, 7.0) + 
   const burstRing = (x, z, r, c, n, dur = 0.34) => { const o = R() * TAU; X.bolts.push({ pts: Array.from({ length: n + 1 }, (_, i) => ({ x: x + Math.cos(o + i * TAU / n) * r, y: 0.5, z: z + Math.sin(o + i * TAU / n) * r })), t: 0, dur, w: 0.15, s: R() * 99, sky: false, c, k: 1 }); };
   const push = (o) => { hits.push({ t: 0, dur: 0.5, ...o }); if (hits.length > 24) hits.shift(); };
 
+  let slamAt = -9, slamN = 0; // 守碑一次倒三座：大亮面只給第一座，其餘留裂痕、碎石、火星
   function event(e, g) {
     const { x, z } = e, p = g.player, foe = e.hostile;
+    if (e.type === 'steleSlam') { slamN = time.value - slamAt < 0.15 && time.value >= slamAt ? slamN + 1 : 0; slamAt = time.value; }
     switch (e.type) {
       // ── 立碑 ──
       case 'steleRise': { // 地先裂，碑頂著土石衝出來
@@ -75,15 +77,16 @@ void main(){ vec4 t = texture2D(map, vUv); float n = fbm(vUv * vec2(3.0, 7.0) + 
       case 'steleFall': { const c = foe ? FOE : CARVE; X.decal(G.CRACK, x, z, { sx: 1.7, c, dur: 1, p: 9, ember: 1 }); X.dust(x, z, 0.6, 8, 3, DUSTY, 0.5, 0.7); X.debris('stone', x, 0.2, z, 6, 4, 0.16); X.light(x, 2, z, c, 30, 0.3, 9); break; }
       case 'steleSlam': { // 全場最重的一下：整條地裂開，塵土往兩側推，碎石往前噴
         const c = foe ? FOE : CARVE, dx = e.x1 - e.x0, dz = e.z1 - e.z0, L = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz), ux = dx / L, uz = dz / L, w = e.w || 1.3, big = (links.get(e.id) || 1) - 1;
-        if (big > 0) { // 接著倒的：盡頭多一圈往外推的土浪，第三座再加一道沖天的金光
+        if (big > 0 && !slamN) { // 接著倒的：盡頭多一圈往外推的土浪，第三座再加一道沖天的金光
           const qx = e.x0 + dx * 0.8, qz = e.z0 + dz * 0.8; X.wave(qx, qz, 0.8, 5 + big * 1.6, 0.46, c, 1.4 + big * 0.6, 0.9, 0.05); X.decal(G.CRACK, qx, qz, { sx: 3 + big * 1.1, c, dur: 4, p: 15, ember: 1 }); X.debris('stone', qx, 0.2, qz, 8 + big * 6, 8 + big * 1.5, 0.3, 1.2, 1.9); X.dust(qx, qz, 1.4, 12 * big, 7 + big, DUSTY, 0.6, 1.4); X.sparks(qx, 0.4, qz, c, 16 * big, 11, 0.13, 0.8, 9);
           if (big > 1) { for (let i = 0; i < 7; i++) { const q = a + Math.PI + (i - 3) * 0.55; X.card(C.PILLAR, qx - Math.sin(q) * 2.2, 0, qz - Math.cos(q) * 2.2, { w: 0.8, h: rr(3, 5.5), c, dur: rr(0.5, 0.9), a: 0.6, hot: 0.5, t: -i * 0.012 }); } X.light(qx, 2.4, qz, c, 110, 0.7, 17); }
         }
         X.decal(G.CUT, x + dx / 2, z + dz / 2, { rot: a, sx: w * 0.55, sz: L * 0.56, c, dur: 3.6, ember: 1, a: 1 });
         for (let i = 0; i < 4; i++) { const u = 0.16 + i * 0.27; X.decal(G.CRACK, e.x0 + dx * u, e.z0 + dz * u, { sx: 2.1 + i * 0.35, c, dur: 3.6, p: 12 + i, ember: 1 }); }
-        for (let i = 0; i < X.n_(46); i++) { const u = R(), s = R() < 0.5 ? -1 : 1, v = rr(3, 9); parts.emit(e.x0 + dx * u + uz * s * w * 0.8, 0.2, e.z0 + dz * u - ux * s * w * 0.8, uz * s * v + ux * 1.5, rr(0.4, 2.4), -ux * s * v + uz * 1.5, rr(0.7, 1.5), rr(0.5, 0.9), rr(1.7, 2.9), CELL.SMOKE, ...DUSTY, 0.6, 0, -0.1, 2.8, rr(-0.6, 0.6)); }
+        for (let i = 0; i < X.n_(slamN ? 12 : 46); i++) { const u = R(), s = R() < 0.5 ? -1 : 1, v = rr(3, 9); parts.emit(e.x0 + dx * u + uz * s * w * 0.8, 0.2, e.z0 + dz * u - ux * s * w * 0.8, uz * s * v + ux * 1.5, rr(0.4, 2.4), -ux * s * v + uz * 1.5, rr(0.7, 1.5), rr(0.5, 0.9), rr(1.7, 2.9), CELL.SMOKE, ...DUSTY, 0.6, 0, -0.1, 2.8, rr(-0.6, 0.6)); }
         for (let i = 0; i < 5; i++) { const u = 0.1 + i * 0.22, bx = e.x0 + dx * u, bz = e.z0 + dz * u; X.debris('stone', bx, 0.25, bz, 7, 7.5, 0.3, 1.15, 1.8); X.sparks(bx, 0.3, bz, c, 11, 9, 0.12, 0.65, 10, ux * 0.5, uz * 0.5); for (const s of [-1, 1]) X.card(C.WISP, bx + uz * s * w * 1.15, 0, bz - ux * s * w * 1.15, { w: 1.7, h: rr(1.5, 2.5), c: DUSTY, hot: 0.5, a: 0.55, dur: rr(0.5, 0.9), grow: 0.6, t: -i * 0.015 }); }
         for (const s of [-1, 1]) for (const y of [0.15, 0.5]) X.fly.push({ set: 'streak', x: e.x0 + uz * s * w, y, z: e.z0 - ux * s * w, x2: e.x1 + uz * s * w * 1.5, z2: e.z1 - ux * s * w * 1.5, c, s: 0.17, t: 0, dur: 0.3 });
+        if (slamN) break;
         X.wave(e.x0 + dx * 0.72, e.z0 + dz * 0.72, 0.6, 5.2, 0.4, c, 1.3, 0.85); X.decal(G.RING, e.x0 + dx * 0.72, e.z0 + dz * 0.72, { sx: 4.6, c, dur: 0.36, p: 0.24, grow: 1 });
         X.light(e.x0 + dx * 0.2, 1.8, e.z0 + dz * 0.2, c, 40, 0.5, 12); X.light(e.x0 + dx * 0.85, 2, e.z0 + dz * 0.85, c, 55, 0.5, 14); break;
       }
