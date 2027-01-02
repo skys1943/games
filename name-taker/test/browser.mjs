@@ -1497,6 +1497,7 @@ async function play(mode, page, context, errors) {
   await take();
   await dummy(3, 0);
   await frames(4);
+  await holdShout(); // 破過關的存檔，開場有墓相大字，等它縮到定位再量
   await tidy('兩個名的招式鈕');
   await second();
   await step(4);
@@ -1995,7 +1996,7 @@ async function play(mode, page, context, errors) {
     const rule = await text(); check('暫停頁寫這座墓的墓相', /墓相爆骨大一點的敵人死後會炸/.test(rule) && /也炸敵人/.test(rule), rule); await tidy('暫停（有墓相）'); await shot('194-omen-pause');
     await page.evaluate(() => document.querySelector('section.on [data-do=resume]').click());
     await page.evaluate(() => { __nt.start({ seed: 9, omen: 'roll', names: [] }); const { g } = __nt; __nt.step(1, {}); Object.assign(g, { phase: 'finale', finaleLeft: 0, enemies: [], queue: [], taken: ['toll'] }); g.player.names = ['toll']; __nt.step(120, {}); Object.assign(g.player, { x: 0, z: -4, px: 0, pz: -4 }); });
-    await noShout(); await frames(6);
+    await noShout(); await frames(6); await holdShout(); // 排隊中的下一句大字剛進場時會放大，停在最清楚的那一刻再量
     const door = await page.evaluate(() => ({ n: __nt.g.doors.length, omens: new Set(__nt.g.doors.map((d) => d.omen)).size, tags: [...document.querySelectorAll('#tags .tag.omen')].filter((e) => e.style.visibility !== 'hidden').map((e) => e.textContent.replace(/\s+/g, '')) }));
     check('兩扇墓門，牌子各寫墓相、壞處、好處、房型', door.n === 2 && door.omens === 2 && door.tags.length === 2 && door.tags.every((v) => /浸書墓・/.test(v) && v.length > 24), door);
     await tidy('兩扇墓門'); await shot('195-omen-doors');
