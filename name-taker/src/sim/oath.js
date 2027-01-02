@@ -52,9 +52,9 @@ export function bounce(g, s) {
 }
 
 // ── 落鐘 ──
-function dropKnell(g) {
+export function dropKnell(g, crush) { // crush：〈喪鐘〉的鐘連敵人一起砸
   const p = g.player, K = OATH.knell, x = p.x, z = p.z
-  addWarn(g, { x, z, r: MOVES.bells.r, dur: K.dur, boom: { dmg: K.dmg, by: 'knell', move: 'bells' } })
+  addWarn(g, { x, z, r: MOVES.bells.r, dur: K.dur, boom: { dmg: K.dmg, by: 'knell', move: 'bells' }, ...(crush ? { crush: true } : null) })
   g.bells.push({ id: id(g), x, z, t: 0, dur: K.dur + 0.8, hostile: true, big: false, land: K.dur, by: 'knell' })
   emit(g, 'tollDrop', x, z, { hostile: true, by: 'knell' })
 }
@@ -102,6 +102,6 @@ export function stepOath(g) {
   const S = g.oathS, on = g.phase === 'wave' || g.phase === 'boss'
   if (!on) { S.echo = null; if (g.phase !== 'dead') calmGraves(g, true); return }
   S.t += STEP; calmGraves(g, false)
-  if (sworn(g, 'knell') && S.t >= S.knellAt) { S.knellAt += OATH.knell.every; dropKnell(g) }
+  if (sworn(g, 'knell') && S.t >= S.knellAt) { S.knellAt += OATH.knell.every; dropKnell(g, g.omen === 'knell') }
   if (sworn(g, 'echo') && g.phase === 'boss') stepEcho(g)
 }

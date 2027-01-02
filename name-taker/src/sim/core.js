@@ -10,6 +10,7 @@ import { shareHit } from './gear4.js'
 import { dodged, guarded, popSigil, feed } from './gear3.js'
 import { CORE, coreKill, streakOf } from './cores.js'
 import { SLASH, shielded, dropPlate } from './torn.js'
+import { markBones, coffinGift } from './omen.js'
 export { isBoss, LOS }
 
 export const hyp = (x, z) => Math.sqrt(x * x + z * z)
@@ -135,7 +136,7 @@ export function hitProps(g, s, source, dmg = 0) {
     k[source] = g.t + 0.2
     if (LIGHTNING[source]) { if (!(p.blockT > g.t)) { p.blockT = g.t + 0.25; emit(g, 'block', p.x, p.z, { id: p.id }) } continue }
     n++; p.hp -= Math.round(dmg); p.t = 0; emit(g, 'coffinHit', p.x, p.z, { id: p.id })
-    if (p.hp <= 0) { p.hp = 0; p.dead = true; emit(g, 'coffinBreak', p.x, p.z, { id: p.id }); freeze(g, 0.06) }
+    if (p.hp <= 0) { p.hp = 0; p.dead = true; emit(g, 'coffinBreak', p.x, p.z, { id: p.id }); freeze(g, 0.06); if (g.omen) coffinGift(g, p) }
   }
   return n
 }
@@ -248,7 +249,7 @@ function wound(g, e, dmg, dx, dz, src, o, dot, crit) {
 export function kill(g, e, dx, dz, power, source) {
   if (e.dead) return
   e.dead = true; dropWarns(g, e.id)
-  g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: isBoss(e) ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite }); if (g.oath) markGrave(g, e)
+  g.corpses.push({ id: e.id, kind: e.kind, x: e.x, z: e.z, a: e.a, t: 0, dur: isBoss(e) ? 9 : 6, power, dx, dz, scale: e.scale, elite: e.elite }); if (g.omen === 'bones') markBones(g, e); else if (g.oath) markGrave(g, e)
   if (e.kind === 'inkling' && !e.child) { g.inks.push({ id: id(g), x: e.x, z: e.z, r: 1.1, t: 0, dur: 8 }); if (g.inks.length > 30) g.inks.shift() }
   dropCoal(g, e, source); feed(g, e); coreKill(g, e, source); g.kills++; g.combo++; g.comboT = 2.5
   emit(g, 'die', e.x, e.z, { id: e.id, kind: e.kind, elite: e.elite, dx, dz, power, source })

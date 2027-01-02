@@ -8,7 +8,7 @@ import { rainEnd } from './gear.js'
 import { FIRE } from './tomb2.js'
 import { GEAR4 } from './gear4.js'
 import { fewer } from './boons.js'
-import { coreTorn, awake } from './torn.js'
+import { coreTorn, awake, rust, unrust } from './torn.js'
 
 /** 全部數值。[a, b]＝從 a 變到 b；pow＝第一、二、三座墓各打幾成：往下走每一級都多出新的炸法，單下的重量就少一點。連斬不可低於 0.55，不然第一刀砍不死爬屍 */
 export const CORE = {
@@ -44,7 +44,7 @@ export function gainCore(g, c, quiet) {
   else if (c === 'walk') cd.dash.dur = SKILLS.dash.cd + CORE.walk.dash
   else if (c === 'lead') cd.raise.dur = CORE.lead.cd
   else if (c === 'chain') { Object.assign(cd.dash, { n: CORE.chain.n, max: CORE.chain.n, t: 0 }); coreGrown(g); cd.rain.t = 0; p.embers = CORE.chain.embers }
-  else if (c === 'tumble') { cd.roll.max += CORE.tumble.more; cd.roll.n = cd.roll.max; cd.roll.t = 0; cd.roll.dur = CORE.tumble.cd }
+  else if (c === 'tumble') { unrust(g); cd.roll.max += CORE.tumble.more; cd.roll.n = cd.roll.max; cd.roll.t = 0; cd.roll.dur = CORE.tumble.cd; rust(g) }
   else if (c === 'warden') {
     const old = p.names.find((q) => q !== 'stele'), w = p.write; dropBlades(g)
     if (w) { p.write = null; g.glyphs = g.glyphs.filter((k) => k.w !== w) } // 寫到一半的落款收掉，不然換了格子就炸不掉

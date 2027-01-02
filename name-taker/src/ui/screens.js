@@ -2,13 +2,13 @@
 import { CAP, SALVAGE, TORN_CAP } from '../sim/data.js';
 import { tearOptions } from '../sim/torn.js';
 import { coreLv, previewSwap } from '../sim/cores.js';
-import { NAIL, comboIcon, coreIcon, nameIcon, oathIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon, tornIcon } from './icons.js';
+import { NAIL, comboIcon, coreIcon, grudgeIcon, nameIcon, oathIcon, omenIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon, tornIcon } from './icons.js';
 import { ARTS, EARN, ITEMS, LOTS, STARTS, UPGRADES, artsOf, canBuy, gearOf, levelOf, maxOf, needOf, nextGoal, priceOf } from '../meta.js';
 import { OATHS, oathRate, openOf, rulesOf } from '../oath.js';
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
-import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, coreOf, goalName, hintOf, killerOf, layerOf, levelName, nameOf, nextVow, reword, ownerOf, relicOf, roomOf, skillOf, tornIn, tornInfo, unseen, vowOf } from './names.js';
+import { NAMES, TOMBS, TOMB_COUNT, bossOf, clock, comboOf, coreOf, freedBy, goalName, hintOf, isWhole, killerOf, layerOf, levelName, nameOf, nextVow, omenOf, reword, ownerOf, relicOf, roomOf, skillOf, tornIn, tornInfo, unseen, vowOf, wholeOf } from './names.js';
 
 const HOW = [
   ['', '移動', { mouse: 'WASD', touch: '左半邊拖曳', pad: '左搖桿' }, { mouse: '滑鼠瞄準', touch: '招式鈕點一下自動瞄準；拖曳選落點，拖回鈕上放開＝取消', pad: '右搖桿瞄準' }],
@@ -103,6 +103,7 @@ export function createScreens(root, api) {
     </div></section>
     <section data-screen="pause" class="dim"><div class="plate">
       <h2>暫停<small></small></h2>
+      <div class="rule" hidden></div>
       <nav class="column">
         <button class="key main" data-do="resume" data-first>繼續</button>
         <button class="key" data-do="bag">身上的裝備</button>
@@ -128,10 +129,10 @@ export function createScreens(root, api) {
       <h2><span></span><small>他的名有兩種刻法，挑一種</small></h2>
       <div class="two"></div>
       <div class="lose"></div>
-      <nav class="row"><button class="key main" data-tear="go">撕下</button><button class="key" data-tear="back">先不撕</button></nav>
+      <nav class="row"><button class="key main" data-tear="go">撕下</button><button class="key main whole" data-tear="whole" hidden>整張撕下</button><button class="key" data-tear="back">先不撕</button></nav>
     </div></section>
     <section data-screen="dead" class="dim blood"><div class="result">
-      <p class="vow"></p>
+      <div class="crest"><p class="vow"></p><p class="omens"></p></div>
       <h2></h2>
       <p class="hint"></p>
       <div class="haul"></div>
@@ -143,7 +144,7 @@ export function createScreens(root, api) {
       <nav class="row"><button class="key main" data-do="camp" hidden></button><button class="key main" data-do="restart" data-first>再來一場</button><button class="key" data-do="stone">刻碑</button><button class="key" data-do="title">回標題</button></nav>
     </div></section>
     <section data-screen="win" class="dim"><div class="result">
-      <p class="vow"></p>
+      <div class="crest"><p class="vow"></p><p class="omens"></p></div>
       <div class="seal"></div>
       <h2></h2>
       <p class="hint"></p>
@@ -344,7 +345,7 @@ export function createScreens(root, api) {
     ];
     const lv = p.core ? coreLv(api.game) : 0;
     const core = p.core ? [{ icon: coreIcon(p.core), name: coreOf(p.core).name, tag: `流派・${levelName(lv)}`, desc: [coreOf(p.core).desc, ...coreOf(p.core).grow.slice(0, lv - 1)].join(''), more: `<em>代價：${coreOf(p.core).cost}</em>${lv < 3 ? `<em class="next">下一座墓：${coreOf(p.core).grow[lv - 1]}</em>` : ''}`, core: p.core }, null /* 佔兩格 */] : [];
-    const names2 = p.torn.map((id) => ({ icon: tornIcon(id), ...tornInfo(id), tag: `撕自${tornInfo(id).owner}・換掉${tornInfo(id).skill.name}`, more: `<em>${tornInfo(id).cost}</em>`, torn: true }));
+    const names2 = p.torn.map((id) => ({ icon: tornIcon(id), ...tornInfo(id), tag: `${isWhole(p, id) ? '整張・' : ''}撕自${tornInfo(id).owner}・換掉${tornInfo(id).skill.name}`, more: isWhole(p, id) ? `<em class="more">${wholeOf(id).more}</em><em>纏著你：〈${wholeOf(id).grudge.name}〉${wholeOf(id).grudge.desc}</em>` : `<em>${tornInfo(id).cost}</em>`, torn: true }));
     const asleep = (id) => id.split('+').some((r) => p.mute?.includes(r)); // 帶著某個名時沒作用
     const vows = rulesOf(api.game.oath).map((o) => ({ icon: oathIcon(o.id), name: o.name, desc: o.desc, tag: '墓誌' }));
     const all = [
@@ -410,6 +411,7 @@ export function createScreens(root, api) {
 
   /* ---------- 撕菁英的名：兩種刻法選一種 ---------- */
   const rip = { kind: '', list: [], pick: '', drop: '', held: '' };
+  const freed = (id) => freedBy(api.game.player, id);
   const ripNow = () => rip.list.find((o) => o.id === rip.pick);
   /** 身上已經滿了，而且不是同一招，才要挑一個丟。 */
   const mustDrop = () => api.game.player.torn.length >= TORN_CAP && !ripNow()?.replaces;
@@ -423,21 +425,27 @@ export function createScreens(root, api) {
     const old = ripNow().replaces;
     box.hidden = torn.length < TORN_CAP && !old;
     box.innerHTML = mustDrop()
-      ? `<h3>要丟掉哪一個</h3>${torn.map((t) => `<button data-drop="${t}" aria-pressed="${t === rip.drop}" aria-label="丟掉${tornInfo(t).name}">${tornIcon(t)}<span><b>${tornInfo(t).name}</b><small>丟了就變回${tornInfo(t).skill.name}</small></span></button>`).join('')}`
-      : old ? `<p>${tornIcon(old)}<span>身上的〈${tornInfo(old).name}〉也是改${tornInfo(old).skill.name}，會直接被換掉</span></p>` : '';
+      ? `<h3>要丟掉哪一個</h3>${torn.map((t) => `<button data-drop="${t}" aria-pressed="${t === rip.drop}" aria-label="丟掉${tornInfo(t).name}">${tornIcon(t)}<span><b>${tornInfo(t).name}</b><small>${freed(t) ? `丟掉他，〈${freed(t).name}〉就走` : `丟了就變回${tornInfo(t).skill.name}`}</small></span></button>`).join('')}`
+      : old ? `<p>${tornIcon(old)}<span>身上的〈${tornInfo(old).name}〉也是改${tornInfo(old).skill.name}，會直接被換掉${freed(old) ? `，〈${freed(old).name}〉也跟著走` : ''}</span></p>` : '';
     const go = el.querySelector('[data-tear=go]');
+    const all = el.querySelector('[data-tear=whole]');
     const wait = mustDrop() && !rip.drop;
     go.textContent = wait ? '先選要丟的' : `撕下${tornInfo(id).name}`;
     go.classList.toggle('wait', wait);
+    all.innerHTML = `${grudgeIcon(rip.kind)}整張撕下`;
+    all.classList.toggle('wait', wait);
   }
   function fillTear(kind) {
     const el = section('tear');
     const list = tearOptions(api.game, kind);
-    Object.assign(rip, { kind, list, pick: '', drop: '', held: '' });
+    Object.assign(rip, { kind, list, pick: '', drop: '', held: '', whole: !!api.game.whole });
     el.querySelector('h2 span').textContent = ownerOf(kind);
+    el.querySelector('h2 small').textContent = rip.whole ? '整張撕更強，但他會纏著你。丟掉那個名，他才走' : '他的名有兩種刻法，挑一種';
+    el.querySelector('.tear').classList.toggle('all', rip.whole);
     el.querySelector('.two').innerHTML = list.map((o) => {
       const t = tornInfo(o.id);
       const now = tornIn(api.game, t.skill.id);
+      const w = wholeOf(o.id);
       const no = { core: `你的流派靠${t.skill.name}，不能換`, have: '已經在身上了' }[o.why];
       return `<button data-pick="${o.id}" class="t-${o.id}${o.ok ? '' : ' no-go'}" aria-disabled="${!o.ok}" aria-pressed="false">
         <em>換掉${now ? tornIcon(now) : skillIcon(t.skill.id)}${now ? tornInfo(now).name : t.skill.name}</em>
@@ -445,16 +453,17 @@ export function createScreens(root, api) {
         <span class="say">${t.desc}</span>
         <span class="cost"><small>失去</small>${t.cost}</span>
         ${o.mute?.length ? `<span class="mute"><small>會睡著</small>${o.mute.map((r) => `<i>${relicIcon(r)}${relicOf(r).name}</i>`).join('')}</span>` : ''}
-        ${no ? `<strong>${no}</strong>` : ''}</button>`;
+        ${no ? `<strong>${no}</strong>` : rip.whole ? `<span class="more"><small>整張撕</small>${w.more}</span><span class="curse">${grudgeIcon(kind)}<span>他會纏著你：〈${w.grudge.name}〉${w.grudge.desc}</span></span>` : ''}</button>`;
     }).join('');
     for (const o of el.querySelectorAll('[data-first]')) o.removeAttribute('data-first');
     const first = list.find((o) => o.ok);
     el.querySelector(first ? `[data-pick="${first.id}"]` : '[data-tear=back]').setAttribute('data-first', '');
     el.querySelector('[data-tear=go]').hidden = !first;
+    el.querySelector('[data-tear=whole]').hidden = !first || !rip.whole;
     el.querySelector('.lose').hidden = true;
     if (first) pickTear(first.id);
   }
-  function answerTear(back) {
+  function answerTear(back, whole = false) {
     if (!ready()) return;
     if (back) {
       api.sound('click');
@@ -467,7 +476,7 @@ export function createScreens(root, api) {
       if (api.input.mode !== 'touch') section('tear').querySelector('[data-drop]').focus();
       return;
     }
-    api.tear({ id: rip.pick, drop: mustDrop() ? rip.drop : undefined });
+    api.tear({ id: rip.pick, drop: mustDrop() ? rip.drop : undefined, whole });
   }
   /** 點一張卡、或點一個要丟的。鍵盤手把選好就把焦點帶到下一步；滑鼠手指只是選。 */
   function touchTear(b, keys) {
@@ -527,7 +536,13 @@ export function createScreens(root, api) {
     if (name === 'bag') fillBag();
     if (name === 'swap') fillSwap(data?.relic);
     if (name === 'tear') fillTear(data?.kind ?? api.game.tear?.kind);
-    if (name === 'pause') el.querySelector('h2 small').textContent = api.game.oath ? vowOf(api.game.oath) : '';
+    if (name === 'pause') {
+      el.querySelector('h2 small').textContent = api.game.oath ? vowOf(api.game.oath) : '';
+      const o = omenOf(api.game.omen);
+      const rule = el.querySelector('.rule');
+      rule.hidden = !o;
+      rule.innerHTML = o ? `${omenIcon(o.id)}<div><h3><small>墓相</small>${o.name}</h3><p class="bad">${o.bad}</p><p class="good">${o.good}</p></div>` : '';
+    }
     if (name === 'title') {
       const all = (save.pool?.() ?? [...save.data.names, ...artsOf(save.data.meta)]).filter((n) => NAMES[n] || ARTS[n]);
       const id = all.at(-1);
@@ -572,7 +587,9 @@ export function createScreens(root, api) {
     }
     if (name === 'dead' || name === 'win') {
       const { g, by, broke, trip, vow = {} } = data;
+      const walked = (g.omens ?? []).filter(omenOf);
       el.querySelector('.vow').textContent = g.oath ? `${vowOf(g.oath)}${vow.first ? '　破了' : ''}` : '';
+      el.querySelector('.omens').innerHTML = walked.length ? `<small>墓相</small>${walked.map((id) => `<i${trip.omens?.has(id) ? ' class="new"' : ''}>${omenIcon(id)}${omenOf(id).name}</i>`).join('')}` : '';
       fillEarn(el, data.earn, g.kills - (trip.before ?? 0));
       dot(el);
       const p = g.player;
@@ -587,17 +604,17 @@ export function createScreens(root, api) {
         el.querySelector('.seal').innerHTML = nameIcon(id);
         el.querySelector('h2').textContent = nameOf(id);
         const use = save.data.carry.includes(id) || !save.data.names.includes(id) ? '下一場開始就能用' : '在標題選了就能帶';
-        el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上${vow.opened ? '。碑上可以刻墓誌了' : `，${use}`}。`;
+        el.querySelector('.hint').textContent = `「${nameOf(id)}」已刻在你身上${vow.opened ? '。碑上可以刻墓誌了。下一場，每座墓都會不一樣' : `，${use}`}。`;
         el.classList.toggle('broke', !!vow.first);
         if (vow.first) { // 新破一層：碑上多的那一句大大刻出來
           const { line } = OATHS[vow.first - 1];
           el.querySelector('h2').innerHTML = [...line].map((ch, i) => `<i style="--i:${i}">${ch}</i>`).join('');
           el.querySelector('h2').style.setProperty('--n', line.length);
-          el.querySelector('.hint').textContent = `${vow.opened ? '碑上可以刻墓誌了。' : ''}${nextVow(vow.first)}`;
+          el.querySelector('.hint').textContent = `${vow.opened ? '碑上可以刻墓誌了。下一場，每座墓都會不一樣。' : ''}${nextVow(vow.first)}`;
         }
       }
       const fresh = (has) => (has ? '<u>第一次</u>' : '');
-      el.querySelector('.haul').innerHTML = (p.core ? `<div class="core c-${p.core}">${coreIcon(p.core)}<b>${coreOf(p.core).name}</b>${fresh(trip.core)}</div>` : '') + p.torn.map((t) => `<div class="torn">${tornIcon(t)}<b>${tornInfo(t).name}</b>${fresh(trip.torn?.has(t))}</div>`).join('') + p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
+      el.querySelector('.haul').innerHTML = (p.core ? `<div class="core c-${p.core}">${coreIcon(p.core)}<b>${coreOf(p.core).name}</b>${fresh(trip.core)}</div>` : '') + p.torn.map((t) => `<div class="torn">${tornIcon(t)}<b>${tornInfo(t).name}</b>${isWhole(p, t) ? '<small>整張</small>' : ''}${fresh(trip.torn?.has(t))}</div>`).join('') + p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
       el.querySelector('.combos').innerHTML = p.combos.map((c) => `<div class="pair">${comboIcon(c)}<b>${comboOf(c).name}</b>${fresh(trip.combos.has(c))}</div>`).join('');
       el.querySelector('.trip').innerHTML = trip.rooms.map((r) => `<span${r.elite ? ' class="elite"' : ''}>${roomIcon(r.id)}${roomOf(r.id).name}${r.elite ? sign('elite') : ''}</span>`).join('');
       const left = unseen(save.data.seen, gearOf(save.data.meta));
@@ -654,7 +671,7 @@ export function createScreens(root, api) {
     const b = e.target.closest('button');
     if (!b) return;
     api.gesture();
-    if (b.dataset.tear) answerTear(b.dataset.tear === 'back');
+    if (b.dataset.tear) answerTear(b.dataset.tear === 'back', b.dataset.tear === 'whole');
     else if (b.dataset.pick || b.dataset.drop) touchTear(b, !e.detail);
     else if (b.dataset.swap) answer(b.dataset.swap === 'go' ? trade.pick : b.dataset.swap);
     else if (b.dataset.out) { // 鍵盤手把：走到哪就看哪。滑鼠手指：第一下看，再點同一件才換

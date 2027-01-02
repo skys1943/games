@@ -1,6 +1,6 @@
 // 介面用的名稱與文字整理。只讀資料表，不碰 DOM。
 import * as SIM from '../sim/index.js';
-import { CORES as SIM_CORES, OWNERS, TORN } from '../sim/data.js';
+import { CORES as SIM_CORES, GRUDGES, OMENS, OWNERS, TORN, WHOLE } from '../sim/data.js';
 import { ARTS, LOTS } from '../meta.js';
 import { OATHS } from '../oath.js';
 
@@ -52,6 +52,16 @@ export const tornInfo = (id) => { const o = TORN[id]; return { id, name: o.name,
 export const ownerOf = (kind) => OWNERS[kind] ?? '';
 /** 這一招現在換成哪個菁英的名；沒有就是 null。 */
 export const tornIn = (g, skill) => (g.player.torn ?? []).find((id) => TORN[id]?.skill === skill) ?? null;
+/** 整張撕下（docs/omen.md）：more 是更強的內容，grudge 是跟著來的怨 {id, name, desc}。 */
+export const wholeOf = (id) => ({ more: WHOLE[id] ?? '', grudge: GRUDGES[TORN[id]?.kind] ?? { id: '', name: '', desc: '' } });
+export const isWhole = (p, id) => !!p.whole?.includes(id);
+/** 現在纏著的怨，同一個菁英只算一次。 */
+export const grudgesOn = (p) => [...new Set((p.whole ?? []).map((id) => TORN[id]?.kind))].filter((k) => GRUDGES[k]).map((k) => GRUDGES[k]);
+/** 丟掉這個名之後，哪一個怨會走；沒有就是 null（另一個名也是他的就不會走）。 */
+export const freedBy = (p, id) => (isWhole(p, id) && !(p.whole ?? []).some((o) => o !== id && TORN[o]?.kind === TORN[id].kind) ? GRUDGES[TORN[id].kind] : null);
+/** 墓相。 */
+export const OMEN_IDS = Object.keys(OMENS);
+export const omenOf = (id) => OMENS[id] ?? null;
 /** 奪來的名：id 是招，owner 是原本的主人。 */
 export const NAMES = { toll: { name: '喪鐘', owner: '喪鐘王', desc: '巨鐘砸下，連響三圈。' },
   edict: { name: '落款', owner: '抄經王', desc: '走過的路留下字，再按一次整條炸開。' },
@@ -102,6 +112,8 @@ export function killerOf(by) {
   if (id === 'blade' || id === 'blades') return { who: '無名王', what: '名刃' };
   if (id === 'stele') return { who: '無名王', what: nameOf('stele') };
   if (id === 'grave') return { who: '', what: '炸開的屍體' };
+  if (id === 'bones') return { who: '', what: '爆開的骨頭' };
+  if (id === 'grudge') return { who: '奧榭', what: '' };
   if (id === 'knell') return { who: '', what: '落下的鐘' };
   if (id === 'echo') return { who: '', what: '牆邊傳來的餘響' };
   if (id === 'hookline') return { who: '裝訂僧', what: '' };
@@ -114,6 +126,7 @@ const NAMELESS = new Set(['lunge', 'flurry', 'seize', 'held', 'banner', 'blank']
 const FELL = '地板先裂再塌，裂了就走。真的來不及，斬行飛得過去。';
 const BLADE = '名刃是扇形飛來的，貼近他身邊或斬行穿過去。';
 const HINT = {
+  bones: '骨頭發白顫動就快走開，別追進屍體堆裡。讓敵人自己踩進去。', grudge: '你整張撕了他的名，他就一直跟著。牆邊亮起他的臉，就往旁邊走。丟掉那個名，他才會走。',
   grave: '大一點的敵人倒下就走開，火圈縮到屍體上才炸。起屍叫得走他。', knell: '鐘落在你站的地方。影子一出現就往旁邊走。', echo: '牆邊先亮起鐘影，音波才從那裡過來。迎著它翻滾穿過去。',
   stele: '碑會朝你倒下來，往長條的旁邊走。斬行穿過他，就搶得回來。',
   lunge: '地上亮出長條就往旁邊滾，別往後退。他後面會連斬，一次一次躲。', flurry: '他貼身會砍三下，第三下慢半拍，別急著滾。',

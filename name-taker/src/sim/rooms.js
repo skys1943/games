@@ -4,6 +4,7 @@ import { rnd, id, dist, hyp, inPit } from './core.js'
 import { sworn } from '../oath.js'
 import { CORE } from './cores.js'
 import { eliteOf, awake } from './torn.js'
+import { omen, nextOmens, OMEN } from './omen.js'
 
 /** 第一座到第 5 間、第二座到第 8 間；之後各有一位王 */
 export const ROOM_MAX = 5, ROOM_MAX2 = 8, ROOM_MAX3 = 11
@@ -93,8 +94,8 @@ export const HOLD = { every: 4.4, at: [null, { crawler: 8, ghoul: 3, shield: 3, 
 export const CRYPT = { every: 5.4, cap: 46, rush: 22, first: { crawler: 8, shield: 4 }, at: [null, ['ccc', 'gc', 's', 'sc'], ['ccc', 'gc', 's', 'sk'], ['cccc', 'gg', 'sc', 'sk'], ['cccc', 'ggc', 'sc', 'sk'], null, ['iiiii', 'ggi', 'sb', 'ssk'], ['iiiii', 'ggi', 'ssb', 'sgk'], ['ccccc', 'ggc', 'ssm', 'sk'], ['ccccc', 'ggcc', 'ssm', 'skt'], ['ccccc', 'gggc', 'ssm', 'skkt']] }
 export const LETTER = { c: 'crawler', g: 'ghoul', s: 'shield', k: 'caster', i: 'inkling', b: 'binder', m: 'statue', t: 'thief' }
 export const ELITES = { ghoul: '啃名者 莫葛', shield: '不退的 赫敦', caster: '念名人 奧榭' }
-/** 給 g 就連墓誌的〈守門〉一起算：每一間都有 */
-export const isElite = (n, g) => n === 3 || n === 5 || n === 8 || n === 11 || (!!g && sworn(g, 'gate'))
+/** 給 g 就連墓誌的〈守門〉、墓相的〈守靈〉一起算：每一間都有。sign：那一間是哪條墓相 */
+export const isElite = (n, g, sign = g?.omen) => n === 3 || n === 5 || n === 8 || n === 11 || sign === 'guard' || (!!g && sworn(g, 'gate'))
 
 // ── 裝備掉落 ──
 const SKILL0 = { fork: 'bolt', rod: 'bolt', boots: 'dash', hilt: 'dash', cloak: 'rain', mask: 'raise' }
@@ -113,11 +114,13 @@ const pool = (g) => { const all = Object.keys(RELICS).filter((r) => !g.player.re
 export const UNSEEN = { weight: 3, from: 2 }
 /** 撿了這件，馬上湊成一種這個存檔從沒見過的共鳴 */
 const opens = (g, r) => g.unseen.combos.some((c) => { const P = COMBOS[c]?.parts; return !!P && P.includes(r) && P.some((q) => q !== r && g.player.relics.includes(q) && awake(g, q)) })
+/** 這次掉幾件：〈熄燈〉多一件，開場的陪葬品不算 */
+const lootN = (g, reward) => (reward === 'heal' ? 1 : reward === 'any' ? 3 : 2) + (!g.opening && omen(g, 'dark') ? OMEN.dark.loot : 0)
 /** last 可以帶最近幾場（同一件可重複），每出現一次權重再減半 */
 /** 這次掉哪幾件：獎賞指定哪一招就先從那一招挑，不夠才補任意；至少一件能跟身上的湊共鳴（有得湊時） */
 export function pickLoot(g, reward = null) {
   if (g.player.core && !g.opening) return coreLoot(g, reward)
-  const U = g.unseen, never = (r) => U.relics.includes(r), n = reward === 'heal' ? 1 : reward === 'any' ? 3 : 2, w = (r) => 0.5 ** g.last.filter((q) => q === r).length * (never(r) ? UNSEEN.weight : 1), out = []
+  const U = g.unseen, never = (r) => U.relics.includes(r), n = lootN(g, reward), w = (r) => 0.5 ** g.last.filter((q) => q === r).length * (never(r) ? UNSEEN.weight : 1), out = []
   const all = pool(g); let left = [...all]
   const take = (L) => { const r = draw(g, L, w); out.push(r); left = left.filter((q) => q !== r) }
   const themed = () => left.filter((r) => skillOf(r) === reward), fit = (L) => L.filter((r) => fits(g, r))
@@ -138,7 +141,7 @@ export function pickLoot(g, reward = null) {
 }
 /** 有核心時：至少一件給主力招、至少一件不是；剩下的照門上寫的。各自裡面還是先給刻開沒撿過的、沒見過的共鳴、湊得出共鳴的 */
 function coreLoot(g, reward) {
-  const p = g.player, U = g.unseen, main = CORES[p.core].skill, n = reward === 'heal' ? 1 : reward === 'any' ? 3 : 2, out = []
+  const p = g.player, U = g.unseen, main = CORES[p.core].skill, n = lootN(g, reward), out = []
   const w = (r) => 0.5 ** g.last.filter((q) => q === r).length * (U.relics.includes(r) ? UNSEEN.weight : 1)
   let left = pool(g); const more = Object.keys(RELICS).filter((r) => !p.relics.includes(r) && !left.includes(r) && owned(g, r)) // more：這場出現過、沒撿的
   const own = (L) => L.filter((r) => skillOf(r) === main), pair = (L) => (main === 'stele' ? L.filter((r) => fits(g, r)) : [])
@@ -165,14 +168,18 @@ export function makeDoors(g) {
   const list = g.wave > ROOM_MAX2 ? ['crumble', 'mirror', 'bells', 'hold', 'crypt', 'pit'] : g.wave > ROOM_MAX ? ['shelves', 'hold', 'crypt', 'pit', 'flood'] : ['hall', 'pit', 'bells', 'hold', 'crypt']
   const rooms = list.filter((r) => r !== g.room.id), rw = (r) => (g.path.includes(r) ? 0.12 : 1)
   let r1 = draw(g, rooms, rw), r2 = draw(g, rooms.filter((r) => r !== r1), rw)
-  if (n === 7 && r1 !== 'shelves' && r2 !== 'shelves') { if (rnd(g) < 0.5) r1 = 'shelves'; else r2 = 'shelves' } // 第 7 間必有書牆
-  if (n === 10 && r1 !== 'crumble' && r2 !== 'crumble') { if (rnd(g) < 0.5) r1 = 'crumble'; else r2 = 'crumble' } // 第 10 間必有崩階
+  if (n === 7 && g.room.id !== 'shelves' && r1 !== 'shelves' && r2 !== 'shelves') { if (rnd(g) < 0.5) r1 = 'shelves'; else r2 = 'shelves' } // 第 7 間必有書牆
+  if (n === 10 && g.room.id !== 'crumble' && r1 !== 'crumble' && r2 !== 'crumble') { if (rnd(g) < 0.5) r1 = 'crumble'; else r2 = 'crumble' } // 第 10 間必有崩階
   const k1 = draw(g, kinds, w), rest = kinds.filter((k) => k !== k1), k2 = rest.length ? draw(g, rest, w) : k1
   return [door(-DOOR.x, r1, k1), door(DOOR.x, r2, k2)]
 }
 
-/** 一座打完，北牆開一扇通往下一座墓的門 */
-export const tombDoor = (g) => [{ boss: isElite(g.wave + 1, g) ? eliteOf(g, 0, g.wave + 1) : null, id: id(g), x: DOOR.x, z: DOOR.z, room: g.tomb === 1 ? 'flood' : 'mirror', tomb: g.tomb + 1, reward: 'any', elite: isElite(g.wave + 1, g), near: 0 }]
+/** 一座打完，北牆開門通往下一座墓；有墓相時兩扇，各是一條不同的墓相 */
+export function tombDoor(g) {
+  const n = g.wave + 1, door = (x, room, slot, sign) => { const elite = isElite(n, g, sign); return { boss: elite ? eliteOf(g, slot, n) : null, id: id(g), x, z: DOOR.z, room, tomb: g.tomb + 1, reward: 'any', elite, near: 0, ...(sign ? { omen: sign } : null) } }
+  const [a, b] = nextOmens(g, g.tomb + 1), R = g.tomb === 1 ? ['flood', 'shelves'] : ['mirror', 'crumble']
+  return a ? [door(-DOOR.x, R[0], 0, a), door(DOOR.x, R[1], 1, b)] : [door(DOOR.x, R[0], 0, null)]
+}
 
 /** 站得住的地方（不在谷、柱、機關上，也不貼牆） */
 export function clearSpot(g, x, z, m = 0.9) {

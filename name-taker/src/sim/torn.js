@@ -1,8 +1,8 @@
 // 菁英的名：名牌、撕、六種改招與倒影。規格 docs/torn.md，名稱與說明在 data.js 的 TORN。身上沒有名時不抽亂數、不領編號
-import { TORN, TORN_CAP, CORES, SKILLS, STEP } from './data.js'
+import { TORN, TORN_CAP, CORES, SKILLS, KINDS, STEP } from './data.js'
 import { id, emit, cast, dist, hyp, clamp, angTo, has, combo, isBoss, alive, areaHit, damage, hitProps, multi, freeze, segDist, confine, shove, inPit, dropWarns, steer } from './core.js'
 import { addThrall, endThrall, dashEnded, limitAim, setAct } from './player.js'
-import { ELITES, DOOR, clearSpot } from './rooms.js'
+import { ELITES, DOOR, clearSpot, isBossRoom } from './rooms.js'
 import { MIRROR } from './tomb3.js'
 import { cutLinks } from './tomb2.js'
 import { rainEnd, leaveOrb } from './gear.js'
@@ -10,6 +10,7 @@ import { nail, burstNail } from './gear2.js'
 import { carve, wardHits } from './gear3.js'
 import { dropCoffin, queueRecoil, zapThrall } from './gear4.js'
 import { slashed } from './boons.js'
+import { COUNTER } from './gear3.js'
 import { CORE, core, enrage, thrallCap, shedRelic, fillDash, raiseN } from './cores.js'
 
 /** 全部數值 */
@@ -21,6 +22,20 @@ export const TEAR = {
   hounds: { n: 4, max: 6, life: 5, cd: 8, v: 9, seek: 14, reach: 0.9, dmg: 8, act: 0.3, bit: 0.14, cool: 0.6, wait: 0.4, range: 14, leap: 0.35, r: 1.4, land: 14, boom: 2, boomDmg: 12, mirror: 2 },
   bulwark: { len: 7, dur: 0.42, half: 1.3, front: 1.3, r: 2.4, at: 1.1, dmg: 40, back: 20, wall: 40, stun: 1.1, safe: 0.3, push: 5, shot: 1.5 },
   phalanx: { n: 3, max: 5, life: 8, gap: 1.3, hp: 3, r: 0.75, tick: 0.6, dmg: 8, wait: 0.45, len: 5, v: 11, march: 25, push: 5, shot: 0.35, mirror: 3 },
+  // 整張撕下：蓋過上面同名的數值（stat 取用）
+  whole: {
+    volley: { n: 16, dur: 1.1, side: 0.5 }, // side：兩排離中線多遠
+    brand: { wait2: 0.25, near: 6, off: 2.5, n2: 2, mul2: 0.7 },
+    pounce: { wait2: 0.18, r2: 4.6, mul2: 0.6, push2: 7 },
+    hounds: { n: 7, max: 9, r: 2, mirror: 4 },
+    bulwark: { len: 10, dur: 0.52, r: 3.6 },
+    phalanx: { n: 6, max: 10, rows: 2, rowGap: 1.1, mirror: 6 },
+  },
+  grudge: {
+    ghoul: { lose: 0.8, king: 0.5, low: 25, eat: 0.5 },
+    shield: { roll: 0, slow: 1.35 },
+    caster: { every: 6.5, warn: 0.9, n: 3, fan: 0.26, in: 0.6 },
+  },
 }
 /** 都算「斬行」的：破鐘罩、打斷抄錄、搶回名、撞開假身、打裂無面像 */
 export const SLASH = { dash: 1, pounce: 1, bulwark: 1 }
@@ -28,6 +43,12 @@ export const SLASH = { dash: 1, pounce: 1, bulwark: 1 }
 // ── 身上的名 ──
 /** 這一招現在換成哪個名；沒有＝null */
 export const tornOf = (g, skill) => { for (const t of g.player.torn) if (TORN[t].skill === skill) return t; return null }
+/** 這個名是不是整張撕下的 */
+export const isWhole = (g, t) => g.player.whole.includes(t)
+/** 這一招現在的數值：整張撕的蓋上去 */
+export const stat = (g, k) => (isWhole(g, k) ? { ...TEAR[k], ...TEAR.whole[k] } : TEAR[k])
+/** 現在纏著的是哪幾位（去重） */
+export const grudgeOf = (g) => [...new Set(g.player.whole.map((t) => TORN[t].kind))]
 const mainOf = (g) => CORES[g.player.core]?.skill
 /** 醒著的裝備 */
 export const awake = (g, r) => !g.player.mute.includes(r)
@@ -36,21 +57,21 @@ function remute(g) { const p = g.player, was = p.mute; p.mute = [...new Set(p.to
 /** 丟掉一個名：那招剩在場上的收掉，裝備醒來 */
 export function loseTorn(g, t) {
   const p = g.player; if (!p.torn.includes(t)) return
-  p.torn = p.torn.filter((q) => q !== t); emit(g, 'dropTorn', p.x, p.z, { id: t }); shed(g, TORN[t].skill); remute(g)
+  p.torn = p.torn.filter((q) => q !== t); if (isWhole(g, t)) { p.whole = p.whole.filter((q) => q !== t); regrudge(g) } emit(g, 'dropTorn', p.x, p.z, { id: t }); shed(g, TORN[t].skill); remute(g)
 }
 function shed(g, skill) {
   const p = g.player
-  if (skill === 'rain') { p.volley = null; g.hexes = [] } else if (skill === 'bolt') { g.brands = []; p.charge = 0 } else if (skill === 'dash') p.cd.dash.again = 0
+  if (skill === 'rain') { p.volley = null; g.hexes = [] } else if (skill === 'bolt') { g.brands = []; p.charge = 0 } else if (skill === 'dash') { p.cd.dash.again = 0; g.gales = [] }
   else { p.cd.raise.again = 0; for (const o of g.thralls) if (o.form) endThrall(g, o) }
   if (skill === 'raise') setRaise(g)
 }
 const setRaise = (g) => { const p = g.player; p.cd.raise.dur = tornOf(g, 'raise') === 'hounds' ? TEAR.hounds.cd : p.core === 'lead' ? CORE.lead.cd : SKILLS.raise.cd }
-/** quiet：帶進場的 */
-export function gainTorn(g, t, quiet) {
+/** quiet：帶進場的；whole：整張撕下 */
+export function gainTorn(g, t, quiet, whole) {
   const p = g.player, T = Object.hasOwn(TORN, t ?? '') ? TORN[t] : null; if (!T || T.skill === mainOf(g) || p.torn.includes(t) || p.torn.length >= TORN_CAP || tornOf(g, T.skill)) return false
-  shed(g, T.skill); p.torn = [...p.torn, t]; remute(g); setRaise(g)
+  shed(g, T.skill); p.torn = [...p.torn, t]; if (whole) { p.whole = [...p.whole, t]; regrudge(g) } remute(g); setRaise(g)
   const c = p.cd[T.skill]; if (T.skill === 'dash') { fillDash(p); c.again = 0 } else { c.t = 0; if (c.max) c.n = c.max; if ('again' in c) c.again = 0 }
-  if (!quiet) emit(g, 'torn', p.x, p.z, { id: t }); return true
+  if (!quiet) emit(g, 'torn', p.x, p.z, { id: t, ...(whole ? { whole: true } : null) }); return true
 }
 /** 拿到流派核心：主力招不能是撕來的 */
 export function coreTorn(g) { const t = tornOf(g, mainOf(g)); if (t) loseTorn(g, t); setRaise(g) }
@@ -74,8 +95,9 @@ export function eliteOf(g, slot = 0, n = g.wave) {
 // ── 名牌 ──
 /** 菁英死了（kill 與 fall 呼叫） */
 export function dropPlate(g, e) {
+  const king = isBossRoom(g.room.id); if (king && g.tomb === 3) return // 守靈在最後一位王那裡叫來的：沒有下一間，不掉牌
   const o = { x: e.x, z: e.z }; for (let i = 0; i < 3; i++) confine(g, o, 0.6)
-  g.plates = [{ id: `plate${g.wave}`, kind: e.kind, x: o.x, z: o.z, t: 0, near: 0, ready: false }]; emit(g, 'plateDrop', o.x, o.z, { kind: e.kind })
+  g.plates = [{ id: `plate${g.wave}${king ? 'k' : ''}`, kind: e.kind, x: o.x, z: o.z, t: 0, near: 0, ready: false }]; emit(g, 'plateDrop', o.x, o.z, { kind: e.kind })
 }
 /** 清完了：移到戰利品那一列下方 */
 function readyPlate(g, q) {
@@ -105,23 +127,23 @@ export function stepTear(g, cmd) {
   if (c === 'back') plate.snub = true; else {
     const o = tearOptions(g, kind).find((q) => q.id === c.id); if (!o?.ok) return
     const out = o.replaces || (p.torn.length >= TORN_CAP ? c.drop : null); if (p.torn.length >= TORN_CAP && !p.torn.includes(out)) return
-    if (out) loseTorn(g, out); gainTorn(g, o.id); p.hp = Math.min(p.hpMax, p.hp + TEAR.plate.heal); g.plates = g.plates.filter((q) => q !== plate)
+    if (out) loseTorn(g, out); gainTorn(g, o.id, false, !!(c.whole && g.whole)); p.hp = Math.min(p.hpMax, p.hp + TEAR.plate.heal); g.plates = g.plates.filter((q) => q !== plate)
   }
   g.tear = null; for (const k in p.buf) p.buf[k] = 0
 }
 
 // ── 唸彈 ──
 export function castVolley(g) {
-  const p = g.player, V = TEAR.volley, box = has(g, 'coffin'); setAct(p, 'rain', V.dur); cast(g, 'rain')
+  const p = g.player, V = stat(g, 'volley'), box = has(g, 'coffin'); setAct(p, 'rain', V.dur); cast(g, 'rain')
   if (box) { const at = limitAim(p, SKILLS.rain.range); dropCoffin(g, at.x, at.z, false) }
   p.volley = { n: 0, t: 0, max: V.n - (box ? V.box : 0) }
 }
 function spit(g, s, last) {
-  const p = g.player, V = TEAR.volley, a = s * (angTo(p, { x: p.tx, z: p.tz }) + (p.volley.n % 2 ? V.sway : -V.sway)), x = s * p.x + Math.sin(a) * 0.6, z = p.z + Math.cos(a) * 0.6
+  const p = g.player, V = stat(g, 'volley'), k = p.volley.n % 2 ? 1 : -1, a = s * (angTo(p, { x: p.tx, z: p.tz }) + (V.side ? 0 : k > 0 ? V.sway : -V.sway)), w = (V.side || 0) * k * s, x = s * p.x + Math.sin(a) * 0.6 + Math.cos(a) * w, z = p.z + Math.cos(a) * 0.6 - Math.sin(a) * w
   const h = { id: id(g), x, z, px: x, pz: z, a, t: 0, ...(s < 0 ? { mirror: true } : null), ...(last ? { last } : null) }; g.hexes.push(h); emit(g, 'volleyShot', x, z, { id: h.id, a, ...(s < 0 ? { mirror: true } : null) })
 }
 function stepVolley(g) {
-  const p = g.player, v = p.volley, V = TEAR.volley; if (!v) return
+  const p = g.player, v = p.volley, V = stat(g, 'volley'); if (!v) return
   if (p.act !== 'rain' || p.dash || p.roll) { p.volley = null; return } // 翻滾、斬行、挨打都會打斷
   while (p.volley && v.t >= (v.n * V.dur) / V.n - 1e-6) { spit(g, 1, v.n === v.max - 1); if (g.mirror) spit(g, -1, false); if (++v.n >= v.max) p.volley = null }
   v.t += STEP
@@ -156,16 +178,26 @@ function mark(g, at, L, mirror) {
   const B = TEAR.brand, A = g.arena; let b = null, bd = B.snap; for (const e of L) { const d = dist(e, at) - (e.nail > 0 ? 1 : 0); if (d < bd) { bd = d; b = e } }
   const q = { id: id(g), x: clamp((b || at).x, -A.hw, A.hw), z: clamp((b || at).z, -A.hh, A.hh), r: B.r, t: 0, dur: B.wait, ...mirror }; g.brands.push(q); emit(g, 'brandMark', q.x, q.z, { id: q.id, r: q.r, dur: q.dur, ...mirror })
 }
+/** 整張撕：旁邊人最多的兩處再炸；沒人就左右各一圈 */
+function againBrand(g, q, m) {
+  const W = TEAR.whole.brand, A = g.arena, me = m ? { x: -g.player.x, z: g.player.z } : g.player, a = dist(me, q) > 0.05 ? angTo(me, q) : 0, at = []
+  const L = g.enemies.filter((e) => alive(e) && (m || !e.veiled) && dist(e, q) <= W.near && dist(e, q) > q.r * 0.7).map((e) => ({ x: e.x, z: e.z, n: g.enemies.filter((o) => alive(o) && dist(o, e) <= q.r + o.r).length, d: dist(e, q) })).sort((x, y) => y.n - x.n || x.d - y.d)
+  for (const o of L) if (at.length < W.n2 && at.every((k) => dist(k, o) > q.r)) at.push(o)
+  const S = [-1, 1].map((s) => ({ x: q.x + Math.cos(a) * W.off * s, z: q.z - Math.sin(a) * W.off * s })); if (at[0]) S.sort((x, y) => dist(y, at[0]) - dist(x, at[0]))
+  for (const o of S) { if (at.length < W.n2 && at.every((k) => dist(k, o) > q.r)) at.push(o) }
+  for (const o of at) g.brands.push({ id: id(g), x: clamp(o.x, -A.hw, A.hw), z: clamp(o.z, -A.hh, A.hh), r: q.r, t: 0, dur: W.wait2, mul: W.mul2, whole: true, ...m })
+}
 function stepBrands(g) {
   const B = TEAR.brand
   for (const q of g.brands) {
     q.t += STEP; if (q.t < q.dur - 1e-6) continue
-    q.gone = true; const m = q.mirror ? { mirror: true } : null, lead = core(g, 'lead'), mul = (m ? MIRROR : 1) * (lead ? CORE.lead.bolt : 1); emit(g, 'brandBoom', q.x, q.z, { r: q.r, ...m })
-    if (!m) hitProps(g, { x: q.x, z: q.z, r: q.r }, 'brand', B.dmg)
-    const L = g.enemies.filter((e) => alive(e) && dist(e, q) <= q.r + e.r).sort((a, b) => dist(a, q) - dist(b, q)), pinned = m ? [] : L.filter((e) => e.nail > 0); let n = 0
+    q.gone = true; const m = q.mirror ? { mirror: true } : null, lead = core(g, 'lead'), mul = (m ? MIRROR : 1) * (lead ? CORE.lead.bolt : 1) * (q.mul || 1); emit(g, 'brandBoom', q.x, q.z, { r: q.r, ...(q.whole ? { whole: true } : null), ...m })
+    if (!q.whole && isWhole(g, 'brand')) againBrand(g, q, m)
+    if (!m) hitProps(g, { x: q.x, z: q.z, r: q.r }, 'brand', B.dmg * (q.mul || 1))
+    const L = g.enemies.filter((e) => alive(e) && dist(e, q) <= q.r + e.r).sort((a, b) => dist(a, q) - dist(b, q)), pinned = m || q.whole ? [] : L.filter((e) => e.nail > 0); let n = 0
     for (const e of L) if (damage(g, e, B.dmg * mul, { source: 'brand', sx: q.x, sz: q.z, push: -Math.min(B.pull, dist(e, q) * 4), power: 1.8, mirror: q.mirror }) > 0) n++
     for (const s of g.shots) if (dist(s, q) <= q.r) { s.gone = true; emit(g, 'shotBurst', s.x, s.z, { n: 1, src: 'brand' }) }
-    g.shots = g.shots.filter((s) => !s.gone); multi(g, n, 'brand', q.x, q.z); if (m) continue
+    g.shots = g.shots.filter((s) => !s.gone); multi(g, n, 'brand', q.x, q.z); if (m || q.whole) continue
     for (const e of pinned) burstNail(g, e); const first = L.find(alive); if (first) nail(g, first)
     if (has(g, 'rod')) { const rung = new Set(); for (const t of [...g.thralls]) if (!t.dead && dist(t, q) <= q.r + 0.4 && !rung.has(t.id)) zapThrall(g, t, rung) }
     if (lead) for (const t of g.thralls) if (!t.dead && dist(t, q) <= q.r + 0.4) enrage(g, t)
@@ -184,7 +216,7 @@ function landing(g, x, z) {
   return inPit(g, o.x, o.z) ? { x: p.x, z: p.z } : o
 }
 export function startTorn(g, kind, home, back) {
-  const p = g.player, T = TEAR[kind], far = hyp(p.tx - p.x, p.tz - p.z); let a = far > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a
+  const p = g.player, T = stat(g, kind), far = hyp(p.tx - p.x, p.tz - p.z); let a = far > 0.05 ? angTo(p, { x: p.tx, z: p.tz }) : p.a
   if (back && dist(p, home) > 0.05) a = angTo(p, home)
   const d = { kind, x0: p.x, z0: p.z, dx: Math.sin(a), dz: Math.cos(a), t: 0, dur: T.dur, back, hit: new Set(), n: 0, thr: new Set(), wall: null, up: 0 }; p.a = a; p.back = 0; p.dash = d
   if (kind === 'pounce') {
@@ -223,8 +255,19 @@ function land(g, x, z, dx, dz, hit, dmg, s, refund) {
     n++; met = true; if (!m && has(g, 'sigil')) carve(g, e); if (light(e)) daze(g, e, T.stun)
     if (e.dead && refund) { const k = Math.min(T.refund, T.refundMax - p.back); if (k > 0) { p.back += k; p.cd.dash.t = Math.max(0, p.cd.dash.t - k) } }
   }
-  emit(g, 'pounceLand', x, z, { r: T.r, ...m }); if (m) return n
+  emit(g, 'pounceLand', x, z, { r: T.r, ...m }); if (isWhole(g, 'pounce')) { const W = TEAR.whole.pounce; g.gales.push({ x, z, t: 0, dur: W.wait2, r: W.r2, dmg: dmg * W.mul2, hit: new Set(hit), ...m }) } if (m) return n
   hitProps(g, { x0: x - dx * 0.6, z0: z - dz * 0.6, x1: x, z1: z, w: T.r }, 'pounce', dmg); freeze(g, 0.04); if (met) slashed(p); return n
+}
+/** 整張撕的撲咬：落地之後再往外掀一圈，中間打過的不再算 */
+function stepGales(g) {
+  const W = TEAR.whole.pounce
+  for (const q of g.gales) {
+    q.t += STEP; if (q.t < q.dur - 1e-6) continue
+    q.gone = true; const m = q.mirror ? { mirror: true } : null; let n = 0; emit(g, 'pounceWave', q.x, q.z, { r: q.r, ...m })
+    for (const e of g.enemies) if (alive(e) && !q.hit.has(e.id) && dist(e, q) <= q.r + e.r && damage(g, e, q.dmg, { source: 'pounce', sx: q.x, sz: q.z, push: W.push2, power: 2.2, ...m }) > 0) n++
+    if (!m) hitProps(g, { x: q.x, z: q.z, r: q.r }, 'pounce', q.dmg); multi(g, n, 'pounce', q.x, q.z)
+  }
+  g.gales = g.gales.filter((q) => !q.gone)
 }
 /** 遲來的影：影子照樣撲下來 */
 export function echoPounce(g, s, hit) {
@@ -251,7 +294,7 @@ function ram(g, s) {
 }
 /** 砸開 */
 function bash(g, s, wall) {
-  const p = g.player, d = p.dash, T = TEAR.bulwark, m = s < 0 ? { mirror: true } : null, dx = s * d.dx, dz = d.dz, x = s * p.x + dx * T.at, z = p.z + dz * T.at, A = g.arena, base = d.back ? T.back : T.dmg; let n = 0, met = false
+  const p = g.player, d = p.dash, T = stat(g, 'bulwark'), m = s < 0 ? { mirror: true } : null, dx = s * d.dx, dz = d.dz, x = s * p.x + dx * T.at, z = p.z + dz * T.at, A = g.arena, base = d.back ? T.back : T.dmg; let n = 0, met = false
   const pressed = (e) => e.pinT >= g.t - 0.05 || (wall && (Math.abs(e.x) > A.hw - e.r - 0.9 || Math.abs(e.z) > A.hh - e.r - 0.9 || [...A.pillars, ...A.props].some((q) => (!q.dead || q.kind === 'lamp') && dist(q, e) < q.r + e.r + 0.9)))
   for (const e of g.enemies) if (alive(e) && dist(e, { x, z }) <= T.r + e.r) {
     const sq = !isBoss(e) && pressed(e); if (!m) d.hit.add(e.id)
@@ -267,18 +310,18 @@ export function shielded(g, x, z) { const p = g.player, d = p.dash, ex = x - p.x
 
 // ── 屍犬與屍盾 ──
 export function raiseTorn(g, kind) {
-  const p = g.player, S = SKILLS.raise, T = TEAR[kind], at = limitAim(p, S.range); setAct(p, 'raise', S.act); cast(g, 'raise')
+  const p = g.player, S = SKILLS.raise, T = stat(g, kind), at = limitAim(p, S.range); setAct(p, 'raise', S.act); cast(g, 'raise')
   const less = S.n - raiseN(g), L = g.corpses.filter((c) => !isBoss(c) && !c.used && c.t < c.dur - 0.5 && dist(c, at) < 4).sort((a, b) => dist(a, at) - dist(b, at)).slice(0, T.max - T.n), n = T.n + L.length - less
   for (const c of L) c.used = true
   emit(g, 'raise', at.x, at.z, { n }); const ids = rise(g, kind, at, n, L, false); if (kind === 'phalanx') emit(g, 'phalanx', at.x, at.z, { ids })
   p.cd.raise.again = T.life
-  while (g.thralls.filter((t) => !t.dead && !t.mirror).length > thrallCap(g)) endThrall(g, g.thralls.find((t) => !t.dead && !t.mirror))
+  while (g.thralls.filter((t) => !t.dead && !t.mirror).length > Math.max(thrallCap(g), isWhole(g, kind) ? T.max : 0)) endThrall(g, g.thralls.find((t) => !t.dead && !t.mirror))
 }
 function rise(g, kind, at, n, L, mirror) {
-  const p = g.player, T = TEAR[kind], me = { x: mirror ? -p.x : p.x, z: p.z }, a = dist(me, at) > 0.05 ? angTo(me, at) : (mirror ? -1 : 1) * p.a, ids = []
+  const p = g.player, T = stat(g, kind), rows = T.rows || 1, per = Math.ceil(n / rows), me = { x: mirror ? -p.x : p.x, z: p.z }, a = dist(me, at) > 0.05 ? angTo(me, at) : (mirror ? -1 : 1) * p.a, ids = []
   for (let i = 0; i < n; i++) {
-    const c = kind === 'hounds' ? L[i] : null, q = (i / n) * 6.283 + 0.6, k = (i - (n - 1) / 2) * TEAR.phalanx.gap
-    const t = addThrall(g, c ? c.x : kind === 'hounds' ? at.x + Math.sin(q) * 1.2 : at.x + Math.cos(a) * k, c ? c.z : kind === 'hounds' ? at.z + Math.cos(q) * 1.2 : at.z - Math.sin(a) * k)
+    const c = kind === 'hounds' ? L[i] : null, q = (i / n) * 6.283 + 0.6, row = Math.floor(i / per), m = Math.min(per, n - row * per), k = (i % per - (m - 1) / 2) * TEAR.phalanx.gap, b = row * (T.rowGap || 0)
+    const t = addThrall(g, c ? c.x : kind === 'hounds' ? at.x + Math.sin(q) * 1.2 : at.x + Math.cos(a) * k - Math.sin(a) * b, c ? c.z : kind === 'hounds' ? at.z + Math.cos(q) * 1.2 : at.z - Math.sin(a) * k - Math.cos(a) * b)
     t.a = a; t.dur = T.life; t.act = 'spawn'; t.march = 0; if (mirror) t.mirror = true
     if (kind === 'hounds') { t.form = 'hound'; t.hp = 1e9 } else { t.form = 'phalanx'; t.hp = SKILLS.raise.hp * T.hp; t.face = a; t.bites = new Map() }
     ids.push(t.id)
@@ -306,7 +349,7 @@ function leapTo(g, t, at, i, n) {
 /** 屍犬、屍盾的每一步（stepThralls 呼叫，代替亡僕平常的走法） */
 export function stepForm(g, t) { if (t.form === 'hound') stepHound(g, t); else stepShieldman(g, t) }
 function stepHound(g, t) {
-  const H = TEAR.hounds, p = g.player, mul = t.mirror ? MIRROR : 1; t.hp = 1e9
+  const H = stat(g, 'hounds'), p = g.player, mul = t.mirror ? MIRROR : 1; t.hp = 1e9
   if (t.leap) {
     const l = t.leap, ox = t.x, oz = t.z; l.t = Math.min(H.leap, l.t + STEP); const k = l.t / H.leap; t.x = l.x0 + (l.x1 - l.x0) * k; t.z = l.z0 + (l.z1 - l.z0) * k
     if (has(g, 'leash')) for (const e of g.enemies) if (alive(e) && !l.hit.has(e.id) && segDist(e.x, e.z, ox, oz, t.x, t.z) <= 0.9 + e.r) { l.hit.add(e.id); damage(g, e, H.dmg * mul, { source: 'hound', sx: ox - Math.sin(t.a), sz: oz - Math.cos(t.a), push: 11, power: 2, over: true, mirror: t.mirror }) } // 牽魂索：沿路撞飛
@@ -345,12 +388,45 @@ function stepShieldman(g, t) {
 export function mirrorTorn(g, kind, aim) {
   const M = { mirror: true }
   if (kind === 'brand') mark(g, aim(TEAR.brand.range), g.enemies.filter(alive), M)
-  else if (kind === 'hounds' || kind === 'phalanx') rise(g, kind, aim(SKILLS.raise.range), TEAR[kind].mirror, [], true)
+  else if (kind === 'hounds' || kind === 'phalanx') rise(g, kind, aim(SKILLS.raise.range), stat(g, kind).mirror, [], true)
+}
+
+// ── 整張撕下的怨 ──
+/** 〈不退〉：翻滾少一格、回得慢。改之前的數字記在 p.rust，丟掉名就還原 */
+export function unrust(g) { const p = g.player, c = p.cd.roll, R = p.rust; if (!R) return; p.rust = null; c.max += R.cut; c.dur = R.dur }
+export function rust(g) {
+  const p = g.player, c = p.cd.roll, G = TEAR.grudge.shield; if (p.rust || !grudgeOf(g).includes('shield')) return
+  p.rust = { cut: Math.min(G.roll, c.max - 1), dur: c.dur }; c.max -= p.rust.cut; c.dur *= G.slow; if (c.n >= c.max) { c.n = c.max; c.t = 0 }
+}
+function regrudge(g) { if (!grudgeOf(g).includes('shield')) unrust(g); else rust(g) }
+function stepGrudge(g) {
+  const p = g.player; if (g.phase !== 'wave' && g.phase !== 'boss' && g.phase !== 'finale') { g.grudge = null; return }
+  const L = grudgeOf(g), S = g.grudge || (g.grudge = { kills: g.kills, debt: 0, hungry: false, at: TEAR.grudge.caster.every, cast: null })
+  if (L.includes('ghoul')) { // 血一直用整數：攢滿一點才扣或補
+    const G = TEAR.grudge.ghoul; S.debt -= (g.kills - S.kills) * G.eat
+    if (p.hp > G.low) { S.debt += G.lose * (g.phase === 'boss' ? G.king : 1) * STEP; if (!S.hungry) { S.hungry = true; emit(g, 'grudgeHunger', p.x, p.z) } } else S.debt = Math.min(0, S.debt)
+    while (S.debt >= 1) { S.debt--; if (p.hp > G.low) p.hp = Math.max(G.low, p.hp - 1) }
+    while (S.debt <= -1) { S.debt++; if (p.hp < p.hpMax) p.hp = Math.min(p.hpMax, p.hp + 1) }
+  }
+  S.kills = g.kills; if (L.includes('caster')) chantGrudge(g, S)
+}
+function chantGrudge(g, S) {
+  const G = TEAR.grudge.caster, p = g.player, A = g.arena, W = A.hw - G.in, H = A.hh - G.in
+  if (!S.cast) {
+    if ((S.at -= STEP) > 1e-6) return
+    const far = [[p.x, -H, p.z + H], [p.x, H, H - p.z], [-W, p.z, p.x + W], [W, p.z, W - p.x]].sort((a, b) => b[2] - a[2])[0]
+    S.at = G.every - G.warn; S.cast = { x: clamp(far[0], -W, W), z: clamp(far[1], -H, H), t: 0, dur: G.warn }; emit(g, 'grudgeCast', S.cast.x, S.cast.z, { dur: G.warn }); return
+  }
+  const c = S.cast; c.t += STEP; if (c.t < c.dur - 1e-6) return
+  S.cast = null; const a = angTo(c, p), V = COUNTER.on ? COUNTER.orbV : KINDS.caster.orbV, dmg = COUNTER.on ? COUNTER.orb : KINDS.caster.dmg
+  for (let i = 0; i < G.n; i++) { const q = a + (i - (G.n - 1) / 2) * G.fan; g.shots.push({ id: id(g), x: c.x, z: c.z, px: c.x, pz: c.z, y: 1.1, vx: Math.sin(q) * V, vz: Math.cos(q) * V, t: 0, dmg, by: 'grudge' }) }
+  emit(g, 'shoot', c.x, c.z, { by: 'grudge' })
 }
 
 export function stepTorn(g) {
   const p = g.player; if (!p.dash && p.y) p.y = 0
   if (!p.torn.length) return
+  if (p.whole.length) stepGrudge(g); if (g.gales.length) stepGales(g)
   if (p.volley) stepVolley(g); if (g.hexes.length) stepHexes(g); if (g.brands.length) stepBrands(g)
   if (p.cd.raise.again > 0 && tornOf(g, 'raise') && !g.thralls.some((t) => t.form && !t.dead && !t.mirror)) p.cd.raise.again = 0
 }

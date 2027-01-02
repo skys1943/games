@@ -3,6 +3,7 @@ import { MOVES, STEP, KINDS } from './data.js'
 import { dist, angTo, turn, emit, id, rnd, clamp, hyp, addWarn } from './core.js'
 import { targetOf, strike, spawn } from './foes.js'
 import { clearSpot } from './rooms.js'
+import { pace } from './omen.js'
 
 const TEMPO = [1, 0.88, 0.78], GAP = [0.7, 0.5, 0.35], RINGS = 3
 const setAct = (e, act, dur) => { e.act = act; e.actT = 0; e.actDur = dur }
@@ -49,7 +50,7 @@ export function stepScribe(g, e) {
   if (e.act === 'spawn') { if (e.actT >= e.actDur && g.phase === 'boss') setAct(e, 'walk', 0); return }
   if (e.act === 'walk' || e.act === 'idle') {
     const T = targetOf(g, e), d = dist(e, T); e.a = turn(e.a, angTo(e, T), KINDS.scribe.turn * STEP)
-    if (d > 4) { const s = KINDS.scribe.speed * (e.phase === 3 ? 1.3 : 1.1); e.x += Math.sin(e.a) * s * STEP; e.z += Math.cos(e.a) * s * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) } else if (e.act !== 'idle') setAct(e, 'idle', 0)
+    if (d > 4) { const s = KINDS.scribe.speed * (e.phase === 3 ? 1.3 : 1.1) * pace(g); e.x += Math.sin(e.a) * s * STEP; e.z += Math.cos(e.a) * s * STEP; if (e.act !== 'walk') setAct(e, 'walk', 0) } else if (e.act !== 'idle') setAct(e, 'idle', 0)
     e.gap -= STEP; if (e.gap > 0 || g.phase !== 'boss') return
     e.n++; begin(g, e, pick(g, e), tempo); return
   }

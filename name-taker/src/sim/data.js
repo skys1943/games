@@ -92,7 +92,7 @@ export const WHOLE = {
 }
 export const GRUDGES = {
   ghoul: { id: 'ghoul', name: '餓', desc: '打的時候血一直掉，殺人才補得回來。' },
-  shield: { id: 'shield', name: '不退', desc: '翻滾少一次，也回得比較慢。' },
+  shield: { id: 'shield', name: '不退', desc: '翻滾回得比較慢。' },
   caster: { id: 'caster', name: '念', desc: '每隔一陣子，他從牆邊朝你吐三顆魂彈。' },
 }
 /** 墓相：破過三座墓之後，每座墓帶一條，整座墓連王的房間都算。bad＝壞處、good＝好處。規格 docs/omen.md */

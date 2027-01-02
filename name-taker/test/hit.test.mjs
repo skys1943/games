@@ -23,6 +23,9 @@ test('菁英的名六種來源：撲咬與頂盾是重擊、停最久、會頂�
   for (const s of ['volley', 'hound']) assert.ok(!styleOf(s).heavy && styleOf(s).hold <= 0.03, s)
   const o = plan(Array.from({ length: 20 }, (_, i) => hit(i, 'volley'))); assert.equal(o.hits.filter((h) => h.full).length, FULL); assert.equal(o.merged.length, 1)
 })
+test('墓相的兩種來源：爆骨會連鎖，算重擊但停得短；喪鐘砸人算重擊', () => {
+  assert.ok(SOURCE.bones && SOURCE.knell); assert.ok(styleOf('bones').heavy && styleOf('bones').hold <= 0.03); assert.ok(styleOf('knell').heavy && styleOf('knell').hold > styleOf('bones').hold)
+})
 test('同一格十人：最多三個完整、只有一個合併、數字最多六個完整大小', () => {
   for (const s of ['bolt', 'dash', 'rain', 'toll', 'blast']) {
     const o = plan([...Array.from({ length: 10 }, (_, i) => hit(i, s)), { type: 'multi', n: 10, source: s, x: 0, z: 0 }])

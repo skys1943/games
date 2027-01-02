@@ -67,6 +67,9 @@ function fromQuery() {
   if (query.has('names')) opts.names = list('names');
   if (query.has('core')) opts.core = query.get('core');
   if (query.has('torn')) opts.torn = list('torn');
+  if (query.has('wholes')) opts.wholes = list('wholes');
+  if (query.has('whole')) opts.whole = query.get('whole') !== '0';
+  if (query.has('omen')) opts.omen = query.get('omen');
   if (query.has('oath')) opts.oath = Number(query.get('oath')) || 0;
   if (query.has('seed')) opts.seed = Number(query.get('seed')) || 1;
   return opts;
@@ -86,6 +89,8 @@ async function main() {
   const idleGame = () => createGame({ seed: 7, names: save.data.carry });
   /** 刻碑刻開的裝備與「還沒撿過」的那幾件，從頭打與接著打都要帶。 */
   const carved = () => ({ gear: META.gearOf(save.data.meta), fresh: save.fresh?.() ?? [], unseen: save.unseen() });
+  /** 破過三座墓，每座墓才有墓相；撕過菁英的名，才能整張撕下。 */
+  const opened = () => ({ omen: save.data.oath.free ? 'roll' : null, lately: [...save.data.lately], whole: Object.keys(save.data.seen.torn ?? {}).length > 0 });
   let g = idleGame();
   let state = 'title'; // title | play | pause | swap | tear | dead | win | cine
   let acc = 0;
@@ -93,7 +98,7 @@ async function main() {
   let killer = null;
   let inFinale = false;
   let lessons = null;
-  let trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set() }; // 這一場走過的房間、第一次拿到的東西
+  let trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), omens: new Set() }; // 這一場走過的房間、第一次拿到的東西
   let jumped = false; // 測試跳段開場，不記分段紀錄
   let tally = META.createTally(); // 這一場賺的殘字
   /** 還沒入帳的殘字寫進存檔；中途離開也不會丟。 */
@@ -256,7 +261,7 @@ async function main() {
   function fromCamp() {
     const c = save.data.camp;
     if (!c) return begin();
-    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, ...(c.core ? { core: c.core } : null), ...(c.torn ? { torn: c.torn } : null), start: c.start ?? null, oath: c.oath ?? 0, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
+    start({ at: c.tomb === 3 ? 9 : 6, relics: c.relics.filter((id) => RELICS[id]), names: c.names, ...(c.core ? { core: c.core } : null), ...(c.torn ? { torn: c.torn, wholes: c.wholes ?? [] } : null), start: c.start ?? null, oath: c.oath ?? 0, omen: opened().omen, boons: { ...META.boonsOf(save.data.meta), ...(c.revive ? { revive: 0 } : {}) } });
     g.player.revived = !!c.revive;
     Object.assign(g, { t: c.t, kills: c.kills, taken: [...c.taken], reward: 'any' });
     trip.before = c.kills; // 存點之前的擊殺，那時已經入帳
@@ -273,10 +278,10 @@ async function main() {
     audio.unlock();
     bank(); // 按重新開始時，上一場的先入帳
     const { meta, oath } = save.data;
-    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, oath: oath.on, ...carved(), ...opts });
+    g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, oath: oath.on, ...carved(), ...opened(), ...(opts.at ? { omen: null } : null) /* 測試跳段：沒指定就不帶墓相，接著打的自己會給 */, ...opts });
     tally = META.createTally(OATH.oathRate(g.oath));
     save.begin();
-    trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), core: false };
+    trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), omens: new Set(), core: false };
     jumped = !!opts.at;
     campAt = 0;
     pending = [];
@@ -330,7 +335,7 @@ async function main() {
     audio.scene(name);
     if (vow.first) audio.event({ type: 'oathLine' }, g);
   }
-  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25, revive: 120, spite: 30, steleRise: 35, steleSlam: 110, wardBreak: 40, shellBreak: 60, sigilBoom: 30, flash: 20, oathEcho: 30 };
+  const BUZZ = { hurt: 45, multi: 20, toll: 35, taken: 90, shieldBreak: 25, domeBreak: 60, copyBreak: 60, edictEnd: 70, loopBoom: 70, shelfFall: 25, seized: 90, takeBack: 70, steal: 40, stealBack: 45, fallHurt: 50, seizeCast: 35, bladeFly: 30, crackStone: 25, revive: 120, spite: 30, steleRise: 35, steleSlam: 110, wardBreak: 40, shellBreak: 60, sigilBoom: 30, flash: 20, oathEcho: 30, pounceWave: 40, grudgeCast: 25, boneBlast: 12 };
   function buzz(e) {
     const power = save.data.settings.shake;
     if (BUZZ[e.type] && power && input.mode === 'touch' && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(BUZZ[e.type] * power);
@@ -372,12 +377,16 @@ async function main() {
         if (save.see('torn', e.id)) trip.torn.add(e.id);
         save.write();
       }
+      if (e.type === 'omen') {
+        if (save.see('omens', e.id)) trip.omens.add(e.id);
+        save.walk(e.id);
+      }
       if (e.type === 'combo' && save.see('combos', e.id)) trip.combos.add(e.id);
       if (e.type === 'taken') {
         save.take(e.id, g.t);
         trip.names.push(e.id);
       }
-      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, core: g.player.core, start: g.player.start, revive: g.player.revived, oath: g.oath, torn: g.player.torn });
+      if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, core: g.player.core, start: g.player.start, revive: g.player.revived, oath: g.oath, torn: g.player.torn, wholes: g.player.whole });
       if (e.type === 'finale') inFinale = true;
       if (e.type === 'dead') killer = e.by;
     }

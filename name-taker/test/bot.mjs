@@ -5,13 +5,13 @@ import { skillOf, pickLoot } from '../src/sim/rooms.js'
 import { wet, blocked } from '../src/sim/tomb2.js'
 import { crossAt } from '../src/sim/gear4.js'
 import { CORE, rollLen } from '../src/sim/cores.js'
-import { TEAR, tornOf, tearOptions, againReady } from '../src/sim/torn.js'
+import { TEAR, stat, tornOf, tearOptions, againReady } from '../src/sim/torn.js'
 
 // ── 菁英的名 ──
 /** 撕哪一個：不指定就用種子在可以選的裡面挑；滿了丟比較舊的。want＝'none' 從不撕、某個 id 只拿那個 */
-export function tearChoice(g, want = null) {
+export function tearChoice(g, want = null, whole = false) { // whole：能整張撕就整張撕
   const L = want === 'none' ? [] : tearOptions(g, g.tear.kind).filter((o) => o.ok && (!want || o.id === want)); if (!L.length) return 'back'
-  const o = L[(Math.imul((g.seed | 0) + g.wave * 31, 2654435761) >>> 8) % L.length]; return { id: o.id, drop: o.replaces ? null : g.player.torn[0] ?? null }
+  const o = L[(Math.imul((g.seed | 0) + g.wave * 31, 2654435761) >>> 8) % L.length]; return { id: o.id, drop: o.replaces ? null : g.player.torn[0] ?? null, ...(whole && g.whole ? { whole: true } : null) }
 }
 /** 還想去撕的名牌 */
 function goalPlate(g, m) { const q = g.plates[0]; return q && q.ready && !q.snub && m.brk && m.torn !== 'none' && tearOptions(g, q.kind).some((o) => o.ok && (!m.torn || o.id === m.torn)) ? q : null }
@@ -28,13 +28,14 @@ function playTorn(g, m, E, cd, boss, nd, near, act) {
       const c = cluster(E.filter((e) => d(e) < 11), 3).e || near, q = raise === 'hounds' ? c : { x: p.x + ((c.x - p.x) / (d(c) || 1)) * Math.min(2.4, d(c) * 0.6), z: p.z + ((c.z - p.z) / (d(c) || 1)) * Math.min(2.4, d(c) * 0.6) }; act('raise', q); return true
     }
   }
+  if (dash && cd.dash.t <= 0 && !p.write && !boss && g.room.t > 90 && E.length < 3 && nd < 6.5 && near.shieldUp) { act('dash', near); return true } // 拖太久、只剩拿盾的：鏈雷打不動正面，直接撞上去
   if (dash === 'pounce' && cd.dash.t <= 0 && !p.write) {
     const P = TEAR.pounce, crowd = E.filter((e) => d(e) < 2.2).length
     if (crowd >= 4 || (p.hp < 35 && crowd >= 2)) { let b = null, bn = 1e9; for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, x = p.x + Math.sin(a) * P.max, z = p.z + Math.cos(a) * P.max; if (Math.abs(x) > A.hw - 1 || Math.abs(z) > A.hh - 1 || inPit(g, x, z, -0.5)) continue; const n = sum(x, z, 3.5) + g.warns.filter((q) => inShape(q, x, z, 0.5)).length * 3; if (n < bn) { bn = n; b = { x, z } } } if (b) { act('dash', b); return true } }
     let b = null, bn = boss ? 3.9 : 3.4; if (calm) for (const e of E) { const q = d(e); if (q < P.min || q > P.max + 1 || inPit(g, e.x, e.z, -0.5) || g.warns.some((o) => o.dur - o.t > 0.2 && inShape(o, e.x, e.z, 0.4))) continue; let n = 0; for (const o of E) if (hyp(o.x - e.x, o.z - e.z) < P.r + o.r) n += isBoss(o) ? 4 : o.hp <= P.dmg ? 1.2 : 0.8; if (n > bn) { bn = n; b = e } }
     if (b) { act('dash', b); return true }
   } else if (dash === 'bulwark' && cd.dash.t <= 0 && !p.write && calm) {
-    const B = TEAR.bulwark; let b = null, bn = boss ? 3.9 : 2.9
+    const B = stat(g, 'bulwark'); let b = null, bn = boss ? 3.9 : 2.9
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * 6.283, ux = Math.sin(a), uz = Math.cos(a), x = p.x + ux * B.len, z = p.z + uz * B.len; let n = 0
       for (const e of E) { const f = (e.x - p.x) * ux + (e.z - p.z) * uz; if (f > -0.3 && f < B.len + 1.5 && Math.abs((e.x - p.x) * uz - (e.z - p.z) * ux) < B.half + e.r * 0.5) n += isBoss(e) ? 4 : e.shieldUp ? 1.8 : 1; else if (d(e) < 2) n -= 0.4 }
@@ -322,12 +323,12 @@ const aim = (c, o) => { c.tx = o.x; c.tz = o.z }
 /** 各種核心想離敵人多遠：[小怪, 頭目] */
 const KEEP = { walk: [3.6, 3.8], chain: [4.2, 4.2], tumble: [3.8, 4.2], lead: [5.6, 6] }
 /** react＝看到預警後幾秒才動：0.22 是快手，0.45 接近一般人 */
-export function makeBot(kind, seed = 1, react = 0.22, { torn = null } = {}) { // torn：見 tearChoice
+export function makeBot(kind, seed = 1, react = 0.22, { torn = null, whole = false } = {}) { // whole：能整張撕就整張撕；torn：見 tearChoice
   const r = rng(seed * 7919 + 13), m = { kind, r, slip: 1, miss: 0, think: 0, torn }
   const solo = SOLO.includes(kind) || kind === 'roll', smart = !solo
   m.miss = 0.1; m.brk = !solo && kind !== 'mono' && kind !== 'stubborn' // mono 只用鏈雷；stubborn 什麼都會，就是不打斷抄錄
   return (g) => {
-    const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }; if (g.swap) { cmd.swap = swapChoice(g); return cmd } if (g.tear) { cmd.tear = m.brk ? tearChoice(g, torn) : 'back'; return cmd }
+    const p = g.player, cmd = { mx: 0, mz: 0, tx: p.tx, tz: p.tz }; if (g.swap) { cmd.swap = swapChoice(g); return cmd } if (g.tear) { cmd.tear = m.brk ? tearChoice(g, torn, whole) : 'back'; return cmd }
     const CD = stock(p.cd)
     const E = ups(g).filter((e) => !e.hunter && (!e.veiled || kind === 'plain' || solo)), boss = g.boss && g.boss.act !== 'kneel' ? g.boss : null // hunter：墓誌的蒙面追兵，打不傷，誰都不打他
     const keep = p.write ? 2.6 : kind === 'dash' ? 4 : kind === 'raise' ? 7 : smart && p.relics.includes('vigil') && g.thralls.length > 1 ? boss ? 5 : 3.2 : smart && KEEP[p.core] ? KEEP[p.core][boss ? 1 : 0] : boss ? 5 : 4.8
@@ -361,7 +362,7 @@ export function makeBot(kind, seed = 1, react = 0.22, { torn = null } = {}) { //
     // ── 會玩的：依場合 ──
     aim(cmd, near); const own = (q) => p.relics.includes(q)
     for (const k of ['stolen', 'robbed']) { const q = p[k]?.skill || p[k]?.slot; if (q) cd = { ...cd, [q]: { n: 0, max: 3, t: 9, again: 0, id: null } } }
-    if (g.tomb === 3 && tomb3(g, m, cmd, E, cd, boss, (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait + r() * 0.12 })) { m.think -= 1 / 60; return cmd }
+    if ((g.tomb === 3 || g.omen === 'shade') && tomb3(g, m, cmd, E, cd, boss, (k, at, wait = 0.22) => { aim(cmd, at); cmd[k] = true; m.think = wait + r() * 0.12 })) { m.think -= 1 / 60; return cmd }
     if (kind === 'meek' && boss && boss.held) cd = { ...cd, dash: { t: 9, again: 0 } } // 不搶
     if (boss && boss.copying > 0.2 && m.brk) { // 舉筆：斬過去打斷
       const d = hyp(boss.x - p.x, boss.z - p.z)
@@ -438,8 +439,8 @@ export function makeBot(kind, seed = 1, react = 0.22, { torn = null } = {}) { //
 const R3 = { seized: 1, takeBack: 1, crackStone: 1, steal: 1, stealBack: 1, fallHurt: 1, veilBlock: 1, shadeBreak: 1, seizeCast: 1 }
 const COMBAT = { wave: 1, boss: 1, finale: 1 }
 /** 跑一場，回傳量測 */
-export function run(kind, seed, { names = kind === 'stele' ? ['stele'] : [], last = [], limit = 1500, stop = null, react = 0.22, tear = null, ...opt } = {}) { // tear：撕哪個名，見 tearChoice（opt 的 torn 是帶進場的）
-  const g = createGame({ seed, names, last, ...opt }), bot = makeBot(kind, seed, react, { torn: tear }), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0, rooms: [], fall: 0, bell: 0, lampOut: 0, coffin: 0, king: false, tomb2: null, copyBreak: 0, copied: 0, shock: 0, shelf: 0, split: 0, cut: 0 }
+export function run(kind, seed, { names = kind === 'stele' ? ['stele'] : [], last = [], limit = 1500, stop = null, react = 0.22, tear = null, whole = false, ...opt } = {}) { // tear：撕哪個名，見 tearChoice（opt 的 torn 是帶進場的）
+  const g = createGame({ seed, names, last, whole, ...opt }), bot = makeBot(kind, seed, react, { torn: tear, whole }), casts = {}, log = [], R = { kind, seed, first: null, relic: null, boss: null, bossLen: null, waves: 0, dmg: {}, combat: 0, hp: [], relics: [], kills: {}, solo10: 0, win10: 0, domeBreak: 0, domeBurst: 0, rooms: [], fall: 0, bell: 0, lampOut: 0, coffin: 0, king: false, tomb2: null, copyBreak: 0, copied: 0, shock: 0, shelf: 0, split: 0, cut: 0 }
   // king＝打贏喪鐘王；tomb2＝第二座：{t0 進去的時間, clear 清完到第幾間, bossT 王戰開始, bossLen, kneel}
   let bt = 0
   for (let i = 0; i < limit * 60; i++) {
