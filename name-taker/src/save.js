@@ -1,6 +1,7 @@
 // 存檔：設定、教學進度、奪到的名、紀錄、見過的裝備與共鳴。不碰 DOM，storage 由外面給，Node 可直接測。
 import { ARTS, ITEMS, STARTS, artsOf, buy, emptyMeta, gearOf, maxOf, nextGoal, wear } from './meta.js';
 import { COMBOS, CORES, OMENS, RELICS, TORN, TORN_CAP } from './sim/data.js';
+import { WORD_IDS, heard } from './story.js';
 import { OATH_MAX, clampOath, emptyOath, openOf, pickOath, winOath } from './oath.js';
 
 // 鍵名不跟著版本走，換了等於清空玩家的進度
@@ -19,7 +20,8 @@ export function defaults() {
     names: [], // 奪到的名，例如 ['toll']
     carry: [], // 下一場帶哪兩個（奪來的名，或刻碑買到的招），順序＝R、F 兩格
     best: { runs: 0, wins: 0, wave: 0, kills: 0, time: 0, bell: 0, two: 0 }, // time＝破三座墓最快秒數、two＝破兩座墓最快秒數、bell＝打倒喪鐘王最快秒數，0＝還沒有
-    seen: { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {}, torn: {}, omens: {} }, // id → 撿過幾次
+    seen: { relics: {}, combos: {}, kinds: {}, rooms: {}, cores: {}, torn: {}, omens: {}, words: {} }, // id → 撿過幾次；words＝聽過誰生前的話
+    truth: false, // 看過真結局
     camp: null, // 存點：打過一位王之後 { tomb: 2|3, relics, names, taken, t, kills }，從那座墓接著打；有的話多記 core（流派核心）、start（起手）、revive（true＝未亡用掉了）、oath（墓誌第幾層）、torn（撕來的菁英名，最多兩個）、wholes（其中整張撕下的）
     meta: emptyMeta(), // 場外養成：殘字、刻了什麼、帶著哪個起手
     oath: emptyOath(), // 墓誌：開了沒、破到第幾層、下一場帶第幾層、每層最快秒數
@@ -114,9 +116,11 @@ export function normalize(raw) {
   for (const group in out.seen) {
     if (!isObject(seen[group])) continue;
     for (const [id, n] of Object.entries(seen[group])) {
+      if (group === 'words' && !WORD_IDS.includes(id)) continue;
       if (id !== '__proto__' && number(n, 0) >= 1) out.seen[group][id] = Math.floor(n);
     }
   }
+  out.truth = raw.truth === true;
   if (v < 3) for (const id of out.names) { // 奪過他的名，就一定見過他
     if (!HOME[id]) continue;
     out.seen.kinds[HOME[id][0]] ??= 1;
@@ -131,6 +135,8 @@ export function createSave(storage) {
   let walking = false; // 這一場已經記了墓相
   let carrying = false; // 這一場已經佔了 last 的最後一格
   let recovered = false; // 讀到壞檔，已另存一份
+
+  let real = null; // 測試網址假裝聽過幾句時，真正的那份；寫檔用它
 
   let carved = 0; // 上一次 finish 新破了墓誌第幾層
 
@@ -150,7 +156,7 @@ export function createSave(storage) {
 
   function write() {
     try {
-      storage.setItem(KEY, JSON.stringify(data));
+      storage.setItem(KEY, JSON.stringify(real ? { ...data, seen: { ...data.seen, words: real.words }, truth: real.truth } : data));
       writable = true;
     } catch {
       writable = false;
@@ -252,6 +258,24 @@ export function createSave(storage) {
       const n = data.seen[group][id] || 0;
       data.seen[group][id] = n + 1;
       return !n;
+    },
+    /** 撕到名：聽到那個人的一句話。回傳 null＝以前聽過，不然就是現在有幾筆。 */
+    hear(id) {
+      if (!WORD_IDS.includes(id)) return null;
+      const first = this.see('words', id);
+      write();
+      return first ? heard(data.seen.words).length : null;
+    },
+    /** 真結局看完或跳過。 */
+    sawTruth() {
+      data.truth = true;
+      write();
+    },
+    /** 測試網址：這一頁假裝聽過這幾句；之後聽到的、看過的也只留在這一頁，存檔維持原樣。 */
+    pretend(list, truth = false) {
+      real ??= { words: data.seen.words, truth: data.truth };
+      data.seen.words = Object.fromEntries(WORD_IDS.filter((id) => list.includes(id)).map((id) => [id, 1]));
+      data.truth = truth;
     },
     /** 開新的一場：之後的 carry 另起一格。 */
     begin() { carrying = walking = false; },

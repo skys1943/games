@@ -22,7 +22,7 @@ const MODES = {
   portrait: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 };
 // boss 包含撕名、屍潮、勝利、重開後的存檔
-const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'gear4', 'core', 'torn', 'omen', 'result', 'camp', 'broken'];
+const PARTS = ['menu', 'stone', 'oath', 'codex', 'skills', 'aim', 'fight', 'bag', 'dead', 'boss', 'tomb', 'tomb3', 'rooms', 'gear', 'stele', 'gear4', 'core', 'torn', 'omen', 'result', 'camp', 'story', 'broken'];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') ?? PARTS;
 for (const s of only) if (!PARTS.includes(s)) throw new Error(`沒有這一段：${s}（${PARTS.join('、')}）`);
 const part = (name) => only.includes(name);
@@ -53,7 +53,7 @@ const layout = (page) => page.evaluate(() => {
     const s = getComputedStyle(e);
     return e.getClientRects().length && s.visibility !== 'hidden' && s.opacity !== '0';
   };
-  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, .tag, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .list > div, section.on .item, section.on .tabs, section.on .purse, section.on .earn p, section.on .vow, section.on .leaf h3, section.on .total, section.on .set > span, section.on .trade')]
+  const list = [...document.querySelectorAll('#hud .slot, #life, #worn, #wave, #pause, #boss, #goal, #way, #lesson.on, #word.on, .tag, section.on .big, section.on .words, section.on .unsaid, section.on button, section.on input, section.on h1, section.on h2, section.on .pitch, section.on .brand, section.on .record, section.on .hint, section.on .haul > div, section.on dl > div, section.on .how > div, section.on .about, section.on .list > div, section.on .item, section.on .tabs, section.on .purse, section.on .earn p, section.on .vow, section.on .leaf h3, section.on .total, section.on .set > span, section.on .trade')]
     .filter((e) => (document.body.dataset.screen === 'play') === !!e.closest('#hud') && seen(e))
     .map((e) => ({ e, name: e.id || e.dataset.act || e.dataset.do || e.dataset.set || e.className || e.textContent.slice(0, 6) || e.tagName, round: e.matches('.slot') && document.body.dataset.mode === 'touch', r: e.getBoundingClientRect() }))
     .filter((o) => o.r.width && o.r.height);
@@ -69,7 +69,7 @@ const layout = (page) => page.evaluate(() => {
     if (hit) out.push(`${a.name}×${b.name}`);
   }));
   // 文字真正的範圍要在自己的框內、也要在畫面內
-  for (const e of document.querySelectorAll('section.on button, section.on p, section.on .item span, section.on .worn button > span, section.on .links span, section.on .side h3, section.on h2, section.on dd, .tag h4, .tag h5, .tag p, #goal p, #worn span b, section.on .trip, section.on .haul b, #lesson.on, #boss h3, #wave b, #wave span, .slot > span, #shout.on strong, #shout.on p')) {
+  for (const e of document.querySelectorAll('section.on button, section.on p, section.on .item span, section.on .worn button > span, section.on .links span, section.on .side h3, section.on h2, section.on dd, .tag h4, .tag h5, .tag p, #goal p, #worn span b, section.on .trip, section.on .haul b, #lesson.on, #word.on p, section.on .unsaid, section.on .grid button span, #boss h3, #wave b, #wave span, .slot > span, #shout.on strong, #shout.on p')) {
     if (!e.textContent.trim() || !seen(e) || ((document.body.dataset.screen === 'play') !== !!e.closest('#hud'))) continue;
     const range = document.createRange();
     range.selectNodeContents(e);
@@ -992,10 +992,10 @@ async function play(mode, page, context, errors) {
 
   /* ---------- 圖錄、標題選名 ---------- */
   if (part('codex')) {
-  const names = ['裝備', '共鳴', '名', '敵人', '房間', '流派'];
+  const names = ['裝備', '共鳴', '名', '敵人', '房間', '流派', '名牌'];
   const open = () => press('[data-screen=title] [data-do=codex]');
   await open();
-  check('圖錄打得開，六頁都在', await page.evaluate(() => [...document.querySelectorAll('section.on .tabs button')].map((b) => b.firstChild.textContent).join()) === names.join());
+  check('圖錄打得開，七頁都在', await page.evaluate(() => [...document.querySelectorAll('section.on .tabs button')].map((b) => b.firstChild.textContent).join()) === names.join());
   check('什麼都沒見過：全是剪影與？', await page.evaluate(() => [...document.querySelectorAll('.grid button')].every((b) => b.classList.contains('unseen') && b.textContent === '？')) && /收集 0／/.test(await page.textContent('.total')));
   await tidy('空的圖錄');
   await press('section.on [data-do=back]');
@@ -1004,7 +1004,7 @@ async function play(mode, page, context, errors) {
   check('打過的房間與敵人記下來', await page.evaluate(() => { const { seen } = JSON.parse(localStorage['name-taker-v1']); return seen.rooms.hall >= 1 && seen.kinds.crawler >= 1; }));
   await page.evaluate(() => {
     const d = __nt.save.data;
-    Object.assign(d.seen, { relics: { fork: 1, boots: 2, tongue: 1, orb: 1 }, combos: { 'boots+fork': 1 }, kinds: { crawler: 9, shield: 1, bellking: 1 }, rooms: { hall: 2, pit: 1, boss: 1 }, cores: { solo: 1 } });
+    Object.assign(d.seen, { relics: { fork: 1, boots: 2, tongue: 1, orb: 1 }, combos: { 'boots+fork': 1 }, kinds: { crawler: 9, shield: 1, bellking: 1 }, rooms: { hall: 2, pit: 1, boss: 1 }, cores: { solo: 1 }, words: { pounce: 1 } });
     d.names = ['toll']; d.carry = ['toll'];
     __nt.save.write();
   });
@@ -2045,6 +2045,126 @@ async function play(mode, page, context, errors) {
     await shot('72-camp-play');
     await page.evaluate(() => { __nt.save.finish({ win: true, time: 1, timed: false }); });
     check('破關後存點作廢', await page.evaluate(() => __nt.save.data.camp) === null);
+  }
+
+  /* ---------- 故事：聽到一句、名牌頁、結算、真結局 ---------- */
+  if (part('story')) {
+    const before = errors.length;
+    const W = ['pounce', 'hounds', 'bulwark', 'phalanx', 'volley', 'brand', 'toll', 'edict', 'seize'];
+    await tornKit();
+    const text = () => page.evaluate(() => document.querySelector('section.on').textContent.replace(/\s+/g, ''));
+    const wait = async () => { await frames(3); await page.waitForTimeout(600); };
+    const words = (list, truth = false) => page.evaluate(([l, t]) => { const d = __nt.save.data; d.seen.words = Object.fromEntries(l.map((id) => [id, 1])); d.truth = t; __nt.save.write(); }, [list, truth]);
+    /** 字幕停在最清楚的那一刻。 */
+    const holdWord = () => page.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); for (const a of document.querySelector('#word').getAnimations({ subtree: true })) { a.pause(); a.currentTime = 2500; } });
+    const word = () => page.evaluate(() => { const e = document.querySelector('#word'); return { on: e.classList.contains('on') && getComputedStyle(e).visibility === 'visible', text: e.querySelector('p').textContent, ink: [...e.querySelectorAll('.ink')].map((p) => p.dataset.stroke).join(), fresh: e.querySelector('.fresh')?.dataset.stroke, mouse: getComputedStyle(e).pointerEvents }; });
+    const clearOfStick = () => page.evaluate(() => { const w = document.querySelector('#word').getBoundingClientRect(), s = document.querySelector('#stick').getBoundingClientRect(), r = parseFloat(getComputedStyle(document.querySelector('#stick'), '::before').width) / 2; return r > 20 && (s.left + r <= w.left + 1 || s.top - r >= w.bottom || s.top + r <= w.top); });
+    /** 字幕跟公告大字（看真正的字）不重疊。 */
+    const clearOfShout = () => page.evaluate(() => { const w = document.querySelector('#word').getBoundingClientRect(); return [...document.querySelectorAll('#shout.on > *')].filter((e) => e.textContent).every((e) => { const r = document.createRange(); r.selectNodeContents(e); const s = r.getBoundingClientRect(); return !s.width || s.bottom <= w.top || s.top >= w.bottom; }); });
+    // 一、撕名卡片的小字：沒聽過才有
+    await words(['hounds']);
+    await page.evaluate(() => askT('ghoul', { whole: true })); await wait();
+    check('撕名卡片：還沒聽過的那張寫「他還有話沒說」', await page.evaluate(() => [...document.querySelectorAll('section.on [data-pick]')].filter((b) => /他還有話沒說/.test(b.textContent)).map((b) => b.dataset.pick).join()) === 'pounce');
+    await tidy('撕名卡片有小字'); await shot('210-tear-unsaid');
+    // 二、撕下來：遊戲不停，字幕、筆畫、音效都到
+    await press('section.on [data-pick=pounce]'); await frames(1); await page.evaluate(() => { seen.length = 0; document.querySelector('section.on [data-tear=whole]').click(); });
+    await holdShout(); await holdWord();
+    const say = await word();
+    check('撕下來就聽到那句，新的一筆亮起來', say.on && /^「那年冬天沒東西吃.*孩子了。」——莫葛$/.test(say.text) && say.ink === 'pounce,hounds' && say.fresh === 'pounce' && await state() === 'play', say);
+    check('字幕不擋操作', say.mouse === 'none' && await page.evaluate(() => { const r = document.querySelector('#word').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.id === 'stage'; }));
+    check('聽到的那一刻送出音效，n＝現在兩筆', await page.evaluate(() => seen.filter((e) => e.type === 'word').map((e) => e.n).join()) === '2');
+    check('存進存檔', await page.evaluate(() => JSON.parse(localStorage['name-taker-v1']).seen.words.pounce) === 1);
+    check('字幕跟公告大字不重疊', await clearOfShout()); if (touch) check('字幕不壓到搖桿', await clearOfStick()); await tidy('撕下來的字幕'); await shot('211-word');
+    // 三、選門：門牌記號、教學句同時在
+    await page.evaluate(() => { __nt.save.data.lessons = __nt.save.data.lessons.filter((l) => l !== 'door'); });
+    await page.evaluate(() => { __nt.start({ seed: 5, at: 3, room: 'hall', names: ['toll', 'edict'] }); const { g } = __nt; for (let i = 0; i < 10; i++) __nt.step(6, {}); Object.assign(g, { enemies: [], queue: [], phase: 'relic', phaseT: 0, lootAt: null, drops: [], plates: [] }); for (let i = 0; i < 200 && g.phase !== 'door'; i++) __nt.step(1, {}); g.doors.forEach((d, i) => Object.assign(d, { elite: true, omen: null, boss: i ? 'ghoul' : 'shield' })); g.events.push({ type: 'torn', id: 'bulwark', x: 0, z: 0 }); __nt.step(1, {}); });
+    for (let i = 0; i < 400 && await page.evaluate(() => __nt.lesson) !== 'door'; i += 20) await step(20, {});
+    await noShout(); await holdWord();
+    const marks = await page.evaluate(() => [...document.querySelectorAll('.tag.door')].map((e) => `${/赫敦/.test(e.textContent) ? 'shield' : /莫葛/.test(e.textContent) ? 'ghoul' : '?'}:${e.querySelectorAll('.unsaid .ink').length}`).sort().join());
+    check('門牌：還有話沒說的菁英，名字後面有一筆記號；說完的沒有', /shield:1/.test(marks) && /ghoul:0/.test(marks), marks);
+    check('選門時字幕還在，教學句也在', (await word()).on && await page.evaluate(() => document.querySelector('#lesson').classList.contains('on')), await word());
+    if (touch) check('有教學句時也不壓到搖桿', await clearOfStick()); await tidy('字幕、教學句、門牌'); await shot('212-word-doors');
+    await page.evaluate(() => { const d = __nt.g.doors[0]; Object.assign(__nt.g.player, { x: d.x, z: d.z, px: d.x, pz: d.z }); for (let i = 0; i < 400 && __nt.g.phase === 'door'; i++) __nt.step(1, {}); });
+    await frames(3); check('走進下一間就收掉', !(await word()).on && await page.evaluate(() => __nt.g.phase !== 'door'), await word());
+    await page.evaluate(() => { const g = plateT('ghoul'); g.events.push({ type: 'torn', id: 'pounce', x: 0, z: 0 }); __nt.step(1, {}); }); await frames(3);
+    check('聽過的再撕一次不再說', !(await word()).on && await page.evaluate(() => __nt.save.data.seen.words.pounce) === 2);
+    await page.evaluate(() => { const g = plateT('caster'); g.events.push({ type: 'torn', id: 'volley', x: 0, z: 0 }); __nt.step(1, {}); }); await frames(3);
+    const up = (await word()).on; await frames(330); check('五秒後自己收掉', up && !(await word()).on, up);
+    // 四、王：撕下時先不說，屍潮清完、門開了才說
+    await page.evaluate(() => { __nt.start({ seed: 5, at: 'finale', names: [] }); const { g } = __nt; __nt.step(1, {}); g.events.push({ type: 'taken', id: 'toll', x: 0, z: 0 }); __nt.step(2, {}); }); await frames(3);
+    const early = (await word()).on;
+    await page.evaluate(() => { const { g } = __nt; Object.assign(g, { finaleLeft: 0, enemies: [], queue: [] }); g.player.hp = g.player.hpMax; for (let i = 0; i < 200 && g.phase !== 'door'; i++) __nt.step(1, {}); __nt.step(1, {}); }); await frames(3); await noShout(); await holdWord();
+    const king = await word(); check('喪鐘王的話等門開了才出現', !early && king.on && /^「鐘響一次.*」——喪鐘王$/.test(king.text), [early, king]); await tidy('王的那句'); await shot('213-word-king');
+    // 五、結算列出這場第一次聽到的
+    await words([]);
+    for (const end of ['dead', 'win']) {
+      await page.evaluate((how) => { __nt.start({ seed: 9, at: 9, names: ['toll', 'edict'], relics: ['rod', 'mask', 'fork', 'cloak', 'boots'], torn: ['pounce', 'brand'] }); const { g } = __nt; __nt.step(1, {}); for (const id of how === 'win' ? ['bulwark', 'phalanx', 'volley', 'toll', 'edict'] : ['pounce', 'hounds']) g.events.push({ type: id === 'toll' || id === 'edict' ? 'taken' : 'torn', id, x: 0, z: 0 }); __nt.step(1, {}); g.enemies = []; g.queue = []; g.phase = how; if (how === 'dead') g.events.push({ type: 'dead', by: 'ghoul', x: 0, z: 0 }); for (let i = 0; i < 300 && __nt.state === 'play'; i++) __nt.step(1, {}); }, end);
+      await frames(3); await page.waitForTimeout(900);
+      const got = await page.evaluate(() => { const e = document.querySelector('section.on .words'); return { n: e.querySelectorAll('p').length, t: e.textContent.replace(/\s+/g, '') }; });
+      check(`結算（${end}）列出聽到的話`, got.n === 2 && (end === 'dead' ? /莫葛「狗聞/.test(got.t) && !/還有\d/.test(got.t) : /鐘響.*死簿.*還有3句，見圖錄/.test(got.t)), got);
+      await tidy(`結算有故事（${end}）`); await shot(end === 'dead' ? '214-result-dead' : '215-result-win');
+    }
+    await press('section.on .words button'); await frames(3); check('結算點圖錄：直接翻到名牌頁', await page.evaluate(() => /名牌/.test(document.querySelector('section.on .tabs [aria-pressed=true]').textContent)));
+    await press('section.on [data-do=back]'); await frames(3); check('返回還是同一張結算', await state() === 'win' && await page.evaluate(() => document.body.dataset.screen === 'win' && document.querySelectorAll('section.on .words p').length === 2));
+    // 六、圖錄的名牌頁：0／4／9 筆
+    const toTitle = async () => { await page.evaluate(() => document.querySelector('section.on [data-do=title]').click()); await frames(3); await page.waitForTimeout(900); };
+    const openBook = async () => { await press('section.on [data-do=codex]'); await frames(2); await press('section.on .tabs button:nth-child(7)'); await frames(2); };
+    await toTitle();
+    for (const n of [0, 4, 9]) {
+      await words(W.slice(0, n)); await page.evaluate(() => { __nt.save.data.seen.kinds = { bellking: 1 }; }); await openBook();
+      const b = await page.evaluate(() => ({ big: document.querySelectorAll('section.on .big .ink').length, cells: document.querySelectorAll('section.on .grid button').length, on: document.querySelectorAll('section.on .grid button:not(.unseen)').length, tab: document.querySelector('section.on .tabs button:nth-child(7)').textContent, say: document.querySelector('section.on .big p').textContent, again: !document.querySelector('section.on .truth').hidden }));
+      check(`名牌頁 ${n} 筆`, b.big === n && b.cells === 9 && b.on === n && b.tab === `名牌${n}／9` && b.say === (n === 9 ? '九筆都齊了。再破一次三座墓。' : '') && !b.again, b);
+      const long = await page.evaluate(() => { const out = []; for (const c of document.querySelectorAll('section.on .grid button')) { c.click(); const a = document.querySelector('section.on .about'); const s = document.querySelector('section.on'); if (s.scrollHeight > s.clientHeight + 1 || a.scrollHeight > a.clientHeight + 1) out.push(c.textContent); } return out; });
+      check(`名牌頁 ${n} 筆：每一句都放得下`, !long.length, long);
+      await press('section.on [data-cell="6"]'); await frames(1); const a = await page.evaluate(() => document.querySelector('section.on .about').textContent);
+      check(`名牌頁 ${n} 筆：點一格寫那句話或去哪聽`, n === 9 ? /喪鐘王.*鐘響一次/.test(a) : /喪鐘王.*還有一位王，話沒說完。/.test(a), a);
+      if (n === 0) { await press('section.on [data-cell="0"]'); await frames(1); check('沒聽過的說去撕誰', /莫葛身上還有一句話。撕下〈撲咬〉才聽得到。/.test(await page.textContent('section.on .about'))); }
+      await tidy(`名牌頁 ${n} 筆`); if (touch) check(`名牌頁 ${n} 筆按鈕夠大`, !(await small(page, 'section.on button', 46)).length, await small(page, 'section.on button', 46));
+      await shot(`216-codex-words-${n}`); await press('section.on [data-do=back]'); await frames(2);
+    }
+    // 七、破關：結局 → 真結局。過場只在時間不交給測試時才演
+    await page.evaluate(() => {
+      window.cine = []; const { cinema } = __nt; const old = cinema.play;
+      cinema.play = (id, o = {}) => { cine.push({ id, seize: o.seize, lines: [], strokes: [] }); const me = cine.at(-1); return old.call(cinema, id, { ...o, onLine: (t) => { if (t) me.lines.push(t); o.onLine?.(t); }, onEvent: (e, s) => { if (e.type === 'stroke') me.strokes.push(e.n); o.onEvent?.(e, s); } }); };
+      window.winT = (taken) => { cine.length = 0; __nt.start({ seed: 9, at: 9, names: ['toll', 'edict'] }); const { g } = __nt; __nt.manual = true; __nt.step(1, {}); if (taken) g.events.push({ type: 'taken', id: taken, x: 0, z: 0 }); g.enemies = []; g.queue = []; g.phase = 'win'; __nt.step(1, {}); __nt.manual = false; for (let i = 0; i < 300 && __nt.state === 'play'; i++) __nt.step(1, {}); };
+      window.playOut = async (id) => { for (let i = 0; i < 400 && __nt.cinema.id === id; i++) { __nt.cinema.step(0.25, { skip: true }); await new Promise((r) => setTimeout(r, 0)); } };
+    });
+    const until = (s) => page.waitForFunction((v) => __nt.state === v, s, { timeout: 30000 }).then(() => true, () => false);
+    const skip = async () => { await page.waitForTimeout(700); if (touch) await page.touchscreen.tap(200, 60); else await page.keyboard.press('KeyX'); await frames(3); };
+    await words(W.slice(0, 8));
+    await page.evaluate(() => winT()); await until('cine'); check('八筆：演原本的結局，不多那一句', await page.evaluate(() => cine[0].id === 'end' && !cine[0].seize));
+    await skip(); await until('win'); check('八筆：沒有真結局', await page.evaluate(() => cine.length === 1 && !__nt.save.data.truth));
+    await page.evaluate(() => winT('seize')); await until('cine');
+    check('這場第一次撕下「奪」：結局多那一句，九筆齊了', await page.evaluate(() => cine[0].id === 'end' && cine[0].seize === true && __nt.save.data.seen.words.seize === 1));
+    await skip(); check('跳過結局也接真結局', await page.evaluate(() => __nt.cinema.id) === 'truth' && await state() === 'cine', await page.evaluate(() => [__nt.cinema.id, cine.map((c) => c.id)]));
+    check('還沒演完不算看過', await page.evaluate(() => !__nt.save.data.truth));
+    await page.waitForTimeout(700); await page.evaluate(() => playOut('truth')); await until('win');
+    const t = await page.evaluate(() => ({ ...cine[1], truth: JSON.parse(localStorage['name-taker-v1']).truth, screen: document.body.dataset.screen }));
+    check('真結局演完：五句、九筆照順序、記進存檔、接結算', t.truth === true && t.screen === 'win' && t.strokes.join('') === '123456789' && t.lines.length === 5 && /你叫昭/.test(t.lines.join()), t);
+    await page.evaluate(() => winT()); await until('cine'); await skip(); await until('win'); check('看過就不再自動播', await page.evaluate(() => cine.length === 1));
+    // 八、圖錄再看一次：從結算、從標題都回到原來那頁
+    const replay = async (from) => {
+      check(`${from}：有「再看一次」，寫「你叫昭。」`, await page.isVisible('section.on .truth') && (await page.textContent('section.on .big p')) === '你叫昭。');
+      await tidy(`名牌頁看過（${from}）`); if (from === '標題') await shot('217-codex-truth');
+      const was = await state(); await press('section.on .truth'); await until('cine'); const id = await page.evaluate(() => __nt.cinema.id);
+      await skip(); await page.waitForTimeout(500);
+      check(`${from}：重看完回到名牌頁`, id === 'truth' && await state() === was && await page.evaluate(() => document.body.dataset.screen === 'codex' && !document.body.dataset.cine && /名牌/.test(document.querySelector('section.on .tabs [aria-pressed=true]').textContent)), [id, was, await state()]);
+    };
+    await page.waitForTimeout(900); await press('section.on [data-do=title]'); await frames(3); await page.waitForTimeout(900); await openBook(); await replay('標題'); await press('section.on [data-do=back]'); await frames(2); check('再按返回就是標題', await page.evaluate(() => document.body.dataset.screen) === 'title');
+    await words(W.slice(0, 8), true); await page.evaluate(() => winT('seize')); await until('cine'); await skip(); await until('win'); await page.waitForTimeout(1000); await press('section.on .words button'); await frames(3); await replay('結算');
+    await press('section.on [data-do=back]'); await frames(2); check('再按返回就是結算', await state() === 'win' && await page.evaluate(() => document.body.dataset.screen) === 'win');
+    // 跳過真結局也算看過
+    await words(W); await page.evaluate(() => winT()); await until('cine'); await skip(); await skip(); await until('win'); check('跳過真結局也算看過', await page.evaluate(() => cine.length === 2 && __nt.save.data.truth === true));
+    // 九、舊存檔與測試網址
+    await page.evaluate(() => { __nt.save.write = () => true; localStorage['name-taker-v1'] = JSON.stringify({ v: 4, names: ['toll'], carry: ['toll'], lessons: ['cine-open'], best: { runs: 9, wins: 1 }, seen: { torn: { pounce: 4 }, kinds: { bellking: 2 } } }); });
+    const old = await page.evaluate(() => localStorage['name-taker-v1']);
+    await page.addInitScript((v) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage['name-taker-v1'] = v; } }, old); await page.goto(`${url}?words=pounce,hounds`); await ready(); await take(); await page.waitForTimeout(700);
+    check('測試網址：這一頁有兩筆', await page.evaluate(() => Object.keys(__nt.save.data.seen.words).join()) === 'pounce,hounds');
+    await page.evaluate(() => { __nt.save.setting('music', 0.4); });
+    check('測試網址不寫進存檔，其他設定照存', await page.evaluate(() => { const d = JSON.parse(localStorage['name-taker-v1']); return d.settings.music === 0.4 && !Object.keys(d.seen.words).length && d.truth === false; }));
+    await page.goto(url); await ready(); await take(); await page.waitForTimeout(700);
+    check('舊存檔讀得進來：進度都在，話從零開始聽', await page.evaluate(() => { const d = __nt.save.data; return d.best.runs === 9 && d.names.join() === 'toll' && d.seen.torn.pounce === 4 && !Object.keys(d.seen.words).length && d.truth === false; }));
+    check('故事這一段沒有程式錯誤', errors.length === before && await page.evaluate(() => __nt.audio.status().error === null), errors.slice(before));
   }
 
   /* ---------- 壞存檔、參數跳段 ---------- */

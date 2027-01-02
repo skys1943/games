@@ -1,9 +1,13 @@
-// 圖錄的內容：六頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
+// 圖錄的內容：七頁各有什麼、見過沒有。純資料，不碰 DOM；只列規則裡真的存在的東西。
 import { COMBOS, KINDS, RELICS, ROOMS } from '../sim/index.js';
 import { ARTS, artsOf, gearOf } from '../meta.js';
 import { comboIcon, coreIcon, kindIcon, nameIcon, relicIcon, omenIcon, roomIcon, tornIcon } from './icons.js';
+import { strokeIcon } from './strokes.js';
+import { WORDS, WORD_IDS } from '../story.js';
 import { CORE_IDS, NAMES, comboOf, coreOf, playable, relicOf, roomOf, OMEN_IDS, omenOf, sealedOff, skillOf, TORN_IDS, tornInfo } from './names.js';
 
+const KING = { toll: 'bellking', edict: 'scribe', seize: 'nameless' }; // 說話的王在「敵人」頁叫什麼
+const CN = '一二三四五六七八九';
 const BOSS = { bellking: '王', scribe: '王', nameless: '王' };
 
 /** 每頁：{id, name, unit, got, items:[{id, seen, icon, name, desc, tag}]}。沒見過的不透露名稱與說明，只給一句去哪找。 */
@@ -31,6 +35,12 @@ export function codexPages(seen, names, meta) {
     page('cores', '流派', '種', CORE_IDS.map((id) => {
       const o = coreOf(id);
       return item(id, seen.cores?.[id], coreIcon(id), o.name, `${o.desc}${o.cost}`, `主力：${o.skill.name}`, '清完第一間，三種流派選一種。這種還沒選過。');
+    })),
+    page('words', '名牌', '筆', WORD_IDS.map((id, i) => {
+      const { who, line } = WORDS[id];
+      if (seen.words?.[id]) return item(id, true, strokeIcon(id), who, `「${line}」`, `第${CN[i]}筆`);
+      const met = !KING[id] || seen.kinds?.[KING[id]]; // 還沒見過的王不寫名字
+      return { id, seen: false, icon: strokeIcon(id), name: met ? who : '？', desc: KING[id] ? '還有一位王，話沒說完。' : `${who}身上還有一句話。撕下〈${tornInfo(id).name}〉才聽得到。`, tag: '' };
     })),
   ];
 }

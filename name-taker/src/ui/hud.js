@@ -2,6 +2,8 @@
 import { CAP } from '../sim/data.js';
 import { CORE, coreLv } from '../sim/cores.js';
 import { NAIL, coreIcon, grudgeIcon, nameIcon, oathIcon, omenIcon, relicIcon, rewardIcon, kindIcon, roomIcon, sign, skillIcon, steleIcon, tornIcon } from './icons.js';
+import { namePlate, spoken, strokeIcon } from './strokes.js';
+import { WORDS, WORD_IDS, heard, silent } from '../story.js';
 import { grudgesOn, isWhole, omenOf, ownerOf, TORN_IDS, tornIn, tornInfo, wholeOf, isFresh, dodgeOf, reword, TOMBS, TOMB_LINE, TOMB_NAME, bossOf, clock, comboOf, coreOf, isBossRoom, levelName, moveName, nameOf, pairsOf, relicOf, rewardOf, roomOf, skillOf, vowOf } from './names.js';
 
 const SLOTS = [
@@ -66,6 +68,8 @@ const RUST = '<svg class="rust" viewBox="0 0 60 60" aria-hidden="true"><path d="
 const STREAK = CORE.chain.win, EMBERS = CORE.chain.embers; // 連斬：幾秒沒斬中就歸零、斬死幾個得一次火雨
 const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一'];
 const BIG = new Set(['revive', 'core', 'grow', 'combo', 'boss', 'taken', 'dark', 'warn', 'torn', 'omen']);
+/** 沒在打的時候：清完一間撿東西、選門。有人說話只在這時候出字幕。 */
+export const CALM = new Set(['relic', 'door']);
 const LIVE = new Set(['wave', 'door', 'enter', 'relic', 'bossIntro', 'boss', 'take', 'taking', 'finale']);
 
 export function createHud(root, api) {
@@ -85,6 +89,7 @@ export function createHud(root, api) {
     <div id="tags"></div>
     <div id="shout"><small></small><strong></strong><p></p></div>
     <p id="lesson"></p>
+    <div id="word" aria-live="polite"><i></i><p></p></div>
     <div id="skills">${SLOTS.map(([id, label, key]) => `
       <div class="slot" data-act="${id}"><div class="face">${skillIcon(id.startsWith('name') ? 'empty' : id)}<u></u></div><div class="pips"></div><em></em><q></q><kbd>${key}</kbd><span>${label}</span><strong class="tip"></strong></div>`).join('')}
       <div class="slot use" data-act="use" hidden><div class="face">${sign('use')}</div><span>撕</span></div>
@@ -110,6 +115,8 @@ export function createHud(root, api) {
   const tagsEl = $('#tags');
   const shoutEl = $('#shout');
   const lessonEl = $('#lesson');
+  const wordEl = $('#word');
+  let wordLeft = 0; // 那句話還亮幾秒
   const goalEl = $('#goal');
   const chargeEl = $('#charge');
   let goalWas = null; // 上一格的剩餘秒數或棺數
@@ -320,17 +327,23 @@ export function createHud(root, api) {
       cls: 'door omen',
       html: `<h4>${omenIcon(omen.id)}<b>${omen.name}</b></h4>
         <p class="bad">${omen.bad}</p><p class="good">${omen.good}</p>
-        <h5>${roomIcon(d.room)}<b>${TOMBS[d.tomb] ? `${TOMBS[d.tomb]}・` : ''}${room.name}</b>${d.elite ? `<em>${sign('elite')}${d.boss ? ownerOf(d.boss) : '菁英'}</em>` : ''}</h5><i></i>`,
+        <h5>${roomIcon(d.room)}<b>${TOMBS[d.tomb] ? `${TOMBS[d.tomb]}・` : ''}${room.name}</b>${d.elite ? `<em>${sign('elite')}${d.boss ? `${ownerOf(d.boss)}${unsaid(d.boss)}` : '菁英'}</em>` : ''}</h5><i></i>`,
     };
     return {
       cls: `door${d.elite ? ' elite' : ''}`,
-      html: `<h4>${roomIcon(d.room)}<b>${isBossRoom(d.room) ? bossOf(d.room) : next ? TOMBS[d.tomb] : room.name}</b>${d.elite ? chip(sign('elite'), d.boss ? `菁英：${ownerOf(d.boss)}` : '菁英', 'red') : ''}</h4>
+      html: `<h4>${roomIcon(d.room)}<b>${isBossRoom(d.room) ? bossOf(d.room) : next ? TOMBS[d.tomb] : room.name}</b>${d.elite ? chip(sign('elite'), d.boss ? `菁英：${ownerOf(d.boss)}${unsaid(d.boss)}` : '菁英', 'red') : ''}</h4>
         ${gift ? `<h5>${rewardIcon(d.reward)}<b>${gift.name}</b></h5>` : ''}
         <div><p>${room.desc}</p>${next ? `<p class="with">${d.tomb === 3 ? '往下走，最後一座墓。碑上沒有名字。' : '往下走，還有一位王。'}</p>` : ''}${d.reward === 'heal' ? `<p class="with">${gift.desc}</p>` : ''}</div><i></i>`,
     };
   }
+  /** 那位菁英還有沒聽過的話：名字後面一筆小小的記號。 */
+  const unsaid = (kind) => {
+    const { words } = api.save.data.seen;
+    const id = silent(words, kind) && WORD_IDS.find((o) => WORDS[o].who === ownerOf(kind) && !words[o]);
+    return id ? strokeIcon(id, 'unsaid') : '';
+  };
   const FIRST_ROOM = { 2: 'flood', 3: 'mirror' };
-  const HOLES = ['#life', '#worn', '#wave', '#pause', '#goal', '#lesson.on'];
+  const HOLES = ['#life', '#worn', '#wave', '#pause', '#goal', '#lesson.on', '#word.on'];
   const cross = (a, b) => a.x < b.x + b.w + 5 && b.x < a.x + a.w + 5 && a.y < b.y + b.h + 5 && b.y < a.y + a.h + 5;
   /** 不能蓋住的地方：其他介面、招式鈕、主角。 */
   function holes(g, view) {
@@ -640,6 +653,19 @@ export function createHud(root, api) {
     });
   }
 
+  /** 聽到的那句話：五秒，離開這間就收掉。疊在教學句上面，教學句幾行高就讓幾行。 */
+  const WORD_TIME = 5;
+  function runWord(g, dt) {
+    if (wordLeft <= 0) return;
+    wordLeft = CALM.has(g.phase) ? wordLeft - dt : 0;
+    if (wordLeft <= 0) {
+      wordEl.className = '';
+      return;
+    }
+    const r = lessonEl.classList.contains('on') ? lessonEl.getBoundingClientRect() : null;
+    put('wordUp', r?.width ? Math.round(innerHeight - r.top + 8) : 0, (v) => wordEl.style.setProperty('--up', `${v}px`));
+  }
+
   /** 帶著墓誌時，這一場第一次的大字上面寫第幾層。 */
   const vow = (g) => {
     if (sworn || !g.oath) return '';
@@ -756,6 +782,20 @@ export function createHud(root, api) {
 
   return {
     shout,
+    get speaking() { return wordLeft > 0; },
+    /** 第一次聽到 id 那個人的話。 */
+    word(id) {
+      const { who, line } = WORDS[id];
+      wordEl.querySelector('i').innerHTML = namePlate(heard(api.save.data.seen.words), id);
+      wordEl.querySelector('p').innerHTML = `${spoken(line)}<small>——${who}</small>`;
+      wordLeft = WORD_TIME;
+      wordEl.style.setProperty('--time', `${WORD_TIME}s`);
+      wordEl.className = '';
+      void wordEl.offsetWidth; // 重播動畫
+      wordEl.className = 'on';
+      for (const tag of tags.values()) tag.el.remove(); // 門牌上的記號可能剛好不用了，重做一次
+      tags.clear();
+    },
     note: (text) => shout('', '', text, { cls: 'note', time: 2.4 }),
     events(events, g) {
       for (const e of events) EVENT[e.type]?.(e, g);
@@ -790,12 +830,14 @@ export function createHud(root, api) {
       charge(g, view);
       boards(g, view);
       lesson(lessons?.current ?? null, lessons?.done, mode, g);
+      runWord(g, dt);
       runShout(dt);
     },
     reset() {
       last.clear();
       shoutQueue = [];
-      shoutLeft = moveLeft = 0;
+      shoutLeft = moveLeft = wordLeft = 0;
+      wordEl.className = '';
       life.shown = bossGhost = goalMax = 1;
       goalWas = null;
       lampWarned = sworn = false;

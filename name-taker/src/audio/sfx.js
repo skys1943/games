@@ -32,7 +32,7 @@ const TRIM = {
   bossPhase: 0.68, domeBreak: 0.48, domeBurst: 0.87, bossKneel: 0.71, take: 0.87, taken: 0.85,
   'warn:quill': 0.7, 'warn:inscribe': 0.6, 'warn:copy': 0.6, 'warn:mine': 0.65, 'warn:scrolls': 0.6, 'warn:tide': 0.58, 'warn:erase': 0.6,
   tomb: 0.6, tomb3: 0.26, boss3: 0.36, stone: 0.7, fallHurt: 0.85, copied: 0.7, copyBreak: 0.85, stealBack: 0.68, seized: 0.78, takeBack: 0.75, seizeCast: 0.85, bladeFly: 0.9, crackStone: 0.9, blank: 0.75, 'warn:lunge': 0.75, 'warn:flurry': 0.7, 'warn:seize': 0.65, 'warn:held': 0.52, 'warn:banner': 0.45, 'warn:blank': 0.65, 'cast:seize': 0.8, loopBoom: 0.85, water: 0.7,
-  finale: 0.46, win: 0.61, dead: 0.95, click: 1.23, revive: 0.85, spite: 0.85, carve: 0.9, oathLine: 0.9, graveCalm: 0.6, shotBounce: 0.6, oathEcho: 0.8, 'land:grave': 0.85,
+  finale: 0.46, win: 0.61, dead: 0.95, click: 1.23, revive: 0.85, spite: 0.85, carve: 0.9, oathLine: 0.9, word: 0.6, stroke: 0.7, graveCalm: 0.6, shotBounce: 0.6, oathEcho: 0.8, 'land:grave': 0.85,
   steleRise: 0.9, steleBlock: 0.8, steleFall: 0.8, steleSlam: 1, steleEnd: 0.7, shotBurst: 0.7, scrollBurn: 0.8, tideDry: 0.7, wardUp: 0.7, wardBreak: 0.9, shellBreak: 0.9, sigil: 0.6, sigilBoom: 0.8, hungerGrow: 0.55, chant: 0.55, flash: 0.85, mawPull: 0.8, bladeBack: 0.75,
   core: 0.48, coreGrow: 0.5, coreBurst: 0.6, skyBolt: 0.72, fireRing: 0.8, ember: 0.45, rage: 0.65, risen: 0.5, streak: 0.6, rollHit: 0.75, afterBurst: 0.7, swapAsk: 0.7, dropRelic: 0.7, unpair: 0.7, salvage: 0.75,
   plateDrop: 0.75, plateReady: 0.7, tearAsk: 0.7, torn: 0.85, dropTorn: 0.7, 'torn:whole': 0.85, pounceWave: 0.8, grudgeCast: 0.7, grudgeHunger: 0.6, boneBlast: 0.6, omen: 0.55, volleyShot: 0.5, volleyBoom: 0.5, brandMark: 0.6, brandBoom: 0.8, pounceStart: 0.75, pounceLand: 0.9, houndLeap: 0.6, houndBite: 0.55, bulwarkStart: 0.8, bulwarkPush: 0.6, bulwarkBash: 1, bulwarkBlock: 0.6, phalanx: 0.75, phalanxMarch: 0.85,
@@ -955,6 +955,18 @@ export function createSfx(mix, seed = 1) {
       play('dirt', out, { t: t + 1, gain: 0.45, rate: 1.4, dur: 0.5 });
       play('great', out, { t: t + 1.02, gain: 0.5, rate: 0.75, dur: 2, release: 1.1 });
       [0, 7, 12].forEach((s, i) => play('choir', out, { t: t + 1.06 + i * 0.06, gain: 0.26, rate: semi(s - 5), dur: 1.3, attack: 0.1, release: 1 }));
+    },
+    // ---- 故事 ----
+    word(e) { // 聽到一句：一筆輕輕刮在石頭上，底下一聲低鐘的泛音。筆畫越多，鐘越低
+      const t = ctx.currentTime, out = front({ wet: 0.5 }), n = Math.min(9, e.n || 1);
+      play('scrape', out, { t, gain: 0.34, rate: 1.55, dur: 0.24, release: 0.1 }); play('dirt', out, { t: t + 0.16, gain: 0.2, rate: 1.7, dur: 0.25 });
+      play('bell', out, { t: t + 0.2, gain: 0.24, rate: semi(-9 - n * 0.5), dur: 1.9, attack: 0.03, release: 1.5 }); play('whisper', out, { t: t + 0.1, gain: 0.16, rate: 0.7 });
+    },
+    stroke(e) { // 真結局亮起一筆；第九筆最重
+      const t = ctx.currentTime, n = Math.min(9, e.n || 1), k = n / 9, last = n === 9, out = front({ wet: 0.5, big: last });
+      play('scrape', out, { t, gain: 0.34 + k * 0.2, rate: 1.5 - k * 0.5, dur: 0.22 + k * 0.1, release: 0.1 }); play('stone', out, { t: t + 0.03, gain: 0.25 + k * 0.3, rate: 1.4 - k * 0.5, dur: 0.2 });
+      play('bell', out, { t: t + 0.06, gain: 0.16 + k * 0.14, rate: semi([-12, -9, -7, -5, -2, 0, 3, 5, 0][n - 1]), dur: last ? 2.4 : 0.9, release: last ? 1.8 : 0.8 });
+      if (last) { mix.duckMusic(0.2, 1.6, 1); play('boom', out, { t: t + 0.05, gain: 0.5, rate: 0.8 }); play('great', out, { t: t + 0.05, gain: 0.55, rate: 0.75, dur: 2.6, release: 1.6 }); [0, 7, 12].forEach((s, i) => play('choir', out, { t: t + 0.2 + i * 0.05, gain: 0.24, rate: semi(s - 5), dur: 1.9, attack: 0.3, release: 1.4 })); }
     },
     graveCalm(e) { if (!gate('graveCalm', 0.12, 2)) return; const out = at(e); play('soul', out, { gain: 0.5, rate: 1.5 * jit(0.06), prio: 0.6 }); play('ash', out, { gain: 0.5, rate: 1.3, prio: 0.5 }); },
     shotBounce(e) { if (!gate('shotBounce', 0.06, 2)) return; const out = at(e); play('glint', out, { gain: 0.45, rate: 1.25 * jit(0.08), prio: 0.75 }); play('soul', out, { gain: 0.4, rate: 2.2 * jit(0.08), dur: 0.14, release: 0.08, prio: 0.7 }); },

@@ -11,6 +11,8 @@ import { createUI } from './ui/index.js';
 import * as META from './meta.js';
 import * as OATH from './oath.js';
 import { createLessons } from './ui/lessons.js';
+import { WORD_IDS, whole } from './story.js';
+import { CALM } from './ui/hud.js';
 import { TOMB_COUNT } from './ui/names.js';
 
 const MAX_STEPS = 5;
@@ -57,7 +59,8 @@ function probeWebGL() {
     return { ok: false, soft: false };
   }
 }
-/** ?at=boss&relics=boots,fork&names=toll、?at=3&room=pit、&core=solo：直接跳到某一段，測試用。 */
+/** ?words=pounce,hounds（或 all）：這一頁假裝聽過這幾句，&truth=1＝也看過真結局；不寫進存檔，見 main 開頭。
+    ?at=boss&relics=boots,fork&names=toll、?at=3&room=pit、&core=solo：直接跳到某一段，測試用。 */
 function fromQuery() {
   const at = query.get('at');
   if (!at) return null;
@@ -83,6 +86,7 @@ async function main() {
     return;
   }
   const save = createSave(storage());
+  if (query.has('words')) save.pretend(query.get('words') === 'all' ? WORD_IDS : query.get('words').split(','), query.get('truth') === '1');
   const input = createInput(canvas);
   const audio = createAudio({ tracks: { bg, boss: bossTheme } });
 
@@ -98,7 +102,7 @@ async function main() {
   let killer = null;
   let inFinale = false;
   let lessons = null;
-  let trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), omens: new Set() }; // 這一場走過的房間、第一次拿到的東西
+  let trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), omens: new Set(), words: [] }; // 這一場走過的房間、第一次拿到的東西
   let jumped = false; // 測試跳段開場，不記分段紀錄
   let tally = META.createTally(); // 這一場賺的殘字
   /** 還沒入帳的殘字寫進存檔；中途離開也不會丟。 */
@@ -120,6 +124,7 @@ async function main() {
     swap,
     tear,
     title: toTitle,
+    truth: replayTruth,
     fullscreen,
     bring: (id) => save.bring(id),
     setting(name, value) {
@@ -232,12 +237,12 @@ async function main() {
   let next = null; // 播完要做的事
   let queued = null; // 這一步發生的事要接著播哪一段
   let shown = 0; // 這一段播了幾秒，剛開始的按鍵不算跳過
-  function playCine(id, then) {
+  function playCine(id, then, more) {
     next = then;
     shown = 0;
     setState('cine');
     ui.cine.show(input.mode === 'touch');
-    cinema.play(id, { g, onLine: ui.cine.line, onEvent: (e, scene) => audio.event(e, scene), onDone: () => {
+    cinema.play(id, { g, ...more, onLine: ui.cine.line, onEvent: (e, scene) => audio.event(e, scene), onDone: () => {
       ui.cine.hide();
       const go = next;
       next = null;
@@ -246,6 +251,38 @@ async function main() {
   }
   function skipCine() {
     if (state === 'cine' && shown > 0.4) cinema.skip();
+  }
+  /** 原本的結局演完：九句都聽過、還沒看過真結局就接著演。跳過也算看過；沒演成（沒有這一段）不算。 */
+  function afterEnd() {
+    if (!whole(save.data.seen.words) || save.data.truth) return finish('win');
+    playCine('truth', () => {
+      if (shown > 0) save.sawTruth();
+      finish('win');
+    });
+  }
+  /** 圖錄裡再看一次：演完回到原來那一頁。 */
+  function replayTruth() {
+    if (!save.data.truth || state === 'cine' || state === 'play') return;
+    const back = state;
+    audio.unlock();
+    playCine('truth', () => {
+      setState(back);
+      ui.screens.wake();
+    });
+  }
+  /** 撕到名：第一次就聽到那個人的一句話。菁英的當場出現；王的等屍潮清完、門開了才出現。 */
+  let saying = []; // 聽到了、還沒出字幕的
+  function hear(id) {
+    const n = save.hear(id);
+    if (n === null) return;
+    trip.words.push(id);
+    if (id !== 'seize') saying.push({ id, n }); // 無名王那句在結局裡說
+  }
+  function speak() {
+    if (!saying.length || !CALM.has(g.phase) || ui.hud.speaking) return;
+    const { id, n } = saying.shift();
+    ui.hud.word(id);
+    audio.event({ type: 'word', n }, g);
   }
   /** 標題按下開始：第一次先演開場。 */
   function begin() {
@@ -281,7 +318,8 @@ async function main() {
     g = createGame({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, names: [...save.data.carry], last: save.recent(), boons: META.boonsOf(meta), start: meta.start, oath: oath.on, ...carved(), ...opened(), ...(opts.at ? { omen: null } : null) /* 測試跳段：沒指定就不帶墓相，接著打的自己會給 */, ...opts });
     tally = META.createTally(OATH.oathRate(g.oath));
     save.begin();
-    trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), omens: new Set(), core: false };
+    trip = { rooms: [], names: [], relics: new Set(), combos: new Set(), torn: new Set(), omens: new Set(), words: [], core: false };
+    saying = [];
     jumped = !!opts.at;
     campAt = 0;
     pending = [];
@@ -362,6 +400,7 @@ async function main() {
         save.see('rooms', e.room);
         trip.rooms.push({ id: e.room, elite: !!g.room?.elite });
         inFinale = false;
+        saying = [];
       }
       if (e.type === 'relic') {
         if (save.see('relics', e.id)) trip.relics.add(e.id);
@@ -375,7 +414,7 @@ async function main() {
       if (e.type === 'tearAsk') tearing = true;
       if (e.type === 'torn') {
         if (save.see('torn', e.id)) trip.torn.add(e.id);
-        save.write();
+        hear(e.id); // 會一起寫檔
       }
       if (e.type === 'omen') {
         if (save.see('omens', e.id)) trip.omens.add(e.id);
@@ -385,6 +424,7 @@ async function main() {
       if (e.type === 'taken') {
         save.take(e.id, g.t);
         trip.names.push(e.id);
+        hear(e.id);
       }
       if (e.type === 'doors' && g.doors[0]?.tomb && !jumped) save.pitch({ tomb: g.doors[0].tomb, relics: g.player.relics, names: g.player.names, taken: g.taken, t: g.t, kills: g.kills, core: g.player.core, start: g.player.start, revive: g.player.revived, oath: g.oath, torn: g.player.torn, wholes: g.player.whole });
       if (e.type === 'finale') inFinale = true;
@@ -394,6 +434,7 @@ async function main() {
       pending.push(...events);
       ui.hud.events(events, g);
     }
+    speak();
     const end = END_WAIT[g.phase];
     if (g.opening) { /* 開場挑陪葬品：上方自己有提示，教學句先不出來 */ } else if (end === undefined) lessons.update(g, events, STEP);
     else {
@@ -447,7 +488,7 @@ async function main() {
     if (queued) {
       const id = queued;
       queued = null;
-      playCine(id, id === 'end' ? () => finish('win') : () => setState('play'));
+      playCine(id, id === 'end' ? afterEnd : () => setState('play'), { seize: trip.words.includes('seize') });
     }
     if (state === 'cine') { // 照真實時間走，畫得再慢也準時結束
       shown += real;
@@ -466,10 +507,10 @@ async function main() {
 
   /* ---------- 接線 ---------- */
   input.on('back', () => (state === 'cine' ? skipCine() : state === 'play' ? pause() : ui.screens.back()));
-  input.on('nav', (x, y) => ui.screens.nav(x, y));
-  input.on('page', (d) => ui.screens.page(d));
+  input.on('nav', (x, y) => state !== 'cine' && ui.screens.nav(x, y));
+  input.on('page', (d) => state !== 'cine' && ui.screens.page(d));
   input.on('confirm', () => (state === 'cine' ? skipCine() : ui.screens.confirm()));
-  input.on('again', () => ui.screens.again());
+  input.on('again', () => state !== 'cine' && ui.screens.again());
   input.on('blur', pause);
   addEventListener('resize', resize);
   addEventListener('pagehide', () => { bank(); save.write(); });

@@ -5,6 +5,8 @@ import { coreLv, previewSwap } from '../sim/cores.js';
 import { NAIL, comboIcon, coreIcon, grudgeIcon, nameIcon, oathIcon, omenIcon, relicIcon, roomIcon, sign, skillIcon, steleIcon, tornIcon } from './icons.js';
 import { ARTS, EARN, ITEMS, LOTS, STARTS, UPGRADES, artsOf, canBuy, gearOf, levelOf, maxOf, needOf, nextGoal, priceOf } from '../meta.js';
 import { OATHS, oathRate, openOf, rulesOf } from '../oath.js';
+import { namePlate, spoken } from './strokes.js';
+import { WORDS, heard, whole } from '../story.js';
 import { codexPages } from './codex.js';
 import { createTitleArt } from './title-art.js';
 import { titleLogo } from './title-logo.js';
@@ -77,7 +79,7 @@ export function createScreens(root, api) {
       <nav class="tabs"></nav>
       <div class="grid"></div>
       <div class="about"><div class="pic"></div><div><h3></h3><small></small><p></p></div></div>
-      <nav class="row"><button class="key" data-turn hidden></button><button class="key main" data-do="back">返回</button></nav>
+      <nav class="row"><button class="key" data-turn hidden></button><button class="key truth" data-do="truth" hidden>再看一次</button><button class="key main" data-do="back">返回</button></nav>
     </div></section>
     <section data-screen="stone" class="dim"><div class="plate wide stone">
       <header><h2>刻碑</h2><nav class="tabs">${STONE.map(([name], i) => `<button data-side="${i}">${name}</button>`).join('')}</nav><p class="purse">${steleIcon('coin')}<span>殘字</span><b></b></p></header>
@@ -138,6 +140,7 @@ export function createScreens(root, api) {
       <div class="haul"></div>
       <div class="haul combos"></div>
       <div class="trip"></div>
+      <div class="words" hidden></div>
       <p class="more"></p>
       <dl></dl>
       <div class="earn"></div>
@@ -151,6 +154,7 @@ export function createScreens(root, api) {
       <div class="haul"></div>
       <div class="haul combos"></div>
       <div class="trip"></div>
+      <div class="words" hidden></div>
       <p class="more"></p>
       <dl></dl>
       <div class="earn"></div>
@@ -317,7 +321,12 @@ export function createScreens(root, api) {
     const page = book.pages[tab];
     const list = page.items.slice(turn * PER, (turn + 1) * PER);
     el.querySelectorAll('.tabs button').forEach((b, i) => b.setAttribute('aria-pressed', i === tab));
-    el.querySelector('.grid').innerHTML = list.map((o, i) => `<button data-cell="${i}" class="${o.seen ? '' : 'unseen'}" aria-label="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('');
+    const words = page.id === 'words';
+    const { seen, truth } = api.save.data;
+    el.querySelector('.codex').classList.toggle('named', words);
+    el.querySelector('.codex').classList.toggle('seen', words && truth);
+    el.querySelector('[data-do=truth]').hidden = !words || !truth;
+    el.querySelector('.grid').innerHTML = (words ? `<div class="big">${namePlate(heard(seen.words))}<p>${truth ? '你叫昭。' : whole(seen.words) ? '<span>九筆都齊了。</span><span>再破一次三座墓。</span>' : ''}</p></div>` : '') + list.map((o, i) => `<button data-cell="${i}" class="${o.seen ? '' : 'unseen'}" aria-label="${o.name}">${o.icon}<span>${o.name}</span></button>`).join('');
     const turns = Math.ceil(page.items.length / PER);
     const more = el.querySelector('[data-turn]');
     more.hidden = turns < 2;
@@ -331,7 +340,7 @@ export function createScreens(root, api) {
     const all = book.pages.reduce((s, p) => s + p.items.length, 0);
     el.querySelector('.total').innerHTML = `<span>收集 <b>${got}</b>／${all}</span><i><s style="width:${(got / all) * 100}%"></s></i>`;
     el.querySelector('.tabs').innerHTML = book.pages.map((p, i) => `<button data-tab="${i}"${i ? '' : ' data-first'}>${p.name}<small>${p.got}／${p.items.length}</small></button>`).join('');
-    openTab(0);
+    openTab(previous === 'title' ? 0 : book.pages.findIndex((p) => p.id === 'words')); // 從結算進來的是要看那幾句話
   }
   /* ---------- 暫停時查身上的裝備與共鳴 ---------- */
   const bag = { turn: 0, turns: 1 };
@@ -453,7 +462,7 @@ export function createScreens(root, api) {
         <span class="say">${t.desc}</span>
         <span class="cost"><small>失去</small>${t.cost}</span>
         ${o.mute?.length ? `<span class="mute"><small>會睡著</small>${o.mute.map((r) => `<i>${relicIcon(r)}${relicOf(r).name}</i>`).join('')}</span>` : ''}
-        ${no ? `<strong>${no}</strong>` : rip.whole ? `<span class="more"><small>整張撕</small>${w.more}</span><span class="curse">${grudgeIcon(kind)}<span>他會纏著你：〈${w.grudge.name}〉${w.grudge.desc}</span></span>` : ''}</button>`;
+        ${no ? `<strong>${no}</strong>` : rip.whole ? `<span class="more"><small>整張撕</small>${w.more}</span><span class="curse">${grudgeIcon(kind)}<span>他會纏著你：〈${w.grudge.name}〉${w.grudge.desc}</span></span>` : ''}${api.save.data.seen.words[o.id] ? '' : `<u class="unsaid">他還有話沒說</u>`}</button>`;
     }).join('');
     for (const o of el.querySelectorAll('[data-first]')) o.removeAttribute('data-first');
     const first = list.find((o) => o.ok);
@@ -613,6 +622,11 @@ export function createScreens(root, api) {
           el.querySelector('.hint').textContent = `${vow.opened ? '碑上可以刻墓誌了。下一場，每座墓都會不一樣。' : ''}${nextVow(vow.first)}`;
         }
       }
+      const words = trip.words ?? [];
+      const box = el.querySelector('.words');
+      box.hidden = !words.length;
+      box.innerHTML = words.length ? `<div>${words.slice(-2).map((id) => `<p>${spoken(WORDS[id].line)}<small>——${WORDS[id].who}</small></p>`).join('')}</div>
+        <button data-do="codex" aria-label="圖錄的名牌">${namePlate(heard(save.data.seen.words), words.at(-1))}<span>${words.length > 2 ? `還有 ${words.length - 2} 句，見圖錄` : '圖錄'}</span></button>` : '';
       const fresh = (has) => (has ? '<u>第一次</u>' : '');
       el.querySelector('.haul').innerHTML = (p.core ? `<div class="core c-${p.core}">${coreIcon(p.core)}<b>${coreOf(p.core).name}</b>${fresh(trip.core)}</div>` : '') + p.torn.map((t) => `<div class="torn">${tornIcon(t)}<b>${tornInfo(t).name}</b>${isWhole(p, t) ? '<small>整張</small>' : ''}${fresh(trip.torn?.has(t))}</div>`).join('') + p.relics.map((r) => `<div>${relicIcon(r)}<b>${relicOf(r).name}</b>${fresh(trip.relics.has(r))}</div>`).join('');
       el.querySelector('.combos').innerHTML = p.combos.map((c) => `<div class="pair">${comboIcon(c)}<b>${comboOf(c).name}</b>${fresh(trip.combos.has(c))}</div>`).join('');
@@ -647,7 +661,7 @@ export function createScreens(root, api) {
     el.classList.add('on');
     el.scrollTop = 0;
     // 鍵盤與手把才需要看得到目前選到哪
-    const first = name === 'stone' ? (side === VOW && el.querySelector('.now button')) || ([...el.querySelectorAll('.item .main')].find((o) => o.offsetParent) ?? [...el.querySelectorAll('[data-stele], [data-oath]')].find((o) => o.offsetParent)) : again ? el.querySelector('[data-do=stone]') : el.querySelector('[data-first]');
+    const first = name === 'codex' ? el.querySelector('.tabs [aria-pressed=true]') : name === 'stone' ? (side === VOW && el.querySelector('.now button')) || ([...el.querySelectorAll('.item .main')].find((o) => o.offsetParent) ?? [...el.querySelectorAll('[data-stele], [data-oath]')].find((o) => o.offsetParent)) : again ? el.querySelector('[data-do=stone]') : el.querySelector('[data-first]');
     if (api.input.mode !== 'touch') first?.focus({ preventScroll: true });
   }
   const ready = () => !openedAt || performance.now() - openedAt >= (GUARD[current] ?? 0);
@@ -660,6 +674,7 @@ export function createScreens(root, api) {
     else if (name === 'restart') api.start();
     else api[name]();
   }
+  let deaf = 0; // 剛從過場回來：跳過用的那一下，不要又點到底下的鈕
   function goBack() {
     if (previous) show(previous);
     else if (current === 'pause') api.resume();
@@ -669,7 +684,7 @@ export function createScreens(root, api) {
 
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (!b) return;
+    if (!b || performance.now() < deaf) return;
     api.gesture();
     if (b.dataset.tear) answerTear(b.dataset.tear === 'back', b.dataset.tear === 'whole');
     else if (b.dataset.pick || b.dataset.drop) touchTear(b, !e.detail);
@@ -745,6 +760,11 @@ export function createScreens(root, api) {
     get current() { return current; },
     show,
     back: goBack,
+    /** 圖錄重看真結局之後回到原來那一頁。 */
+    wake() {
+      deaf = performance.now() + 350;
+      if (api.input.mode !== 'touch') setTimeout(() => { if (performance.now() >= deaf) section('codex').querySelector('[data-do=truth]').focus({ preventScroll: true }); }, 360);
+    },
     page,
     again() {
       if (current === 'dead' || current === 'win') act(current === 'dead' && api.save.data.camp ? 'camp' : 'restart');

@@ -605,3 +605,37 @@ body[data-mode="touch"] #ui #worn i.core { width: 42px; height: 42px; padding: 4
   #ui .tear.all .row .key.main { min-width: 0; } #ui .tear.all .row [data-tear=back] { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) and (max-height: 900px) { #ui .result .hint { font-size: 16px; line-height: 1.4; } #screens [data-screen="win"]:not(.broke) h2 { font-size: 66px; } #screens [data-screen="win"] .seal { width: 58px; height: 58px; } #ui .tear .row .key.whole .ico { width: 24px; height: 24px; margin-right: 4px; vertical-align: -4px; } }
+
+/* ---------- 故事：名牌上的筆畫、聽到的那句話 ---------- */
+.nameplate { display: block; width: 100%; height: 100%; overflow: visible; } .nameplate .tagface { fill: #0c0a09; stroke: var(--copper); stroke-width: 1.6; } .nameplate :is(.tagline, .cord, .eyelet) { fill: none; stroke: var(--copper2); stroke-width: 1.3; } .nameplate .cord { stroke: #7d6238; stroke-width: 2.2; }
+.ink { fill: var(--gold); } .ico.stroke { color: var(--gold); } .unsaid.ico.stroke .ink { fill: #ffd98a; }
+/* 聽到一句：不擋操作，停在教學句上面 */
+#word { --base: calc(var(--b) + 168px); position: absolute; left: 50%; bottom: max(var(--base), var(--up, 0px)); display: flex; align-items: center; gap: 14px; width: max-content; max-width: 530px; padding: 8px 20px 8px 12px; transform: translateX(-50%); background: linear-gradient(90deg, rgba(16,13,12,.9), rgba(16,13,12,.8)); border: 1px solid var(--pick2); border-width: 1px 0; pointer-events: none; opacity: 0; visibility: hidden; text-shadow: var(--out); }
+#word.on { visibility: visible; animation: word var(--time) both; } @keyframes word { 0% { opacity: 0; } 9%, 88% { opacity: 1; } 100% { opacity: 0; } }
+#word p span, .words p span { display: inline-block; } #word i { flex: none; width: 60px; height: 70px; } #word .ink { fill: #b98442; } #word .ink.fresh { fill: #ffe9b0; filter: drop-shadow(0 0 5px #ffb14a); animation: inked 1.1s .25s both ease-out; } @keyframes inked { 0% { opacity: 0; } 35% { opacity: 1; fill: #fff; } }
+#ui #word p { font-size: 19px; line-height: 1.5; letter-spacing: .03em; } #word small { margin-left: 8px; font-size: 16px; color: var(--gold); white-space: nowrap; }
+body[data-screen="pause"] #word { visibility: hidden; }
+@media (max-width: 1130px) { body:not([data-mode="touch"]) #word { left: auto; right: var(--r); transform: none; max-width: calc(100% - 400px); } }
+@media (max-width: 770px) { body:not([data-mode="touch"]) #word { max-width: calc(100% - 350px); } }
+@media (max-height: 480px) {
+  body[data-mode="touch"] #word { --base: calc(var(--b) + 2px); left: calc(var(--l) + 136px); right: 266px; margin: 0 auto; transform: none; width: fit-content; max-width: none; /* 讓開左邊的搖桿 */ gap: 10px; padding: 3px 14px 3px 8px; }
+  #word i { width: 46px; height: 54px; } #ui #word p { font-size: 17px; line-height: 1.4; } #word small { font-size: 15px; }
+}
+@media (max-width: 600px) { body[data-mode="touch"] #word { --base: calc(var(--b) + 228px); left: 14px; right: 14px; margin: 0 auto; transform: none; max-width: calc(100% - 28px); gap: 11px; padding: 6px 14px 6px 10px; } #ui #word p { font-size: 17px; } }
+/* 撕名卡片與門牌的記號 */
+.tear .unsaid { position: absolute; right: 18px; top: 12px; font-size: 15px; line-height: 1.5; text-decoration: none; color: #ffd98a; white-space: nowrap; } #ui .tag .unsaid, #ui .tag .chip .unsaid { display: inline-block; width: 18px; height: 18px; margin-left: 4px; padding: 0; vertical-align: -3px; }
+/* 圖錄的名牌頁：大牌與九格 */
+.codex.named .grid { grid-template-columns: 196px repeat(3, 1fr); grid-auto-rows: minmax(0, 1fr); } .codex.named .big { grid-row: 1 / span 3; grid-column: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; background: radial-gradient(circle at 50% 42%, #33240f, var(--iron) 72%); border: 1px solid var(--copper); }
+.big .nameplate { flex: 1; min-height: 0; } .big .ink { fill: #f3c671; filter: drop-shadow(0 0 3px rgba(255,160,60,.55)); } #ui .big p { font-size: 16px; line-height: 1.45; color: var(--gold); text-align: center; text-wrap: balance; } .big p:empty { display: none; } #ui .codex.seen .big p { font: 34px/1.2 Brush, var(--serif); white-space: nowrap; } .big p span { display: inline-block; }
+.codex.named .grid .unseen .stroke { opacity: .5; }
+@media (max-height: 480px) and (min-width: 601px) { .codex.named .grid { grid-template-columns: 158px repeat(3, 1fr); } .codex.named .grid span { display: block; } .codex.named .big { padding: 5px 8px; gap: 3px; } #ui .big p { font-size: 15px; line-height: 1.35; } #ui .codex.seen .big p { font-size: 26px; } }
+/* 結算：這場第一次聽到的話 */
+.result .words { display: grid; grid-template-columns: minmax(0, max-content) auto; justify-content: center; align-items: center; gap: 6px 18px; margin: 12px auto 0; padding: 6px 0; border: 1px solid var(--pick2); border-width: 1px 0; text-align: left; } .result .words p { font-size: 17px; line-height: 1.5; } .words small { margin-left: 6px; font-size: 15px; color: var(--gold); white-space: nowrap; }
+#ui .words button { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 2px 12px 2px 6px; font-size: 15px; color: var(--gold); border: 1px solid var(--copper2); } #ui .words button:is(:hover, :focus-visible) { border-color: var(--bone); color: #fff; } .words .nameplate { width: 40px; height: 46px; } .words .ink.fresh { fill: #ffe9b0; }
+.result:has(.words:not([hidden])) .more { display: none; } .result:has(.words:not([hidden])) .haul { margin-top: 10px; gap: 7px; } .result:has(.words:not([hidden])) .trip { margin-top: 8px; } .result:has(.words:not([hidden])) :is(dl, .earn, .row) { margin-top: 10px !important; } @media (min-height: 481px) { #screens .result:has(.words:not([hidden])) h2 { font-size: 54px; } } @media (min-width: 601px) and (min-height: 481px) { .result:has(.words:not([hidden])) { width: min(940px, 100%); } }
+@media (max-height: 480px) { .result:has(.words:not([hidden])) :is(.haul, .trip, dl, .earn, .row) { margin-top: 3px !important; } .result .words { margin-top: 4px; padding: 1px 0; } .result .words p { font-size: 15px; line-height: 1.4; } #ui .words button { min-height: 48px; } }
+@media (max-width: 600px) {
+  #screens .result:has(.words:not([hidden])) h2 { font-size: 46px; } .result:has(.words:not([hidden])) .haul { gap: 5px 6px; margin-top: 7px; } .result:has(.words:not([hidden])) .haul div { min-height: 38px; padding: 2px 9px 2px 6px; } .result:has(.words:not([hidden])) .haul .ico { width: 27px; height: 27px; } #ui .result:has(.words:not([hidden])) .haul .duo { width: 32px; height: 32px; } .result:has(.words:not([hidden])) .haul :is(.pair, .torn) b { font-size: 21px; }
+  .tear .unsaid { right: 13px; top: 38px; } .result .words { gap: 4px 10px; margin-top: 8px; } .result .words p { font-size: 15px; line-height: 1.4; } .result .words p + p { margin-top: 4px; } #ui .words button { flex-direction: column; gap: 1px; max-width: 92px; padding: 4px 6px; line-height: 1.25; }
+  .codex.named .grid { grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr repeat(3, 64px); } .codex.named .big { grid-row: 1; grid-column: 1 / -1; flex-direction: row; gap: 18px; } .big .nameplate { flex: 0 0 158px; height: 184px; } #ui .big p { max-width: 130px; text-align: left; } #ui .codex.seen .big p { max-width: none; }
+}
